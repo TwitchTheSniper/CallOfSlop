@@ -33,7 +33,7 @@
     {"part": "Turntable 3x3 Medium", "on": 23, "socket": "+x1", "by": "base", "paint": "#26282a"},
     {"part": "Square Beam 2 m", "on": 26, "socket": "top", "by": "-x5", "paint": "#26282a"},
     {"part": "Square Beam 2 m", "on": 27, "socket": "-z", "by": "-x3", "paint": "#26282a"},
-    {"part": "Motor Hinge 3x3 Medium", "on": 28, "socket": "+y6", "by": "base", "config": {"min": 0, "max": 95}, "paint": "#26282a"},
+    {"part": "Pressed Part (actuator.hinge solid 90x95x55 steel)", "on": 28, "socket": "+y6", "by": "base", "config": {"min": 0, "max": 95}, "paint": "#26282a"},
     {"part": "Square Beam 2 m", "on": 29, "socket": "leaf", "by": "-z", "paint": "#4f5a3a"},
     {"part": "Square Beam 1 m", "on": 30, "socket": "+z", "by": "-z", "paint": "#5c6644"},
     {"part": "Motor Hinge 3x3 Medium", "on": 31, "socket": "+y2", "by": "base", "spin": 1, "config": {"min": -90, "max": 90}, "paint": "#26282a"},
@@ -51,6 +51,7 @@
     {"part": "Small Genset", "on": 27, "socket": "+z", "by": "-z", "paint": "#26282a"},
     {"part": "Fuel Tank", "on": 44, "socket": "+y", "by": "-y", "paint": "#5c6644"},
     {"part": "Battery", "on": 44, "socket": "-x", "by": "+x", "paint": "#26282a"},
+    {"part": "Small Ballast Slab", "on": 44, "socket": "+z", "by": "-z", "paint": "#26282a"},
     {"part": "Mesh Guard Cage", "on": 38, "socket": "+x2", "by": "footL", "paint": "#4f5a3a"}
   ],
   "wires": [[39, 40], [40, 16], [41, 29], [42, 32], [43, 35]],

@@ -49,7 +49,7 @@
     {"part": "Square Beam 0.75 m", "on": 41, "socket": "-z", "by": "+z", "paint": "#26282a"},
     {"part": "Square Beam 0.75 m", "on": 41, "socket": "+z", "by": "-z", "paint": "#26282a"},
     {"part": "Square Beam 0.75 m", "on": 2, "socket": "+y0", "by": "-x0", "spin": 1, "paint": "#26282a"},
-    {"part": "Motor Hinge 3x3 Medium", "on": 42, "socket": "+y0", "by": "base", "spin": 1, "config": {"min": 0, "max": 75}, "paint": "#26282a"},
+    {"part": "Pressed Part (actuator.hinge solid 90x95x55 steel)", "on": 42, "socket": "+y0", "by": "base", "spin": 1, "config": {"min": 0, "max": 75}, "paint": "#26282a"},
     {"part": "Tipper Body", "on": 45, "socket": "leaf", "by": "hingeL", "paint": "#5c6644"},
     {"part": "Switch", "on": 43, "socket": "+z", "by": "+x", "paint": "#d02a1e"},
     {"part": "Square Beam 0.75 m", "on": 8, "socket": "+y0", "by": "-x0", "spin": 1, "paint": "#26282a"},

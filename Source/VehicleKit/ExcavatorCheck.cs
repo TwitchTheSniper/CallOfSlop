@@ -118,8 +118,8 @@ public static class ExcavatorCheck
         int Part(string name, int nth = 0) => Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Name == name).Skip(nth).DefaultIfEmpty(-1).First();
         int Joint(int part) => Enumerable.Range(0, c.JointCount).FirstOrDefault(j => c.Joints[j].Hinge == part, -1);
         seatPart = Part("Seat");
-        var boom = Part("Motor Hinge 3x3 Medium");
-        var stick = Part("Motor Hinge 3x3 Medium", 1);
+        var boom = Part(Generators.Excavator.BigHinge);
+        var stick = Part("Motor Hinge 3x3 Medium");
         var bucketHinge = Part("Motor Hinge 2x2 Medium");
         var table = Part("Turntable 3x3 Medium");
         var scoop = Enumerable.Range(0, c.PartCount).First(i => c.DefOf(i).IsScoop);
@@ -140,7 +140,7 @@ public static class ExcavatorCheck
         }
         string V(Vector3 a) => $"({a.X:0.0} {a.Y:0.0} {a.Z:0.0})";
         Vector3 Dir(Vector3 own) => Vector3.Normalize(Local(ConstructCargo.FromPart(c, scoop, own)) - Local(ConstructCargo.FromPart(c, scoop, Vector3.Zero)));
-        string Pose() => $"[cuts {V(Dir(Vector3.UnitZ))} mouth {V(Dir(new Vector3(0, 1.25f, 1)))}] " + $"boom {Deg(boom):0} deg ({Load(boom)}), stick {Deg(stick):0} ({Load(stick)}), bucket {Deg(bucketHinge):0} ({Load(bucketHinge)}), house {Deg(table):0} ({Load(table)}); bucket edge {Height(Edge()):0.00} m over the ground, {-Local(Edge()).Z:0.0} m ahead";
+        string Pose() => $"[cuts {V(Dir(Vector3.UnitZ))} mouth {V(Dir(new Vector3(0, 1.25f, 1)))}] " + $"boom {Deg(boom):0} deg ({Load(boom)}), stick {Deg(stick):0} ({Load(stick)}), bucket {Deg(bucketHinge):0} ({Load(bucketHinge)}), house {Deg(table):0} ({Load(table)}); bucket edge {Height(Edge()):0.00} m over the ground, {-Local(Edge()).Z:0.0} m ahead, tilt {MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Transform(Vector3.UnitY, c.Rot), up), -1, 1)) * 180 / MathF.PI:0.0} deg";
         // The host's own player into the driver's seat, as the use key puts them there (ConstructEdits.Use): their held keys reach the seat each tick.
         {
             ref var hand = ref server.SandboxHands.Hand(me.Id);
@@ -158,7 +158,7 @@ public static class ExcavatorCheck
 
         // 1. The boom down: the stick hangs straight, the bucket's edge into the ground.
         Set(0, 1);
-        Tick(4);
+        Tick(6); // (the boom's pressed hinge turns slower than a 3x3's: terrain brief C)
         Console.WriteLine($"  boom lever down: {Pose()}");
         Say(Deg(boom) > 60, $"the boom lever lowered the boom ({Deg(boom):0} deg)");
         float? clientBoom = null;

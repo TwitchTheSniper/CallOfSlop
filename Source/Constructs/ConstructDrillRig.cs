@@ -300,8 +300,7 @@ public static class ConstructDrillRig
         var hopper = world.StoreOf(c, rig.Hopper);
         if (hopper == null)
             return Stall(world, st, GatherStall.NoHopper);
-        var hd2 = c.Parts[rig.Hopper].D;
-        if (hopper.Amount >= hd2.BulkCapacity)
+        if (hopper.Amount >= ConstructStorage.Capacity(c, rig.Hopper, hopper))
             return Stall(world, st, GatherStall.BinFull);
         var kind = c.Parts[rig.Bit].D.DrillBit;
         var f = Factors(kind);
@@ -353,7 +352,7 @@ public static class ConstructDrillRig
         if (field.LeftOf(bore.Deposit) <= 0)
             return Advance(world, c, head, st, rig, key);
         var rate = Rate(hd, rig.Worked) * f.Draw * share; // (the bit's draw share)
-        var units = Math.Min(ConstructGatherer.Accrue(st, rate), hd2.BulkCapacity - hopper.Amount);
+        var units = Math.Min(ConstructGatherer.Accrue(st, rate), ConstructStorage.Capacity(c, rig.Hopper, hopper) - hopper.Amount); // (ore by volume: Recycling.json looseUnitsPerM3)
         if (units == 0)
             return true;
         var took = Take(bore, field, units);

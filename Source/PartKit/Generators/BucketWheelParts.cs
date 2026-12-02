@@ -147,7 +147,8 @@ public sealed class BucketWheelParts : IPartGenerator
         p.Stats(4200, 9000, 14, 8.0);
         p.Set(("power", 28000),
             ("ports", Py.L(Port("Out", "out", [0, (RimR + RimIn) / 2 + 0.45, 0], "+y"))), // (on its top rim block's face: a link leaves straight up)
-            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 240), ("chuteLoad", 120),
+            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 1920), ("chuteLoad", 960), // (loose ground packs a quarter of a bin's units: 4.8 m3)
+                
                 ("min", Vec(-0.4, -0.4, -0.4)), ("max", Vec(0.4, 0.4, 0.4)))))),
             ("trencher", Kind("wheel", ("root", Vec(0, 0, 0)), ("axis", Vec(1, 0, 0)), ("half", R(WheelR)), ("width", R(2 * WheelHalfW)), ("share", 1.0), ("throw", Vec(0, RimIn - 0.4, 0)))),
             ("collider", "boxes"));
@@ -191,7 +192,7 @@ public sealed class BucketWheelParts : IPartGenerator
         p.Stats(7500, 12000, 14, 10.0);
         p.Set(("power", 59000),
             ("ports", Py.L(Port("Out", "out", [0, (ArcRim + ArcRimIn) / 2 * Math.Cos(Math.PI / 18) + 0.5, (ArcRim + ArcRimIn) / 2 * Math.Sin(Math.PI / 18)], "+y"))), // (on the top of its first rim block)
-            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 400), ("chuteLoad", 200),
+            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 3200), ("chuteLoad", 1600),
                 ("min", Vec(-0.3, 0.1, 0.1)), ("max", Vec(0.3, 0.5, 0.5)))))),
             ("trencher", Kind("wheel", ("root", Vec(0, 0, 0)), ("axis", Vec(1, 0, 0)), ("half", R(ArcR)), ("width", R(2 * ArcHalfW)), ("share", 0.25), ("mid", Vec(0, 0.7071, 0.7071)), ("throw", Vec(0, 1.0, 1.0)))),
             ("collider", "boxes"));
@@ -274,7 +275,7 @@ public sealed class BucketWheelParts : IPartGenerator
         p.Sock("+x", [hw + 0.04, 0.7, 0], "+x");
         p.Stats(650, 2200, 10, 4.0);
         p.Set(("ports", Py.L(Port("Out", "out", [0, 0.2, 1.0], "+z"))),
-            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 400), ("chuteLoad", 200),
+            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 3200), ("chuteLoad", 1600),
                 ("min", Vec(-hw + 0.04, 0.3, -0.9)), ("max", Vec(hw - 0.04, 0.9, 0.5)))))),
             ("trencher", Kind("chute", ("throw", Vec(0, 0.0, 1.1)))),
             ("collider", "boxes"));
@@ -478,7 +479,7 @@ public sealed class BucketWheelParts : IPartGenerator
         p.Stats(1400, 3500, 12, 5.0);
         p.Set(("power", 36750),
             ("ports", Py.L(Port("Out", "out", [0, outer, z0], "+y"))),
-            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 160), ("chuteLoad", 80),
+            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 1280), ("chuteLoad", 640),
                 ("min", Vec(-0.3, -inner + 0.05, z0 + 0.3)), ("max", Vec(0.3, inner - 0.05, z0 + 1.4)))))),
             ("trencher", Kind("chain", ("root", Vec(0, 0, z0)), ("nose", Vec(0, 0, z1)), ("half", R(tip)), ("width", R(2 * hw)), ("throw", Vec(2 * hw + 0.3, outer, z0)), ("pitch", LadderPitch), ("rate", 0.105))),
             ("collider", "boxes"));

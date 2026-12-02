@@ -664,6 +664,13 @@ public sealed class BigDriveParts : IPartGenerator
             p.Stats(bl * 1000, Health(bl), c.Armour);
             o.Add(("Ballast", p));
         }
+        // A small machine's counterweight (terrain brief C, 2026-12-02: bulk weighs what it should, and the Militia Excavator's loaded bucket
+        // slewed out over a track tipped it): a cast slab 0.75 x 0.25 x 0.75 m, about what that much steel weighs.
+        var slab = new Part("Small Ballast Slab", Small, "Ballast", "1.1 t: keeps a small digger on its tracks with its bucket out.", role: "frame", color: "#50514f", group: "Small");
+        Block(slab, 3, 1, 3);
+        Faces(slab, 3, 1, 3);
+        slab.Stats(1100, Health(1.1), Small.Armour);
+        o.Add(("Ballast", slab));
         return o;
     }
 

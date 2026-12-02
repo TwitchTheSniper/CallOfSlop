@@ -2,6 +2,44 @@
   "format": "call-of-slop-loot/1",
   "about": "What a blueprint's \"loot\" spots hold when it is spawned (docs/sandbox/CONSTRUCTS.md, 'Loot'). A table is one faction's haul: maxTier caps the Assembler tier of what it can hold (1 Scrap, 2 Workshop...), rolls is how many picks a container gets, empty the chance it holds nothing, and each item has a weight and a count. A part with no recipe must be a weapon builder part of a rarity in rarities, or a wing or a rotor, whose size class gives its tier. Only items go in slots: nothing physics-only. Ammo Crates aren't here on purpose: a stored item doesn't cook off, and a full crate belongs on the bed where it can.",
   "tables": {
+    "nest": {
+      "maxTier": 2,
+      "rarities": ["common", "uncommon"],
+      "rolls": [3, 5],
+      "empty": 0,
+      "items": [
+        {"part": "Gear Set", "weight": 6, "count": [1, 2]},
+        {"part": "Bearing", "weight": 6, "count": [1, 2]},
+        {"part": "Tyre Carcass", "weight": 3, "count": [1, 1]},
+        {"part": "Wiring Loom", "weight": 5, "count": [1, 2]},
+        {"part": "Copper Coil", "weight": 4, "count": [1, 2]},
+        {"part": "Piston Set", "weight": 2, "count": [1, 1]},
+        {"part": "Lamp", "weight": 3, "count": [1, 1]},
+        {"part": "Ammo Box", "weight": 4, "count": [1, 2]},
+        {"part": "Box Magazine", "weight": 2, "count": [1, 1]},
+        {"part": "Stub Barrel", "weight": 1, "count": [1, 1]},
+        {"part": "Peashooter Receiver", "weight": 1, "count": [1, 1]}
+      ]
+    },
+    "matriarch": {
+      "maxTier": 3,
+      "rarities": ["common", "uncommon", "rare"],
+      "rolls": [5, 7],
+      "empty": 0,
+      "items": [
+        {"part": "Gear Set", "weight": 4, "count": [1, 2]},
+        {"part": "Bearing", "weight": 4, "count": [1, 2]},
+        {"part": "Wiring Loom", "weight": 4, "count": [1, 2]},
+        {"part": "Ammo Box", "weight": 4, "count": [1, 2]},
+        {"part": "Circuit Board", "weight": 3, "count": [1, 2]},
+        {"part": "Field Coil", "weight": 2, "count": [1, 1]},
+        {"part": "Battery", "weight": 3, "count": [1, 1]},
+        {"part": "Small Engine", "weight": 1, "count": [1, 1]},
+        {"part": "Courier Carbine Receiver", "weight": 1, "count": [1, 1]},
+        {"part": "Farmhand Pump Receiver", "weight": 1, "count": [1, 1]},
+        {"part": "Napalm Gel", "weight": 2, "count": [1, 1]}
+      ]
+    },
     "aircraft": {
       "maxTier": 3,
       "rarities": ["common", "uncommon"],

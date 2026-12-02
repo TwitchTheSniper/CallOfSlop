@@ -62,7 +62,7 @@ public static class BeltCheck
 
         var iron = RecyclingTable.Current.IdOf("iron ore");
         var copper = RecyclingTable.Current.IdOf("copper ore");
-        var ironIn = world.Deposit(c, hopper, 500, iron);
+        var ironIn = world.Deposit(c, hopper, 120, iron); // (a Materials Bin holds 150 loose ore: brief C)
         Console.WriteLine($"hopper: {ironIn} iron ore in");
         var ticks = (int)(seconds * World.TickRate);
         var watch = new Stopwatch();
@@ -73,7 +73,7 @@ public static class BeltCheck
             if (t == ticks)
             {
                 Console.Write($"after {seconds:0} s: hopper {world.StoreOf(c, hopper)!.Amount}, bin A {world.StoreOf(c, binA)!.Amount}, bin B {world.StoreOf(c, binB)!.Amount}; ");
-                copperIn = world.Deposit(c, hopper, 1200, copper);
+                copperIn = world.Deposit(c, hopper, 300, copper);
                 Console.WriteLine($"{copperIn} copper ore in");
             }
             var b0 = t > World.TickRate ? GC.GetAllocatedBytesForCurrentThread() : 0;

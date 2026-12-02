@@ -32,7 +32,14 @@ public sealed class RecyclingTable
     {
         ["metal"] = 2f, ["wood"] = 1f, ["rubber"] = 1.5f, ["circuits"] = 1f, ["stone"] = 3f, ["glass"] = 2.5f, ["cloth"] = 0.5f, ["sand"] = 2f, ["iron ore"] = 4f, ["copper"] = 2.5f, ["gold"] = 5f, ["planks"] = 0.5f,
     };
+    /// <summary>
+    /// Loose bulk's units a cubic metre ("looseUnitsPerM3", terrain brief C, 2026-12-02): a material listed here packs this many units into a
+    /// cubic metre of a bin, a scoop or a hold, so a bin holds it by volume (<see cref="BinShare"/>); the rest pack at <see cref="UnitsPerCubicMetre"/>.
+    /// Dug ground and ore are 100 a cubic metre, so a unit of dirt is 16 kg and a cubic metre 1,600 kg.
+    /// </summary>
+    public readonly Dictionary<string, float> LooseUnitsPerM3 = new();
     private float[] _weights = []; // by material id - 1 (the load step reads it)
+    private float[] _loose = []; // ...units a cubic metre, loose
     public string Problem = "";
 
     public static string FilePath => Path.Combine(AppFolders.Data, "Constructs", "Recycling.json");
@@ -64,6 +71,7 @@ public sealed class RecyclingTable
         if (Shapes.Length != Materials.Length)
             Shapes = Materials.Select(ResourceIcons.Default).ToArray();
         _weights = Materials.Select(m => KgPerUnit.TryGetValue(m, out var kg) ? kg : DefaultKgPerUnit).ToArray();
+        _loose = Materials.Select(m => LooseUnitsPerM3.TryGetValue(m, out var u) ? MathF.Min(u, UnitsPerCubicMetre) : UnitsPerCubicMetre).ToArray();
         return this;
     }
 
@@ -95,6 +103,12 @@ public sealed class RecyclingTable
                         t.KgPerUnit.Clear();
                         foreach (var q in p.Value.EnumerateObject())
                             t.KgPerUnit[q.Name] = Num(q.Value, $"kgPerUnit.{q.Name}", MinKgPerUnit, MaxKgPerUnit);
+                        break;
+                    case "looseUnitsPerM3":
+                        if (p.Value.ValueKind != JsonValueKind.Object)
+                            throw new FormatException("\"looseUnitsPerM3\" gives a loose material's units a cubic metre: {\"dirt\": 100, ...}");
+                        foreach (var q in p.Value.EnumerateObject())
+                            t.LooseUnitsPerM3[q.Name] = Num(q.Value, $"looseUnitsPerM3.{q.Name}", 1, 10000);
                         break;
                     case "materials":
                         if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() is 0 or > MaxMaterials)
@@ -141,6 +155,9 @@ public sealed class RecyclingTable
                     throw new FormatException($"\"kgPerUnit\" names \"{name}\", which isn't in \"materials\"");
                 t.KgPerUnit.Remove(name); // (the built-in weights, of a file that lists fewer materials)
             }
+            foreach (var name in t.LooseUnitsPerM3.Keys)
+                if (Array.IndexOf(t.Materials, name) < 0)
+                    throw new FormatException($"\"looseUnitsPerM3\" names \"{name}\", which isn't in \"materials\"");
             foreach (var name in shapes.Keys)
                 if (Array.IndexOf(t.Materials, name) < 0)
                     throw new FormatException($"\"shapes\" names \"{name}\", which isn't in \"materials\"");
@@ -179,6 +196,12 @@ public sealed class RecyclingTable
 
     /// <summary>What a unit of a material weighs (kg): it counts in the mass of the body whose bin holds it.</summary>
     public float WeightOf(byte id) => id >= 1 && id <= _weights.Length ? _weights[id - 1] : DefaultKgPerUnit;
+
+    /// <summary>Units of a material a cubic metre of a bin holds (<see cref="LooseUnitsPerM3"/>, else <see cref="UnitsPerCubicMetre"/>).</summary>
+    public float LooseOf(byte id) => id >= 1 && id <= _loose.Length ? _loose[id - 1] : UnitsPerCubicMetre;
+
+    /// <summary>The share of a bin's capacity (counted at <see cref="UnitsPerCubicMetre"/>) a material's units can fill: 1 for most, 0.25 for dug ground and ore.</summary>
+    public float BinShare(byte id) => LooseOf(id) / UnitsPerCubicMetre;
 
     public Vector3 ColourOf(byte id) => id >= 1 && id <= Colours.Length ? Colours[id - 1] : new Vector3(0.5f);
 

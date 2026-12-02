@@ -58,7 +58,7 @@ public sealed partial class CStore
 /// <list type="bullet">
 /// <item>A <b>Stockpile Pad</b> is a bulk bin of one material, drawn as a heap (<see cref="StockpileHeap"/>) at its slope: a pyramid from its
 /// middle, then a ridge along its long way. It holds its heap's volume at the material's units a cubic metre (<see cref="BulkBelts.UnitsPerM3"/>:
-/// a 12 m pad 10,400 iron ore), so a pressed pad holds by its footprint. Anything that drops bulk on it fills it (a Stacker Head, a
+/// a 12 m pad 17,300 iron ore), so a pressed pad holds by its footprint. Anything that drops bulk on it fills it (a Stacker Head, a
 /// scoop, a chute over it, a belt into its Chute in), a belt or chute from its Chute out (the reclaim feeder under its edge) takes from it,
 /// and a turning bucket wheel whose rim reaches into its heap reclaims at the wheel's rate (ConstructCutters.Reclaim.cs).</item>
 /// <item>A <b>Stacker Head</b> is the tip of a stacker's boom: a belt (or chute) brings bulk into its Chute in and it drops it from its nose
@@ -72,7 +72,7 @@ public sealed partial class CStore
 public static class ConstructStockpiles
 {
     public const int Every = 6; // ticks a step (10 Hz)
-    private const int HeadLump = 40; // units: the least a head drops at once (one op or one bundle)
+    private const int HeadLump = 100; // units: the least a head drops at once (one op or one bundle): a cubic metre of loose ground
     private const float QuietSeconds = 1.2f; // a pad's lamps stay lit this long after it last changed
     private const float PourReach = 12f; // how far under its nose a head finds a pad
     private static readonly string[] Kinds = ["pad", "head"];
@@ -142,7 +142,7 @@ public static class ConstructStockpiles
     /// </summary>
     public static int Capacity(ConstructPartDef d) => (int)Math.Clamp(Volume(d) * OreUnitsPerM3, 1, ConstructStoreVolume.MaxBulk);
 
-    private const float OreUnitsPerM3 = 60f; // (BulkBelts.UnitsPerM3 of an ore)
+    private const float OreUnitsPerM3 = 100f; // (BulkBelts.UnitsPerM3 of an ore: Recycling.json looseUnitsPerM3)
 
     /// <summary>The heap of <paramref name="amount"/> units of <paramref name="material"/> on a pad (part frame).</summary>
     public static StockpileHeap Heap(ConstructPartDef d, int amount, byte material)
@@ -267,7 +267,7 @@ public static class ConstructStockpiles
             ConstructScoops.Mark(world, st, world.StoreOf(pb, pp) is { Amount: > 0 } ps && (ps.Material != st.Material || ps.Amount >= room) ? PileFull : (byte)0);
             return false; // (the pile under it is full, or another material: the head waits, and so does the belt behind it)
         }
-        if (st.Amount < HeadLump && st.Amount < ConstructStorage.Capacity(c, part) / 2)
+        if (st.Amount < HeadLump && st.Amount < ConstructStorage.Capacity(c, part, st) / 2)
             return false; // (it waits for a lump)
         var before = st.Amount;
         var pour = (float)load;

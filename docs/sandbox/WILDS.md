@@ -202,8 +202,35 @@ Tangle's (TangleWorld.cs): spacing 1.5 km, none within 1.5 km of the landing, te
 (danger 4); termite spires on the savanna (base 1.5, scale 3, climb 150 s, horde 700), hive trees in the lowland and highland
 jungle, palms and bananas (3, 180 s, 600), drowned pits in the swamps and paddies (3.5, 200 s, 800), burrows in the karst
 (2.5, 240 s, 400), spore towers in the cloud forest and on the flowering slopes (3, 240 s, 300). Every surge row also
-fires on a nest's alarm. Not done (wave 3, thread F): signs (sound, dressing, command-view marks), loot, the measured nest
-fight on the Windows PC; the matriarch doesn't keep to her nest; the "gorge walls" burrow site (no gorge-wall biome).
+fires on a nest's alarm. Not done: the dressing round a nest (bones, trampled ground), the measured nest fight on the
+Windows PC and the caps set from it; the matriarch doesn't keep to her nest; the "gorge walls" burrow site (no gorge-wall
+biome); flooded pits (PR #1091) as water to the crowd (below).
+
+### Signs and loot
+
+Thread F (`Source/Game/GameSandboxNestSigns.cs`, the marks `Source/UI/UiCommandNests.cs`). What warns a player, nearest first:
+
+- **The crowd's roar.** A nest's horde lives in the crowd tier; its roar (MASS-HORDE.md "Audio") now plays in the Sandbox
+  too, on a round world in the crowd window's frame, so the mass behind the trees is heard up to 160 m off.
+- **The nest's call.** On every PC, every half second the nest structures among the bodies are found (a body of one part of
+  group Nests); the nearest live one within 480 m gives a deep growl every 4 to 8 s (`Audio.NestCall`, the zombie voices row,
+  heard to 480 m), so a structure is heard well before its territory (320 m) begins.
+- **Notices** (server, to the person): once when they come within the territory and 150 m of a live nest ("The dead are
+  thick ahead: a hive tree nest lies 430 m north-east", or "You are in the ground of ..." when inside), told again after they
+  have gone past `hide`; and once an alarm, to those in the territory, "The horde of a hive tree is roused".
+- **The command view** (Home) marks the nests this PC has seen on this map (up to 64, `Game.NestsSeen`): a red diamond where
+  a live structure stood when last in sight, a grey one where it was destroyed, named under 8 km up the screen; the far side
+  of the world is hidden. Nothing is sent for them: a client knows what reached it as a body.
+- **Loot.** A cleared nest spills a loot table's haul (Constructs/Loot.json `nest`, or `matriarch` for one; at most 10 pieces)
+  as loose parts round its site, 6 m out and on, on the ground as it is now: the scrap the dead dragged in.
+
+**Dug ground.** A structure or a matriarch stands on the ground as it is when it stands (`NestGround`: from over any fill down
+to the highest ground, so a cave under it is no floor), not at the scatter's height, and a stood structure whose ground has
+moved more than half a metre (a pit dug under it, ground filled over it) is taken away and stood again at once, its health
+kept. The crowd's own deep-water walls (`Planetoid.CrowdDeepWater`, CrowdWindow.cs, and `CurvedFlow`'s laid fields) read the
+seas and rivers as built: once flooded pits (PR #1091, `PlanetEdits.DugWater`) merge, `CrowdDeepWater` asks the dug columns'
+water as `WaterDepth` does there, and a window or a field laid before a pit flooded is laid again when its cells' dug
+chunks change (individual zombies read `WaterDepth` live and need nothing).
 
 ## Trying it
 
@@ -219,9 +246,10 @@ The 2026-11-30 figures in thick jungle at 5, 100: 13 raised, 11 reached the host
 `--wilds-check --nests [--seconds S]` (SelfTestWildsNests.cs) lays the scatter (count by kind, the time, the nearest to
 the landing, the closest pair), stands an immune host 200 m from the structure nest nearest the landing for S seconds (90):
 the structure stood, the climb, the share of risings from the nest's side, the crowd fed, the tick and the nests' sweep
-less the JIT; then hurts it (the alarm), destroys it (cleared, risings refused on its ground), takes the host away (the husk
+less the JIT; the signs (people told, calls played); four craters dug under it (it stands again on the pit's floor, how far
+lower and its foot over the ground there); then hurts it (the alarm), destroys it (cleared, risings refused on its ground), takes the host away (the husk
 goes), stands another warm (its cost), raises and kills a matriarch (cleared), and reads the save's NEST bytes into a new
-game (still cleared). On the cloud box (2026-12-02): 458 nests laid in 18 ms, 7 of 8 risings from the nest's side, 290 sent
+game (still cleared); the destroyed nest's loot is counted. On the cloud box (2026-12-02): 458 nests laid in 18 ms, 7 of 8 risings from the nest's side, 290 sent
 into the crowd, the sweep 0.1 ms, a stand 0.3 ms; the crowd's first window there takes up to a minute to lay.
 
 `--zombie-planet-check [--map Tangle] [--seconds S]` (SelfTestZombiePlanet.cs) raises single zombies with the wilds off,
