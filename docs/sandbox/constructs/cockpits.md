@@ -16,11 +16,11 @@ The part kit's `cockpit_parts` (`Source/PartKit/Generators/CockpitParts.cs`, fol
 
 ## The seat link: Function
 
-A panel switch or button has a **Function** setting (`CfgKey.SeatFn`, the old unused Blade5 slot; `CockpitFns.cs`): None, Dampeners, Mouse steering, Reactor, Thrusters, Landing legs, Master caution. With a Function:
+A panel switch or button has a **Function** setting (`CfgKey.SeatFn`, the old unused Blade5 slot; `CockpitFns.cs`): None, Dampeners, Mouse steering, Reactor, Thrusters, Landing legs, Master caution, Crew hold fire, Stability (2026-12-02: the stability control, `ConstructFlight.ToggleStability`). With a Function:
 
 - **It shows the craft's state.** The logic tick (server) sets its output each tick from the same state the seat panel shows (`CockpitFns.Shown`), so the bat flips when the seat's key turns the dampeners off, and anything wired from it (a Lamp Strip, a light) follows.
 - **A press works it** through the same toggles as the seat's keys (`CockpitFns.Press`: `ConstructFlight.ToggleDampeners`, `ToggleMouseSteer`, `ConstructShutdown.ToggleReactor`, `ToggleThrusters`, `ConstructDoors.ToggleGear`).
-- **MASTER CAUTION** is lit while a caution is on that wasn't acknowledged (dampeners off, the reactor down, the thrusters down: `CockpitFns.Cautions`); a press acknowledges them (kept in the part's `Count`), and a new caution lights it again.
+- **MASTER CAUTION** is lit while a caution is on that wasn't acknowledged (dampeners off, the reactor down, the thrusters down, stability control off: `CockpitFns.Cautions`); a press acknowledges them (kept in the part's `Count`), and a new caution lights it again.
 
 The state is the craft's: these are ship-wide states, so a switch on any console of the craft shows them. It is worked only from a seat of that craft ("sit at the console to work it"), and Reactor and Thrusters only from the pilot's seat (the drive seat), as the seat's own keys: a passenger or a boarder can't shut the ship down from the dash. Seat-specific links (a station's own pages, crew stations) are phase 4.
 

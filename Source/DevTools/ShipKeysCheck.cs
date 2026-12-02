@@ -164,12 +164,22 @@ public static class ShipKeysCheck
     {
         var err = ConstructFlight.ToggleDampeners(w, c);
         Console.WriteLine($"  dampeners off: {(err ?? (ConstructFlight.DampenersOff(c) ? "yes" : "NO"))}");
-        foreach (var (name, pitch, keys) in new[] { ("level, let go", 0f, (ushort)0), ("nose 60 up, let go", 60f, (ushort)0), ("level, W", 0f, (ushort)Buttons.Forward), ("level, Ctrl", 0f, (ushort)Buttons.Crouch) })
+        // Then stability off too (its seat key, ConstructFlight.ToggleStability; Karl, 2026-12-02): let go level and let go turning, nothing should fire and the turn go on.
+        foreach (var (name, pitch, keys, spin) in new[] { ("level, let go", 0f, (ushort)0, 0f), ("nose 60 up, let go", 60f, (ushort)0, 0f), ("level, W", 0f, (ushort)Buttons.Forward, 0f), ("level, Ctrl", 0f, (ushort)Buttons.Crouch, 0f),
+                     ("STABILITY OFF", 0f, (ushort)0, -1f), ("stability off, nose 60 up, let go", 60f, (ushort)0, 0f), ("stability off, turning 10 deg/s, let go", 0f, (ushort)0, 10f) })
         {
+            if (spin < 0)
+            {
+                var off = ConstructFlight.ToggleStability(w, c);
+                Console.WriteLine($"  stability off: {(off ?? (ConstructFlight.StabilityOff(c) ? "yes" : "NO"))}");
+                continue;
+            }
             var turn = Quaternion.Normalize(rot * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch * MathF.PI / 180));
             c.Pos = c.PrevPos = home;
             c.Rot = c.PrevRot = turn;
             c.Vel = c.AngVel = Vector3.Zero;
+            if (spin > 0)
+                c.AngVel = Vector3.Transform(Vector3.UnitY, c.Rot) * (spin * MathF.PI / 180);
             c.Parts[c.Stabs[0].Part].State |= 1;
             var nose = Vector3.Transform(Vector3.Transform(-Vector3.UnitZ, Rot24.Quat(sp.Rot)), c.Rot);
             c.Parts[seat].AimYaw = MathF.Atan2(nose.X, -nose.Z);
@@ -209,9 +219,10 @@ public static class ShipKeysCheck
                     levels[key] = MathF.Max(levels.GetValueOrDefault(key), th.Level);
                 }
             }
-            Console.WriteLine($"  coast {name}: speed {c.Vel.Length():0.0} m/s, climb {c.Vel.Y:0.0} m/s, thrust shown {show * 100:0}%; most each group: {string.Join(", ", levels.Select(kv => $"{kv.Key} {kv.Value * 100:0}%"))}");
+            Console.WriteLine($"  coast {name}: speed {c.Vel.Length():0.0} m/s, climb {c.Vel.Y:0.0} m/s, turning {c.AngVel.Length() * 180 / MathF.PI:0.0} deg/s, thrust shown {show * 100:0}%; most each group: {string.Join(", ", levels.Select(kv => $"{kv.Key} {kv.Value * 100:0}%"))}");
         }
         ConstructFlight.ToggleDampeners(w, c);
+        ConstructFlight.ToggleStability(w, c);
     }
 
     private static string Show(Vector3 v) => $"({v.X:0.##}, {v.Y:0.##}, {v.Z:0.##})";

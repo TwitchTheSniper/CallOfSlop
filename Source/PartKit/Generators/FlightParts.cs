@@ -53,7 +53,7 @@ public sealed class FlightParts : IPartGenerator
         Choice("keys", "Keys", "Control", Keys, 0, "What the keys mean. Auto: wings and a forward push make it a plane, nozzles a rocket, anything else a rotorcraft. Ship: turns every way, the nose follows the mouse. It finds what it can use by itself."),
         Choice("flightPreset", "Preset", "Control", ["Normal", "Docile", "Sport"], 0, "What auto means below: gentle, as it comes, or lively. Anything you set yourself stays."),
         Number("strength", "Strength", "Control", "%", 10, 300, 5, 100, "How hard it corrects. Lower it if the craft shakes."),
-        Toggle("level", "Stabilise level", "Control", true, "Off: the keys ask for turning, and it stays at whatever angle you leave it."),
+        Toggle("level", "Stabilise level", "Control", true, "Off: the keys ask for turning, and it stays at whatever angle you leave it. Ship keys: stability control; off, a turn goes on when let go and the mouse looks round. The seat's stability key flips it."),
         Toggle("mouseAim", "Mouse aim", "Control", false, "It flies where the seat looks."),
         Toggle("invertPitch", "Invert pitch", "Control", false, "W lifts the nose and S drops it."),
         Number("maxTilt", "Max lean", "Limits", "deg", 0, 80, 1, 0, "The most it leans. 0: the pattern's own."),
@@ -86,7 +86,7 @@ public sealed class FlightParts : IPartGenerator
         Hidden("homeY"),
         Hidden("homeX"),
         Hidden("homeZ"),
-        Toggle("dampeners", "Inertia dampeners", "Control", true, "Ship keys: on, it cancels its drift and stops when let go. Off, it coasts and the keys only burn: match a ship by hand. The seat's dampener key flips it. The autopilot and orders fly with them on."),
+        Toggle("dampeners", "Inertia dampeners", "Control", true, "Ship keys: on, it cancels its drift and holds its weight. Off, it coasts (in a sky it falls) and the keys only burn. The seat's dampener key flips it. The autopilot and orders fly with them on."),
         Choice("aiCrew", "AI crew", "Crew", ["Off", "Fights strangers", "Fights everyone"], 0, "A crew flies and fights it from its seats: it closes on the nearest target in 2.5 km, keeps its guns' range and fires. Strangers: outside its owner's faction. A player at the helm takes over."),
     ];
 

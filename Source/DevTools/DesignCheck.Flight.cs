@@ -37,6 +37,8 @@ public static partial class DesignCheck
                 r.Fail("its landing legs: " + legs);
             if (r.Has("--flip") && Flip(world, c) is { } flip)
                 r.Fail("flip and burn: " + flip);
+            if (r.Has("--coast") && Coast(world, c) is { } coast)
+                r.Fail("dampeners and stability off: " + coast);
         }
         if (r.Has("--board") && Board(r) is { } board)
             r.Fail("boarding from the ground: " + board);
@@ -375,6 +377,50 @@ public static partial class DesignCheck
     /// way it goes and stop on its main drive (ConstructFlight.FlipCheck), then come back round; each second its speed, the nose's angle off the way
     /// back, whether it is flipping and its throttles. Fails if it is still over 10 m/s after 30 s or never flipped.
     /// </summary>
+    /// <summary>
+    /// <c>--coast</c> (Karl, 2026-12-02: dampeners off didn't turn the thrusters off): set 1.5 km up, turning 10 deg/s, with the inertia dampeners and the
+    /// stability control off and no key held, no thruster should fire; it should fall and keep turning. Then each toggle back on alone, for what fires.
+    /// </summary>
+    private static string? Coast(ConstructWorld world, Construct c)
+    {
+        if (!ConstructFlight.HasDampeners(c))
+            return "not on Ship keys";
+        Hold(world, c, Buttons.Sprint, 2); // (off the ground: landed, its stabilizer rests)
+        string? bad = null;
+        foreach (var (damp, stab) in new[] { (false, false), (true, false), (false, true) })
+        {
+            if (ConstructFlight.DampenersOff(c) == damp)
+                ConstructFlight.ToggleDampeners(world, c);
+            if (ConstructFlight.StabilityOff(c) == stab)
+                ConstructFlight.ToggleStability(world, c);
+            Hold(world, c, Buttons.Sprint, 0.5f); // (armed)
+            c.Pos = c.PrevPos = c.Pos + new Vector3(0, 1500, 0);
+            c.Vel = Vector3.Zero;
+            c.AngVel = Vector3.Transform(Vector3.UnitY, c.Rot) * (10 * MathF.PI / 180);
+            c.Wake();
+            float most = 0, sum = 0;
+            var n = 0;
+            Hold(world, c, 0, 3, t =>
+            {
+                if (t < World.TickRate)
+                    return; // (the first second: the jets spool down from the climb)
+                for (var k = 0; k < c.ThrusterCount; k++)
+                {
+                    most = MathF.Max(most, c.Thrusters[k].Level);
+                    sum += c.Thrusters[k].Level;
+                }
+                n++;
+            });
+            var line = $"dampeners {(damp ? "on" : "off")}, stability {(stab ? "on" : "off")}, let go 3 s, the last 2: most thruster level {most:0.00}, mean {sum / MathF.Max(1, n * c.ThrusterCount):0.000}, falling {-c.Vel.Y:0.0} m/s, turning {c.AngVel.Length() * 180 / MathF.PI:0.0} deg/s";
+            Console.WriteLine("[design] coast: " + line);
+            if (!damp && !stab && most > 0.01f)
+                bad = line;
+        }
+        if (ConstructFlight.DampenersOff(c))
+            ConstructFlight.ToggleDampeners(world, c);
+        return bad;
+    }
+
     private static string? Flip(ConstructWorld world, Construct c)
     {
         var seat = c.DriveSeat;
