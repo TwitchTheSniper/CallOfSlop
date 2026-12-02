@@ -23,21 +23,22 @@ public sealed class SandboxSculptWheel : IToolOptions
         Slope, // LMB twice: a ramp between the points
         Survey, // stakes pit plans: a pad, a ramp or a stepped pit (PitPlans.cs)
         Bench, // LMB held: a strip cut across the pit plan aimed at
+        Bore, // Creative: LMB the start, LMB again cuts a round bore along the crosshair (DigKind.Bore)
         COUNT,
     }
 
-    private static readonly string[] ModeNames = ["Dig", "Flatten", "Clean holes", "Fill slope", "Survey", "Bench"];
-    private static readonly string[] ModeHints = ["LMB digs, RMB puts back", "level the ground", "fill pits and dig marks", "a ramp between two points", "stake a pit plan: a pad, a ramp or a stepped pit", "cut a pit plan a strip at a time"];
+    private static readonly string[] ModeNames = ["Dig", "Flatten", "Clean holes", "Fill slope", "Survey", "Bench", "Bore"];
+    private static readonly string[] ModeHints = ["LMB digs, RMB puts back", "level the ground", "fill pits and dig marks", "a ramp between two points", "stake a pit plan: a pad, a ramp or a stepped pit", "cut a pit plan a strip at a time", "Creative: a shaft, a decline or a tunnel"];
 
     /// <summary>
-    /// The ring's options in order. Nine take two rows (<see cref="RadialMenu.RowMax"/>): the first holds what digs, with Dig in its middle
-    /// (straight out from the tool, the default), the second the fills: the slope and the three materials. A mode is its value, a material
+    /// The ring's options in order. Ten take two rows (<see cref="RadialMenu.RowMax"/>): the first holds what digs, with Dig in its middle
+    /// (straight out from the tool, the default), the second the fills (the slope and the three materials) and the Creative bore. A mode is its value, a material
     /// <see cref="MaterialBase"/> plus its place in <see cref="Order"/>.
     /// </summary>
     private static readonly int[] Layout =
     [
         (int)DrillMode.Survey, (int)DrillMode.Bench, (int)DrillMode.Dig, (int)DrillMode.Flatten, (int)DrillMode.Clean,
-        (int)DrillMode.Slope, MaterialBase + 0, MaterialBase + 1, MaterialBase + 2,
+        (int)DrillMode.Slope, MaterialBase + 0, MaterialBase + 1, MaterialBase + 2, (int)DrillMode.Bore,
     ];
 
     private const int MaterialBase = 100;
@@ -147,6 +148,10 @@ public sealed class SandboxSculptWheel : IToolOptions
                 ImDrawListExtensions.AddRectFilled(dl, P(-0.9f, -0.6f), P(-0.3f, 0.8f), col, 0f, ImDrawFlags.None);
                 ImDrawListExtensions.AddRectFilled(dl, P(-0.3f, 0.0f), P(0.3f, 0.8f), col, 0f, ImDrawFlags.None);
                 ImDrawListExtensions.AddRectFilled(dl, P(0.3f, 0.5f), P(0.9f, 0.8f), col, 0f, ImDrawFlags.None);
+                return;
+            case (int)DrillMode.Bore: // ground with a round tunnel mouth
+                ImDrawListExtensions.AddRectFilled(dl, P(-0.9f, -0.7f), P(0.9f, 0.8f), col, 0.05f * r, ImDrawFlags.None);
+                ImDrawListExtensions.AddCircleFilled(dl, P(0f, 0.15f), 0.48f * r, bg, 16);
                 return;
         }
         switch ((GroundKind)icon)

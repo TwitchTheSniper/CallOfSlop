@@ -147,6 +147,8 @@ public static unsafe partial class Program
             return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
         if (args.Any(a => a.Equals("--flood-check", StringComparison.OrdinalIgnoreCase)))
             return FloodCheck.Run(args); // headless: a trench dug from a lake floods, a pit beside it stays dry, a dam dries the trench (Source/Planets/FloodCheck.cs)
+        if (args.Any(a => a.Equals("--bore-check", StringComparison.OrdinalIgnoreCase)))
+            return BoreCheck.Run(args); // headless: bores (a shaft, declines held and not, a tunnel over a seam) and bedrock against ore (Source/Planets/BoreCheck.cs)
         if (args.Any(a => a.Equals("--check-planetoid", StringComparison.OrdinalIgnoreCase)))
             return PlanetCli.Run(args); // for world makers: a planetoid map's heights, slopes, timing and a picture of its ground (docs/planets/PLANETS.md)
         if (args.Any(a => a.Equals("--map-ops", StringComparison.OrdinalIgnoreCase)))

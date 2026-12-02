@@ -101,6 +101,23 @@ public enum DigKind : byte
     /// of the ops that made them. Never asked for: the ground writes it itself (<see cref="IDigGround.State"/>).
     /// </summary>
     PitBlock,
+
+    /// <summary>
+    /// A bore (protocol 560; <see cref="GroundBore"/>, docs/sandbox/TERRAIN-DIGGING.md "Bores"): a round cut of the radius along the straight
+    /// line <see cref="DigOp.At"/> to <see cref="DigOp.To"/>, any way at all (down: a shaft; sloped: a decline; level: a tunnel), its ends
+    /// round, at most <see cref="GroundBore.MaxLength"/> long. A roof thinner than <see cref="TerrainEdits.MinRoof"/> over it falls in, as
+    /// over a scoop. Cuts only. Carries <see cref="DigOp.ToBytes"/> more, as a grade does.
+    /// </summary>
+    Bore,
+
+    /// <summary>The same with a flat floor (<see cref="GroundBore.FloorDrop"/> of the radius under its line, for wheels).</summary>
+    BoreFlat,
+
+    /// <summary>The same, held (lined or supported): its roof stands, however thin (a portal in a hillside, a shaft's collar).</summary>
+    BoreHeld,
+
+    /// <summary>Held and flat floored.</summary>
+    BoreHeldFlat,
 }
 
 /// <summary>What ground is made of, as digging sees it (<see cref="DigKind.FillDirt"/> + this is the fill of it).</summary>
@@ -468,6 +485,8 @@ public sealed partial class TerrainEdits : IDigGround
             return 0;
         if (op.Kind == DigKind.BenchCut)
             return Logged(ApplyBench(in op), in op);
+        if (GroundShape.IsBore(op.Kind))
+            return Logged(ApplyBore(in op), in op);
         if (GroundShape.IsShape(op.Kind))
             return Logged(ApplyShape(in op), in op);
         var r = op.Radius;
@@ -608,6 +627,8 @@ public sealed partial class TerrainEdits : IDigGround
             return 0;
         if (op.Kind == DigKind.PitBlock)
             return 0;
+        if (GroundShape.IsBore(op.Kind))
+            return MeasureBore(in op, surfaceGives, stoneDepth, byKind);
         if (GroundShape.IsShape(op.Kind) || op.Kind == DigKind.BenchCut)
             return MeasureShape(in op, surfaceGives, stoneDepth, byKind, out _);
         var vs = op.Kind == DigKind.Crater ? CraterDepth : 1f;

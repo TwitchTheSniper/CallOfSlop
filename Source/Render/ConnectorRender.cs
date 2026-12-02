@@ -23,6 +23,9 @@ public static class ConnectorRender
     public static bool ShapeOn, ShapeOk;
     public static Vector3 ShapeA, ShapeB, ShapeUp = Vector3.UnitY;
     public static float ShapeRadius;
+
+    /// <summary>The outline is a bore's (the drill's Bore mode): rings across its line at each end and four lines along it.</summary>
+    public static bool ShapeBore;
     public static Vector3 PreviewA, PreviewB;
     public static ConnectorKind PreviewKind;
     public static byte PreviewSize;
@@ -281,6 +284,11 @@ public static class ConnectorRender
     private static void DrawShape(Renderer gfx)
     {
         var colour = ShapeOk ? new Vector3(0.95f, 0.8f, 0.35f) : new Vector3(1f, 0.3f, 0.25f);
+        if (ShapeBore)
+        {
+            DrawBore(gfx, colour);
+            return;
+        }
         var up = ShapeUp.LengthSquared() > 1e-6f ? Vector3.Normalize(ShapeUp) : Vector3.UnitY;
         var lift = up * 0.05f;
         var any = MathF.Abs(up.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
@@ -309,5 +317,34 @@ public static class ConnectorRender
         RouteRender.Line(gfx, ShapeA + lift + side, ShapeB + lift + side, colour, 0.8f, 0.03f);
         RouteRender.Line(gfx, ShapeA + lift - side, ShapeB + lift - side, colour, 0.8f, 0.03f);
         RouteRender.Line(gfx, ShapeA + lift, ShapeB + lift, colour, 0.5f, 0.015f);
+    }
+
+    /// <summary>A bore's outline: a ring across its line at each end, four lines along its round and its middle line.</summary>
+    private static void DrawBore(Renderer gfx, Vector3 colour)
+    {
+        var along = ShapeB - ShapeA;
+        var d = along.LengthSquared() > 1e-6f ? Vector3.Normalize(along) : (ShapeUp.LengthSquared() > 1e-6f ? Vector3.Normalize(ShapeUp) : Vector3.UnitY);
+        var any = MathF.Abs(d.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        var u = Vector3.Normalize(Vector3.Cross(d, any));
+        var v = Vector3.Cross(d, u);
+        const int Pieces = 24;
+        for (var end = 0; end < 2; end++)
+        {
+            var c = end == 0 ? ShapeA : ShapeB;
+            var prev = c + u * ShapeRadius;
+            for (var i = 1; i <= Pieces; i++)
+            {
+                var t = i * (MathF.Tau / Pieces);
+                var p = c + (u * MathF.Cos(t) + v * MathF.Sin(t)) * ShapeRadius;
+                RouteRender.Line(gfx, prev, p, colour, 0.8f, 0.025f);
+                prev = p;
+            }
+        }
+        for (var k = 0; k < 4; k++)
+        {
+            var off = (k switch { 0 => u, 1 => v, 2 => -u, _ => -v }) * ShapeRadius;
+            RouteRender.Line(gfx, ShapeA + off, ShapeB + off, colour, 0.8f, 0.025f);
+        }
+        RouteRender.Line(gfx, ShapeA, ShapeB, colour, 0.5f, 0.015f);
     }
 }

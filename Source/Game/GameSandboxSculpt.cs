@@ -24,12 +24,17 @@ public sealed partial class Game
     public void SandboxSculpt(DigKind kind, Vector3 at) => SandboxSculpt(kind, at, at);
 
     /// <summary>The same with a far end: a grade (Flatten: the same point; Fill slope: the ramp's other end). Protocol 215.</summary>
-    public void SandboxSculpt(DigKind kind, Vector3 at, Vector3 to)
+    public void SandboxSculpt(DigKind kind, Vector3 at, Vector3 to) => SandboxSculpt(kind, at, to, 0);
+
+    /// <summary>The same with a radius: a bore (Creative only; protocol 560), its radius in centimetres after its far end.</summary>
+    public void SandboxSculpt(DigKind kind, Vector3 at, Vector3 to, float radius)
     {
         var w = SbW;
         w.Begin(Msg.CAct).U8((byte)CActKind.Sculpt).U8((byte)kind).Vec(at);
-        if (GroundShape.IsGrade(kind))
+        if (GroundShape.ActHasTo(kind))
             w.Vec(to);
+        if (GroundShape.IsBore(kind))
+            w.U16((ushort)Math.Clamp(MathF.Round(radius * 100f), 0, ushort.MaxValue));
         SandboxSendBuilt(w);
     }
 
@@ -56,23 +61,33 @@ public sealed partial class Game
             return null;
         var at = r.Vec();
         var to = at;
-        if (GroundShape.IsGrade(kind))
+        if (GroundShape.ActHasTo(kind))
         {
             if (!r.Has(DigOp.ToBytes))
                 return null;
             to = r.Vec();
+        }
+        var boreRadius = 0f;
+        if (GroundShape.IsBore(kind))
+        {
+            if (!r.Has(2))
+                return null;
+            boreRadius = r.U16() / 100f;
         }
         ref var h = ref SandboxHands.Hand(p.Id);
         if (h.Seated)
             return "get out of the seat first";
         if (h.Tool != ConstructTool.GroundDrill)
             return "take out the ground drill (the tool wheel) to dig";
-        if (kind != DigKind.Scoop && !GroundShape.Adds(kind) || !float.IsFinite(at.X + at.Y + at.Z + to.X + to.Y + to.Z))
+        if (kind != DigKind.Scoop && !GroundShape.Adds(kind) && !GroundShape.IsBore(kind) || !float.IsFinite(at.X + at.Y + at.Z + to.X + to.Y + to.Z))
             return null;
         if (SculptRefusal() is { } off)
             return off;
+        if (GroundShape.IsBore(kind) && !SandboxInfiniteParts)
+            return "the Bore mode is for Creative worlds";
         var table = DiggingTable.Current;
-        if (SegmentDistance(at, to, eye) > table.Reach * ShellFrames.ScaleOf(p) + 0.75f) // (a robot shell's frame reaches as far as its size)
+        var bore = GroundShape.IsBore(kind);
+        if ((bore ? Vector3.Distance(at, eye) - GroundBore.MaxLength : SegmentDistance(at, to, eye)) > table.Reach * ShellFrames.ScaleOf(p) + 0.75f) // (a robot shell's frame reaches as far as its size; a Creative bore starts within a bore's length of reach, so a shaft goes on from where the last ended)
             return "too far away";
         if (Vector3.Distance(at, to) > GroundShape.MaxLength)
             return $"too long: a slope is at most {GroundShape.MaxLength:0} m";
@@ -92,6 +107,8 @@ public sealed partial class Game
             ShellDrillTap(p, at, now); // (a drill arm's hole is as deep as a Drill Module's: below it, the arm only taps the ore, GameShellHopper.cs)
             return null;
         }
+        if (GroundShape.IsBore(kind))
+            return SculptBore(p, table, inv, new DigOp(kind, at, boreRadius, To: to).Quantised);
         if (GroundShape.IsShape(kind))
             return SculptShape(table, e, inv, new DigOp(kind, at, GroundShape.IsGrade(kind) ? table.ShapeRadius : table.CleanRadius, To: to).Quantised);
         var op = new DigOp(kind, at, SculptRadius(table, p.Id, SandboxHands.InfiniteParts)).Quantised;
@@ -131,7 +148,7 @@ public sealed partial class Game
         // An ore body in the scoop (ResourceBodies.cs): its share is ore at its grade, the rest the ground's own material.
         var ore = default(OreTake);
         var field = World.Map.Resources;
-        var hasOre = field != null && field.OreCut(op.At, op.Radius, out ore);
+        var hasOre = field != null && (GroundShape.IsBore(op.Kind) ? field.OreCutBore(op.At, op.To, op.Radius, out ore) : field.OreCut(op.At, op.Radius, out ore));
         var share = hasOre ? ore.Share : 0f;
         if (!inv.Infinite)
         {
@@ -159,6 +176,16 @@ public sealed partial class Game
             SandboxHands.MaterialToNetwork(Constructs, p.Id, p.Eye, ore.Material, whole, SandboxNow);
         }
         return null;
+    }
+
+    /// <summary>The Bore mode (Creative only, to try <see cref="DigKind.Bore"/> by hand): measured and carried off as a scoop is, ore included.</summary>
+    private string? SculptBore(Player p, DiggingTable table, CallOfSlop.SandboxInventory inv, in DigOp op)
+    {
+        if (!GroundBore.Fits(in op))
+            return $"a bore is {GroundBore.MinRadius:0.##} to {GroundBore.MaxRadius:0} m round and at most {GroundBore.MaxLength:0} m long";
+        Span<float> volume = stackalloc float[(int)GroundKind.COUNT];
+        var total = GroundHardness.Measure(DigGround!, in op, table, volume, 0, out _); // (fills Loose for SculptDig's hardness)
+        return SculptDig(p, table, inv, in op, total, volume);
     }
 
     private string? SculptFill(DiggingTable table, IDigGround e, CallOfSlop.SandboxInventory inv, in DigOp op, float total, ReadOnlySpan<float> volume)
