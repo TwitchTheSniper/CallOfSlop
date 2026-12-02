@@ -267,14 +267,25 @@ piece kind to the game parts it may be, each with its file under `Constructs/Par
 `tools/ship-designer/ShipDesigner.Web.csproj`). A kind in the table keeps its name, palette group and placing; only its route changes: the
 game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
 the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
-Brief B adds the rooms' furniture (below); the table grows in brief C (/mnt/project-files/ship-designer-parts/BRIEFS.md).
+Brief C's skin systems (2026-12-02): Floodlight S, M, L (Floodlight, Medium, Large), Tow eye and Tow hitch, Docking clamp S, M, L and
+Capital, Magnetic lock (Lock or Lock Medium), Hull grapple, Breaching cutter, Ammo socket, Shell magazine (Large or Medium) and Ammo hoist
+(Medium or Large 8 m). Brief B adds the rooms' furniture (below).
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
   nearest square turn. Welded to the hull band it stands over, as every piece is (the band and the room's shell are one body).
 - **On the skin.** The part stands square to the ship on a designer-drawn pad (`DesignRealParts.Pad`) from the curved skin up to a flat
   top; the pad is the piece's element, the part an element of its own welded to it. Past 15 degrees between the skin and the square turn
-  the checks warn and the build logs the pad's depth.
+  the checks warn and the build logs the pad's depth. A row's `Out` names the part's own axis that points out of the skin: `+y` stands on
+  the pad, `-y` hangs from it (the grapple and the cutter grip out of their -y), `-x` lies along the ship's up (a hoist's trunk). An
+  `Inside` row has no pad: the part goes under the skin, its face towards the skin 3 cm under the skin's lowest point over its footprint,
+  and the piece's element is the part, as in a room (the magazines, hoists and the ammo socket). `DesignRealParts.Stand` is the one place
+  that works this out, for the page's drawing and the game's build alike.
+- **Systems.** A floodlight is on the helm's lights switch and takes the piece's beam colour and aim as its own settings: the Floodlight
+  parts are spots out of their lens (S 30 m in a 30 degree half cone, M 60 m in 24, L 160 m in 18) with Aim up and Aim round settings
+  (`ConstructLamps.Aimed`; the settings use `CfgKey.Pitch` and `TargetHeading`, the enum being full). A grapple or cutter is on the helm's
+  hook key. A Shell magazine that feeds a module socket still holds that socket's hidden store (`SocketMagazines`); the magazine part
+  itself comes empty.
 - **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
   always 1, and an old design's Size is put back to 1 on load.
 - **Mirror and Pair.** A copy is the part turned. A part that isn't the same across its own x (details aside: `DesignRealParts.Symmetric`)

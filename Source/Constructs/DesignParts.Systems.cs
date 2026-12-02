@@ -7,15 +7,11 @@ namespace CallOfSlop;
 /// Design parts, the fixed systems (DesignParts.cs has the map of the files; the plan's package G, Karl's step 5): each a design element
 /// worked by the game's own code for that system, from the designer's own drawing and numbers, never a catalogue part.
 /// <list type="bullet">
-/// <item>Tow eye and tow hitch: a hitch (PartRole.Hitch) whose coupling point (<see cref="ConstructPartDef.HitchAt"/>) is the drawn eye's
-/// loop or ball; F with the attach tool couples it as any hitch (ConstructEdits.Hitch, ConstructLinks.CanCouple).</item>
-/// <item>Floodlights S, M and L: a lamp (the Floodlight part's) shining from the drawn lens along the designer's pitch and yaw, a spot of
-/// its size's cone, its reach the drawn range capped at <see cref="ConstructLamps.MaxRange"/>, its colour the designer's beam. All of a
-/// design's lamps are wired from one hidden latched switch at the helm (<c>lights</c>), which starts on.</item>
-/// <item>Docking clamps S to Capital and the magnetic lock: the game's clamp or lock (a cargo logic part with a "dock" block), its catch box
-/// (the part's own size) standing out of the skin over the drawn pad; F works it as any clamp (on: it holds what settles in its box).</item>
-/// <item>Hull grapple and breaching cutter: the game's grapple and cutter (lamp parts with a "breach" block), gripping or cutting out of the
-/// skin; worked by the helm's hook key (G) through a hidden Input Reader and a Toggle (each press grips or lets go).</item>
+/// <item>Floodlights S, M and L, tow eye and hitch, docking clamps S to Capital, magnetic locks, the hull grapple and the breaching cutter: the
+/// game's own parts (Ship Designer brief C, 2026-12-02: DesignRealParts, DesignParts.Real.cs), each on a pad on the skin. The floodlights
+/// are wired from one hidden latched switch at the helm (<c>lights</c>), which starts on, and keep the designer's colour and aim as their own
+/// settings (ConstructLamps.Aimed); the grapples and cutters are worked by the helm's hook key (G) through a hidden Input Reader and a
+/// Toggle (each press grips or lets go). F works a clamp or a lock and a tow tool couples a hitch, as on any build.</item>
 /// <item>Weapon mounts: the mount and its fitted weapon are two elements, split from the designer's own drawing
 /// (<see cref="PieceWeapons.Split"/>); the weapon is the game's gun for it (<see cref="PieceWeapons.GamePart"/>: its damage, rate, rounds and
 /// sound), its muzzle at the drawn barrel's tip and its bore along the drawn barrel, an ammo box (hidden, full as a spawned ship's are)
@@ -40,15 +36,6 @@ public static partial class DesignParts
     public const float LogicKg = 5f; // a hidden director, switch, reader or toggle
     public const float AmmoKg = 15f; // a gun's hidden ammo box (the Ammo Box's)
     public const float RelayStep = 7f; // m between a long wire's hidden relays (under ConstructBuild.WireReach, 8)
-    public const float SpotCone = 30f; // degrees: a floodlight S's half angle; an M's 0.8 of it, an L's 0.6 (a bigger reflector throws a tighter beam)
-
-    private static readonly Dictionary<string, string> DockParts = new(StringComparer.Ordinal)
-    {
-        ["Docking clamp S"] = "Docking Clamp", ["Docking clamp M"] = "Docking Clamp Medium", ["Docking clamp L"] = "Docking Clamp Large",
-        ["Docking clamp Capital"] = "Docking Clamp Capital", ["Magnetic lock"] = "Magnetic Lock",
-    };
-
-    private static readonly Dictionary<string, string> BreachParts = new(StringComparer.Ordinal) { ["Hull grapple"] = "Hull Grapple", ["Breaching cutter"] = "Breaching Cutter" };
 
     /// <summary>
     /// The systems' own elements past their pieces: a hidden Fire Director per Gunner seat (else the helm's), wired from its seat into the
@@ -156,20 +143,9 @@ public static partial class DesignParts
     {
         foreach (var m in PieceWeapons.Mounts)
             k.Piece(m.Name, Mount);
-        foreach (var f in DesignFittings.Floods)
-            k.Piece(f.Name, Flood);
-        k.Piece("Tow eye", Tow);
-        k.Piece("Tow hitch", Tow);
-        foreach (var name in DockParts.Keys)
-            k.Piece(name, Dock);
-        foreach (var name in BreachParts.Keys)
-            k.Piece(name, Breach);
+        // (floodlights, tow points, clamps, locks, the grapple and the cutter are the game's own parts: DesignRealParts, DesignParts.Real.cs)
         k.Fn("gun", GunStart, GunFinish);
         k.Fn("ammo", _ => Bare("Ammo Box"));
-        k.Fn("lamp", e => Bare(DesignFittings.FloodOf(e.Name)!.Part), LampFinish);
-        k.Fn("hitch", e => Bare(e.Name == "Tow hitch" ? "Tow Hitch" : "Tow Eye"), (e, d) => d.HitchAt = e.ThrustAt);
-        k.Fn("dock", e => Bare(DockParts[e.Name]), DockFinish);
-        k.Fn("breach", e => Bare(BreachParts[e.Name]));
         k.Fn("director", _ => Bare("Fire Director"));
         k.Fn("switch", _ => SwitchStart());
         k.Fn("reader", _ => ReaderStart());
@@ -340,66 +316,6 @@ public static partial class DesignParts
     private static void GunFinish(Element e, ConstructPartDef d) => d.GunMuzzle = e.ThrustAt;
 
     // ---- Floodlights, tow points, clamps, grapples ------------------------------------------------------------------------
-
-    private static void Flood(in PieceAt a)
-    {
-        if (DesignFittings.Beam(a.P, a.W) is not { } b)
-            return;
-        var e = a.E;
-        e.Fn = "lamp";
-        e.ThrustAt = V(b.At);
-        e.Exhaust = Vector3.Normalize(V(b.Dir));
-        e.Force = (float)Math.Min(b.Range, ConstructLamps.MaxRange);
-        e.Role = a.P.Beam;
-    }
-
-    private static void LampFinish(Element e, ConstructPartDef d)
-    {
-        var colour = int.TryParse(e.Role.AsSpan(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var c) ? c : 0xfff4d0;
-        d.Config = [.. d.Config.Select(x => x.Id == CfgKey.Colour ? x.Copy(dflt: colour) : x)];
-        var size = Array.FindIndex(DesignFittings.Floods, f => f.Name == e.Name);
-        d.LightCone = SpotCone * (size switch { 1 => 0.8f, 2 => 0.6f, _ => 1f });
-        d.LightDir = Vector3.Normalize(e.Exhaust);
-        d.LightAt = e.ThrustAt;
-        d.LightRange = Math.Clamp(e.Force, ConstructLamps.Range, ConstructLamps.MaxRange);
-    }
-
-    private static void Tow(in PieceAt a)
-    {
-        a.E.Fn = "hitch";
-        a.E.ThrustAt = a.O + a.Y * (float)(DesignFittings.TowHeight(a.P.Kind) * a.S); // (the eye's loop or the ball, out of the skin)
-    }
-
-    private static void Dock(in PieceAt a)
-    {
-        var e = a.E;
-        e.Fn = "dock";
-        e.Rot = Facing(a.Z, a.Y); // (its part's +y out of the skin: the catch box stands there)
-        var top = 0f;
-        for (var i = 0; i + 2 < (e.Mesh?.Pos.Count ?? 0); i += 3)
-            top = MathF.Max(top, Vector3.Dot(new Vector3(e.Mesh!.Pos[i], e.Mesh.Pos[i + 1], e.Mesh.Pos[i + 2]) - a.O, Vector3.Normalize(a.Y)));
-        e.ThrustAt = a.O + Vector3.Normalize(a.Y) * top; // (the pad's face, the middle of the ring)
-    }
-
-    private static void DockFinish(Element e, ConstructPartDef d)
-    {
-        // The catch box the part's own size, standing on the pad's face (its part frame: +y out of the skin).
-        var size = d.Config.FirstOrDefault(x => x.Id == CfgKey.SizeY)?.Default ?? ConstructCargo.DefaultSize.Y;
-        var at = e.ThrustAt + new Vector3(0, size * 0.5f, 0);
-        d.Config = [.. d.Config.Select(x => x.Id switch
-        {
-            CfgKey.AtX => x.Copy(dflt: Math.Clamp(at.X, x.Min, x.Max)),
-            CfgKey.AtY => x.Copy(dflt: Math.Clamp(at.Y, x.Min, x.Max)),
-            CfgKey.AtZ => x.Copy(dflt: Math.Clamp(at.Z, x.Min, x.Max)),
-            _ => x,
-        })];
-    }
-
-    private static void Breach(in PieceAt a)
-    {
-        a.E.Fn = "breach";
-        a.E.Rot = Facing(a.Z, -a.Y); // (a breach part grips or cuts out of its face, its part's -y: out of the skin)
-    }
 
     private static ConstructPartDef SwitchStart()
     {

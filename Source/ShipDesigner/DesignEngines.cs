@@ -193,7 +193,19 @@ public static class DesignEngines
             if (o["boxes"] is JsonArray boxes)
                 foreach (var b in boxes.OfType<JsonObject>())
                 {
-                    if ((bool?)b["hidden"] == true || b["min"] is not JsonArray mn || b["max"] is not JsonArray mx || mn.Count != 3 || mx.Count != 3)
+                    if ((bool?)b["hidden"] == true)
+                        continue;
+                    if (b["min"] is not JsonArray mn || b["max"] is not JsonArray mx)
+                    {
+                        // (a box by its "size" about "at", the game's other form: a Tow Eye's)
+                        if (b["size"] is not JsonArray sz || sz.Count != 3)
+                            continue;
+                        var at = b["at"] as JsonArray;
+                        double A(int i) => at is { Count: 3 } ? ShipDesign.F(at[i], 0) : 0;
+                        mn = [A(0) - ShipDesign.F(sz[0], 0) / 2, A(1) - ShipDesign.F(sz[1], 0) / 2, A(2) - ShipDesign.F(sz[2], 0) / 2];
+                        mx = [A(0) + ShipDesign.F(sz[0], 0) / 2, A(1) + ShipDesign.F(sz[1], 0) / 2, A(2) + ShipDesign.F(sz[2], 0) / 2];
+                    }
+                    if (mn.Count != 3 || mx.Count != 3)
                         continue;
                     if (p.Boxes.Count >= MaxBoxes)
                         break;
