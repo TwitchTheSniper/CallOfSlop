@@ -52,6 +52,7 @@ public sealed partial class Ui
     /// <summary>What the open dialog is (with <see cref="_sdFileOpen"/>): 0 the design file's text, 1 Load (a list of saved designs), 2 Save as (a name).</summary>
     private int _sdDlgKind;
     private ImInputString? _sdSaveName;
+    private List<ShipDesignStore.Listed>? _sdSaved; // the Load list, read once when Load is pressed
     private ImInputString? _sdFileText;
     private string _sdFileMsg = "";
 
@@ -833,6 +834,7 @@ public sealed partial class Ui
         if (ImGui.Button("Load##sdloadbtn"u8))
         {
             _sdDlgKind = 1;
+            _sdSaved = ShipDesignStore.List();
             _sdFileMsg = "";
             _sdFileOpen = true;
         }
@@ -982,7 +984,7 @@ public sealed partial class Ui
                 if (ImGui.BeginChild("##sdlist"u8, new float2(avail.X, avail.Y - 36 * _scale)))
                 {
                     var n = 0;
-                    foreach (var d in ShipDesignStore.List())
+                    foreach (var d in _sdSaved ?? [])
                     {
                         if (d.Current)
                             continue; // the working copy (shipdesign.json) is what is open already
@@ -1013,7 +1015,9 @@ public sealed partial class Ui
                 if (ImGui.Button("Save##sdsaveok"u8) || enter)
                 {
                     var nm = ImGuiSafe.Text(_sdSaveName!).Trim();
-                    if (nm.Length > 0)
+                    if (nm.Length is 0 or > 60)
+                        _sdFileMsg = "A name is 1 to 60 characters.";
+                    else
                     {
                         SaveDesignAs(nm);
                         _sdFileOpen = false;
