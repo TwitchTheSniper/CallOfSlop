@@ -118,6 +118,7 @@ public sealed partial class TerrainEdits
                         _spans[c] = new float[n * 2];
                     s[..(n * 2)].CopyTo(_spans[c]);
                     _count[c] = n;
+                    LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
                     _fillKind[c] = fk;
                     _fillLo[c] = flo;
                     Highest = MathF.Max(Highest, s[n * 2 - 1]);

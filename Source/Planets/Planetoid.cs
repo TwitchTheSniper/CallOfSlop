@@ -1708,12 +1708,13 @@ public sealed partial class Planetoid
         var dir = rel / d;
         if (Crust > 0 && d - (float)Radius < Inner)
             return Inner - (d - (float)Radius); // in the cavity: how far from its walls, the inside of the crust (gravity holds things to them)
-        if (Dug is { } e && e.TryColumn(dir.X, dir.Y, dir.Z, out var spans, out var top))
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        if (Dug is { } e && e.TrySkin(dir.X, dir.Y, dir.Z, skin, out var spans))
         {
-            // Dug ground: over the span the point is in (negative, inside it), else over the highest span below it (whose
-            // top slopes: GroundTops).
+            // Dug ground: over the span the point is in (negative, inside it), else over the highest span below it (every
+            // end slopes: GroundSkin).
             var a = d - (float)Radius;
-            return a - GroundTops.GroundBelow(spans, a, top);
+            return a - TerrainEdits.GroundBelow(spans, a);
         }
         return d - SurfaceRadius(dir, out _);
     }
@@ -1758,8 +1759,9 @@ public sealed partial class Planetoid
         var dir = d > 1e-3f ? rel / d : Vector3.UnitY;
         if (Crust > 0 && d - (float)Radius < Inner)
             return Center + dir * (float)InnerRadius; // the cavity: its wall straight "under" (outwards)
-        if (Dug is { } e && e.TryColumn(dir.X, dir.Y, dir.Z, out var spans, out var top))
-            return Center + dir * ((float)Radius + GroundTops.GroundBelow(spans, d - (float)Radius, top));
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        if (Dug is { } e && e.TrySkin(dir.X, dir.Y, dir.Z, skin, out var spans))
+            return Center + dir * ((float)Radius + TerrainEdits.GroundBelow(spans, d - (float)Radius));
         return Center + dir * SurfaceRadius(dir, out _);
     }
 
