@@ -13,8 +13,12 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Game
 {
-    /// <summary>Craters bigger than this (m) leave no rubble: two measures of their lens would cost a tick too much (a bomb's 60 m crater).</summary>
-    public const float RubbleMaxCrater = 12f;
+    /// <summary>Craters bigger than this (m) leave no rubble: the measures of their lens would cost a tick too much (a bomb's 60 m crater).</summary>
+    public const float RubbleMaxCrater = 8f;
+
+    /// <summary>The rubble lens is at most this many crater radii across (its ball's radius), and is sized in at most this many measures.</summary>
+    private const float RubbleMaxSpread = 1.6f;
+    private const int RubbleMeasures = 3;
 
     /// <summary>Less rubble than this (m3) isn't laid.</summary>
     public const float MinRubble = 0.05f;
@@ -27,7 +31,7 @@ public sealed partial class Game
 
     /// <summary>Rubble lenses laid, and their cubic metres (the perf window, a check).</summary>
     public int RubbleLaid;
-    public float RubbleVolume;
+    public float RubbleVolume, RubbleWorstMs;
 
     /// <summary>
     /// Server: a blast's crater of <paramref name="radius"/> at <paramref name="at"/>, then <paramref name="share"/> of the stone it broke laid back
@@ -53,26 +57,35 @@ public sealed partial class Game
 
     /// <summary>
     /// A lens of loose stone of about <paramref name="volume"/> m3 in <paramref name="crater"/>'s floor: a fill ball sunk half its radius under
-    /// the floor, sized from a flat floor's cap and corrected once by measuring (two measures, bounded by <see cref="RubbleMaxCrater"/>).
+    /// the floor, sized from a flat floor's cap and corrected by measuring (at most <see cref="RubbleMeasures"/>, bounded by <see cref="RubbleMaxCrater"/>).
     /// </summary>
     private void LayRubble(IDigGround g, in DigOp crater, float volume)
     {
+        var t0 = SelfTest.ThreadCpu.NowMs(); // (the thread's own CPU, less one-off JIT: a check on a busy box isn't the tick's cost)
+        var j0 = System.Runtime.JitInfo.GetCompilationTime(true);
         var t = DiggingTable.Current;
         var down = -GravityFrames.UpAt(crater.At); // (a planetoid's: towards its centre)
         var floor = crater.At + down * (crater.Radius * TerrainEdits.CraterDepth);
-        // A cap of height (1 - k) r on a ball of radius r holds pi h^2 (3r - h) / 3: with k = 0.5, 0.654 r^3.
+        // A cap of height (1 - k) r on a ball of radius r holds pi h^2 (3r - h) / 3: with k = 0.5, 0.654 r^3 over a flat floor.
         var h = 1 - RubbleSink;
         var perCube = MathF.PI * h * h * (3 - h) / 3;
-        var rf = Math.Clamp(MathF.Cbrt(volume / perCube), 0.3f, crater.Radius * 1.2f);
+        var most = crater.Radius * RubbleMaxSpread;
+        var rf = Math.Clamp(MathF.Cbrt(volume / perCube), 0.3f, most);
         Span<float> vol = stackalloc float[(int)GroundKind.COUNT];
-        var op = new DigOp(DigKind.FillStone, floor + down * (RubbleSink * rf), rf).Quantised;
-        var got = g.Measure(in op, t.Ground, t.StoneDepth, vol);
-        if (got > 1e-3f && MathF.Abs(got - volume) > volume * 0.15f)
+        var op = default(DigOp);
+        var got = 0f;
+        for (var pass = 0; pass < RubbleMeasures; pass++)
         {
-            rf = Math.Clamp(rf * MathF.Cbrt(volume / got), 0.3f, crater.Radius * 1.2f); // (the bowl's walls rise round the floor: the cap holds less than on the flat)
             op = new DigOp(DigKind.FillStone, floor + down * (RubbleSink * rf), rf).Quantised;
             got = g.Measure(in op, t.Ground, t.StoneDepth, vol);
+            if (got <= 1e-3f || MathF.Abs(got - volume) <= volume * 0.1f || pass == RubbleMeasures - 1)
+                break;
+            var next = Math.Clamp(rf * MathF.Cbrt(volume / got), 0.3f, most); // (the bowl's walls rise round the floor: the cap holds less than on the flat)
+            if (MathF.Abs(next - rf) < 0.05f)
+                break;
+            rf = next;
         }
+        RubbleWorstMs = MathF.Max(RubbleWorstMs, (float)(SelfTest.ThreadCpu.NowMs() - t0 - (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMilliseconds));
         if (got < MinRubble)
             return;
         if (FillBuries(g, in op) is { } why)

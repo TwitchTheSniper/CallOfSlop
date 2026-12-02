@@ -254,6 +254,8 @@ public static unsafe partial class Program
             SavePaths.Init(args);
             return PlanCheck.Cli(planCheck, args); // a ship's build tree checked against a works headless (subassembly flow redesign, step 1)
         }
+        if (args.Any(a => a.Equals("--blast-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.BlastCheck.Cli(args); // hard rock and drill and blast headless: hardness down a line, a blast's rubble, Blast Charges, a joined client (GameSandboxBlasting.cs)
         if (args.Any(a => a.Equals("--trench-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.TrenchCheck.Cli(args); // a trencher rig dragged through the ground headless: bench cuts, ore, spoil, the hold, its cost (ConstructCutters.cs)
         if (args.Any(a => a.Equals("--wheel-check", StringComparison.OrdinalIgnoreCase)))

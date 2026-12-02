@@ -23,6 +23,25 @@ public sealed partial class Game
     private bool _pitNumbersDirty;
     private double _pitSentAt = double.NegativeInfinity;
     private readonly double[] _benchAt = new double[256];
+    private readonly float[] _benchHard = [.. Enumerable.Repeat(1f, 256)]; // (how hard each player's last strip was: the next waits as many times the rate)
+
+    /// <summary>
+    /// Both sides: how hard the Bench mode's strip <paramref name="op"/> is against dirt, ore included, at least 1 (hard rock, GroundHardness.cs):
+    /// the server waits this many times the rate after it, and the client paces itself the same.
+    /// </summary>
+    public float BenchHardness(in DigOp op)
+    {
+        if (DigGround is not { } e)
+            return 1;
+        var table = DiggingTable.Current;
+        Span<float> volume = stackalloc float[(int)GroundKind.COUNT];
+        if (GroundHardness.Measure(e, in op, table, volume, 0, out var hard) <= 0.01f)
+            return 1;
+        var floor = PitPlan.HeightOf(op.At);
+        if (World.Map.Resources is { } field && field.OreCutBox(op.At, PitPlan.AtHeight(op.To, floor), op.Radius, PitPlan.HeightOf(op.To) - floor, out var ore))
+            hard = GroundHardness.Of(table, volume, e.Loose, ore.Share, op.At);
+        return Math.Clamp(hard, 1, 1 + MaxSculptDebt);
+    }
 
     // ---- Client (or the host itself): the asks
 
@@ -126,8 +145,8 @@ public sealed partial class Game
             return off;
         if (!float.IsFinite(at.X + at.Y + at.Z) || Vector3.Distance(at, eye) > table.Reach * ShellFrames.ScaleOf(p) + 0.75f)
             return "too far away";
-        if (now - _benchAt[p.Id] < table.BenchSeconds * 0.7 && now >= _benchAt[p.Id])
-            return null; // (faster than the rate: a client keeps it, and bunched packets are let through at 70%)
+        if (now - _benchAt[p.Id] < table.BenchSeconds * 0.7 * _benchHard[p.Id] && now >= _benchAt[p.Id])
+            return null; // (faster than the rate: a client keeps it, and bunched packets are let through at 70%; a strip in hard rock waits longer)
         _benchAt[p.Id] = now;
         var e = DigGround!;
         if (e.Ops.Count >= table.LogCap)
@@ -139,7 +158,7 @@ public sealed partial class Game
         if (PitPlanSet.BenchStrip(in set.Plans[i], at, table.BenchStrip, table.BenchLayer, out var op) is { } why)
             return why;
         Span<float> volume = stackalloc float[(int)GroundKind.COUNT];
-        var total = e.Measure(in op, table.Ground, table.StoneDepth, volume);
+        var total = GroundHardness.Measure(e, in op, table, volume, 0, out _);
         if (total <= 0.01f)
             return "nothing left to cut in this strip";
         var ore = default(OreTake);
@@ -147,6 +166,7 @@ public sealed partial class Game
         var floor = PitPlan.HeightOf(op.At);
         var hasOre = field != null && field.OreCutBox(op.At, PitPlan.AtHeight(op.To, floor), op.Radius, PitPlan.HeightOf(op.To) - floor, out ore);
         var share = hasOre ? ore.Share : 0f;
+        _benchHard[p.Id] = Math.Clamp(GroundHardness.Of(table, volume, e.Loose, share, op.At), 1, 1 + MaxSculptDebt); // (the next strip waits as long: hard rock, BenchHardness)
         var inv = SandboxInv.Of(p.Id);
         if (!inv.Infinite)
         {
