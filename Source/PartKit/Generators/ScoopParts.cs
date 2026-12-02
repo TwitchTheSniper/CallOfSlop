@@ -13,8 +13,8 @@ namespace CallOfSlop.PartKit.Generators;
 ///   Grading Bucket    wide and shallow, a plain lip: shaves the ground in flat, broad bites and holds a lot. Poor in stone.
 ///   Trenching Bucket  narrow and deep, heavy teeth: cuts hard and narrow, holds little.
 ///   Rock Bucket       a skeleton of bars and big teeth: the best in stone, and fines fall through the bars (its "keep").
-/// Capacity is the fill box's volume in the units a cubic metre of ground gives (Constructs/Digging.json), so what a bucket carries is
-/// what it dug. Mass is its plate area at the class's plate weight, and the cut force grows with the edge's width to the power 1.5,
+/// Capacity is the fill box's volume at a bin's 400 units a cubic metre (Recycling.json); dug ground and ore pack 100 a cubic metre
+/// (looseUnitsPerM3), the units a cubic metre of ground gives (Constructs/Digging.json), so what a bucket carries is what it dug. Mass is its plate area at the class's plate weight, and the cut force grows with the edge's width to the power 1.5,
 /// never under 2.5 times the bucket's own weight, so a parked bucket rests on the ground.
 /// </summary>
 public sealed partial class ScoopParts : IPartGenerator
@@ -22,7 +22,7 @@ public sealed partial class ScoopParts : IPartGenerator
     public string Name => "scoop_parts";
 
     private const string Out = "Constructs/Parts/Scoops";
-    private const int Units = 10; // units a cubic metre (Constructs/Digging.json)
+    private const int Units = 400; // units a cubic metre of a bin (Recycling.json binUnitsPerCubicMetre): loose ground packs a quarter of these (looseUnitsPerM3, 100 a cubic metre)
     private const string Shell = "#b8862a", Wear = "#55585c", Tooth = "#3a3c40", Bar = "#6a6256";
 
     private sealed record Style(string Name, string Tag, Dictionary<string, int> Cells, double Long, double High, double Wall, int Force, double Bite, int Bites,
@@ -122,7 +122,7 @@ public sealed partial class ScoopParts : IPartGenerator
         p.Sock("top", [0, y1, 0], "+y");
         p.Sock("under", [0, y0, 0], "-y");
         var volume = (fmax[0] - fmin[0]) * (fmax[1] - fmin[1]) * (fmax[2] - fmin[2]);
-        var capacity = Math.Max(2, Py.RoundInt(volume * Units));
+        var capacity = Math.Clamp(Py.RoundInt(volume * Units), 2, ConstructStoreVolume.MaxBulk); // (a Capital bucket's box holds more than any store's cap)
         var edgeY = y0 + 0.01;
         var mass = area * c.KgM2 * Math.Pow(t / c.Plate, 0.5) * 0.9;
         var force = Math.Max(s.Force * Math.Pow(w, 1.5), 2.5 * mass * 9.81); // (the ground stands more than the bucket's own weight: parked, it rests)
@@ -195,7 +195,7 @@ public sealed partial class ScoopParts : IPartGenerator
             ["pourSeconds"] = 6.0,
         };
         List<object?> fmin = [R(xl + t + 0.005), R(y0 + t + 0.005), R(z0 + t + 0.005)], fmax = [R(xh - t - 0.005), R(y1 - 0.05), R(z1 - t - 0.005)];
-        p.Set(("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 600), ("min", fmin), ("max", fmax))), ("scoop", scoop))));
+        p.Set(("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", Py.RoundInt((xh - xl - 2 * t - 0.01) * (y1 - 0.05 - y0 - t - 0.005) * (z1 - z0 - 2 * t - 0.01) * Units)), ("min", fmin), ("max", fmax))), ("scoop", scoop))));
         p.Stats(mass, area * c.HealthM2 * 1.5, c.Armour);
         return p;
     }

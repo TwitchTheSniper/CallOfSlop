@@ -320,7 +320,7 @@ public static partial class SelfTest
         var batches = (size.In - st.InAmount) / iron.UnitsIn;
         Run(ConstructWorld.LoadEvery / (float)World.TickRate * 2);
         batches = (size.In - st.InAmount) / iron.UnitsIn;
-        Want(batches > 0 && MathF.Abs(c.LoadMass - (st.InAmount * 4f + st.Amount * 2f)) <= 2 * 4f + 2f + 0.05f, $"the mass follows a batch ({c.LoadMass}, input {st.InAmount}, output {st.Amount})");
+        Want(batches > 0 && MathF.Abs(c.LoadMass - (st.InAmount * names.WeightOf(ore) + st.Amount * names.WeightOf(metal))) <= 2 * names.WeightOf(ore) + names.WeightOf(metal) + 0.05f, $"the mass follows a batch ({c.LoadMass}, input {st.InAmount}, output {st.Amount})");
 
         // ---- A Sawmill on another body, fed across a world chute; a machine with nothing to do with a vehicle.
         var mill = ConstructBuild.Build(w, ConstructBuild.ParseBlueprint("""

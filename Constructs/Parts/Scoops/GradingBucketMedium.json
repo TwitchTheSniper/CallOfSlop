@@ -10,7 +10,7 @@
   "storage": {
     "bulk": {
       "material": "any",
-      "capacity": 135,
+      "capacity": 5412,
       "min": [
         -2.345,
         -0.345,

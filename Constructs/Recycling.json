@@ -1,6 +1,6 @@
 {
   "format": "call-of-slop-recycling/1",
-  "about": "The Recycler (docs/sandbox/CONSTRUCTS.md, 'Salvage haul'): what a wrecked part gives back by its mass and class. 'materials' are the bulk materials a bin can hold, in id order (the wire carries the index). A part's class is its role's entry in 'roles', else its 'material'. Units are whole numbers, at least 1 a part. 'kgPerUnit' is what a unit weighs in a bin: it counts in the construct's mass and centre of mass; a material not listed weighs 'defaultKgPerUnit'. A Storage Volume holds 'binUnitsPerCubicMetre' units of bulk a cubic metre of its box, or parts filling 'itemPackShare' of it. 'shapes' draws each material's icon as one of a few families (ore, ingot, plank, log, heap, drum, gas, block, sheet, roll, board, crate, coil, beam, crystal; ResourceIcons.cs), in its colour; a material not listed gets ore for a name ending in ore, else heap.",
+  "about": "The Recycler (docs/sandbox/CONSTRUCTS.md, 'Salvage haul'): what a wrecked part gives back by its mass and class. 'materials' are the bulk materials a bin can hold, in id order (the wire carries the index). A part's class is its role's entry in 'roles', else its 'material'. Units are whole numbers, at least 1 a part. 'kgPerUnit' is what a unit weighs in a bin: it counts in the construct's mass and centre of mass; a material not listed weighs 'defaultKgPerUnit'. A Storage Volume holds 'binUnitsPerCubicMetre' units of bulk a cubic metre of its box, or parts filling 'itemPackShare' of it. 'shapes' draws each material's icon as one of a few families (ore, ingot, plank, log, heap, drum, gas, block, sheet, roll, board, crate, coil, beam, crystal; ResourceIcons.cs), in its colour; a material not listed gets ore for a name ending in ore, else heap. 'looseUnitsPerM3' is how many units of a loose material a cubic metre of a bin, a scoop or a hold takes: dug ground and ore are 100 (with 'kgPerUnit' 16 that is 1,600 kg a cubic metre of dirt), so a bin holds them by volume, a quarter of the units of 'binUnitsPerCubicMetre'.",
   "baseSeconds": 2.0,
   "secondsPerKg": 0.04,
   "maxSeconds": 15.0,
@@ -19,10 +19,11 @@
   "defaultKgPerUnit": 2.0,
   "binUnitsPerCubicMetre": 400,
   "itemPackShare": 0.7,
-  "kgPerUnit": { "water": 1.0, "ice": 0.9, "produce": 0.5, "levite ore": 3.0, "levite": 1.5, "hydrogen": 0.1, "helium": 0.2, "oxidiser": 1.0,
+  "looseUnitsPerM3": { "dirt": 100, "stone": 100, "sand": 100, "iron ore": 100, "copper ore": 100, "gold ore": 100, "levite ore": 100 },
+  "kgPerUnit": { "water": 1.0, "ice": 0.9, "produce": 0.5, "levite ore": 20, "levite": 1.5, "hydrogen": 0.1, "helium": 0.2, "oxidiser": 1.0,
     "ammo": 1.0,
     "metal": 2.0, "wood": 1.0, "rubber": 1.5, "circuits": 1.0,
-    "stone": 3.0, "glass": 2.5, "cloth": 0.5, "sand": 2.0, "iron ore": 4.0, "copper ore": 4, "gold ore": 8, "dirt": 1.5,
+    "stone": 26, "glass": 2.5, "cloth": 0.5, "sand": 16, "iron ore": 25, "copper ore": 22, "gold ore": 26, "dirt": 16,
     "copper": 2.5, "gold": 5, "planks": 0.5,
     "steel": 2.5, "bronze": 3, "concrete": 3, "laminate": 1
   },
@@ -32,10 +33,10 @@
     "scrap": { "gives": "metal", "perKg": 0.5 },
     "wood": { "gives": "wood", "perKg": 0.5 },
     "rubber": { "gives": "rubber", "perKg": 0.5 },
-    "concrete": { "gives": "stone", "perKg": 0.25 },
+    "concrete": { "gives": "stone", "perKg": 0.035 },
     "glass": { "gives": "glass", "perKg": 0.5 },
     "cloth": { "gives": "cloth", "perKg": 0.5 },
-    "sand": { "gives": "sand", "perKg": 0.5 },
+    "sand": { "gives": "sand", "perKg": 0.05 },
     "electronics": { "gives": "circuits", "perKg": 1.0 }
   },
   "roles": {

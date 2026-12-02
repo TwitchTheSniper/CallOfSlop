@@ -60,6 +60,8 @@ public struct CScoop
     public float Cool, Linger; // to the next bite; how long it still shows as digging
     public bool Stone; // its last bite was in stone
     public float Hardness; // how hard its last bite was against dirt (hard rock, GroundHardness.cs; 0: none yet, read as 1)
+    public float Bits0, Bits1, Bits2, BitsOre; // what its bites gave short of a whole unit, by ground kind and ore (a mixed load: each kind is kept)
+    public byte BitsOreMat; // ...the ore those are
     public float Hard; // it found nothing it can cut: its boxes meet the ground for this long
 }
 
@@ -177,13 +179,12 @@ public static class ConstructScoops
     private const int MaxBacklog = 4; // swept ground waits for this many bites; past that the ground holds as hard as for a full scoop
     private const float BusyLinger = 0.4f;
     private const float PourReach = 80f; // metres down that a pour looks for somewhere to land
-    private const int Milli = 1000; // a store's JobAmount: thousandths of a unit waiting to be whole
     private const float RayStart = 0.03f;
     private const float HardSeconds = 0.5f;
     private const float StallReach = 0.3f; // metres from the ground that a stalled joint's scoop counts as wedged in it
     private const float StallOver = 1.5f; // load against rating
-    private const int MinLump = 4; // units
-    private const int VolumeLump = 40; // units: a volume pours in lumps, so it doesn't fill the world with little bundles
+    private const int MinLump = 40; // units (0.4 m3 of loose ground at 100 a cubic metre: a fill ball smaller than that is below a column's worth)
+    private const int VolumeLump = 100; // units (a cubic metre of loose ground): a volume pours in lumps, so it doesn't fill the world with little bundles
     private const float MinFill = 0.35f; // metres: a smaller ball misses a half-metre column's middle
     private static readonly List<Construct> _near = new(32);
 
@@ -388,7 +389,7 @@ public static class ConstructScoops
         var wider = (b - a) * 0.04f;
         var depth = MathF.Max(MathF.Max(Depth(query, mid), Depth(query, mid + ahead)), MathF.Max(MathF.Max(Depth(query, a), Depth(query, a - wider + ahead)), MathF.Max(Depth(query, b), Depth(query, b + wider + ahead))));
         var sunk = depth < -(sd.Reach + sd.Width) ? depth : Sunk(query, in p, d, q, t); // (well clear of the ground: nothing to feel)
-        var full = st.Amount >= d.BulkCapacity;
+        var full = BulkLoads.Used(d, st) >= d.BulkCapacity - 1; // (by volume: loose ground packs a quarter of a bin's units, and a mixed load counts each kind)
         s.Engaged = s.Engaged ? MathF.Max(depth, sunk) > -Slack
             : MathF.Max(depth, sunk) > EngageDepth || !full && depth > -Slack && Vector3.Dot(cuts, up) < -0.1f || sunk > -StallReach && Stalled(c, p.Seg);
         if (!s.Engaged)
@@ -498,44 +499,28 @@ public static class ConstructScoops
         var hasOre = world.Resources is { } field && field.OreCut(centre, r, out ore);
         var share = hasOre ? ore.Share : 0f;
         s.Hardness = g.Hardness(in probe, vol, share); // (the probe's measure, just above: hard rock)
-        // What it holds on to, and which one that is: a scoop holds one material.
-        var best = -1;
-        var kept = 0f;
+        // What it holds on to: every kind it keeps, ore apart (a mixed load: terrain brief C). Ore is dug as stone is.
+        var tbl = RecyclingTable.Current;
+        var oreKeep = sd.Keep[(int)GroundKind.Stone];
+        var used = 0f; // a ball's share of the capacity (units at the bin rate)
+        var stone = probeTotal * share;
         for (var k = 0; k < vol.Length; k++)
         {
-            var v = vol[k] * (1 - share) * sd.Keep[k];
-            kept += v;
-            if (best < 0 || v > vol[best] * (1 - share) * sd.Keep[best])
-                best = k;
+            used += vol[k] * (1 - share) * sd.Keep[k] * table.Units[k] / tbl.BinShare(Game.MaterialOf((GroundKind)k));
+            if ((GroundKind)k == GroundKind.Stone)
+                stone += vol[k] * (1 - share);
         }
-        var oreKept = probeTotal * share * sd.Keep[(int)GroundKind.Stone]; // (ore is dug as stone is)
-        kept += oreKept;
-        var takeOre = hasOre && oreKept > vol[best] * (1 - share) * sd.Keep[best];
-        if (st.Amount > 0)
-        {
-            takeOre = hasOre && st.Material == ore.Material;
-            best = takeOre ? (int)GroundKind.Stone : KindOf(st.Material);
-            if (best < 0)
-            {
-                SetBlocked(world, st, IsBodyOre(world, st.Material) ? BlockOtherGround : BlockHasOre); // (ore it dug, and this bite is past its body: "this ground isn't iron ore")
-                return false;
-            }
-            if ((takeOre ? oreKept : vol[best] * (1 - share) * sd.Keep[best]) < kept * 0.5f)
-            {
-                SetBlocked(world, st, BlockOtherGround);
-                return false;
-            }
-        }
-        if (takeOre)
-            best = (int)GroundKind.Stone;
-        s.Stone = (GroundKind)best == GroundKind.Stone;
-        var material = takeOre ? ore.Material : Game.MaterialOf((GroundKind)best);
+        if (hasOre)
+            used += ore.UnitsIn(probeTotal) * oreKeep / tbl.BinShare(ore.Material);
+        s.Stone = stone > probeTotal * 0.5f;
         // Near the top of a load the bite shrinks to the room left.
-        var room = d.BulkCapacity - st.Amount;
-        var perBall = takeOre ? ore.UnitsIn(probeTotal) * sd.Keep[best] : vol[best] * (1 - share) * sd.Keep[best] * table.Units[best];
-        if (perBall * sd.Bites > room)
-            r = MathF.Max(0.2f, r * MathF.Cbrt(room / (perBall * sd.Bites)));
-        var gained = 0f;
+        var room = d.BulkCapacity - BulkLoads.Used(d, st);
+        if (room < 1)
+            return false;
+        if (used * sd.Bites > room)
+            r = MathF.Max(0.2f, r * MathF.Cbrt(room / (used * sd.Bites)));
+        Span<float> got = stackalloc float[(int)GroundKind.COUNT + 1]; // by kind, then ore
+        var any = false;
         for (var n = 0; n < sd.Bites; n++)
         {
             var off = (n - (sd.Bites - 1) * 0.5f) * (sd.Width / sd.Bites);
@@ -543,39 +528,45 @@ public static class ConstructScoops
             if (!world.PitPlans.KeepBall(ref op))
                 continue; // (by a guarded pit plan's wall)
             var total = g.Measure(in op, vol);
-            if (g.Dig(op) != 0)
-                gained += takeOre ? ore.UnitsIn(total) * sd.Keep[best] : vol[best] * (1 - share) * sd.Keep[best] * table.Units[best];
+            if (g.Dig(op) == 0)
+                continue;
+            any = true;
+            for (var k = 0; k < vol.Length; k++)
+                got[k] += vol[k] * (1 - share) * sd.Keep[k] * table.Units[k];
+            if (hasOre)
+                got[^1] += ore.UnitsIn(total) * oreKeep;
         }
-        if (gained <= 0)
+        if (!any)
             return false;
-        st.JobAmount += (int)(gained * Milli);
-        var whole = st.JobAmount / Milli;
-        st.JobAmount -= whole * Milli;
-        if (whole > 0)
-        {
-            var put = world.Deposit(c, s.Part, whole, material);
-            world.Yield(CYieldKind.Gathered, c, material, put); // (past its room the rest is lost: a heaped bucket's slop)
-            if (takeOre)
-                world.Resources?.TakeOre(ore.Deposit, whole);
-        }
+        if (hasOre && s.BitsOreMat != ore.Material)
+            (s.BitsOre, s.BitsOreMat) = (0, ore.Material); // (another body's ore: a fraction of the last one's is dust)
+        Keep(world, c, s.Part, ref s.Bits0, Game.MaterialOf(GroundKind.Dirt), got[(int)GroundKind.Dirt], default);
+        Keep(world, c, s.Part, ref s.Bits1, Game.MaterialOf(GroundKind.Stone), got[(int)GroundKind.Stone], default);
+        Keep(world, c, s.Part, ref s.Bits2, Game.MaterialOf(GroundKind.Sand), got[(int)GroundKind.Sand], default);
+        if (hasOre)
+            Keep(world, c, s.Part, ref s.BitsOre, ore.Material, got[^1], ore);
         SetBlocked(world, st, BlockNone);
         return true;
     }
 
+    /// <summary>One kind of a bite into the scoop's bin, whole units now and the fraction kept for the next bite. Past its room the rest is lost: a heaped bucket's slop.</summary>
+    private static void Keep(ConstructWorld world, Construct c, int part, ref float bits, byte material, float units, in OreTake ore)
+    {
+        if (units <= 0 || material == 0)
+            return;
+        bits += units;
+        var whole = (int)bits;
+        bits -= whole;
+        if (whole <= 0)
+            return;
+        var put = world.Deposit(c, part, whole, material);
+        world.Yield(CYieldKind.Gathered, c, material, put);
+        if (ore.Material == material && ore.Material != 0)
+            world.Resources?.TakeOre(ore.Deposit, whole);
+    }
+
     /// <summary>Where a bite's ball sits: a little ahead of the edge, and only a little of it below: the cut is under the edge, not a radius below it.</summary>
     private static Vector3 BiteAt(Vector3 edge, Vector3 motion, Vector3 up, float r) => edge + motion * (r * 0.5f) + up * (r * 0.7f);
-
-    /// <summary>Is a material what some underground kind's bodies give (ore a scoop dug, not one a chute fed it)?</summary>
-    private static bool IsBodyOre(ConstructWorld world, byte material)
-    {
-        if (world.Resources is not { } field)
-            return false;
-        var tbl = RecyclingTable.Current;
-        foreach (var k in field.Table.Kinds)
-            if (!k.Surface && tbl.IdOf(k.Material) == material)
-                return true;
-        return false;
-    }
 
     /// <summary>The kind of ground a material is, or -1.</summary>
     private static int KindOf(byte material)
@@ -623,10 +614,10 @@ public static class ConstructScoops
             var fall = gravity / pull;
             if (Depth(query, door) > -Slack)
                 return; // (its door in the ground: nothing runs out)
-            s.Pour = MathF.Min(s.Pour + sd.PourRate * Every / World.TickRate, d.BulkCapacity);
+            s.Pour = MathF.Min(s.Pour + sd.PourRate * RecyclingTable.Current.BinShare(st.Material) * Every / World.TickRate, d.BulkCapacity); // (its rate is by volume: loose ground runs out in its pour seconds too)
             var all = Math.Min((int)s.Pour, st.Amount);
             if (all > 0)
-                Into(world, query, c, s.Part, ref s.Pour, PourChunk(d), BundleLoad(d, st), true, st, door + fall * RayStart, fall, all);
+                Into(world, query, c, s.Part, ref s.Pour, PourChunk(d, st), BundleLoad(d, st), true, st, door + fall * RayStart, fall, all);
             return;
         }
         if (cos >= sd.SpillCos || p.Broken || sd.Pair && Shut(c, s.Part, in p, d, q, t))
@@ -651,10 +642,10 @@ public static class ConstructScoops
             return;
         }
         var past = Math.Clamp((sd.SpillCos - cos) / 0.3f, 0.2f, 1f); // (a little past the angle it dribbles; about 20 degrees past it, it runs)
-        s.Pour = MathF.Min(s.Pour + sd.PourRate * past * Every / World.TickRate, d.BulkCapacity);
+        s.Pour = MathF.Min(s.Pour + sd.PourRate * RecyclingTable.Current.BinShare(st.Material) * past * Every / World.TickRate, d.BulkCapacity);
         var units = Math.Min((int)s.Pour, st.Amount);
         if (units > 0)
-            Into(world, query, c, s.Part, ref s.Pour, PourChunk(d), BundleLoad(d, st), true, st, lip + down * RayStart, down, units);
+            Into(world, query, c, s.Part, ref s.Pour, PourChunk(d, st), BundleLoad(d, st), true, st, lip + down * RayStart, down, units);
     }
 
     /// <summary>
@@ -704,7 +695,7 @@ public static class ConstructScoops
             var lump = Math.Min(chunk, st.Amount);
             if (units < lump)
                 return; // (a heap goes down a good lump at a time: a lump is one op in the log)
-            var took = Fill(world, g, c, self, query, from + down * rh.Distance, down, KindOf(mat), lump, st.Amount == lump);
+            var took = Fill(world, g, c, self, query, from + down * rh.Distance, down, KindOf(mat), lump, BulkLoads.Total(c.DefOf(self), st) == lump); // (the very last of a load, every kind of a mix poured)
             if (took >= 0)
             {
                 pour = MathF.Max(0, pour - took);
@@ -739,10 +730,10 @@ public static class ConstructScoops
     }
 
     /// <summary>A pour's lump onto the ground: an eighth of the scoop, and big enough to be more than a column's sliver.</summary>
-    private static int PourChunk(ConstructPartDef d) => Math.Max(MinLump, d.BulkCapacity / 8);
+    private static int PourChunk(ConstructPartDef d, CStore st) => Math.Max(MinLump, (int)(d.BulkCapacity * RecyclingTable.Current.BinShare(st.Material)) / 8);
 
     /// <summary>What one bundle takes from a pour: a quarter of the scoop, so a big one doesn't fill the world with bodies.</summary>
-    private static int BundleLoad(ConstructPartDef d, CStore st) => Math.Min(st.Amount, Math.Clamp(d.BulkCapacity / 4, MinLump, ushort.MaxValue));
+    private static int BundleLoad(ConstructPartDef d, CStore st) => Math.Min(st.Amount, Math.Clamp((int)(d.BulkCapacity * RecyclingTable.Current.BinShare(st.Material)) / 4, MinLump, ushort.MaxValue));
 
     /// <summary>
     /// A lump of a pour goes on the ground as a fill, on the lowest spot within reach of where it lands, so what is poured in one
@@ -854,11 +845,11 @@ public static class ConstructScoops
 
     // ---- The look line ---------------------------------------------------------------------------------------------
 
-    /// <summary>"Digging Bucket: 12/40 dirt, digging - full: tip it out - F: take 12 dirt".</summary>
-    public static string Look(ConstructPartDef d, CStore st, string? action)
+    /// <summary>"Digging Bucket: 52 dirt + 8 iron ore, 85% full (1.0 t), digging - F: take 52 dirt".</summary>
+    public static string Look(Construct c, int part, ConstructPartDef d, CStore st, string? action)
     {
         var tbl = RecyclingTable.Current;
-        var fill = st.Amount > 0 ? $"{st.Amount}/{d.BulkCapacity} {tbl.NameOf(st.Material)}" : $"empty, holds {d.BulkCapacity}";
+        var fill = BulkLoads.Line(c, part, d, st);
         var state = st.Blocked switch
         {
             PourInto => "pouring into a store",
@@ -872,7 +863,7 @@ public static class ConstructScoops
             BlockHasOre => $"it holds {tbl.NameOf(st.Material)}: tip it out first",
             BlockLogFull => "the ground has taken all the changes it can this match",
             PourNowhere => "nowhere for it to go: the world is full",
-            _ => st.Amount >= d.BulkCapacity ? "full: tip it out" : null,
+            _ => BulkLoads.Used(d, st) >= d.BulkCapacity - 1 ? "full: tip it out" : null,
         };
         return SandboxKeys.Line(d.Name, SandboxKeys.Join(fill, state), problem, action);
     }

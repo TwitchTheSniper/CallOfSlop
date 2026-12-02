@@ -30,7 +30,7 @@ public sealed partial class ConstructEdits
             return null;
         else if (st.Amount > 0 && st.Material != hp.Material)
             return $"the {d.Name} holds {names.NameOf(st.Material)}: the hopper's {what} goes in a bin of its own";
-        else if (st.Amount >= ConstructStorage.Capacity(c, part))
+        else if (st.Amount >= ConstructStorage.Capacity(c, part, st))
             return $"the {d.Name} is full";
         else
             n = world.Deposit(c, part, hp.Amount, hp.Material);

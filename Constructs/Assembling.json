@@ -2142,6 +2142,7 @@
     {"output": "Grab Head", "materials": {"steel": 7, "rubber": 1}, "seconds": 3.1},
     {"output": "Tub", "materials": {"steel": 18, "concrete": 4}, "seconds": 4.6},
     {"output": "Walking Shoe", "materials": {"steel": 6, "concrete": 1}, "seconds": 2.8},
+    {"output": "Small Ballast Slab", "materials": {"steel": 220}, "seconds": 30},
     {"output": "Blast Charge", "materials": {"steel": 1, "concrete": 1, "copper": 1}, "seconds": 2, "techTier": 2}
   ]
 }
