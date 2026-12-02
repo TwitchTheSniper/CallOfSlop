@@ -151,6 +151,8 @@ public sealed partial class Game
     /// </remarks>
     private void RollPowerUp(Vector3 at, double now, ZPlayer? killer = null)
     {
+        if (SandboxOn)
+            return; // (Sandbox's wild zombies drop no power-ups: Sean, 2026-12-02)
         StartPowerSchedule();
         var luck = killer != null ? PerkSum(killer, static d => d.PowerUpChance) : 0f;
         var cap = ZRules.PowerMaxPerRound;
