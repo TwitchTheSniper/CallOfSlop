@@ -201,6 +201,7 @@ the columns are the ground, so the water there is worked out as a **flood**:
   the world. Each scoop keeps R(k)^2 = R(k-1)^2 - step^2, so it always meets the one
   before it and leaves no shelf on open ground (a steep slope may keep a thin lip: overhangs are allowed, as below).
 - **Scoops.** A bucket on an arm takes bites when it is really pushed in, and pours dirt, stone and sand back as fill (docs/sandbox/CONSTRUCTS.md "Scoops"). Same ops, same log.
+- **Slumping.** Loose ground left too steep slides down by itself ([Slumping](#slumping)).
 - **Network.** The server applies an op and broadcasts it (`Msg.TerrainDig`, 15 bytes per op, protocol 108). A joiner
   gets the ground's state by block, nearest first, then the live ops ([Pit blocks](#pit-blocks)). The ops use no trigonometry, so every peer
   ends with the same ground. Only ops that changed something are logged, and nothing limits how many there are.
@@ -349,6 +350,39 @@ place, not by the order cells were dug).
   writing every block is about 205 ms (120 us a block: once, after an old save loads, spread by the upkeep), and with the blobs kept a
   save's state takes 1 ms. A joiner replays it in 174 ms (the folded log took 299 ms). The upkeep is 3 us a tick, at worst 0.28 ms when it
   writes a block. The worst op in the pit is 0.14 ms (a fold was 4 ms). Before this the server stopped at 65,536 ops.
+
+## Slumping
+
+Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`, numbers under `"slump"` in `Constructs/Digging.json`).
+
+- **Where it looks.** Every op the server applies (`Game.Dig`) notes a spot round it, its radius plus two steps (a grade or bench
+  cut: its middle and half its run more; at most 72 m). The queue holds 64 spots; a new op where one already is starts that
+  one over. Each tick the server looks at `scanPerTick` (48) points of the spots, on a grid `step` (1 m) apart in the ground's
+  own frame (a planetoid's tangent plane), every other pass shifted half a step. A spot gets a second pass always and more while
+  it still moves ground (`passes`, 8), then leaves the queue. A move notes a small spot of its own (`follow`, 3 m), so a slide
+  carries on up a wall.
+- **What is too steep.** Each point's highest top is compared with its neighbours a step along both axes and both diagonals.
+  A pair moves when one of them is dug or filled (ground nobody touched holds any face) and the high one stands over the low one by
+  more than its angle of repose allows, and by more than the ground as built did there, by at least `minExcess` (0.2 m). The
+  angle is the material's: sand 33 degrees, dirt laid as fill (its top over the surface as built) 35, dug dirt 40. What the
+  material is comes from `Measure` of the scoop, as digging gives it: stone (more than 3 m under the surface as built, rock,
+  stone fills) holds a face, so a 10 m bench wall in dirt slumps only in its top 3 m.
+- **A move.** A `DigKind.Scoop` off the high column's edge (radius half the excess, 0.4 to 0.8 m) and a fill of the same
+  kind at the foot. What comes off runs on downhill (`runout`, 24 m at most) while the ground under it is still steeper than it
+  rests at, so a crater's rim gathers in its bowl. The fill's ball sits 0.4 of its radius under the foot's top (a low cap, no
+  air under its sides) and is sized by `Measure` after the scoop for what the scoop really took, read off the columns round it
+  (a thin roof falls in with a scoop: more than `Measure` says), plus what earlier fills of that kind came short of (carried
+  up to 8 cubic metres). Volume is kept to about 1% over thousands of moves. Both are ordinary ops through `Game.Dig`: every
+  peer applies the same ops, a joiner replays them, a save keeps them, and nothing new is on the wire.
+- **Who it spares.** Nothing is filled onto a player or a body, and no ground is taken from under one: a move whose scoop
+  ball would touch one holds (`FillBuries`' rule both ways, a body by its whole box). The caves a fresh world digs for itself don't slump.
+- **Its bounds.** Moves come out of the scoops' op budget: two ops a move, at most `movesPerStep` (1) a scoop step of 0.1 s,
+  only while `ScoopOps` has two left. Its own work in a tick is a few hundredths of a millisecond (0.5 ms at most on the cloud
+  box); the dig ops it makes cost what any op costs (since the ground is kept by block, no fold spikes).
+- **How fast.** About 0.1 to 1 cubic metre a move, ten moves a second. Tried headless on Construct Yard and Tangle: a tipped heap
+  of six fills settles in 6-9 s, a 2.5 m trench in 8 s (a player 2 m from its lip stays standing), a 10 m bench wall in dirt in
+  about 5 minutes; a 30 m crater's rim is still sliding after 15 minutes. `movesPerStep` speeds it up at the cost of the scoops'
+  budget. `"on": false` turns it off.
 
 ## Next slices
 

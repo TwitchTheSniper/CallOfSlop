@@ -66,6 +66,7 @@ public sealed partial class Game
         DigMirror?.Edits.Apply(op);
         PlanetDigMirror?.Edits.Apply(op);
         AfterDig(op);
+        NoteSlump(in op); // (loose ground round it may slump: GameSandboxSlump.cs)
         _w.Begin(Msg.TerrainDig).U16(1);
         WriteDigOp(_w, op);
         Net.Broadcast(_w.Span, PacketReliability.ReliableOrdered);
