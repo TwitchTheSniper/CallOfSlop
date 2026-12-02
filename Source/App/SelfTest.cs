@@ -304,6 +304,9 @@ public static partial class SelfTest
         "Updates", "Update cleanup", "Frame cap", "Perf window", "UI frame spikes", "HUD layout",
         // made for a failure, run by name (Tests only when asked)
         "Rover floor route",
+        // Karl, 2026-12-02: the Dev map pack is archived (Maps/Dev/pack.json "archived"); flat streamed terrain lives only on
+        // its Streamed Terrain map
+        "Terrain streaming",
     };
 
     private static int _archivedSkipped;
@@ -792,12 +795,13 @@ public static partial class SelfTest
                 Fail("Sandbox pack: the Dev pack still lists Construct Yard");
             else if (sbPack.Order < 900 || sbPack.InTrueRandom || sbPack.Description.Length == 0 || sbPack.Maps.Any(m => m.Sandbox == null))
                 Fail("Sandbox pack: needs a high order, trueRandom false, a description and only maps with a sandbox section");
-            else if (!GameModes.ForMap(yardMap).Contains(GameMode.Sandbox) || Maps.All[0].Pack == sbPack)
-                Fail("Sandbox pack: Sandbox isn't offered on Construct Yard, or the pack leads the map list");
-            // The first map in the list is Proto Box (Maps/Dev/ProtoBox.json, order 1): many tests use the first map. The
-            // Legacy, Cluttered, World Tour and Space packs were removed on 2026-11-12 (in git history before that day).
-            if (Maps.All[0].Name != "Proto Box")
-                Fail($"the list's first map is {Maps.All[0].Name} (expected Proto Box: many tests use the first map)");
+            else if (!GameModes.ForMap(yardMap).Contains(GameMode.Sandbox))
+                Fail("Sandbox pack: Sandbox isn't offered on Construct Yard");
+            // The first map in the list is Construct Yard (Maps/Sandbox/ConstructYard.json, order 1): many tests use the first
+            // map. It was Proto Box until the Dev pack was archived (2026-12-02). The Legacy, Cluttered, World Tour and Space
+            // packs were removed on 2026-11-12 (in git history before that day).
+            if (Maps.All[0].Name != "Construct Yard")
+                Fail($"the list's first map is {Maps.All[0].Name} (expected Construct Yard: many tests use the first map)");
             else if (Maps.Packs.Any(p => p.Folder is "Classic" or "CollisionPoint" or "HighGround" or "Legacy" or "Cluttered" or "World" or "Space"))
                 Fail("a removed pack folder (Classic, CollisionPoint, HighGround, Legacy, Cluttered, World, Space) is still there");
         }

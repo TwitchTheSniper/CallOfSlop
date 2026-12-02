@@ -56,6 +56,13 @@ public sealed partial class MapPack
     /// </summary>
     public bool Destructible;
 
+    /// <summary>
+    /// pack.json "archived": true keeps the pack's files in the Maps folder but loads none of them: they are not built
+    /// or baked at start-up, not offered in any menu and not tested (Maps/Dev since 2026-12-02, Karl: the old dev maps
+    /// are kept for reference only). <c>--check-map FILE</c> still reads one by hand.
+    /// </summary>
+    public bool Archived;
+
     private static readonly Dictionary<string, bool> DestructibleByDir = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The "destructible" default of the pack in folder <paramref name="packDir"/> (its pack.json; false without one).</summary>
@@ -154,6 +161,8 @@ public sealed partial class MapPack
                 pack.InTrueRandom = false;
             if (Get("destructible") is { ValueKind: JsonValueKind.True })
                 pack.Destructible = true;
+            if (Get("archived") is { ValueKind: JsonValueKind.True })
+                pack.Archived = true;
             return pack;
         }
     }

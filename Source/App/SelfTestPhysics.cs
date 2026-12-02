@@ -365,12 +365,16 @@ public static partial class SelfTest
         var shuffledDiff = 0;
         var shuffledNormalDiff = 0;
         var total = 0;
-        foreach (var name in new[] { "Proto Box", "Blackmoor Asylum", "Physics Test", "Building Yard" }.Concat(Maps.All.Where(m => m.HasTerrain).Take(2).Select(m => m.Name)))
+        var perMap = new List<string>();
+        foreach (var name in new[] { "Blackmoor Asylum" }.Concat(Maps.All.Where(m => m.HasTerrain).Take(2).Select(m => m.Name)))
         {
             if (Maps.Find(name) is not { } m)
                 continue;
+            var diffBefore = rayDiff + normalDiff + shuffledDiff;
             World.SetMap(m);
-            var a = World.Physics;
+            // (two built from the map: the live world's own also holds a Sandbox map's trees and outcrops, solid in play
+            // only, so on Proving Ground it differs from the map's on purpose)
+            var a = new PhysicsWorld(m);
             var b = new PhysicsWorld(m);
             var order = Enumerable.Range(0, m.Solid.Count).OrderBy(_ => rng.Next()).ToArray();
             var shuffled = new PhysicsWorld(order.Select(i => m.Solid[i]).ToList(), m.TerrainCollision, m.HalfX, m.HalfZ);
@@ -394,9 +398,10 @@ public static partial class SelfTest
                 else if (ha.Normal != hs.Normal)
                     shuffledNormalDiff++; // the same distance on two boxes (a corner): either face is right
             }
+            perMap.Add($"{m.Name} {rayDiff + normalDiff + shuffledDiff - diffBefore}");
         }
         Line($"determinism: {total} rays in two separately built worlds: {rayDiff} differ ({normalDiff} normals); in a world built from shuffled boxes: "
-            + $"{shuffledDiff} distances differ, {shuffledNormalDiff} normals differ (ties between boxes at the same distance)");
+            + $"{shuffledDiff} distances differ, {shuffledNormalDiff} normals differ (ties between boxes at the same distance); differences by map: {string.Join(", ", perMap)}");
         if (rayDiff > 0 || normalDiff > 0 || shuffledDiff > 0)
             Fail($"ray casts are not deterministic ({rayDiff} / {normalDiff} / {shuffledDiff} differences)");
         if (shuffledNormalDiff > total / 200)
@@ -404,7 +409,7 @@ public static partial class SelfTest
 
         // Movement: 32 bodies x 600 ticks of input on two maps, twice (the second time on a rebuilt world), both movers.
         var lines = new List<string>();
-        foreach (var name in new[] { "Blackmoor Asylum", "Physics Test" }.Concat(Maps.All.Where(m => m.HasTerrain).Take(1).Select(m => m.Name)))
+        foreach (var name in new[] { "Blackmoor Asylum" }.Concat(Maps.All.Where(m => m.HasTerrain).Take(1).Select(m => m.Name)))
         {
             if (Maps.Find(name) is not { } m)
                 continue;

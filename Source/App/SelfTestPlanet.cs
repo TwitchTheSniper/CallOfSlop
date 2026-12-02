@@ -47,8 +47,7 @@ public static partial class SelfTest
             var lab = MapFile.Load(TestPlanetJson, "selftest/planet-lab.json", "");
             lab.Validate();
             World.SetMap(lab);
-            PlanetLabChecks(lab);
-            PlanetMapChecks();
+            PlanetLabChecks(lab); // (Pocket Planet, the arena planet these checks also ran bots on, was archived with the Dev pack on 2026-12-02)
         }
         finally
         {
@@ -73,7 +72,7 @@ public static partial class SelfTest
                    && GravityFrames.Basis(p) == Matrix4x4.Identity
                    && World.Physics.Gravity is UniformGravity
                    && Maps.All.Where(m => m.Gravity == null).All(m => m.SolidMeshes.Count == 0 && m.PlanetHash == 0)
-                   && Maps.All.Count(m => m.PointGravity != null && m.Planetoid == null) == 1; // (Pocket Planet; the planetoid is checked by "Planetoid")
+                   && !Maps.All.Any(m => m.PointGravity != null && m.Planetoid == null); // (only planetoids have point gravity since Pocket Planet was archived; they are checked by "Planetoid")
         var yaw = 0.4f;
         var pitch = 0.2f;
         GravityFrames.Transport(ref yaw, ref pitch, p, p + new Vector3(30, 0, 0));
@@ -265,105 +264,5 @@ public static partial class SelfTest
             Fail($"planet gravity: movement on the planet allocated {alloc} bytes");
         if (us > 4000)
             Fail($"planet gravity: movement for 16 on the planet costs {us:0} us per tick");
-    }
-
-    private static void PlanetMapChecks()
-    {
-        var map = Maps.All.FirstOrDefault(m => m.Name == "Pocket Planet");
-        if (map == null)
-        {
-            Fail("planet gravity: Maps/Dev/PocketPlanet.json (Pocket Planet) didn't load");
-            return;
-        }
-        var g = map.PointGravity;
-        var o = map.Objectives;
-        var hillsOk = o.Hills.Count == 4 && o.Hills.All(h => MathF.Abs(h.Center.Y) < 1f);
-        var flagsOk = o.Flags.Length == 2 && o.Flags[0].Y > map.PlanetRadius - 0.5f && o.Flags[1].Y < -map.PlanetRadius + 0.5f;
-        var teamsOk = o.TeamSpawns[0].Count == 8 && o.TeamSpawns[1].Count == 8 && o.TeamSpawns[0].All(p => p.Y > 0) && o.TeamSpawns[1].All(p => p.Y < 0);
-        PlanetLine($"Pocket Planet: radius {map.PlanetRadius} m, gravity {g?.Strength ?? 0} m/s2 to {g?.Center}, {map.SolidMeshes.Count} solid meshes, {map.MeshPlacements.Count} meshes, "
-              + $"{map.Spawns.Count} spawns, max {map.MaxPlayers} players, hills {o.Hills.Count} on the equator {hillsOk}, flags at the poles {flagsOk}, team spawns by pole {teamsOk}, fingerprint {map.ContentHash:x8}");
-        if (g == null || map.PlanetRadius < 40 || map.MaxPlayers < 12 || !hillsOk || !flagsOk || !teamsOk)
-            Fail($"planet gravity: Pocket Planet's gravity, spawns or objectives are wrong (hills {hillsOk}, flags {flagsOk}, teams {teamsOk}, players {map.MaxPlayers})");
-
-        World.SetMap(map);
-        // Every spawn stands on the ground with room for a body.
-        var badSpawns = 0;
-        foreach (var sp in map.Spawns)
-        {
-            var s = Settle(sp, 20);
-            if (!s.Grounded || Vector3.Distance(s.Position, sp) > 0.4f || !World.BodyFits(s.Position, GravityFrames.UpAt(s.Position)))
-                badSpawns++;
-        }
-        PlanetLine($"Pocket Planet spawns: {map.Spawns.Count - badSpawns} of {map.Spawns.Count} stand clear on the ground");
-        if (badSpawns > 0)
-            Fail($"planet gravity: {badSpawns} Pocket Planet spawns aren't on clear ground");
-
-        // ---- The bots' graph covers the sphere ----
-        var sw = Stopwatch.StartNew();
-        var nav = NavGraph.Build(map);
-        var buildMs = sw.Elapsed.TotalMilliseconds;
-        var north = nav.Nearest(o.Flags[0], needSight: false);
-        var south = nav.Nearest(o.Flags[1], needSight: false);
-        var path = new int[256];
-        var search = new NavSearch();
-        var len = north >= 0 && south >= 0 ? search.Find(nav, north, south, path, maxExpand: 20000) : 0;
-        var pathM = 0f;
-        for (var i = 1; i < len; i++)
-            pathM += Vector3.Distance(nav.Nodes[path[i - 1]], nav.Nodes[path[i]]);
-        var hemis = nav.MainNodes.Count(i => nav.Nodes[i].Y > 20) > 50 && nav.MainNodes.Count(i => nav.Nodes[i].Y < -20) > 50;
-        PlanetLine($"Pocket Planet nav: {nav.Nodes.Length} nodes, {nav.EdgeCount} edges, {nav.MainNodes.Length} in the main area, built in {buildMs:0} ms; "
-              + $"pole to pole {len} nodes, {pathM:0} m (half the circumference: {MathF.PI * map.PlanetRadius:0} m), both hemispheres {hemis}");
-        if (nav.Nodes.Length < 500 || nav.MainNodes.Length < nav.Nodes.Length * 0.8f || len < 2 || !hemis || pathM > MathF.PI * map.PlanetRadius * 1.5f)
-            Fail($"planet gravity: the bots' graph doesn't cover Pocket Planet pole to pole ({nav.Nodes.Length} nodes, {nav.MainNodes.Length} main, path {len} nodes {pathM:0} m, hemispheres {hemis})");
-
-        // ---- A bot walks from the north pole to the south pole (a short scenario: nobody else alive) ----
-        var now = 0.0;
-        using var game = ModeGame(1, GameMode.FreeForAll);
-        game.HotSwapMap(map);
-        NavGraph.Pump(double.MaxValue);
-        var host = game.Local!;
-        var bot = game.Players.Values.First(p => p.Bot != null);
-        var goal = o.Flags[1];
-        var startAt = o.TeamSpawns[0][0];
-        void Hold()
-        {
-            host.Alive = false;
-            host.Health = 0;
-            host.WantsRespawn = false;
-        }
-        Hold();
-        game.SelfTestPlace(bot, startAt, 0);
-        bot.Bot!.ForcedGoal = goal;
-        var minDist = float.MaxValue;
-        var reachedAt = -1.0;
-        var lowestR = float.MaxValue;
-        for (var t = 0.0; t < 40 && reachedAt < 0; t += World.TickDt)
-        {
-            Hold();
-            Run(game, ref now, World.TickDt);
-            if (!bot.Alive)
-                break;
-            var d = Vector3.Distance(bot.Position, goal);
-            minDist = MathF.Min(minDist, d);
-            lowestR = MathF.Min(lowestR, bot.Position.Length() - map.PlanetRadius);
-            if (d < 4f)
-                reachedAt = t;
-        }
-        PlanetLine($"bot pole to pole: {(reachedAt >= 0 ? $"reached the south pole in {reachedAt:0.0} s" : $"closest {minDist:0.0} m in 40 s")}, alive {bot.Alive}, "
-              + $"lowest {lowestR:0.00} m from the ground, stuck kills {game.BotStuckKills}");
-        if (reachedAt < 0 || lowestR < -0.15f)
-            Fail($"planet gravity: a bot couldn't walk from the north pole to the south pole (closest {minDist:0.0} m, alive {bot.Alive}, lowest {lowestR:0.00} m, stuck kills {game.BotStuckKills}, ended at {bot.Position})");
-
-        // ---- 16 players' worth of bot thinking on the planet: cost per tick ----
-        for (var i = 0; i < 14; i++)
-            game.AddBot(BotDifficulty.Normal, quiet: true);
-        Run(game, ref now, 1.0); // warm up (spawns, JIT)
-        var sw2 = Stopwatch.StartNew();
-        const double secs = 2.0;
-        Run(game, ref now, secs);
-        var msPerTick = sw2.Elapsed.TotalMilliseconds / (secs * World.TickRate);
-        PlanetLine($"16 on the planet (15 bots): {msPerTick:0.00} ms per server tick");
-        if (msPerTick > 6)
-            Fail($"planet gravity: 15 bots on Pocket Planet cost {msPerTick:0.00} ms per tick");
     }
 }

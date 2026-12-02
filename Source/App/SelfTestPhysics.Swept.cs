@@ -466,7 +466,7 @@ public static partial class SelfTest
         World.PhysicsMode = PhysicsMode.Swept;
         try
         {
-            foreach (var map in new[] { Maps.Find("Proto Box"), Maps.Find(PhysicsTestMap), Maps.Find("Terrain Test") }) // a small arena, the movers, terrain (Courtyard and a High Ground map until the Legacy pack went, 2026-11-12)
+            foreach (var map in new[] { Maps.All[0] }) // the first map (Proto Box, the Physics Test movers and Terrain Test until the Dev pack was archived, 2026-12-02; Courtyard and a High Ground map until the Legacy pack went, 2026-11-12)
             {
                 if (map == null)
                     continue;

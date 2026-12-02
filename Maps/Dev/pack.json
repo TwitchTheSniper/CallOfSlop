@@ -1,7 +1,8 @@
 {
   "format": "call-of-slop-pack/1",
   "name": "Dev",
-  "description": "Test maps for developers: engine features (terrain, foliage) and performance, not balanced for play.",
+  "description": "Archived (Karl, 2026-12-02): the old test maps for developers, kept for reference. Nothing loads, builds or tests them.",
+  "archived": true,
   "author": "Call of Slop",
   "order": 920,
   "trueRandom": false

@@ -204,7 +204,11 @@ public static partial class SelfTest
         want(FoliageMeshes.Triangles(FoliageType.Stump, 0) > 0, "the stump mesh is empty");
         want(!f.NearestTree(tree.At, 0.5f, out _), "a saw would cut a stump");
         want(Foliage.DensityFor(FoliageType.Stump, FoliageQuality.Low) == 1 && Foliage.DensityFor(FoliageType.Trunk, FoliageQuality.Low) == 1, "low quality thins out drawn trunks or stumps");
-        var json = MapFile.ToJson(Maps.Find("Foliage Test")!);
+        var json = """
+            { "name": "Foliage probe", "halfX": 20, "halfZ": 20,
+              "foliage": { "seed": 7, "items": [ { "type": "tree", "x": -12, "z": 10, "height": 9 }, { "type": "bush", "x": 6, "z": -5 } ] },
+              "ops": [ { "op": "Ground", "color": [0.4, 0.4, 0.4] }, { "op": "Spawn", "x": 5, "z": 5 } ] }
+            """; // (the Foliage Test map's file until the Dev pack was archived, 2026-12-02)
         var any = System.Text.RegularExpressions.Regex.Match(json, "\"type\":\\s*\"(grass|bush|shrub|tree|pine)\"");
         want(any.Success, "no foliage type in the test map's file");
         foreach (var name in new[] { "stump", "trunk" })
@@ -212,7 +216,7 @@ public static partial class SelfTest
             var refused = false;
             try
             {
-                MapFile.Load(json[..any.Index] + "\"type\": \"" + name + "\"" + json[(any.Index + any.Length)..], "Foliage Test (stump)");
+                MapFile.Load(json[..any.Index] + "\"type\": \"" + name + "\"" + json[(any.Index + any.Length)..], "Foliage probe (stump)");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -233,12 +237,12 @@ public static partial class SelfTest
         want(ResourceTable.Parse(RegrowTable(5).Replace(",\"regrowSeconds\":5", "")).Kinds[0].RegrowSeconds == ResourceTable.DefaultRegrowSeconds, "regrowSeconds has no default");
     }
 
-    /// <summary>The 25 km map: a field made and asked without walking the world: long rays cost a few cell lookups each, in and out of forests.</summary>
+    /// <summary>The biggest flat Sandbox map: a field made and asked without walking the world: long rays cost a few cell lookups each, in and out of forests.</summary>
     private static void GatherStreamed(ResourceTable table, Action<bool, string> want)
     {
-        if (Maps.Find("Streamed Terrain") is not { } big)
+        if (Maps.Find("Proving Ground") is not { } big) // (the 25 km Streamed Terrain map until the Dev pack was archived, 2026-12-02)
         {
-            want(false, "no Streamed Terrain map");
+            want(false, "no Proving Ground map");
             return;
         }
         var sw = Stopwatch.StartNew();

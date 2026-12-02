@@ -8,9 +8,9 @@ public static partial class SelfTest
 {
     /// <summary>
     /// "Space launch" (docs/space/SPACE.md, "Leaving the bubble"): a real host and client over the transport with lag and
-    /// loss, Sandbox on the Planetoid. The Orbiter blueprint builds; the host sits in it and holds Shift: the hover hold climbs
+    /// loss, Sandbox on Tangle. The Orbiter blueprint builds; the host sits in it and holds Shift: the hover hold climbs
     /// along the local up, faster the longer it is held. Put just under the sky's edge going up and round, it leaves the
-    /// bubble: it becomes a ship round the Planetoid with the construct's state, its physics sleeps, the driver stays
+    /// bubble: it becomes a ship round Tangle with the construct's state, its physics sleeps, the driver stays
     /// seated and can't get out, and the client sees it where the host has it and an "In space" orbit line. Coasting, the
     /// construct follows the ship along its two-body orbit, level over the ground; the host's speed runs while the driver only
     /// coasts and drops to 1x on a burn; W adds speed along its heading and D turns it. Sent falling back, it comes in under
@@ -18,7 +18,7 @@ public static partial class SelfTest
     /// </summary>
     private static void CheckSpaceLaunch()
     {
-        // The Planetoid map is put back to the first map after, whatever happens: "Large drive" after this section built
+        // The planet (Tangle) is put back to the first map after, whatever happens: "Large drive" after this section built
         // its offline rigs on the Planetoid's ground and gravity and failed 15 checks (2026-11-17).
         try
         {
@@ -33,9 +33,9 @@ public static partial class SelfTest
     private static void SpaceLaunchRun()
     {
         StarSystems.Reload();
-        if (Maps.Find("Planetoid") is not { Planetoid: { } pl } map || ConstructBuild.FindBlueprint("Orbiter") is not { } bp)
+        if (TestPlanet() is not { Planetoid: { } pl } map || ConstructBuild.FindBlueprint("Orbiter") is not { } bp) // (Tangle; the Dev map Planetoid until the Dev pack was archived, 2026-12-02)
         {
-            Fail("space launch: the Planetoid map or the Orbiter blueprint is missing");
+            Fail("space launch: Tangle or the Orbiter blueprint is missing");
             return;
         }
         const ushort port = 26517;
@@ -71,6 +71,10 @@ public static partial class SelfTest
             Fail("space launch: the host's player didn't spawn");
             return;
         }
+        // In a space suit: the Orbiter's seat is open, and Tangle's orbit is vacuum (the Dev Planetoid's never choked them).
+        me.Eva |= Eva.Suit;
+        me.SuitAir = Eva.SuitSeconds;
+        me.Breath = Eva.BreathSeconds;
         foreach (var c0 in server.Constructs.Bodies.ToList())
             server.Constructs.Remove(c0);
         var centre = pl.Center;
@@ -140,7 +144,7 @@ public static partial class SelfTest
         Line($"space launch: flown with Shift and W: out of the bubble after {flown:0.0} s more at {ConstructPhysics.HoldShown(ConstructPhysics.HoldHeight(ship.WorldCom)):0} m, {ship.Vel.Length():0} m/s, worst tilt {worstTilt:0.0} deg, {ship.Fuel:0} l left");
         Want(ship.SpaceShip != 0 && worstTilt < 15, $"Shift and W fly the Orbiter out of the bubble, level (in space {ship.SpaceShip != 0} after {flown:0.0} s, worst tilt {worstTilt:0.0} deg)");
         var si = flight.Ships.IndexOfId(ship.SpaceShip);
-        Want(ship.SpaceShip != 0 && si >= 0 && flight.Ships.PrimaryOf(si) == body, $"past the edge the Orbiter is a ship round the Planetoid (ship {ship.SpaceShip}, index {si})");
+        Want(ship.SpaceShip != 0 && si >= 0 && flight.Ships.PrimaryOf(si) == body, $"past the edge the Orbiter is a ship round Tangle (ship {ship.SpaceShip}, index {si})");
         if (si < 0)
         {
             Fail($"space launch: {string.Join("; ", problems)}");

@@ -19,10 +19,10 @@ public static partial class SelfTest
         var previous = World.Map;
         try
         {
-            var map = Maps.Find("Planetoid") is { Planetoid: not null } dev ? dev : Maps.All.FirstOrDefault(m => m.Planetoid != null); // (the Dev map these checks were made on, not the first world of the Planetoids pack)
+            var map = TestPlanet();
             if (map?.Planetoid is not { } pl)
             {
-                Fail("planetoid digging: no map with a planetoid (Maps/Dev/Planetoid.json)");
+                Fail("planetoid digging: no Tangle map with a planetoid (Maps/Planetoids/Tangle.json)");
                 return;
             }
             map.RestoreProps();
@@ -50,16 +50,42 @@ public static partial class SelfTest
         }
     }
 
-    /// <summary>Where the craters go: near the pole (off its pillar), on the +X/+Z seam and on the (1, 1, -1) cube corner.</summary>
+    /// <summary>
+    /// Where the craters go: near the pole (off its pillar), on a seam between two faces and on a cube corner, each the
+    /// flattest of a few candidates. Tangle's ground has escarpments and karst, and a crater's rim on a slope is uneven
+    /// whatever the digging does; the Dev Planetoid these checks were made on was gentle everywhere (archived 2026-12-02).
+    /// </summary>
     private static (string Name, Vector3 Ground, Vector3 Up)[] PdSpots(Planetoid pl)
     {
-        var dirs = new (string, Vector3)[]
-        {
-            ("the pole", PlanetoidDir(89.8, 30)),
-            ("a face seam", Vector3.Normalize(new Vector3(1, 0.3f, 1))),
-            ("a cube corner", Vector3.Normalize(new Vector3(1, 1, -1))),
-        };
+        var pole = Enumerable.Range(0, 12).Select(k => PlanetoidDir(89.8, k * 30)).ToArray();
+        var seam = Enumerable.Range(0, 16).Select(k => Vector3.Normalize(new Vector3(1, -0.6f + k * 0.08f, 1))).ToArray();
+        var corner = new[] { -1f, 1f }.SelectMany(x => new[] { -1f, 1f }.SelectMany(y => new[] { -1f, 1f }.Select(z => Vector3.Normalize(new Vector3(x, y, z))))).ToArray();
+        var dirs = new (string, Vector3)[] { ("the pole", PdFlattest(pl, pole)), ("a face seam", PdFlattest(pl, seam)), ("a cube corner", PdFlattest(pl, corner)) };
         return dirs.Select(d => (d.Item1, pl.Center + d.Item2 * pl.SurfaceRadius(d.Item2, out _), d.Item2)).ToArray();
+    }
+
+    /// <summary>The candidate whose ground rises or falls least over 4 m round it.</summary>
+    private static Vector3 PdFlattest(Planetoid pl, Vector3[] candidates)
+    {
+        var best = candidates[0];
+        var bestRise = float.MaxValue;
+        foreach (var d in candidates)
+        {
+            PdAxes(d, out var a, out var b);
+            var h = pl.SurfaceRadius(d, out _);
+            var rise = 0f;
+            foreach (var off in new[] { a, -a, b, -b })
+            {
+                var o = Vector3.Normalize(d + off * (4f / (float)pl.Radius));
+                rise = MathF.Max(rise, MathF.Abs(pl.SurfaceRadius(o, out _) - h));
+            }
+            if (rise < bestRise)
+            {
+                bestRise = rise;
+                best = d;
+            }
+        }
+        return best;
     }
 
     /// <summary>Two tangent axes at "up".</summary>
