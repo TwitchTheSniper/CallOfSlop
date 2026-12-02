@@ -164,7 +164,8 @@ public sealed partial class Ui
         }
         PlannerRowPics(world, c, v, now);
         SandboxTiles.WantFew(); // (the rows' pictures, made over a few frames if they aren't yet)
-        if (!ImGui.BeginTable("##pllines"u8, 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY))
+        var planRoom = v.PlanN > 0 ? (v.PlanN * 2 + 2) * ImGui.GetTextLineHeightWithSpacing() : 0; // (room under the table for the pit plans' lines, which may wrap once)
+        if (!ImGui.BeginTable("##pllines"u8, 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY, new float2(0, -planRoom)))
             return;
         ImGui.TableSetupColumn("Making"u8, ImGuiTableColumnFlags.WidthFixed, 210 * _scale);
         ImGui.TableSetupColumn("Line"u8, ImGuiTableColumnFlags.WidthFixed, 140 * _scale);
@@ -206,6 +207,12 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(PlColour(r.State), r.Kind == PlannerRowKind.Line ? $"{r.Running}/{r.Machines} running, {r.Text}" : r.Text);
         }
         ImGui.EndTable();
+        if (v.PlanN > 0)
+        {
+            ImGuiSafe.TextColored(ThText, "Pit plans"); // (staked with the ground drill's Survey mode: PitPlans.cs)
+            for (var k = 0; k < v.PlanN; k++)
+                ImGuiSafe.TextColoredWrapped(ThDim, v.PlanText[k]);
+        }
         if (open >= 0)
             PlannerOpenDetail(c, v, open);
     }

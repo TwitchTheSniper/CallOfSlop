@@ -188,6 +188,19 @@ public sealed class PitPlanSet
         return -1;
     }
 
+    /// <summary>The plan over a point or within <paramref name="margin"/> of its rectangle (a rig on the rim working in), or -1.</summary>
+    public int Near(Vector3 p, float margin)
+    {
+        for (var k = Count - 1; k >= 0; k--)
+        {
+            ref readonly var q = ref Plans[k];
+            q.Local(p, out var x, out var z);
+            if (x >= -margin && x <= q.Length + margin && z >= -margin && z <= q.Width + margin && MathF.Abs(PitPlan.HeightOf(p) - q.Top) < PitPlanSet.MaxDepth + margin)
+                return k;
+        }
+        return -1;
+    }
+
     /// <summary>Server: a new plan, numbered. False when the list is full.</summary>
     public bool Add(ref PitPlan plan)
     {
