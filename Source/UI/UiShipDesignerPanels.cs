@@ -217,7 +217,7 @@ public sealed partial class Ui
                     head = true;
                     ImGui.Separator();
                     H2(inside ? "Inside a room" : "Outside the hull");
-                    Hint(insideOnly ? (inside ? "Drag it onto a room's floor in the plan; an Interior window onto the wall two rooms share." : "Drag a Hull window onto a room's outside wall in the plan: its glass goes on the hull straight out from there.") : inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
+                    Hint(insideOnly ? (inside ? "Drag it onto a room's floor in the plan; a door or an Interior window onto the wall two rooms share." : "Drag a Hull window onto a room's outside wall in the plan: its glass goes on the hull straight out from there.") : inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
                         "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside.");
                 }
                 H2(GroupTitle(g), $"{inG.Count}");
@@ -1154,6 +1154,7 @@ public sealed partial class Ui
             Sl("Along the wall", "t", D(p, "t"), 0, 100, 1, "%", 100);
             if (kind == "Door")
             {
+                DoorOpening(p, pid, Nm);
                 EndRow();
                 foreach (var (n, w, h) in new[] { ("Narrow", 0.75, 2.0), ("Standard", 0.9, 2.1), ("Wide", 1.2, 2.1), ("Double", 1.8, 2.1), ("Cargo", 3.0, 2.8), ("Bay", 5.0, 3.0) })
                     if (WrapButton($"{n} {Fmt(w)} m##sddp{n}", Math.Abs(D(p, "w") - w) < 0.01 && Math.Abs(D(p, "h") - h) < 0.01))
@@ -1631,6 +1632,61 @@ public sealed partial class Ui
         Note(_sdMode == "pieces" ? "Click a piece to pick it." : "Click a hull body to pick it.");
     }
 
+    /// <summary>
+    /// A picked door's way of opening (Karl, 2026-12-02): Sliding with one leaf or two, or Hinged, opening into one of its two rooms with its
+    /// hinge at one end of the wall (named for the way that end lies on the ship: fore or aft, left or right).
+    /// </summary>
+    private void DoorOpening(JsonElement p, int pid, Func<int, string> nm)
+    {
+        var style = Str(p, "style", ShipDesigner.DesignDoors.Sliding);
+        var hinged = style == ShipDesigner.DesignDoors.Hinged;
+        Label("Opens");
+        EndRow();
+        if (WrapButton("Sliding##sddsty0", !hinged))
+            Cmd(C("setDoor", ("id", pid), ("style", ShipDesigner.DesignDoors.Sliding)));
+        if (WrapButton("Hinged##sddsty1", hinged))
+            Cmd(C("setDoor", ("id", pid), ("style", ShipDesigner.DesignDoors.Hinged)));
+        EndRow();
+        if (!hinged)
+        {
+            Label("Leaves");
+            EndRow();
+            var leaves = I(p, "leaves", 1);
+            if (WrapButton("One##sddlv1", leaves != 2))
+                Cmd(C("setDoor", ("id", pid), ("leaves", 1)));
+            if (WrapButton("Two, parting in the middle##sddlv2", leaves == 2))
+                Cmd(C("setDoor", ("id", pid), ("leaves", 2)));
+            EndRow();
+            Note(leaves == 2 ? "Each leaf slides into the wall on its own side; F on either opens both." : "Its leaf slides into the wall on the side with more of it.");
+            return;
+        }
+        int ra = I(p, "a"), rb = I(p, "b"), into = I(p, "into");
+        Label("Opens into");
+        EndRow();
+        if (WrapButton("The bigger room##sddin0", into == 0))
+            Cmd(C("setDoor", ("id", pid), ("into", 0)));
+        foreach (var rid in new[] { ra, rb })
+            if (WrapButton($"{nm(rid)}##sddin{rid}", into == rid))
+                Cmd(C("setDoor", ("id", pid), ("into", rid)));
+        EndRow();
+        // The wall's two ends by how they lie on the ship: a wall along z (its normal across x) runs fore and aft; one along x, left to right.
+        var s0 = V3(Get(p, "s0"));
+        var s1 = V3(Get(p, "s1"));
+        var alongZ = MathF.Abs(s1.Z - s0.Z) > MathF.Abs(s1.X - s0.X);
+        var (lo, hi) = Stacked ? ("Low", "High") : alongZ ? ("Aft", "Fore") : ("Left", "Right"); // (+z is fore, +x right: as a hangar's shutter sides)
+        var hinge = I(p, "hinge");
+        Label("Hinge side");
+        EndRow();
+        if (WrapButton("Where more wall is##sddhg0", hinge == 0))
+            Cmd(C("setDoor", ("id", pid), ("hinge", 0)));
+        if (WrapButton($"{lo} end##sddhg-1", hinge < 0))
+            Cmd(C("setDoor", ("id", pid), ("hinge", -1)));
+        if (WrapButton($"{hi} end##sddhg1", hinge > 0))
+            Cmd(C("setDoor", ("id", pid), ("hinge", 1)));
+        EndRow();
+        Note("The plan shows the leaf part open, from its hinge into the room it swings into.");
+    }
+
     private void RoomInspector(JsonElement r, List<JsonElement> rooms)
     {
         var rid = I(r, "id");
@@ -1651,24 +1707,8 @@ public sealed partial class Ui
                 }
             EndRow();
             Note("Then click where in the room it goes; off the room puts it in the middle.");
-            H3("Doors");
-            foreach (var kd in new[] { "Door" }) // (a window between rooms is the Interior window piece now, placed in the Plan view: Karl 2026-11-29)
-            {
-                if (OnButton($"Add a {kd.ToLowerInvariant()}##sdad{kd}", _doorFrom == rid && _doorKind == kd))
-                {
-                    var on = _doorFrom == rid && _doorKind == kd;
-                    if (!on && !Plan)
-                        SetInsideView("cutaway"); // (a door is placed on the deck's plan)
-                    if (!on && _sdDeck != rd)
-                        SetPlanDeck(rd);
-                    _doorFrom = on ? 0 : rid;
-                    _doorKind = kd;
-                    _sdTip = _doorFrom != 0 ? $"Click the room the {kd.ToLowerInvariant()} from {RoomName(r)} looks into." : ModeTip;
-                }
-                Row();
-            }
-            ImGui.NewLine();
-            Note("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, under Fit out.");
+            // Doors are pieces now (Karl, 2026-12-02): dragged from Fit out onto the wall two rooms share, not added from here.
+            Note("Doors and windows between rooms: drag a Door, a Sliding door or an Interior window from Fit out onto the wall two rooms share.");
             ImGui.Separator();
         }
         Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));

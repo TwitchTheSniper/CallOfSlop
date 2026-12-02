@@ -166,6 +166,8 @@ public static class PieceKinds
         ..DesignFurnishings.Kinds,
         // Windows (Karl, 2026-11-29): one on the hull, one between two rooms, placed in the Hull and Plan views: DesignWindowPieces.
         .. DesignWindowPieces.Kinds,
+        // Doors between rooms (Karl, 2026-12-02), placed in the Plan views as the Interior window is: DesignDoors.
+        .. DesignDoors.Kinds,
         // Buckets on mounting pads (ore extraction kit, Sean 2026-12-01): DesignMining.
         .. DesignMining.Kinds,
         // Any construct part from the game, built as that part (Sean, 2026-12-01): DesignCatalogue.

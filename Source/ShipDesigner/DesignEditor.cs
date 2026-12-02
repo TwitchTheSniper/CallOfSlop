@@ -517,7 +517,7 @@ public sealed class DesignEditor
                     return $"at most {ShipDesign.MaxPieces} pieces";
                 var kind = PieceKinds.Find(Str(o, "kind")) ?? throw new InvalidOperationException("no such piece");
                 if (kind.Socket == "interior")
-                    return "an Interior window goes in a wall between two rooms: place it in the Interior tab's Cutaway or Top view";
+                    return $"{(DesignDoors.IsPiece(kind.Name) ? "a door" : "an Interior window")} goes in a wall between two rooms: place it in the Interior tab's Cutaway or Top view";
                 var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? false, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2) };
                 if (DesignWindowPieces.Is(p))
                     p.Size = 1; // (a window's own width and height size it: DesignWindowPieces)
@@ -609,6 +609,32 @@ public sealed class DesignEditor
                     return "an Interior window goes in a wall two rooms share";
                 if (k is null)
                     d.Doors.Add(k = new RoomDoor { Id = d.NewId(), Kind = "Window", W = 1.2, H = 0.8 });
+                (k.A, k.B, k.T) = (a.Id, b.Id, t);
+                o["id"] = k.Id;
+                return "";
+            }
+            case "placeInteriorDoor":
+            {
+                // A door piece from the palette (Karl, 2026-12-02: doors dragged in from the pieces list), put in the wall two rooms share
+                // nearest a floor point {x, y, z} on "deck": a new door of "kind" (Door: hinged; Sliding door), or door "id" moved there.
+                // One door a pair of rooms: a wall whose rooms have another door already is refused (drag that one instead).
+                double[] at = [D(o, "x"), D(o, "y"), D(o, "z")];
+                var k = I(o, "id") == 0 ? null : d.Doors.Find(q => q.Id == I(o, "id") && q.Kind == "Door") ?? throw new InvalidOperationException("no such door");
+                var (a, b, t) = DesignWindowPieces.WallBetween(d, at, I(o, "deck"), k?.W ?? 0.9);
+                if (a is null || b is null)
+                    return "a door goes in a wall two rooms share";
+                if (d.Doors.Any(q => q != k && q.Kind == "Door" && q.Joins(a, b)))
+                    return $"{DesignScene.Name(a)} and {DesignScene.Name(b)} have a door already: drag that one, or pick it to change it";
+                if (k is null)
+                {
+                    if (d.Doors.Count >= ShipDesign.MaxRooms * 2)
+                        return "no more doors";
+                    d.Doors.Add(k = DesignDoors.New(d, Str(o, "kind")));
+                }
+                // (a Wall marker for the pair stays: a placed door wins over it, and a drag that passes on or is let go off the plan leaves
+                // the automatic door the player took out still out)
+                if (k.A != a.Id && k.A != b.Id || k.B != a.Id && k.B != b.Id)
+                    k.Into = 0; // (a door moved to another pair of rooms opens into the bigger again)
                 (k.A, k.B, k.T) = (a.Id, b.Id, t);
                 o["id"] = k.Id;
                 return "";
@@ -977,6 +1003,10 @@ public sealed class DesignEditor
                 if (o["h"] is not null) k.H = Math.Clamp(Snap(D(o, "h"), 0.05), 0.3, 3);
                 if (o["sill"] is not null) k.Sill = Math.Clamp(Snap(D(o, "sill"), 0.05), 0, 3);
                 if (o["shape"] is not null && RoomDoor.Shapes.Contains(Str(o, "shape"))) k.Shape = Str(o, "shape");
+                if (o["style"] is not null && k.Kind == "Door") k.Style = Str(o, "style") == DesignDoors.Hinged ? DesignDoors.Hinged : DesignDoors.Sliding;
+                if (o["leaves"] is not null) k.Leaves = Math.Clamp(I(o, "leaves"), 1, 2);
+                if (o["into"] is not null) k.Into = I(o, "into") is var into && (into == k.A || into == k.B) ? into : 0;
+                if (o["hinge"] is not null) k.Hinge = Math.Sign(I(o, "hinge"));
                 return "";
             }
             case "delDoor":

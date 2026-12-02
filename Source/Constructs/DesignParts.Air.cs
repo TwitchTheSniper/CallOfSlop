@@ -25,6 +25,7 @@ public sealed class AirWayDef
     public float Area;
     public Vector3 At; // the ship's frame
     public string? Element, Element2; // the leaf (or glass) that shuts it; a second in series (a boarding hatch's lid at the skin, its cover at the floor)
+    public bool Side; // Element2 is beside Element, not in series (a pair of sliding door leaves): the way is open by their mean
     public string Name = "";
 }
 
@@ -228,11 +229,11 @@ public static partial class DesignParts
         var byId = new Dictionary<string, Element>(StringComparer.Ordinal);
         foreach (var e in els)
             byId.TryAdd(e.Id, e);
-        void Add(int a, int b, AirWayKind kind, float area, Vector3 at, string? el, string name, string? el2 = null)
+        void Add(int a, int b, AirWayKind kind, float area, Vector3 at, string? el, string name, string? el2 = null, bool side = false)
         {
             if (a < 0 || a == b || area <= 0)
                 return;
-            ways.Add(new AirWayDef { A = a, B = b, Kind = kind, Area = area, At = at, Element = el, Element2 = el2, Name = name });
+            ways.Add(new AirWayDef { A = a, B = b, Kind = kind, Area = area, At = at, Element = el, Element2 = el2, Side = side, Name = name });
         }
         static Vector3 V3(double[] v) => new((float)v[0], (float)v[1], (float)v[2]);
         var used = new HashSet<string>(StringComparer.Ordinal);
@@ -249,9 +250,12 @@ public static partial class DesignParts
                         break;
                     var id = w.Door != 0 ? $"door{w.Door}" : AutoDoorId(w.A, w.B);
                     var leaf = byId.ContainsKey(id) ? id : null;
-                    Add(a, b, leaf != null ? AirWayKind.Door : AirWayKind.Open, (float)w.Area, at, leaf, leaf != null ? "door" : "doorway");
+                    var leaf2 = leaf != null && byId.ContainsKey(id + ".1") ? id + ".1" : null; // (a pair of sliding leaves: they move as one)
+                    Add(a, b, leaf != null ? AirWayKind.Door : AirWayKind.Open, (float)w.Area, at, leaf, leaf != null ? "door" : "doorway", leaf2, leaf2 != null);
                     if (leaf != null)
                         used.Add(leaf);
+                    if (leaf2 != null)
+                        used.Add(leaf2);
                     break;
                 }
                 case "shaft" or "riser":
@@ -267,7 +271,7 @@ public static partial class DesignParts
                         Add(a, CompById(w.B), AirWayKind.Open, (float)w.Area, at, null, "walkway");
                     break;
                 case "socket" or "glass":
-                    SocketWays(L, d, els, w, a, at, Add, used, byId);
+                    SocketWays(L, d, els, w, a, at, (a1, b1, k1, ar, p1, e1, n1, e2) => Add(a1, b1, k1, ar, p1, e1, n1, e2), used, byId);
                     break;
                 // "window": a window between rooms has no glass of its own yet (it is cut in the shells): shut for good.
             }

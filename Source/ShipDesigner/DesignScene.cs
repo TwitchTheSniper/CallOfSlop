@@ -2267,8 +2267,18 @@ public static partial class DesignScene
             var (id, at, s0, s1) = c.Placed[i];
             var k = d.Doors.Find(q => q.Id == id)!;
             sb.Append(i > 0 ? "," : "").Append("{\"id\":").Append(id).Append(",\"a\":").Append(k.A).Append(",\"b\":").Append(k.B).Append(",\"t\":").Append(ShipDesign.S(k.T))
-              .Append(",\"kind\":").Append(Q(k.Kind)).Append(",\"shape\":").Append(Q(k.Shape)).Append(",\"w\":").Append(ShipDesign.S(k.W)).Append(",\"h\":").Append(ShipDesign.S(k.H)).Append(",\"sill\":").Append(ShipDesign.S(k.Sill))
-              .Append(",\"at\":[").Append(string.Join(',', at.Select(ShipDesign.S))).Append("],\"s0\":[").Append(string.Join(',', s0.Select(ShipDesign.S)))
+              .Append(",\"kind\":").Append(Q(k.Kind)).Append(",\"shape\":").Append(Q(k.Shape)).Append(",\"w\":").Append(ShipDesign.S(k.W)).Append(",\"h\":").Append(ShipDesign.S(k.H)).Append(",\"sill\":").Append(ShipDesign.S(k.Sill));
+            if (k.Kind == "Door" && d.RoomById(k.A) is { } ra && d.RoomById(k.B) is { } rb)
+            {
+                // How it opens (DesignDoors): its own settings, and what they come to on the ship's frame for the plan's drawing.
+                sb.Append(",\"style\":").Append(Q(k.Style)).Append(",\"leaves\":").Append(k.Leaves).Append(",\"into\":").Append(k.Into).Append(",\"hinge\":").Append(k.Hinge);
+                if (!d.Stacked) // (a stacked plan's rooms get no door leaves in the game)
+                {
+                    var (hw, iw) = DesignDoors.Ways(d, k, ra, rb, at, s0, s1, DesignDoors.Across(ra, rb));
+                    sb.Append(",\"hingeW\":").Append(hw).Append(",\"intoW\":").Append(iw);
+                }
+            }
+            sb.Append(",\"at\":[").Append(string.Join(',', at.Select(ShipDesign.S))).Append("],\"s0\":[").Append(string.Join(',', s0.Select(ShipDesign.S)))
               .Append("],\"s1\":[").Append(string.Join(',', s1.Select(ShipDesign.S))).Append("]}");
         }
         // The rooms' glass walls and canopies (DesignRoomGlass.cs): picked as their room.
