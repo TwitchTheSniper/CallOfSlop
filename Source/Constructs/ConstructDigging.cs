@@ -43,6 +43,13 @@ public sealed class DiggingTable
     /// </summary>
     public float RubbleShare = 0.6f, HoleRubbleShare = 0.9f, RubbleMinCrater = 1f, HoleReach = 1.2f, ChargeBurden = 0.8f;
 
+    /// <summary>
+    /// Tunnelling heads (gathering-and-salvage.md "Road headers"): a Cutter Drum cuts <see cref="DrumRate"/> D^3 cubic metres a second in dirt
+    /// (the bucket wheel's law), draws <see cref="DrumWatts"/> W a cubic metre a second, and lays its next bore cut once its head has moved
+    /// <see cref="DrumStep"/> of its radius (at least <see cref="DrumStepMin"/> m) since the last.
+    /// </summary>
+    public float DrumRate = 0.25f, DrumWatts = 350_000f, DrumStep = 0.6f, DrumStepMin = 0.15f;
+
     /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world.</summary>
     public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
     public int ScoopOpsPerStep = 4;
@@ -120,6 +127,18 @@ public sealed class DiggingTable
                                         t.Hardness[Kind(h.Name, "scoops.hardness")] = Num(h.Value, $"scoops.hardness.{h.Name}", 0.1f, 100);
                                     break;
                                 default: throw new FormatException($"unknown key \"scoops.{q.Name}\"");
+                            }
+                        break;
+                    case "tunnelling":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "about": break;
+                                case "drumRate": t.DrumRate = Num(q.Value, "tunnelling.drumRate", 0.001f, 10); break;
+                                case "drumWatts": t.DrumWatts = Num(q.Value, "tunnelling.drumWatts", 1000, 10_000_000); break;
+                                case "drumStep": t.DrumStep = Num(q.Value, "tunnelling.drumStep", 0.1f, 2); break;
+                                case "drumStepMin": t.DrumStepMin = Num(q.Value, "tunnelling.drumStepMin", 0.05f, 2); break;
+                                default: throw new FormatException($"unknown key \"tunnelling.{q.Name}\"");
                             }
                         break;
                     case "slump":

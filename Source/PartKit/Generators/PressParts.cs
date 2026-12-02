@@ -1319,6 +1319,9 @@ public sealed partial class PressParts : IPartGenerator
         // The stockpile's pieces (PressParts.Stockpile.cs): after the bucket wheel's.
         foreach (var (part, die, pattern, blank) in StockpilePresets())
             Add(part, die, pattern, blank);
+        // The road header's pieces (PressParts.Buckets.cs): after the stockpile's.
+        foreach (var (part, die, pattern, blank) in RoadHeaderPresets())
+            Add(part, die, pattern, blank);
         return r;
     }
 

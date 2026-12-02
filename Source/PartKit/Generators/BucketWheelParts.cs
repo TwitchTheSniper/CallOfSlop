@@ -243,7 +243,7 @@ public sealed class BucketWheelParts : IPartGenerator
     private static Part Chute()
     {
         var c = Medium;
-        var p = new Part("Ring Chute", c, Section, "The chute inside a bucket wheel's rim: the buckets tip onto it, and it hands what it holds to a bulk belt or chute linked from its Out (its +z lip), or drops it off the lip. Weld it beside the wheel, inside the rim. Pressed at any size on the Plate die.",
+        var p = new Part("Ring Chute", c, Section, "The chute inside a bucket wheel's rim: the buckets tip onto it, and it hands what it holds to a bulk belt or chute linked from its Out (its +z lip), or drops it off the lip. A belt may end on its In over its back (a road header's tail chute). Weld it beside the wheel, inside the rim. Pressed at any size on the Plate die.",
             role: "storage", color: Body, group: Group);
         const double hw = 0.4;
         // The floor falling in five steps from the back (-z, high) to the lip (+z, low), and its side walls (solid).
@@ -274,7 +274,7 @@ public sealed class BucketWheelParts : IPartGenerator
         p.Sock("-x", [-hw - 0.04, 0.7, 0], "-x");
         p.Sock("+x", [hw + 0.04, 0.7, 0], "+x");
         p.Stats(650, 2200, 10, 4.0);
-        p.Set(("ports", Py.L(Port("Out", "out", [0, 0.2, 1.0], "+z"))),
+        p.Set(("ports", Py.L(Port("Out", "out", [0, 0.2, 1.0], "+z"), Port("In", "in", [0, 1.3, -0.5], "+y"))), // (In: a belt drops onto its high step from over its back, a road header's tail; Out stays the first chute port)
             ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 3200), ("chuteLoad", 1600),
                 ("min", Vec(-hw + 0.04, 0.3, -0.9)), ("max", Vec(hw - 0.04, 0.9, 0.5)))))),
             ("trencher", Kind("chute", ("throw", Vec(0, 0.0, 1.1)))),
