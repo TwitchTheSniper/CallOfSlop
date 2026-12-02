@@ -23,7 +23,17 @@ public sealed partial class Planetoid
         if (d < 1e-3f)
             return -1;
         var dir = rel / d;
-        return WaterDepth(dir.X, dir.Y, dir.Z, SurfaceRadius(dir, out _) - Radius);
+        if (_edits is { Any: true, Wet: true } e && e.DugWater(dir.X, dir.Y, dir.Z, out var level, out var top, out var sea))
+        {
+            // Dug ground near a sea (PlanetEditsWater.cs): a flooded column's water over its highest top, unless the
+            // point is down a cave under that top; a dry one (filled over the level, or no water reaches it) none. A
+            // column of the sea's own (its top as built is the water's) is at least as deep as the sea there.
+            if (float.IsNaN(level) || d - Radius < top - 0.5)
+                return -1;
+            var depth = Math.Max(level - top, 0);
+            return sea ? Math.Max(depth, WaterDepthBuilt(dir.X, dir.Y, dir.Z, SurfaceRadius(dir, out _) - Radius, ulong.MaxValue, ulong.MaxValue)) : depth;
+        }
+        return WaterDepthBuilt(dir.X, dir.Y, dir.Z, SurfaceRadius(dir, out _) - Radius, ulong.MaxValue, ulong.MaxValue);
     }
 
     /// <summary>
@@ -78,8 +88,27 @@ public sealed partial class Planetoid
     /// <summary><see cref="WaterDepth(Vector3)"/> for unit direction (x, y, z) and ground height <paramref name="h"/> over the radius.</summary>
     public float WaterDepth(double x, double y, double z, double h) => WaterDepth(x, y, z, h, ulong.MaxValue, ulong.MaxValue);
 
-    /// <summary><see cref="WaterDepth(double, double, double, double)"/> over only the seas and rivers in the masks (<see cref="WaterNear"/>).</summary>
+    /// <summary>
+    /// <see cref="WaterDepth(double, double, double, double)"/> over only the seas and rivers in the masks (<see cref="WaterNear"/>).
+    /// Where the ground is dug near a sea, ground height <paramref name="h"/> is read against the dug columns' water
+    /// (PlanetEditsWater.cs): under a flooded column's level, the water over it; else dry.
+    /// </summary>
     public float WaterDepth(double x, double y, double z, double h, ulong seaMask, ulong riverMask)
+    {
+        if (!HasSeasCached)
+            return -1;
+        if (_edits is { Any: true, Wet: true } e && e.DugWater(x, y, z, out var level, out var top, out var sea))
+        {
+            if (float.IsNaN(level) || h > level + WaterTolerance || h < top - 0.5)
+                return -1; // (dry, over the water, or a cave's floor under the column's top)
+            var depth = (float)Math.Max(level - h, 0);
+            return sea ? Math.Max(depth, WaterDepthBuilt(x, y, z, h, seaMask, riverMask)) : depth;
+        }
+        return WaterDepthBuilt(x, y, z, h, seaMask, riverMask);
+    }
+
+    /// <summary>The water's depth from the ground as built (height <paramref name="h"/> on it): a sea's or a river's flat top.</summary>
+    internal float WaterDepthBuilt(double x, double y, double z, double h, ulong seaMask, ulong riverMask)
     {
         if (!HasSeasCached)
             return -1;
@@ -114,5 +143,35 @@ public sealed partial class Planetoid
             return (float)(mid * (1 - t * t));
         }
         return -1;
+    }
+
+    /// <summary>Could a wet sea's water lie within <paramref name="metres"/> of unit direction (x, y, z) (its reach, coarse)?</summary>
+    internal bool NearWetSea(double x, double y, double z, double metres)
+    {
+        foreach (var s in Seas)
+        {
+            if (!s.Flag)
+                continue;
+            var ang = Math.Acos(Math.Clamp(x * s.Dx + y * s.Dy + z * s.Dz, -1, 1));
+            if (ang * Radius < Math.Acos(Math.Clamp(s.CosReach, -1, 1)) * Radius + metres)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The level (altitude) of the wet sea whose water the ground as built at unit direction (x, y, z), height h, is; NaN where it is none's.</summary>
+    internal double SeaLevelAt(double x, double y, double z, double h)
+    {
+        foreach (var p in Seas)
+        {
+            if (!p.Flag || Math.Abs(h - p.G) > WaterTolerance)
+                continue;
+            var c = x * p.Dx + y * p.Dy + z * p.Dz;
+            if (c <= p.CosReach)
+                continue;
+            if (SeaWeight(p, x, y, z, Math.Acos(Math.Clamp(c, -1, 1)) * Radius, out _) > 0)
+                return p.G;
+        }
+        return double.NaN;
     }
 }
