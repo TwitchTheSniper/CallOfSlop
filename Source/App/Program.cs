@@ -108,6 +108,8 @@ public static unsafe partial class Program
             return SelfTest.Run(selfTestOnly, selfTestOnly == null ? selfTestShard : null); // headless checks (all, or only the named sections), see SelfTest.cs
         if (args.Any(a => a.Equals("--bot-bench", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.BotBench(args); // headless: a Sandbox fight of hundreds of spawned bots, the server tick's cost (SelfTestBotBench.cs)
+        if (args.Any(a => a.Equals("--crowd-world-check", StringComparison.OrdinalIgnoreCase)))
+            return SelfTest.CrowdWorldCheck(args); // headless: the crowd tier on a round world, its window laid, moved and sent (SelfTestCrowdWorld.cs)
         if (args.Any(a => a.Equals("--wilds-check", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.WildsCheck(args); // headless: a planetoid's wild zombies round a still host, its trunks and zombie fields (SelfTestWildsCheck.cs)
         if (args.Any(a => a.Equals("--zombie-probe", StringComparison.OrdinalIgnoreCase)))

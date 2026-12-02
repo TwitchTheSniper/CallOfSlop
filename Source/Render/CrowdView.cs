@@ -28,7 +28,8 @@ public sealed class CrowdView
     /// <summary>The agents the last frame used.</summary>
     public CrowdAgents Agents => _lastHost ? Host : Client;
 
-    private bool _lastHost;
+    private bool _lastHost, _lastOn;
+    private int _lastGen;
     private Vector3 _lastCam = new(float.MaxValue);
 
     /// <summary>The camera moving further than this (m) in a frame is a cut.</summary>
@@ -54,7 +55,7 @@ public sealed class CrowdView
     /// This frame's instances for <paramref name="g"/> from <paramref name="cam"/> at <paramref name="now"/> (the view
     /// frustum is <see cref="ZombieAnim.SetFrustum"/>'s); <paramref name="fogEnd"/>: past it nothing is drawn (0: no fog).
     /// </summary>
-    public void Prepare(Game g, Vector3 cam, double now, float fogEnd)
+    public void Prepare(Game g, Vector3 cam, double now, float fogEnd, Matrix4x4? viewProj = null)
     {
         var t0 = Stopwatch.GetTimestamp();
         var rules = g.ZRules.Crowd;
@@ -72,11 +73,25 @@ public sealed class CrowdView
         _last = now;
         var inst = Inst;
         inst.DebugMix = Tiers ? 1f : 0f;
-        inst.Begin(cam);
         var host = g.IsServer && g.Crowd.Total > 0 && !AsClient;
-        if (host != _lastHost)
-            (host ? Host : Client).Clear();
+        // A round world (HordeCrowd.Window.cs): everything below works in the window's frame; the camera and the view
+        // frustum are taken into it, and the shader takes the drawn crowd back out (CrowdInstances.Frame).
+        var frame = host ? g.Crowd.Frame : g.CrowdSeen.Frame;
+        var gen = host ? g.Crowd.WindowGen : g.CrowdSeen.FrameGen;
+        g.CrowdDrawFrame = frame;
+        inst.Frame = frame.Matrix;
+        cam = frame.ToLocal(cam);
+        if (frame.On && viewProj is { } vp)
+            ZombieAnim.SetFrustum(frame.Matrix * vp);
+        inst.Begin(cam);
+        if (host != _lastHost || gen != _lastGen || host && frame.On != _lastOn)
+        {
+            Host.Clear();
+            Client.Clear(); // (another tier's picture, or the window moved: the agents start afresh in the new frame)
+        }
         _lastHost = host;
+        _lastGen = gen;
+        _lastOn = frame.On;
         var agents = host ? Host : Client;
         g.DrawnCrowd = agents; // (the game's crowd hit effects: ZombiesCrowdFx.cs)
         // A camera cut (a respawn, the spectator camera, a shot tool's next view): nobody saw the crowd in between, so the
@@ -103,8 +118,19 @@ public sealed class CrowdView
         else
         {
             inst.AgentShade = 1f;
-            agents.FromPicture(g.CrowdSeen, World.Map.Terrain);
-            Individuals(g, agents, soft);
+            var ground = g.CrowdSeen.GroundForDrawing(out var waiting);
+            if (waiting)
+            {
+                // (a round world's window ground still being laid on this side: nothing drawn for a moment)
+                inst.End();
+                inst.Agents = 0;
+                if (frame.On && viewProj is { } vp0)
+                    ZombieAnim.SetFrustum(vp0);
+                PrepMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                return;
+            }
+            agents.FromPicture(g.CrowdSeen, ground);
+            Individuals(g, agents, soft, frame);
         }
         agents.Update(cam, dt, fogEnd, inst);
         inst.CountCells(agents);
@@ -115,6 +141,8 @@ public sealed class CrowdView
             inst.FromParticles(g.Crowd, cam, fogEnd, agents, g.ServerTick, dt);
             inst.End();
         }
+        if (frame.On && viewProj is { } vp1)
+            ZombieAnim.SetFrustum(vp1); // (the world's frustum back for everything else)
         PrepMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
     }
 
@@ -177,7 +205,7 @@ public sealed class CrowdView
     /// A client: individuals that appeared since the last frame claim the nearest agent (it hides: the zombie came out of
     /// the crowd there); ones that vanished alive leave an agent where they were (back into the crowd).
     /// </summary>
-    private void Individuals(Game g, CrowdAgents agents, bool soft)
+    private void Individuals(Game g, CrowdAgents agents, bool soft, in CrowdFrame f)
     {
         var frame = ++_frame;
         foreach (var z in g.Horde)
@@ -185,7 +213,10 @@ public sealed class CrowdView
             if (!z.Alive)
                 continue;
             if (_seen[z.Id] != frame - 1 && !z.CrowdTook)
-                agents.Claim(z.RenderPos.X, z.RenderPos.Z); // (the old way; the soft wake's took over its agent in the game's frame: Game.CrowdHandFrame)
+            {
+                var lp = f.ToLocal(z.RenderPos);
+                agents.Claim(lp.X, lp.Z);
+            } // (the old way; the soft wake's took over its agent in the game's frame: Game.CrowdHandFrame)
             _seen[z.Id] = frame;
         }
         // Last frame's living individuals not seen alive this frame and not dead in the horde: gone back into the crowd.
@@ -202,9 +233,10 @@ public sealed class CrowdView
             if (z.Alive && _indN < _ind.Length)
             {
                 _ind[_indN] = z.Id;
-                _indX[_indN] = z.RenderPos.X;
-                _indZ[_indN] = z.RenderPos.Z;
-                _indYaw[_indN] = z.RenderYaw;
+                var lp = f.ToLocal(z.RenderPos);
+                _indX[_indN] = lp.X;
+                _indZ[_indN] = lp.Z;
+                _indYaw[_indN] = f.On ? f.Angles(GravityFrames.FlatForward(z.RenderPos, z.RenderYaw)).Yaw : z.RenderYaw;
                 _indWalk[_indN] = z.Gait / MathF.Tau * 4f * ZombieAnim.StrideHalf(z.Speed, z.Limbs);
                 _indGait[_indN] = (byte)Math.Min((int)z.Speed, 2);
                 _indN++;

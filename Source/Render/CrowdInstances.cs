@@ -42,6 +42,9 @@ public sealed class CrowdInstances
     /// <summary>Heights are stored over this (the camera's height this frame).</summary>
     public float BaseY;
 
+    /// <summary>The frame the instances are in, to the world (a round world's crowd window, HordeCrowd.Window.cs; identity on a flat map): the shader's uFrame.</summary>
+    public System.Numerics.Matrix4x4 Frame = System.Numerics.Matrix4x4.Identity;
+
     /// <summary>Metres walked per walk cycle (the rigs': <see cref="CrowdRig.CycleMetres"/>).</summary>
     public float Cycle = 4f * ZombieAnim.StrideHalf(ZSpeed.Walk);
 
