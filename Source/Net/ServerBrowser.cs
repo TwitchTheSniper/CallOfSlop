@@ -964,9 +964,11 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      (Constructs/Parts/DrillKit), so part ids after it move; no message changed (rubble is an ordinary FillStone op).
     // 558: rock layers in dug walls and a material per span (terrain brief L, 2026-12-02; TERRAIN-DIGGING.md "Material per span"): a pit
     //      block's blob may be layout 3 (a column's fills as bands by kind), which an older peer refuses; no message changed.
-    // 559: the bore cut (brief K1, 2026-12-02; TERRAIN-DIGGING.md "Bores"): DigKind.Bore, BoreFlat, BoreHeld and BoreHeldFlat after PitBlock, each
+    // 559: floodlights (Ship Designer brief C, 2026-12-02): the Floodlight, Medium and Large are spots with two more config slots (Aim up
+    //      and Aim round: CfgKey.Pitch and TargetHeading), so a body's floodlight settings no longer line up with an older peer's.
+    // 560: the bore cut (brief K1, 2026-12-02; TERRAIN-DIGGING.md "Bores"): DigKind.Bore, BoreFlat, BoreHeld and BoreHeldFlat after PitBlock, each
     //      carrying its far end as a grade does (Msg.TerrainDig, the world save's GNDS); CActKind.Sculpt takes a bore with its far end (Creative only).
-    public const ushort ProtocolVersion = 559;
+    public const ushort ProtocolVersion = 560;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

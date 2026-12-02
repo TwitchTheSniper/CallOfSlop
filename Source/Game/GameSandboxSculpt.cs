@@ -26,7 +26,7 @@ public sealed partial class Game
     /// <summary>The same with a far end: a grade (Flatten: the same point; Fill slope: the ramp's other end). Protocol 215.</summary>
     public void SandboxSculpt(DigKind kind, Vector3 at, Vector3 to) => SandboxSculpt(kind, at, to, 0);
 
-    /// <summary>The same with a radius: a bore (Creative only; protocol 559), its radius in centimetres after its far end.</summary>
+    /// <summary>The same with a radius: a bore (Creative only; protocol 560), its radius in centimetres after its far end.</summary>
     public void SandboxSculpt(DigKind kind, Vector3 at, Vector3 to, float radius)
     {
         var w = SbW;

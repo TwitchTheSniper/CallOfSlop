@@ -97,7 +97,7 @@ public sealed partial class Game
         if (op.Sliced)
             w.U8(op.Slice).U8(op.Slices); // (protocol 195: a band of a big crater)
         if (GroundShape.HasTo(op.Kind))
-            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's; 559: a bore's)
+            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's; 560: a bore's)
     }
 
     public static bool ReadDigOp(ref PacketReader r, out DigOp op)

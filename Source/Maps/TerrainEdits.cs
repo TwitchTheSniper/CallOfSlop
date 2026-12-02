@@ -103,7 +103,7 @@ public enum DigKind : byte
     PitBlock,
 
     /// <summary>
-    /// A bore (protocol 559; <see cref="GroundBore"/>, docs/sandbox/TERRAIN-DIGGING.md "Bores"): a round cut of the radius along the straight
+    /// A bore (protocol 560; <see cref="GroundBore"/>, docs/sandbox/TERRAIN-DIGGING.md "Bores"): a round cut of the radius along the straight
     /// line <see cref="DigOp.At"/> to <see cref="DigOp.To"/>, any way at all (down: a shaft; sloped: a decline; level: a tunnel), its ends
     /// round, at most <see cref="GroundBore.MaxLength"/> long. A roof thinner than <see cref="TerrainEdits.MinRoof"/> over it falls in, as
     /// over a scoop. Cuts only. Carries <see cref="DigOp.ToBytes"/> more, as a grade does.

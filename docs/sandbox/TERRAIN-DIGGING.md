@@ -346,7 +346,7 @@ the rigs, and the ground drill's Bench mode inside a pit plan (below). A 24 m x 
 
 ## Bores
 
-`DigKind.Bore` (protocol 559; `GroundBore.cs`, `TerrainEditsBore.cs`, `PlanetEditsBore.cs`) cuts a shaft, a decline or a tunnel in one op, for
+`DigKind.Bore` (protocol 560; `GroundBore.cs`, `TerrainEditsBore.cs`, `PlanetEditsBore.cs`) cuts a shaft, a decline or a tunnel in one op, for
 underground mining (design: https://claude.ai/artifact/8kEhhhcDpwAbVZcjocLtVK). The op is a round cut of its radius along the straight line
 `At` to `To`, any way at all (down: a shaft; sloped: a decline; level: a tunnel), its ends round (a capsule), so bores laid end to end along a
 turning line leave no wedge between them. Each column is a line (vertical on flat ground, out from the centre on a planetoid) and a capsule

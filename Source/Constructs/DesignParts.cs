@@ -998,6 +998,10 @@ public static partial class DesignParts
                 Console.WriteLine($"[design] \"{made.E.Name}\": the catalogue part {e.Id} is the game's \"{def.Name}\", at ({c.Parts[partOf[k]].Pos.X:0.00} {c.Parts[partOf[k]].Pos.Y:0.00} {c.Parts[partOf[k]].Pos.Z:0.00}) turn {e.Rot}");
             if (def.Air != AirPart.None)
                 c.Parts[partOf[k]].Rounds = def.AirHolds; // (a design comes with its air, as a spawned blueprint does: ShipAir.cs)
+            if (real && e.RealCfg is { } cfg)
+                foreach (var (key, v) in cfg)
+                    if (def.CfgSlot[(int)key] is var slot and >= 0)
+                        ConstructConfig.Set(ref c.Parts[partOf[k]], def, slot, v); // (a real part's own settings: a floodlight's colour and aim, DesignParts.Real.cs)
             if (e.Joint != null)
             {
                 if (world.AddJoint(c, partOf[k]) != joints + 1)
