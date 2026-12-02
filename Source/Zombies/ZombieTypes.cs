@@ -195,7 +195,7 @@ public sealed class ZombieTypeDef
             new()
             {
                 Key = "mire", Label = "Mire", HealthMult = 2f, Gait = (int)ZSpeed.Walk, SpeedMult = 0.85f, DamageMult = 0.6f, ReachMult = 1.15f, WindupMult = 1.1f,
-                Width = 1.2f, Height = 1.05f, Skin = new Vector3(0.29f, 0.353f, 0.235f), Shirt = new Vector3(0.227f, 0.212f, 0.149f), Pants = new Vector3(0.165f, 0.165f, 0.125f),
+                Width = 1.2f, Height = 1.05f, Skin = new Vector3(0.306f, 0.353f, 0.322f), Shirt = new Vector3(0.243f, 0.251f, 0.22f), Pants = new Vector3(0.227f, 0.188f, 0.141f),
                 VoicePitch = 0.8f, VoiceGain = 1.1f, PointsMult = 2f, LimbHealthMult = 1.4f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 12,
                 GrabSeconds = 4f, GrabDamage = 10f, Dress = ZombieDress.Reeds,
             },

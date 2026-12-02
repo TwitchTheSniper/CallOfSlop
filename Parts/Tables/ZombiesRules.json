@@ -472,7 +472,7 @@
     "mire": {
       "note": "The Tangle's biome types from here (2026-12-02, docs/sandbox/WILDS.md \"Biome types\"): each an existing special retuned, weight 0 in Zombies (the wilds' biome casts name them), appended because a type's index is a wire value. dress: none, moss, bark, reeds, fungus or vines (a few boxes drawn up close; a bark type's armour plates are bark). The mire is the swamp's grabber: slow, thick, it holds you.",
       "label": "Mire", "healthMult": 2, "gait": "walk", "speedMult": 0.85, "damageMult": 0.6, "reachMult": 1.15, "windupMult": 1.1,
-      "width": 1.2, "height": 1.05, "skin": "#4a5a3c", "shirt": "#3a3626", "pants": "#2a2a20", "voicePitch": 0.8, "voiceGain": 1.1,
+      "width": 1.2, "height": 1.05, "skin": "#4e5a52", "shirt": "#3e4038", "pants": "#3a3024", "voicePitch": 0.8, "voiceGain": 1.1,
       "pointsMult": 2, "limbHealthMult": 1.4, "weight": [[1, 0]], "maxAlive": 12,
       "grabSeconds": 4, "grabDamage": 10, "dress": "reeds"
     },
