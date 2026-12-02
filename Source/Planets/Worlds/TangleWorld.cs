@@ -46,8 +46,10 @@ public static class TangleWorld
         {
             ["gold vein"] = 1.5, ["copper vein"] = 1.5, ["sand bed"] = 1, ["iron vein"] = 0.6, ["stone seam"] = 0.8, ["helium pocket"] = 0, ["levite seam"] = 0.5,
         };
-        // Karl (2026-11-30): "populated with zombies". A dozen round each person, risen from the jungle floor 35-80 m off.
-        w.Wilds = new JsonObject { ["zombies"] = 12, ["near"] = 35, ["far"] = 80, ["gone"] = 170, ["every"] = 3, ["runners"] = 0.25 };
+        // Karl (2026-11-30): "populated with zombies", risen from the ground 35-80 m off. Sean (2026-12-02): by the biome they
+        // rise in, with quiet ground (a third of each biome by a slow mask, glades, cliffs, water, tepui and tower tops) and a
+        // 300 m safe ring round the landing at the pole. Rows: the analysis page's table (docs/sandbox/WILDS.md).
+        w.Wilds = Wilds();
 
         w.Features.AddRange(
         [
@@ -206,6 +208,53 @@ public static class TangleWorld
     /// coastal swamp 6%, cloud forest 2% (only the six peaks rise past 280 m). Emergents, acacias, understory trees and giant
     /// ferns have their own meshes (FoliageMeshes, 2026-12-01).
     /// </summary>
+    /// <summary>
+    /// Tangle's wild zombies (docs/sandbox/WILDS.md): a row per biome (zombies round a person, seconds between risings,
+    /// runners, danger, cast by type key, and a surge on night or noise). Every zombie type has a place (Sean 2026-12-02);
+    /// mire, stalker, dropper, barkback, hollow and sporer are the six Tangle types, and until they exist each rises as the
+    /// walker. The juggernaut is the rarest (the matriarch of a nest is thread E's).
+    /// </summary>
+    private static JsonObject Wilds()
+    {
+        static JsonObject Row(int zombies, double every, double runners, double danger, params (string Key, double Weight)[] cast)
+        {
+            var c = new JsonObject();
+            foreach (var (k, wt) in cast)
+                c[k] = wt;
+            var row = new JsonObject { ["zombies"] = zombies, ["every"] = every, ["runners"] = runners, ["danger"] = danger };
+            if (cast.Length > 0)
+                row["cast"] = c;
+            return row;
+        }
+        static JsonObject Surge(JsonObject row, int zombies, double seconds, string on)
+        {
+            row["surge"] = new JsonObject { ["zombies"] = zombies, ["seconds"] = seconds, ["on"] = on };
+            return row;
+        }
+        return new JsonObject
+        {
+            ["zombies"] = 9, ["near"] = 35, ["far"] = 80, ["gone"] = 170, ["every"] = 3, ["runners"] = 0.25,
+            ["quiet"] = 0.3, ["quietScale"] = 600, ["slope"] = 42,
+            ["safe"] = new JsonArray(new JsonObject { ["lat"] = 90, ["lon"] = 0, ["radius"] = 300 }),
+            ["biomes"] = new JsonObject
+            {
+                ["coastal swamp"] = Surge(Row(14, 2, 0.1, 1, ("mire", 3), ("walker", 2), ("bloater", 1), ("grabber", 1)), 60, 240, "night"), // slow and thick, up out of the water beside you
+                ["lowland jungle"] = Surge(Row(9, 3, 0.25, 1, ("walker", 4), ("stalker", 2), ("dropper", 1), ("pouncer", 0.5), ("brute", 0.2), ("juggernaut", 0.02)), 48, 90, "noise"), // the default: heard before seen
+                ["highland jungle"] = Row(7, 3.5, 0.2, 1.3, ("walker", 3), ("barkback", 2), ("dropper", 1), ("brute", 0.5), ("juggernaut", 0.03)), // fewer, tougher
+                ["karst towers"] = Row(5, 4, 0.3, 1.2, ("climber", 2), ("walker", 2), ("armoured", 1)), // down the tower walls at you
+                ["cloud forest"] = Row(3, 6, 0.5, 1.2, ("hollow", 2), ("walker", 1)), // nearly empty, silent, fast in the mist
+                ["savanna"] = Surge(Row(4, 5, 0.8, 0.8, ("skitterer", 2), ("walker", 1), ("pouncer", 1)), 40, 60, "noise"), // open: packs seen 150 m off
+                ["flowering slope"] = Row(2, 8, 0.2, 1, ("sporer", 1), ("walker", 1)), // pretty and nearly safe
+                ["rice paddies"] = Row(8, 2.5, 0.2, 1, ("mire", 2), ("walker", 2), ("grabber", 1)),
+                ["maize field"] = Surge(Row(10, 2.5, 0.3, 1, ("walker", 3), ("armoured", 0.3)), 30, 120, "night"), // you can't see your feet (crawlers: thread D)
+                ["banana plantation"] = Row(5, 4, 0.25, 1, ("walker", 3), ("dropper", 1), ("armoured", 0.3)),
+                ["tea garden"] = Row(3, 4, 0.25, 1, ("walker", 3), ("armoured", 0.3)),
+                ["palm grove"] = Row(6, 4, 0.25, 1, ("walker", 3), ("dropper", 1), ("pouncer", 0.5)),
+                ["glade"] = Row(0, 3, 0, 1), // a place to breathe and build
+            },
+        };
+    }
+
     private static JsonObject Biomes()
     {
         var list = new JsonArray
