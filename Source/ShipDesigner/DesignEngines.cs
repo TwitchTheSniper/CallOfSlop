@@ -16,9 +16,8 @@ namespace CallOfSlop.ShipDesigner;
 /// rules ahead (<see cref="Check"/>), so the designer warns of what the game would hold back.
 /// </para>
 /// <para>
-/// The drawing is each part file's own boxes (cylinders and tubes as prisms), read from the part files through <see cref="PartText"/>:
-/// the game reads them from its Constructs/Parts folder, the web page from copies built into it (tools/ship-designer), so both draw the
-/// same. The pieces are square to the ship (the nearest of its 24 turns, <see cref="DesignCatalogue.Axes"/>), as parts on a body are, and
+/// The drawing is each part's own: in the game the very shapes it draws the part with (<see cref="GameMesh"/>), on the web page its part
+/// file's boxes (cylinders and tubes as prisms), read through <see cref="PartText"/> from copies built into it (tools/ship-designer). The pieces are square to the ship (the nearest of its 24 turns, <see cref="DesignCatalogue.Axes"/>), as parts on a body are, and
 /// drawn at the parts' own size (the piece's Size is not used).
 /// </para>
 /// </summary>
@@ -102,10 +101,12 @@ public static class DesignEngines
         public double MountDepth; // a mount's: how far its "in" socket is behind its "out" (the train starts there)
         public readonly List<Box> Boxes = [];
         public double[] Min = [0, 0, 0], Max = [0, 0, 0];
+        public readonly Dictionary<string, double[]> Sockets = new(StringComparer.Ordinal); // (each socket's point, part frame)
     }
 
-    /// <summary>A part box in the part's frame: corners, colour, and a cylinder's or tube's sides (0: a box), its inner share and its front taper.</summary>
-    public readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string Colour, int Sides, double Inner, double TaperX, double TaperY, bool Open);
+    /// <summary>A part box in the part's frame: corners, colour, and a cylinder's or tube's sides (0: a box), its inner share and its front taper;
+    /// the axis a round box runs along (0 x, 1 y, 2 z: its file's "front", z when it has none) and whether its front is at that axis's high end.</summary>
+    public readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string Colour, int Sides, double Inner, double TaperX, double TaperY, bool Open, int Axis = 2, bool FrontHigh = false);
 
     private static readonly Dictionary<string, Part> Parts = new(StringComparer.Ordinal);
 
@@ -122,6 +123,23 @@ public static class DesignEngines
             var made = Read(name, file);
             if (made.Known || PartText is not null)
                 Parts[name] = made; // (a stand-in made before the part files were handed in is made again once they are)
+            return made;
+        }
+    }
+
+    /// <summary>
+    /// Any other game part the designer draws as itself (a weapon mount's Hull Mount or Turret Ring, a module socket's Round Module Socket),
+    /// by its name and its file under Constructs/Parts, read once; drawn by <see cref="DrawPart"/>.
+    /// </summary>
+    public static Part PartFile(string name, string file)
+    {
+        lock (Parts)
+        {
+            if (Parts.TryGetValue(name, out var have))
+                return have;
+            var made = Read(name, file);
+            if (made.Known || PartText is not null)
+                Parts[name] = made;
             return made;
         }
     }
@@ -163,6 +181,8 @@ public static class DesignEngines
                 {
                     var at = s["at"] as JsonArray;
                     var z = at is { Count: 3 } ? ShipDesign.F(at[2], 0) : 0;
+                    if ((string?)s["name"] is { } sn && at is { Count: 3 })
+                        p.Sockets[sn] = [ShipDesign.F(at[0], 0), ShipDesign.F(at[1], 0), z];
                     switch ((string?)s["name"])
                     {
                         case "back": p.Length = -z; break;
@@ -184,8 +204,10 @@ public static class DesignEngines
                     if (round && b["taper"] is JsonArray tp && tp.Count == 2)
                         (tx, ty) = (ShipDesign.F(tp[0], 1), ShipDesign.F(tp[1], 1));
                     var ends = (string?)b["ends"] ?? (shape == "tube" ? "open" : "closed");
+                    // (a round box's "front": the way its front faces, so its axis; none runs along z with its front at -z, as the game's shapes)
+                    var (axis, high) = (string?)b["front"] switch { "+x" => (0, true), "-x" => (0, false), "+y" => (1, true), "-y" => (1, false), "+z" => (2, true), _ => (2, false) };
                     p.Boxes.Add(new(ShipDesign.F(mn[0], 0), ShipDesign.F(mn[1], 0), ShipDesign.F(mn[2], 0), ShipDesign.F(mx[0], 0), ShipDesign.F(mx[1], 0), ShipDesign.F(mx[2], 0),
-                        Colour((string?)b["color"] ?? (string?)o["color"]), sides, inner, tx, ty, ends != "closed"));
+                        Colour((string?)b["color"] ?? (string?)o["color"]), sides, inner, tx, ty, ends != "closed", axis, high));
                 }
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException)
@@ -247,13 +269,61 @@ public static class DesignEngines
         {
             double ox = w.O[0] - w.Y[0] * p.Recess + az[0] * at, oy = w.O[1] - w.Y[1] * p.Recess + az[1] * at, oz = w.O[2] - w.Y[2] * p.Recess + az[2] * at;
             m.Frame(ox, oy, oz, ax, ay, az);
-            foreach (var b in part.Boxes)
-                DrawBox(m, b);
+            DrawPart(m, part);
         }
         return true;
     }
 
-    /// <summary>A part box: a plain box, or a cylinder or tube along the part's z (its front, -z, tapered), an ellipse of the box's width and height.</summary>
+    /// <summary>
+    /// The game's own drawing of a part by name, in its own frame: per drawn box, its bounds and its triangles (9 numbers each, the part's
+    /// frame) with a colour a corner (3 bytes each); null when the game has no such part. Set by the game (DesignParts.Engines.cs), so the
+    /// in-game designer and a built design draw each real part from the very shapes the game draws it with (Sean, 2026-12-02: "use the
+    /// real in-game sockets"); the web page has none and draws the part file's boxes (<see cref="DrawBox"/>).
+    /// </summary>
+    public static Func<string, IReadOnlyList<(double[] Min, double[] Max, float[] P, byte[] C)>?>? GameMesh;
+
+    /// <summary>Draws a part by name with the game's own shapes (<see cref="GameMesh"/>) in the mesh's current frame; false when there are none (the web page, an unknown part).</summary>
+    public static bool DrawGame(DesignMesh m, string name, Func<double[], double[], bool>? keep = null)
+    {
+        if (GameMesh?.Invoke(name) is not { } g)
+            return false;
+        foreach (var (mn, mx, tp, tc) in g)
+        {
+            if (keep != null && !keep(mn, mx))
+                continue;
+            for (var t = 0; t + 8 < tp.Length && t + 8 < tc.Length; t += 9)
+                m.Tri((tp[t], tp[t + 1], tp[t + 2]), (tp[t + 3], tp[t + 4], tp[t + 5]), (tp[t + 6], tp[t + 7], tp[t + 8]), (tc[t], tc[t + 1], tc[t + 2]));
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Draws a game part in the mesh's current frame (the part's own): the game's shapes where <see cref="GameMesh"/> has it, else its file's
+    /// boxes. <paramref name="keep"/> (a box's min and max corners) leaves out boxes it says no to. False when neither knows the part.
+    /// </summary>
+    public static bool DrawPart(DesignMesh m, Part part, Func<double[], double[], bool>? keep = null)
+    {
+        if (DrawGame(m, part.Name, keep))
+            return true;
+        if (!part.Known)
+        {
+            foreach (var b in part.Boxes) // (the stand-in)
+                DrawBox(m, b);
+            return false;
+        }
+        var n = 0;
+        foreach (var b in part.Boxes)
+        {
+            if (keep != null && !keep([b.X0, b.Y0, b.Z0], [b.X1, b.Y1, b.Z1]))
+                continue;
+            if (++n > MaxBoxes)
+                break;
+            DrawBox(m, b);
+        }
+        return true;
+    }
+
+    /// <summary>A part box: a plain box, or a cylinder or tube along its axis (its front tapered), an ellipse of the box's width and height across it.</summary>
     private static void DrawBox(DesignMesh m, Box b)
     {
         if (b.Sides == 0)
@@ -262,28 +332,59 @@ public static class DesignEngines
             return;
         }
         var c = DesignMesh.Hex(b.Colour);
-        double cx = (b.X0 + b.X1) * 0.5, cy = (b.Y0 + b.Y1) * 0.5, rx = (b.X1 - b.X0) * 0.5, ry = (b.Y1 - b.Y0) * 0.5;
-        (double, double, double) P(int i, bool back, double k)
+        double[] lo = [b.X0, b.Y0, b.Z0], hi = [b.X1, b.Y1, b.Z1];
+        // (u and v across the axis, w along it, right-handed: the game's shape axes, its x and y across and z back from the front)
+        var (iu, iv, iw) = b.Axis switch { 0 => (1, 2, 0), 1 => (2, 0, 1), _ => (0, 1, 2) };
+        double cu = (lo[iu] + hi[iu]) * 0.5, cv = (lo[iv] + hi[iv]) * 0.5, ru = (hi[iu] - lo[iu]) * 0.5, rv = (hi[iv] - lo[iv]) * 0.5;
+        double front = b.FrontHigh ? hi[iw] : lo[iw], back = b.FrontHigh ? lo[iw] : hi[iw];
+        (double, double, double) P(int i, bool atBack, double k)
         {
             var a = 2 * Math.PI * i / b.Sides;
-            double sx = back ? 1 : b.TaperX, sy = back ? 1 : b.TaperY;
-            return (cx + Math.Cos(a) * rx * sx * k, cy + Math.Sin(a) * ry * sy * k, back ? b.Z1 : b.Z0);
+            double sx = atBack ? 1 : b.TaperX, sy = atBack ? 1 : b.TaperY;
+            var q = new double[3];
+            q[iu] = cu + Math.Cos(a) * ru * sx * k;
+            q[iv] = cv + Math.Sin(a) * rv * sy * k;
+            q[iw] = atBack ? back : front;
+            return (q[0], q[1], q[2]);
+        }
+        // (the quads below face out when the back is at the axis's high end; turned round when the front is)
+        var flip = b.FrontHigh;
+        void Q((double, double, double) p0, (double, double, double) p1, (double, double, double) p2, (double, double, double) p3, (byte, byte, byte) col)
+        {
+            if (flip)
+                m.Quad(p3, p2, p1, p0, col);
+            else
+                m.Quad(p0, p1, p2, p3, col);
+        }
+        void T((double, double, double) p0, (double, double, double) p1, (double, double, double) p2, (byte, byte, byte) col)
+        {
+            if (flip)
+                m.Tri(p2, p1, p0, col);
+            else
+                m.Tri(p0, p1, p2, col);
+        }
+        double[] mid = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5];
+        (double, double, double) Centre(bool atBack)
+        {
+            var q = (double[])mid.Clone();
+            q[iw] = atBack ? back : front;
+            return (q[0], q[1], q[2]);
         }
         for (var i = 0; i < b.Sides; i++)
         {
             var shade = DesignMesh.Tone(c, 0.72 + 0.28 * (0.5 + 0.5 * Math.Sin(2 * Math.PI * (i + 0.5) / b.Sides + 1)));
-            m.Quad(P(i, false, 1), P(i + 1, false, 1), P(i + 1, true, 1), P(i, true, 1), shade); // (the outer wall)
+            Q(P(i, false, 1), P(i + 1, false, 1), P(i + 1, true, 1), P(i, true, 1), shade); // (the outer wall)
             if (b.Inner > 0)
             {
                 var dark = DesignMesh.Tone(c, 0.45);
-                m.Quad(P(i, true, b.Inner), P(i + 1, true, b.Inner), P(i + 1, false, b.Inner), P(i, false, b.Inner), dark); // (the bore, facing in)
-                m.Quad(P(i, true, 1), P(i + 1, true, 1), P(i + 1, true, b.Inner), P(i, true, b.Inner), c); // (the rims)
-                m.Quad(P(i, false, b.Inner), P(i + 1, false, b.Inner), P(i + 1, false, 1), P(i, false, 1), DesignMesh.Tone(c, 0.8));
+                Q(P(i, true, b.Inner), P(i + 1, true, b.Inner), P(i + 1, false, b.Inner), P(i, false, b.Inner), dark); // (the bore, facing in)
+                Q(P(i, true, 1), P(i + 1, true, 1), P(i + 1, true, b.Inner), P(i, true, b.Inner), c); // (the rims)
+                Q(P(i, false, b.Inner), P(i + 1, false, b.Inner), P(i + 1, false, 1), P(i, false, 1), DesignMesh.Tone(c, 0.8));
             }
             else if (!b.Open)
             {
-                m.Tri((cx, cy, b.Z1), P(i, true, 1), P(i + 1, true, 1), c);
-                m.Tri((cx, cy, b.Z0), P(i + 1, false, 1), P(i, false, 1), DesignMesh.Tone(c, 0.8));
+                T(Centre(true), P(i, true, 1), P(i + 1, true, 1), c);
+                T(Centre(false), P(i + 1, false, 1), P(i, false, 1), DesignMesh.Tone(c, 0.8));
             }
         }
     }

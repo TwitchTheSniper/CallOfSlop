@@ -23,8 +23,108 @@ public static partial class DesignParts
     /// </summary>
     [System.Runtime.CompilerServices.ModuleInitializer]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2255", Justification = "the library's part reader is set once, before anything draws a design")]
-    internal static void InstallEngineParts() =>
+    internal static void InstallEngineParts()
+    {
         DesignEngines.PartText ??= rel => Path.Combine(ConstructParts.Folder, rel) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
+        DesignEngines.GameMesh ??= GameMeshOf;
+    }
+
+    /// <summary>The game's own drawing of each part the designer has asked for, by name (<see cref="DesignEngines.GameMesh"/>); null: no such part.</summary>
+    private static readonly Dictionary<string, List<(double[] Min, double[] Max, float[] P, byte[] C)>?> GameMeshes = new(StringComparer.Ordinal);
+
+    /// <summary>The most parts kept drawn (the catalogue part piece takes any part, so a long session could ask for many).</summary>
+    private const int MaxGameMeshes = 512;
+
+    /// <summary>
+    /// A part as the game draws it (Sean, 2026-12-02: the Ship Designer's sockets as the real in-game ones): every drawn box of its def, a
+    /// plain box as six faces or a shaped one (cylinder, tube, wedge...) from the game's own shape mesh (<see cref="PartShapes.Mesh"/>, turned
+    /// by the box's front as <see cref="CPartBox.Model"/> turns it), each face shaded by the way it faces as the designer shades its boxes, in
+    /// the box's own colour (<see cref="ConstructPaint.BoxColour"/>, unpainted). Made once per part, in the part's frame.
+    /// </summary>
+    private static List<(double[] Min, double[] Max, float[] P, byte[] C)>? GameMeshOf(string name)
+    {
+        lock (GameMeshes)
+        {
+            if (GameMeshes.TryGetValue(name, out var have))
+                return have;
+        }
+        List<(double[], double[], float[], byte[])>? made = null;
+        if (ConstructParts.Find(name) is { } d)
+        {
+            made = [];
+            var p = new List<float>();
+            var col = new List<byte>();
+            foreach (var b in d.Boxes)
+            {
+                if (b.Hidden)
+                    continue;
+                p.Clear();
+                col.Clear();
+                var c = ConstructPaint.BoxColour(0, in b);
+                var m = b.Model(0, b.Center);
+                void Tri(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 facing)
+                {
+                    var n = Vector3.Cross(a1 - a0, a2 - a0);
+                    if (n.LengthSquared() < 1e-14f)
+                        return;
+                    if (Vector3.Dot(n, facing) < 0)
+                        (a1, a2) = (a2, a1); // (wound to face out, as the designer's own boxes are)
+                    n = Vector3.Normalize(Vector3.Dot(n, facing) < 0 ? -n : n);
+                    // (shaded by its facing as DesignMesh.Box shades a box's faces: top 1, sides 0.85 to 0.95, bottom 0.7)
+                    var f = Math.Clamp(0.85f + 0.15f * n.Y + 0.05f * n.Z, 0.6f, 1f);
+                    var (r, g, bl) = ((byte)Math.Clamp(c.X * f * 255f, 0, 255), (byte)Math.Clamp(c.Y * f * 255f, 0, 255), (byte)Math.Clamp(c.Z * f * 255f, 0, 255));
+                    foreach (var v in (ReadOnlySpan<Vector3>)[a0, a1, a2])
+                    {
+                        p.Add(v.X);
+                        p.Add(v.Y);
+                        p.Add(v.Z);
+                        col.Add(r);
+                        col.Add(g);
+                        col.Add(bl);
+                    }
+                }
+                if (b.Shape == 0)
+                {
+                    var (lo, hi) = (b.Center - b.Half, b.Center + b.Half);
+                    Vector3 V(int i) => new((i & 1) == 0 ? lo.X : hi.X, (i & 2) == 0 ? lo.Y : hi.Y, (i & 4) == 0 ? lo.Z : hi.Z);
+                    foreach (var (i0, i1, i2, i3, n) in BoxFaces)
+                    {
+                        Tri(V(i0), V(i1), V(i2), n);
+                        Tri(V(i0), V(i2), V(i3), n);
+                    }
+                }
+                else
+                {
+                    const int S = PartShapes.FloatsPerVertex;
+                    var mesh = PartShapes.Mesh(b.Shape);
+                    for (var k = 0; k + 3 * S <= mesh.Length; k += 3 * S)
+                    {
+                        Vector3 At(int o) => Vector3.Transform(new Vector3(mesh[k + o], mesh[k + o + 1], mesh[k + o + 2]), m);
+                        Vector3 Nm(int o) => Vector3.TransformNormal(new Vector3(mesh[k + o + 3], mesh[k + o + 4], mesh[k + o + 5]), m);
+                        Tri(At(0), At(S), At(2 * S), Nm(0) + Nm(S) + Nm(2 * S));
+                    }
+                }
+                if (p.Count == 0)
+                    continue;
+                var (bl0, bh0) = (b.Center - b.Half, b.Center + b.Half);
+                made.Add(([bl0.X, bl0.Y, bl0.Z], [bh0.X, bh0.Y, bh0.Z], [.. p], [.. col]));
+            }
+        }
+        lock (GameMeshes)
+        {
+            if (GameMeshes.Count >= MaxGameMeshes)
+                GameMeshes.Clear();
+            GameMeshes[name] = made;
+        }
+        return made;
+    }
+
+    /// <summary>A box's six faces by its corners (bit 0 x, 1 y, 2 z high), each wound out, and the way it faces.</summary>
+    private static readonly (int, int, int, int, Vector3)[] BoxFaces =
+    [
+        (0, 2, 3, 1, -Vector3.UnitZ), (4, 5, 7, 6, Vector3.UnitZ), (0, 4, 6, 2, -Vector3.UnitX),
+        (1, 3, 7, 5, Vector3.UnitX), (0, 1, 5, 4, -Vector3.UnitY), (2, 6, 7, 3, Vector3.UnitY),
+    ];
 
     /// <summary>This file's kinds: the engine pieces.</summary>
     private static void RegisterEngines(KindTable k)

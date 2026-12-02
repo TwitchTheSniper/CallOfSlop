@@ -140,9 +140,59 @@ public static class PieceWeapons
     /// <summary>The cladding clearance round a mount (it cuts no hole: its plate or ring covers the skin).</summary>
     public static (double Hx, double Hz, bool Round)? Footprint(string name) => MountOf(name) is { } k ? (k.Half + 0.1, k.Half + 0.1, k.Ring) : null;
 
+    /// <summary>
+    /// The game part a mount is (Sean, 2026-12-02: "use the real in-game sockets instead of the part it made"): the hull mounts the game's
+    /// Hull Mount S, M and L, the turret rings its Turret Ring S, M and L, the module sockets its Round Module Socket 2 m and 3 m; null for a
+    /// mount the game has no part for (the gun sponson, the PDC and railgun sockets), which keeps the designer's own drawing.
+    /// </summary>
+    public static DesignEngines.Part? GamePartOf(Mount k)
+    {
+        var size = k.Name[^1];
+        var (name, file) = k.Module >= 3 ? ("Round Module Socket 3 m", "Modules/Round/RoundModuleSocket3m.json")
+            : k.Module > 0 ? ("Round Module Socket 2 m", "Modules/Round/RoundModuleSocket2m.json")
+            : k.Name.StartsWith("Hull mount ", StringComparison.Ordinal) ? ($"Hull Mount {size}", $"ShipWorks/HullMount{size}.json")
+            : k.Name.StartsWith("Turret ring ", StringComparison.Ordinal) ? ($"Turret Ring {size}", $"ShipWorks/TurretRing{size}.json")
+            : (null, null);
+        return name is null || DesignEngines.PartFile(name, file!) is not { Known: true } part ? null : part;
+    }
+
+    /// <summary>How far a module socket's face stands over the skin as drawn: its plate is sunk in the skin (the game's face is on it), so the face
+    /// shows, just proud of a flat skin, under a fitted turret's plug (15 mm over the face).</summary>
+    private const double ModuleFaceProud = 0.008;
+
+    /// <summary>Draws a mount as its game part (<see cref="GamePartOf"/>), in the mount's frame (Y out of the skin, Z towards the bow); false: it has none.</summary>
+    private static bool DrawGamePart(DesignMesh m, Mount k)
+    {
+        if (GamePartOf(k) is not { } part)
+            return false;
+        if (k.Module > 0)
+        {
+            // The Round Module Socket: its "module" face on the skin, its plate in the hull (its own y up, out of the skin).
+            var at = part.Sockets.GetValueOrDefault("module") ?? [0, 0, 0];
+            m.Within(-at[0], -at[1] + ModuleFaceProud, -at[2], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => DesignEngines.DrawPart(m, part));
+        }
+        else if (k.Ring)
+        {
+            // The Turret Ring: its base on the skin, its top where the weapon stands (k.Top); its trunk is the designer's, short of a room in the way.
+            m.Within(0, 0, 0, [1, 0, 0], [0, 1, 0], [0, 0, 1], () => DesignEngines.DrawPart(m, part, (lo, hi) => hi[1] > 0));
+        }
+        else
+        {
+            // The Hull Mount: its own +z out of the skin, its +y along the ship (as an engine's: DesignEngines.PartAxes).
+            m.Within(0, 0, 0, [-1, 0, 0], [0, 0, 1], [0, 1, 0], () => DesignEngines.DrawPart(m, part));
+        }
+        return true;
+    }
+
     private static void DrawMount(DesignMesh m, Mount k, double trunk)
     {
         var a = k.Half;
+        if (DrawGamePart(m, k))
+        {
+            if (k.Ring && trunk < -0.005)
+                m.Frustum(trunk, a * 0.62, 0, a * 0.62, 16, Gun, cap0: true, cap1: false); // the trunk through the skin (short of a room in the way)
+            return;
+        }
         if (k.Spinal)
         {
             // The muzzle collar in the bow's face (Y out of the bow), its trunk in through the skin.
