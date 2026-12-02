@@ -145,6 +145,9 @@ public static partial class DesignCheck
         for (var k = 0; k < scratch.WorksHeadCount; k++)
             if (scratch.DefOf(scratch.WorksHeads[k].Part) is { Role: PartRole.Thruster } hd && !DesignParts.IsDesign(hd))
                 Console.WriteLine($"[design] engine: {ConstructWorks.Look(scratch, scratch.WorksHeads[k].Part)}, {(scratch.ReachesFuel(scratch.WorksHeads[k].Part) ? "fuel reaches it" : "no fuel reaches it")}, train fed {scratch.WorksHeads[k].Fed}");
+        // The pieces built as the game's own parts (DesignRealParts, DesignParts.Real.cs): each with its power, on the ship's one circuit by its welds.
+        foreach (var g in Enumerable.Range(0, scratch.PartCount).Where(i => !DesignParts.IsDesign(scratch.DefOf(i)) && DesignRealParts.Table.Any(r => r.Sizes.Any(z => z.Part == scratch.DefOf(i).Name))).GroupBy(i => scratch.DefOf(i).Name))
+            Console.WriteLine($"[design] real part: {g.Count()} x {g.Key}, {(scratch.DefOf(g.First()).Electric ? $"electric, {g.Count(i => scratch.Parts[i].Powered)} on the circuit (the ship {(scratch.Electrical ? "is" : "isn't")} electrical)" : "needs no power")}");
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");
         {
             // The designer's stats view weighs and pushes as these parts do (DesignStats.cs): its numbers beside the parts' sums, so a drift shows.

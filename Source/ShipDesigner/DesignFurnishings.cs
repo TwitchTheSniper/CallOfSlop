@@ -132,6 +132,8 @@ public static partial class DesignFurnishings
         {
             if (Of(p.Kind) is not { } f || DesignSeats.RoomOf(d, p) is not { } r)
                 continue;
+            if (DesignRealParts.Half(p) is { } rh)
+                f = f with { Hx = rh.Hx, Hz = rh.Hz, H = rh.H }; // (built as a game part: its own size, DesignRealParts)
             var b = d.Box(r);
             var sd = DesignScene.ShellDepth(r);
             var up = d.Stacked ? b[5] - b[4] : b[3] - b[2];
@@ -139,7 +141,7 @@ public static partial class DesignFurnishings
             double w = Math.Max(0, b[1] - b[0] - (r.ToHull ? 0 : 2 * sd)), l = Math.Max(0, (d.Stacked ? b[3] - b[2] : b[5] - b[4]) - 2 * sd);
             var s = Math.Max(0.25, p.Size);
             if (f.H * s > clearUp - 0.02)
-                c.Issues.Add(new("warn", $"{p.Kind} is {f.H * s:0.0} m tall and {DesignScene.Name(r)} is {clearUp:0.0} m clear: make it smaller or the room taller", $"piece:{p.Id}"));
+                c.Issues.Add(new("warn", $"{p.Kind} is {f.H * s:0.0} m tall and {DesignScene.Name(r)} is {clearUp:0.0} m clear: make it {(DesignRealParts.Is(p.Kind) ? "a smaller size" : "smaller")} or the room taller", $"piece:{p.Id}"));
             else if (2 * Math.Min(f.Hx, f.Hz) * s > Math.Min(w, l) || 2 * Math.Max(f.Hx, f.Hz) * s > Math.Max(w, l))
                 c.Issues.Add(new("warn", $"{p.Kind} doesn't fit on {DesignScene.Name(r)}'s floor ({w:0.0} x {l:0.0} m clear): make it smaller or the room bigger", $"piece:{p.Id}"));
             else if (InDoorway(d, c, p, f, r, up) is { } q)

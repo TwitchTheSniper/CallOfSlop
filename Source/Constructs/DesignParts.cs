@@ -336,6 +336,7 @@ public static partial class DesignParts
             RegisterBuckets(k); // DesignParts.Buckets.cs
             RegisterCatalogue(k); // DesignParts.Catalogue.cs
             RegisterEngines(k); // DesignParts.Engines.cs
+            RegisterReal(k); // DesignParts.Real.cs
             return k;
         }
     }

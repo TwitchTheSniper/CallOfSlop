@@ -1,0 +1,55 @@
+using System.Numerics;
+using CallOfSlop.ShipDesigner;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// Design parts, the pieces built as the game's own parts (Sean, 2026-12-02; brief A: the table is <see cref="DesignRealParts"/>). A piece of a
+/// table kind is the real part, as a catalogue part piece is (<see cref="AsReal"/>, <see cref="Element.Real"/>), so it works, saves, recycles,
+/// draws, collides and goes over the wire as the loose part does:
+/// <list type="bullet">
+/// <item>In a room: its element is the part, at the place the room gives it (DesignSeats.PlaceOf: on the floor, or backed onto the nearest wall,
+/// facing in), welded to the band it stands over as every piece is. The room's shell and the band are one rigid body and one circuit.</item>
+/// <item>On the skin: its element is its pad (the designer's drawing, the part's drawing being the pad's leaf, left out), welded to its band; the
+/// part is an element of its own on the pad's flat top, square to the ship, welded to the pad.</item>
+/// </list>
+/// Power: a part that draws power is on the ship's circuit by its welds (ConstructPower: a battery's or reactor's links reach every part of the
+/// body), so nothing is wired by hand. Light: a real part isn't in the design's merged mesh, so it casts no shadow in the rooms' baked light
+/// (ShipLightBake reads the design's looks only); it is lit as any part aboard is.
+/// </summary>
+public static partial class DesignParts
+{
+    /// <summary>This file's kinds: every kind in the table.</summary>
+    private static void RegisterReal(KindTable k)
+    {
+        foreach (var r in DesignRealParts.Table)
+            k.Piece(r.Kind, RealPiece);
+    }
+
+    private static void RealPiece(in PieceAt a)
+    {
+        var e = a.E;
+        if (DesignRealParts.Of(a.P.Kind) is not { } r || DesignRealParts.PartOf(a.P) is not { } key)
+            return;
+        if (ConstructParts.Find(key) is not { } t)
+        {
+            Console.WriteLine($"[design] REFUSED the {a.P.Kind} {e.Id}: the game has no part \"{key}\" to build it as; it is made as structure");
+            return;
+        }
+        var (_, ya, za) = DesignCatalogue.Axes(a.W);
+        if (!r.Skin)
+        {
+            AsReal(e, t, key, V(ya), V(za), a.O, a.P.Kind);
+            return;
+        }
+        // On the skin: the pad stays this element (its drawing less the part's, which is its leaf); the part stands on its top.
+        var pad = DesignRealParts.Pad(a.W, [t.BoundsMin.X, t.BoundsMin.Y, t.BoundsMin.Z], [t.BoundsMax.X, t.BoundsMax.Y, t.BoundsMax.Z]);
+        if (pad.Tilt > DesignRealParts.MaxTilt)
+            Console.WriteLine($"[design] the {a.P.Kind} {e.Id} stands {pad.Tilt:0} degrees off the skin: its pad is {pad.Top - pad.Bottom:0.00} m deep");
+        var x = new Element { Id = $"{e.Id}.part", Kind = "piece", Name = a.P.Kind };
+        if (!AsReal(x, t, key, V(ya), V(za), a.O + V(ya) * (float)pad.Top, a.P.Kind))
+            return;
+        a.Els.Add(x);
+        Weld(a.Els, a.At, a.Els.Count - 1);
+    }
+}

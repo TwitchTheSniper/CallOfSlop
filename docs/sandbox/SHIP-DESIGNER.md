@@ -260,6 +260,29 @@ and so on): a part that works loose works on a design with nothing more.
   catalogue parts: a ship spawned from a design carries them in Creative and Survival alike. There is no vehicle designer in the repo;
   when one comes it can take the same key and `Element.Real` path.
 
+## Pieces built as real parts (Sean, 2026-12-02)
+
+"Where possible, use existing parts with function." One table, `DesignRealParts.Table` (`Source/ShipDesigner/DesignRealParts.cs`), maps a
+piece kind to the game parts it may be, each with its file under `Constructs/Parts` (built into the web page,
+`tools/ship-designer/ShipDesigner.Web.csproj`). A kind in the table keeps its name, palette group and placing; only its route changes: the
+game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
+the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
+The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS.md).
+
+- **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
+  own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
+  nearest square turn. Welded to the hull band it stands over, as every piece is (the band and the room's shell are one body).
+- **On the skin.** The part stands square to the ship on a designer-drawn pad (`DesignRealParts.Pad`) from the curved skin up to a flat
+  top; the pad is the piece's element, the part an element of its own welded to it. Past 15 degrees between the skin and the square turn
+  the checks warn and the build logs the pad's depth.
+- **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
+  always 1, and an old design's Size is put back to 1 on load.
+- **Mirror and Pair.** A copy is the part turned. A part that isn't the same across its own x (details aside: `DesignRealParts.Symmetric`)
+  refuses mirror and pair with a reason, and the checks warn on an old design that has them. None of brief A's parts is one-sided.
+- **Power and light.** A part that draws power is on the ship's circuit by its welds (ConstructPower walks links), with nothing wired by
+  hand. Real parts are not in the design's merged mesh, so they cast no shadow in the rooms' baked light (`ShipLightBake`).
+- **Checking.** `--design-check` lists each real part on the body (`real part: N x NAME`, and whether it is on the circuit).
+
 ## Engines: thrusters and their add-ons (Karl, 2026-12-01)
 
 `DesignEngines.cs`. The Engines group holds the game's four thrusters as skin pieces: Drive Nozzle XS, S, M and L, each on its Hull Mount

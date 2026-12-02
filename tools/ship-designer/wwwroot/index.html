@@ -2096,6 +2096,18 @@ function mountControls(p) {
       el("button", { class: "reset", title: "Back to an empty mount", onclick: () => send({ fit: D.fit }) }, "\u21ba")),
     el("p", { class: "hint note" }, w ? `${w.desc} It reserves its ${w.reserve} behind the mount (the hologram box)${bad ? ": a room or the skin clips it" : ""}.` : `A size ${cls[p.mountClass - 1]} mount: fit a weapon of that size or smaller.`)];
 }
+// A piece built as a game part (Sean, 2026-12-02; Source/ShipDesigner/DesignRealParts.cs): its size is a pick of the game's, never scaled.
+function realControls(p) {
+  if (!p.realSizes) return [];
+  const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); };
+  const rs = p.realSize;
+  return [
+    ...(p.realSizes.length > 1 ? [el("div", { class: "row" }, el("span", { class: "lbl" }, "Size"),
+      el("select", { "aria-label": "Part size", onchange: e => send({ part: e.target.value }) },
+        ...p.realSizes.map(n => el("option", { value: n, ...(p.realPart === n ? { selected: "" } : {}) }, n))))] : []),
+    el("p", { class: "hint" }, `Built as the game's ${p.realPart}${rs ? `, ${fmt(rs[0])} x ${fmt(rs[1])} x ${fmt(rs[2])} m, ${Math.round(p.realKg)} kg` : ""}: it works as the loose part does, at its own size.`),
+    ...(p.realNoMirror ? [el("p", { class: "hint note" }, `No mirror or pair: ${p.realNoMirror}.`)] : [])];
+}
 // A seat's role (Karl, 2026-11-26; Source/ShipDesigner/DesignSeats.cs): the Helm flies the ship.
 function seatControls(p) {
   if (p.role === undefined) return [];
@@ -2850,7 +2862,8 @@ function inspectorBody() {
     let firstSize = true, firstRec = true;
     I.append(el("h2", {}, p.kind, el("span", { class: "n" }, p.ok ? "fits" : "see checks")), el("p", { class: "hint" }, k.desc),
       ...(p.socket !== "window" ? [] : windowControls(p)),
-      ...(p.bay || p.armour || p.socket === "window" || p.train ? [] : [slider("Size", Math.round(p.size * 100), 25, 400, 5, "%", v => { cmd({ op: "setPiece", id: p.id, size: v / 100, preview: true, light: true }, !firstSize); firstSize = false; }, v => cmd({ op: "setPiece", id: p.id, size: v / 100 }))]),
+      ...realControls(p),
+      ...(p.bay || p.armour || p.socket === "window" || p.train || p.realSizes ? [] : [slider("Size", Math.round(p.size * 100), 25, 400, 5, "%", v => { cmd({ op: "setPiece", id: p.id, size: v / 100, preview: true, light: true }, !firstSize); firstSize = false; }, v => cmd({ op: "setPiece", id: p.id, size: v / 100 }))]),
       ...(k.socket ? [(() => { let f = true; return slider("Cladding", Math.round((p.clad ?? 0) * 100), 0, 200, 5, " cm", v => { cmd({ op: "setPiece", id: p.id, clad: v / 100, preview: true, light: true }, !f); f = false; }, v => cmd({ op: "setPiece", id: p.id, clad: v / 100 })); })()] : []),
       ...(p.armour ? [] : [slider("Recess", Math.round((p.recess ?? 0) * 100), 0, 200, 5, " cm", v => { cmd({ op: "setPiece", id: p.id, recess: v / 100, preview: true, light: true }, !firstRec); firstRec = false; }, v => cmd({ op: "setPiece", id: p.id, recess: v / 100 }))]),
       ...cutControls(p, o => cmd({ op: "setPiece", id: p.id, ...o }), "piece", p.socket === "window"),

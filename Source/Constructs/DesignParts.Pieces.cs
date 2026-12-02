@@ -69,8 +69,9 @@ public static partial class DesignParts
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)
                 else if (armour is not null)
                     ArmourLeaf(new PieceAt(p, e, at, sets[k].W, els), m, plateCells!, flips[k]); // (its plate on its rams: DesignParts.Armour.cs)
-                else if (DesignMining.Is(p.Kind))
+                else if (DesignMining.Is(p.Kind) || DesignRealParts.Is(p.Kind))
                 {
+                    // (a skin real part's leaf is the part's drawing: the part itself is its own element, DesignParts.Real.cs)
                     // (its leaf is the bucket's drawing: the pressed bucket itself is fitted on the pad once the body is built, DesignParts.Buckets.cs)
                 }
                 else
