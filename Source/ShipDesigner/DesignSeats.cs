@@ -184,22 +184,9 @@ public static class DesignSeats
         return new DesignScene.Place(o, x, up, face);
     }
 
-    /// <summary>The seat and its console, in its place's frame: X across, Y up, Z the way the sitter faces.</summary>
+    /// <summary>The seat is the game's Bridge Helm (the Helm) or Crew Station (every other role), drawn as its part (DesignRealParts): never a drawing of its own.</summary>
     private static void Draw(DesignMesh m)
     {
-        const string A = PieceKinds.Armour, G = PieceKinds.Gun, P = PieceKinds.Pale, Am = PieceKinds.Amber, Gl = PieceKinds.Glow;
-        // (Every box that meets another runs 4 mm into it, so no two faces share a plane; the feet stand 4 mm off the floor.)
-        m.Box(-0.2, 0.004, -0.2, 0.2, 0.384, 0.2, A);          // the pedestal
-        m.Box(-0.3, 0.38, -0.3, 0.3, 0.5, 0.3, G);             // the seat pan
-        m.Box(-0.3, 0.496, -0.34, 0.3, 1.25, -0.22, G);        // the back, behind the sitter
-        m.Box(-0.22, 1.1, -0.36, 0.22, 1.3, -0.336, P);        // its head rest, proud of the back's rear face
-        m.Box(-0.36, 0.46, -0.216, -0.296, 0.72, 0.22, A);     // arm rests on the pan's sides
-        m.Box(0.296, 0.46, -0.216, 0.36, 0.72, 0.22, A);
-        m.Box(-0.45, 0.004, 0.55, 0.45, 0.8, 0.75, A);         // the console in front of it
-        m.Box(-0.42, 0.796, 0.5, 0.42, 0.86, 0.78, G);         // its desk
-        m.Box(-0.38, 0.856, 0.68, 0.38, 1.25, 0.72, G);        // its screen's frame
-        m.Box(-0.34, 0.9, 0.66, 0.34, 1.21, 0.684, Gl);        // the screen, in front of its frame
-        m.Box(-0.45, 0.02, 0.53, 0.45, 0.06, 0.554, Am);       // a kick strip at the console's foot
     }
 
     /// <summary>The design's seat warnings: a ship that has drives needs a helm to fly it; more than one helm, the first flies it.</summary>

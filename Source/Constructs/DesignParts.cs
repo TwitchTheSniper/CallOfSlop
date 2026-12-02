@@ -227,12 +227,11 @@ public static partial class DesignParts
         public float Litres; // a fuel tank's (DesignParts.Power.cs)
         public bool Burns; // a drive or nozzle of a design with a fuel tank: it burns fuel (a design with none flies unfed, as all did before 2026-11-30)
         public float PlantKw, PlantBurn; // a reactor's: kW it makes, litres of fuel a second at full
-        public float BatteryKJ; // a battery bank's
         public float Oxygen; // a garden's: the oxygen its plants make, as a share of one person's breath (DesignFurnishings.Oxygen)
         /// <summary>The room whose light switch works its lamps and glow (an index into the design's rooms; -1: none, always on), and that switch's glow group (1..<see cref="MaxLightGroups"/>; 0: none). DesignParts.Switches.cs.</summary>
         public int LightRoom = -1, LightGroup;
         public byte Rot; // the part's turn (Rot24): a seat faces its own way; everything else stands in the ship's frame
-        public Vector3 Exhaust, ThrustAt, SeatAt; // thrust: the way its exhaust leaves and where it pushes; a seat: the sitter's feet (the ship's frame, then the part's)
+        public Vector3 Exhaust, ThrustAt; // thrust: the way its exhaust leaves and where it pushes (the ship's frame, then the part's)
         public float Force; // thrust: N at full
         public float Mouth; // thrust: its bell's or nozzle's mouth radius (m), which sizes its flame
 
@@ -243,8 +242,6 @@ public static partial class DesignParts
         public CDoorDef? Door;
         /// <summary>A vertical ladder: its landing's and its foot's heights (the ship's Y while made; the part's frame after). NaN: not a ladder. Its part keeps its +y up.</summary>
         public float LadderTop = float.NaN, LadderFoot = float.NaN;
-        /// <summary>A seat's turn about its up past its Rot24 (radians): the designer's free yaw, onto its def's ConstructPartDef.SeatTurn (every seat reader turns by it: SeatRot).</summary>
-        public float SeatTurn;
         /// <summary>The segment its part hangs on (CPart.Seg): 0 the body; k the k-th joint the design makes (elements with <see cref="Joint"/>, in element order), which must come before it.</summary>
         public byte Seg;
         /// <summary>Its part is a joint (a hinge, turntable or piston): the parts with <see cref="Seg"/> naming it move on it (BuildSteps adds the joint). Null: not one.</summary>
@@ -482,7 +479,6 @@ public static partial class DesignParts
             e.Hulls = [.. e.Hulls.Select(hl => hl.MovedInto(null, back, -Vector3.Transform(e.Origin, back)))];
             e.Exhaust = Vector3.Transform(e.Exhaust, back);
             e.ThrustAt = Vector3.Transform(e.ThrustAt - e.Origin, back);
-            e.SeatAt = Vector3.Transform(e.SeatAt - e.Origin, back);
             if (!float.IsNaN(e.StoreAt.X))
                 e.StoreAt = Vector3.Transform(e.StoreAt - e.Origin, back);
             e.Look = e.Mesh?.Done(-e.Origin, back) ?? new Look();
@@ -993,6 +989,8 @@ public static partial class DesignParts
                 run.Why = "the world is full";
                 yield break;
             }
+            if (real && made.Elements[k].RealSetting is var rs and >= 0 && rs < def.Settings.Length)
+                c.Parts[partOf[k]].Setting = (byte)rs; // (a seat's Station, its role's: DesignParts.Real.cs)
             if (real)
                 Console.WriteLine($"[design] \"{made.E.Name}\": the catalogue part {e.Id} is the game's \"{def.Name}\", at ({c.Parts[partOf[k]].Pos.X:0.00} {c.Parts[partOf[k]].Pos.Y:0.00} {c.Parts[partOf[k]].Pos.Z:0.00}) turn {e.Rot}");
             if (def.Air != AirPart.None)

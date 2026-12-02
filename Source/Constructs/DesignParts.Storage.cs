@@ -29,7 +29,7 @@ public static partial class DesignParts
     private static void RegisterStorage(KindTable k)
     {
         foreach (var f in DesignFurnishings.All)
-            if (f.Store is { } part)
+            if (f.Store is { } part && !DesignRealParts.Is(f.Name)) // (the Shelf bays, Store racks and Smart terminal are the game's own parts: DesignParts.Real.cs)
             {
                 k.Piece(f.Name, StorePiece);
                 if (!k.Fns.ContainsKey(StoreFn + part))
@@ -143,8 +143,14 @@ public static partial class DesignParts
     /// </summary>
     public static bool HiddenChute(Construct c, in CRoute r) =>
         r.Type == RouteType.Chute && r.Parent == CRoute.NoParent && r.From < c.PartCount && r.To < c.PartCount
-        && c.Parts[r.From].D is { IsTerminal: true } d && IsDesign(d) && IsDesign(c.Parts[r.To].D)
+        && c.Parts[r.From].D is { IsTerminal: true } d && (IsDesign(d) && IsDesign(c.Parts[r.To].D) || IsDesignBody(c))
         && r.FromPort == ConstructRoutes.PortByName(d, RouteType.Chute, "Network", input: false);
+
+    /// <summary>
+    /// Whether a body is a spawned design (its first part is one of the design's own: a design lays its bands first). A design's Smart
+    /// Terminals and stores are the game's own parts since brief B (DesignParts.Real.cs), so its chutes are known by the body they are on.
+    /// </summary>
+    public static bool IsDesignBody(Construct c) => c.PartCount > 0 && IsDesign(c.Parts[0].D);
 
     /// <summary>
     /// Server, as the body is built: a straight chute from each Smart Terminal's Network port to every other store aboard (a shelf's chute
