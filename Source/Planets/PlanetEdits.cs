@@ -81,8 +81,8 @@ public sealed partial class PlanetEdits : IDigGround
     private float[][] _spans = [];
     private int[] _count = [];
     private float[] _orig = [];
-    private byte[] _fillKind = [];
-    private float[] _fillLo = [];
+    private float[]?[] _bands = []; // per column: the ground fills laid there, by kind (FillBands; made on its first fill)
+    private byte[] _bandN = [];
     private int _cols;
     private readonly List<int> _touchedCells = new();
     private readonly Dictionary<int, int> _chunkVersion = new();
@@ -457,8 +457,7 @@ public sealed partial class PlanetEdits : IDigGround
         var orig = col >= 0 ? _orig[col] : spans[1];
         var surface = (int)SurfaceKind(f, ci, cj, surfaceGives);
         var stoneBelow = orig - stoneDepth;
-        var fillFrom = col >= 0 && _fillKind[col] != 0 ? _fillLo[col] : float.PositiveInfinity;
-        var fillKind = col >= 0 && _fillKind[col] != 0 ? _fillKind[col] - 1 : 0;
+        var bands = col >= 0 ? Bands(col) : default;
         for (var k = 0; k < spans.Length; k += 2)
         {
             var a = MathF.Max(spans[k], lo);
@@ -466,13 +465,11 @@ public sealed partial class PlanetEdits : IDigGround
             if (b <= a)
                 continue;
             total += (b - a) * area;
-            var inFill = MathF.Max(b - MathF.Max(a, fillFrom), 0);
-            byKind[fillKind] += inFill * area;
-            Loose[fillKind] += inFill * area; // (hard rock: what was laid digs as loose ground, GroundHardness.cs)
-            b -= inFill;
-            var inStone = MathF.Max(MathF.Min(b, stoneBelow) - a, 0);
+            var laid = FillBands.Take(bands, a, b, byKind, Loose, area); // (what fills laid there, by kind; the rest is the world's own ground)
+            var deep = MathF.Min(b, stoneBelow);
+            var inStone = deep > a ? deep - a - FillBands.Overlap(bands, a, deep) : 0;
             byKind[(int)GroundKind.Stone] += inStone * area;
-            byKind[surface] += MathF.Max(b - a - inStone, 0) * area;
+            byKind[surface] += MathF.Max(b - a - laid - inStone, 0) * area;
         }
         return total;
     }
@@ -648,8 +645,8 @@ public sealed partial class PlanetEdits : IDigGround
             Array.Resize(ref _spans, size); // (once, to the crater's size: not doubling as it digs)
             Array.Resize(ref _count, size);
             Array.Resize(ref _orig, size);
-            Array.Resize(ref _fillKind, size);
-            Array.Resize(ref _fillLo, size);
+            Array.Resize(ref _bands, size);
+            Array.Resize(ref _bandN, size);
             GrowTops();
         }
         var made = 0;
@@ -698,8 +695,8 @@ public sealed partial class PlanetEdits : IDigGround
             Array.Resize(ref _spans, size);
             Array.Resize(ref _count, size);
             Array.Resize(ref _orig, size);
-            Array.Resize(ref _fillKind, size);
-            Array.Resize(ref _fillLo, size);
+            Array.Resize(ref _bands, size);
+            Array.Resize(ref _bandN, size);
             GrowTops();
         }
         for (var b = 0; b < Sub; b++)
@@ -710,7 +707,7 @@ public sealed partial class PlanetEdits : IDigGround
             s[0] = float.NegativeInfinity;
             s[1] = _orig[c] = BaseTop(face, i * Sub + a, j * Sub + b);
             _count[c] = 1;
-            _fillKind[c] = 0;
+            _bandN[c] = 0;
         }
         _cols += n;
         slot = first + 1;
@@ -736,23 +733,43 @@ public sealed partial class PlanetEdits : IDigGround
         LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
         if (s[1] <= _inner)
             OpenToCavity = true; // (its lowest span stops at the cavity's roof: a way in)
+        if (_bandN[c] != 0)
+        {
+            Span<float> b = stackalloc float[FillBands.Max * FillBands.Stride];
+            SetBands(c, b[..FillBands.Cut(Bands(c), lo, hi, b)]);
+        }
         return true;
+    }
+
+    /// <summary>Column <paramref name="c"/>'s fill bands (<see cref="FillBands"/>).</summary>
+    private ReadOnlySpan<float> Bands(int c) => _bandN[c] == 0 ? default : new ReadOnlySpan<float>(_bands[c], 0, _bandN[c] * FillBands.Stride);
+
+    private void SetBands(int c, ReadOnlySpan<float> b)
+    {
+        if (b.Length > 0)
+        {
+            var a = _bands[c];
+            if (a == null || a.Length < b.Length)
+                _bands[c] = a = new float[FillBands.Max * FillBands.Stride];
+            b.CopyTo(a);
+        }
+        _bandN[c] = (byte)(b.Length / FillBands.Stride);
     }
 
     private bool Add(int c, float lo, float hi, DigKind kind)
     {
         var s = _spans[c];
         Span<float> o = stackalloc float[(MaxSpans + 1) * 2];
-        var m = TerrainEdits.AddSpans(new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, o, out var airFrom);
+        var m = TerrainEdits.AddSpans(new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, o, out _);
         if (m < 0)
             return false;
+        Span<float> b = stackalloc float[FillBands.Max * FillBands.Stride];
+        SetBands(c, b[..FillBands.Lay(Bands(c), new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, GroundShape.GroundOf(kind), b)]);
         if (s.Length < m)
             _spans[c] = s = new float[Math.Max(m, s.Length * 2)];
         o[..m].CopyTo(s);
         _count[c] = m / 2;
         LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
-        _fillLo[c] = _fillKind[c] == 0 ? airFrom : MathF.Min(_fillLo[c], airFrom);
-        _fillKind[c] = (byte)(GroundShape.GroundOf(kind) + 1);
         MaxRise = MathF.Max(MaxRise, s[m - 1] - _orig[c]);
         return true;
     }
@@ -1041,7 +1058,7 @@ public sealed partial class PlanetEdits : IDigGround
                 {
                     // A lower top: it slopes between its corners too (GroundSkin).
                     var (col, rock) = shaded ? Shade(c, End(c, k + 1)[4], true, new Dir3(ux, uy, uz)) : default;
-                    EndFace(ref sink, ctx, c, k + 1, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
+                    EndFace(ref sink, ctx, c, k + 1, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(col, Math.Clamp(rock, 0f, 1f + LooseShade)));
                 }
                 else
                 {
@@ -1078,7 +1095,7 @@ public sealed partial class PlanetEdits : IDigGround
                 {
                     // An underside: it slopes between its corners too (GroundSkin).
                     var (bc, br) = shaded ? Shade(c, End(c, k)[4], true, new Dir3(ux, uy, uz)) : default;
-                    EndFace(ref sink, ctx, c, k, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
+                    EndFace(ref sink, ctx, c, k, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f + LooseShade)));
                 }
                 else if (float.IsFinite(lo)) // (a hollow planetoid's cavity roof under a dug cell: the cavity's own drawing leaves dug cells out)
                 {
@@ -1195,6 +1212,7 @@ public sealed partial class PlanetEdits : IDigGround
         int va = a + 1 + (q & 1), vb = b + 1 + (q >> 1);
         float di = 0, dj = 0;
         var n = 0;
+        var loose = 0;
         colour = default;
         for (var k = 0; k < 4; k++)
         {
@@ -1204,10 +1222,18 @@ public sealed partial class PlanetEdits : IDigGround
                 continue; // (not dug, over the face's edge, or a top of its own there)
             di += (t[1] + t[3] - t[0] - t[2]) * 0.5f;
             dj += (t[2] + t[3] - t[0] - t[1]) * 0.5f;
-            colour += _topColour[ringCol[mb * rs + ma]];
+            var tc = _topColour[ringCol[mb * rs + ma]];
+            if (tc.W > 1.5f)
+            {
+                tc.W -= LooseShade; // (a fill's: averaged apart, so the mean of a fill and the world's own ground isn't read as rock)
+                loose++;
+            }
+            colour += tc;
             n++;
         }
         colour /= n; // (its own column is always one of them)
+        if (loose * 2 > n)
+            colour.W += LooseShade; // (the corner is a fill's if most of its columns are)
         normal = Vector3.Cross(across + up * (dj / n), along + up * (di / n));
         var len = normal.Length();
         if (len < 1e-12f)
@@ -1353,31 +1379,45 @@ public sealed partial class PlanetEdits : IDigGround
     }
 
     /// <summary>How a column looks at an altitude on a dug face: a fill's own colour, else freshly dug ground by its depth, in the world's colours (<see cref="TerrainEdits.DugShade"/>).</summary>
+    /// <remarks>
+    /// The world's own ground takes its rock layers where it is rocky (the ground shader's strata, per pixel); a fill or an ore face
+    /// doesn't, and says so by its rockiness plus <see cref="LooseShade"/> (PlanetRendererDug splits it off into the vertex's own loose flag).
+    /// </remarks>
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, Dir3 dir)
     {
-        var (col, rock) = Shade(c, y, covered);
-        if (_p.OreShade is not { } ore || _fillKind[c] != 0 && y >= _fillLo[c] - 0.01f)
+        var kind = FillBands.KindAt(Bands(c), y);
+        var (col, rock) = Shade(c, y, covered, kind);
+        if (kind >= 0)
+            return (col, rock + LooseShade);
+        if (_p.OreShade is not { } ore)
             return (col, rock);
         var depth = _orig[c] - y;
         if (depth <= TerrainEdits.OreShadeFrom)
             return (col, rock);
         var r = _r + y;
         var at = new Vector3((float)(_p.Cx + dir.X * r), (float)(_p.Cy + dir.Y * r), (float)(_p.Cz + dir.Z * r));
-        return ore.OreTint(at, depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), TerrainEdits.OreShadeShare), rock) : (col, rock);
+        return ore.OreTint(at, depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), TerrainEdits.OreShadeShare), rock + LooseShade) : (col, rock);
     }
 
-    private (Vector3 Color, float Rock) Shade(int c, float y, bool covered)
+    /// <summary>
+    /// Added to a dug face's rockiness where no rock layers are to be drawn on it (a fill, an ore face). The dug mesh's vertices split it off
+    /// into a loose flag of their own (PlanetRendererDug.DugVertex.Of), which the GPU blends apart from the rockiness; where columns' colours are
+    /// averaged (TopVertex) the flag is averaged apart too and goes to the corner whose columns are mostly loose.
+    /// </summary>
+    public const float LooseShade = 2f;
+
+    private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, int kind)
     {
         var sf = _p.Surface;
         // (the biomes' dirt and rock at this column, made with the cell's top colours; the world's before they are)
         var made = c < _ownDirt.Length && _ownDirt[c] != default;
         var dirt = made ? _ownDirt[c] : sf.Dirt;
-        if (_fillKind[c] == 0 || y < _fillLo[c] - 0.01f)
+        if (kind < 0)
         {
             var own = c < _ownColour.Length ? _ownColour[c] : sf.Grass; // (made with the cell's top colours: EnsureColours)
             return TerrainEdits.DugShade(dirt, made ? _ownRock[c] : sf.Rock, own, _orig[c] - y, covered);
         }
-        var (col, rock) = (GroundKind)(_fillKind[c] - 1) switch
+        var (col, rock) = (GroundKind)kind switch
         {
             GroundKind.Stone => (sf.StoneFill, 1f),
             GroundKind.Sand => (sf.Sand, 0.2f),
@@ -1393,13 +1433,14 @@ public sealed partial class PlanetEdits : IDigGround
     private (Vector3 Color, float Rock) TopShade(int c, Vector4 own, float y, Dir3 dir)
     {
         var depth = _orig[c] - y;
-        if (_fillKind[c] != 0 || depth >= TerrainEdits.ShadeFade || depth <= -0.01f)
+        if (FillBands.KindAt(Bands(c), y) >= 0 || depth >= TerrainEdits.ShadeFade || depth <= -0.01f)
             return Shade(c, y, false, dir);
         if (depth < 0.01f)
             return (new Vector3(own.X, own.Y, own.Z), own.W);
         var (col, rock) = Shade(c, y, false, dir);
+        var loose = rock > 1.5f ? LooseShade : 0; // (an ore face: the fade is in its colour, not its flag)
         var f = depth / TerrainEdits.ShadeFade;
-        return (Vector3.Lerp(new Vector3(own.X, own.Y, own.Z), col, f), own.W + (rock - own.W) * f);
+        return (Vector3.Lerp(new Vector3(own.X, own.Y, own.Z), col, f), own.W + (rock - loose - own.W) * f + loose);
     }
 
     /// <summary>

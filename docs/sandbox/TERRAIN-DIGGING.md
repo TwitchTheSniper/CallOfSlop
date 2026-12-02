@@ -174,6 +174,37 @@ towards dirt. A change marks the coarse pages over it, made again two a frame wh
 the old page is drawn until the new one is in. Reading tops costs at most `FarDugMs` (1 ms) a frame. `--no-far-dug`
 leaves the coarse pages as built (a before picture). Window verb `crater R [TARGET]` (host) digs a crater to look at:
 `crater 60 geo 30,30; view geo 30,30|1000,400,0`. Flat streamed terrain still shows dug ground only near the camera.
+### Rock in dug walls
+
+(2026-12-02, terrain brief L.) A dug face on a planetoid takes the world's rock layers where its own ground is rocky: the dug
+program sets the same strata uniforms as the ground (`PlanetRenderer.SetStrata`), and the shader mixes the bands in by the face's
+rockiness, which grows with depth under the surface as built (`TerrainEdits.DugShade`: from 0.25 at the top to all of it by about
+2 m). So a well, a crater's side or a bench wall on Tangle cuts through the same 8 m bands its gorges and cliffs show, and the
+bands line up with them. Steep dug faces also show their bedding: thin layers by height (by distance from the world's middle, so
+they never move with the texture origin), faded out on floors and where they would be under a pixel apart (`uDugWalls`).
+
+- **Fills and ore faces take neither.** `PlanetEdits.Shade` adds `LooseShade` (2) to their rockiness; the dug mesh splits it off
+  into a loose flag of its own per vertex (`DugVertex.Of`, a fourth attribute), so the GPU blends the flag and the rockiness
+  apart, and a corner a fill shares with the world's own ground (`TopVertex`) goes to whichever most of its columns are.
+  Rubble, a dirt heap or a sand fill keeps its own grain and colour; an ore body's face keeps its outcrop tint.
+- `--no-dug-strata`: dug faces as before (a before picture). Flat maps have no strata (no flat map has a `strata` block), so
+  nothing changed there. Costs a few shader instructions a dug pixel; no mesh or tick cost.
+
+### Material per span
+
+(2026-12-02, terrain brief L.) Each dug column keeps its laid ground as fill bands (`FillBands.cs`): a short list of (bottom, top,
+kind), lowest first, never overlapping, at most 8 (past that the thinnest goes and its ground reads as the column's own). A fill
+adds a band for each stretch of air it closed, over whatever a band said was there; a dig cuts its interval out of the bands, so
+a band only ever covers solid ground. Ground outside every band is the world's own and reads by its depth, as before.
+
+- **What it changes.** `Measure` (what a scoop, chain or wheel gives, and the hard rock table's loose share) and the faces'
+  colours read the kind at each height: stone laid under dirt digs back as stone and dirt, a sand heap tipped on a dirt fill
+  keeps both, and natural ground under a fill is the world's own again (it was read as the fill from the fill's lowest point
+  up). Before this a column remembered one fill, the last, from its lowest point up.
+- **Kept, sent and saved** with the column: the bands go in pit blocks (layout 3), so a joiner and a save get them; a world
+  save's ground section is unchanged otherwise. `StateDigest` hashes them.
+- **Cost:** 24 floats for a column that has been filled (made on its first fill); a lookup walks a handful of bands.
+
 ### Water in dug ground
 
 A pit dug below a sea's or a lake's level and joined to it by dug ground floods to that level (terrain brief H,
@@ -260,9 +291,8 @@ ball of 0.8 m radius, one every 0.3 s while held (slower in hard ground: [Hard r
   dot on the pick), then the modes: **Dig** (the default, in the middle of the arc: the ring's marker), Flatten, Clean holes
   and Fill slope ("Shaping" below). When none of the pick is carried it uses the first of dirt, stone, sand that is. The HUD line
   shows the mode, the material and what is carried.
-- **A fill draws as what it was made of**, in the map's own dirt, rock or sand colour. A column remembers one fill, the last,
-  from the lowest ground it added up (`_fillKind`, `_fillLo`): a stone fill with dirt laid over it digs and draws as dirt.
-  Per-span materials would be exact and cost a list per column.
+- **A fill draws as what it was made of**, in the map's own dirt, rock or sand colour, and digs back as it: each column keeps
+  its fills by kind ("Material per span" below), so a stone fill with dirt laid over it digs and draws as stone under dirt.
 - **The server's rate.** A bucket of 3 actions refilling at the repeat time (`Game.SculptBurst`): a client that asks
   faster is ignored, one that keeps the rate survives bunched packets.
 
@@ -349,8 +379,9 @@ A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends
 ## Pit blocks
 
 The dug ground is kept as state by drawing block (`DigBlocks`, 8 x 8 cells; `PitBlocks.cs`, `TerrainEditsPits.cs`, `PlanetEditsPits.cs`).
-A `DigKind.PitBlock` holds one block's columns as they stand: for each dug cell its columns' spans, fill kind and fill start, bit for
-bit, deflated. A column still as the map made it is one byte (blob layout 2; layout 1, from protocol 538, is still read). Applied to
+A `DigKind.PitBlock` holds one block's columns as they stand: for each dug cell its columns' spans and fill bands, bit for
+bit, deflated. A column still as the map made it is one byte. Blob layout 3 (protocol 558) keeps the fill bands; layouts 2 and 1
+(one fill a column, from protocol 555 and 538) are still read, their fill as one band from where it started to the column's top. Applied to
 the map's own ground in any order, the pit blocks of every block that ever held dug ground give the same ground (`StateDigest`, by
 place, not by the order cells were dug).
 
