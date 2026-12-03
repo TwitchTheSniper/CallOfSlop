@@ -901,7 +901,7 @@ public static class ReactorDesignCheck
         if (Has(ReactorPiece.CapTap))
             r.Notes.Add($"Its Capacitor Taps fill the ship's Capacitor Banks with up to {s.CapTap:0.##} MW of what the circuit doesn't take.");
         if (!Has(ReactorPiece.ScramValve) && !Has(ReactorPiece.StartCell))
-            r.Notes.Add($"With no Scram Valve a scram is a cold start: it takes {ConstructReactor.ColdStartKjPerMw * s.Make:0} kJ of the ship's charge, or a Start Cell's.");
+            r.Notes.Add($"With no Scram Valve a scram is a cold start: it takes {ConstructReactor.ColdStartKjPerMw * s.Make:0} kJ of the ship's charge (at most half its batteries), or a Start Cell's; with neither it lights {ConstructReactor.FlatStart:0} s later.");
         if (d.Stacks.Any(st => st.Pieces.Contains(ReactorPiece.Pump)) && r.Wings >= r.Radiators && r.Radiators > 0)
             r.Notes.Add($"Its radiators are on its exchangers: a Coolant Pump is only needed for Hull Radiators over {ConstructShipHeat.PumpReach:0} m from every exchanger.");
     }

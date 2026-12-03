@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Start Cell M",
-  "description": "Weld it into a reactor stack: a cold start (after a scram with no Scram Valve, or a burst) then needs no ship charge. One start, then it recharges over 5 minutes. Bore M: welds only to M reactor pieces.",
+  "description": "Weld it into a reactor stack: a cold start (after a scram with no Scram Valve, or a burst) then needs no ship charge, where with flat batteries it would take 2 minutes more. One start, then it recharges over 5 minutes. Bore M: welds only to M reactor pieces.",
   "group": "Ship",
   "section": "Ship reactors",
   "role": "frame",

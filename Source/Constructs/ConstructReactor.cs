@@ -434,6 +434,9 @@ public static class ConstructReactor
     /// <summary>A cold start's charge from the ship's batteries, kJ for each MW its cores make; a Start Cell's recharge (s).</summary>
     public const float ColdStartKjPerMw = 200f, StartCellRecharge = 300f;
 
+    /// <summary>Seconds more a cold start takes with too little charge and no ready Start Cell (it starts slowly on its own heat).</summary>
+    public const float FlatStart = 120f;
+
     /// <summary>A Governor's (output, burn) shares: its wire's value when wired, else its dial (-1 Economy .. 1 Power); (1, 1) with none.</summary>
     public static (float Out, float Burn) GovernorOf(Construct c, int part)
     {
@@ -590,7 +593,7 @@ public static class ConstructReactor
             case ReactorState.Scrammed:
                 if (health >= ScramBelow || force)
                     s.Timer = MathF.Max(0, s.Timer - dt);
-                if (s.Timer <= 0 && Starts(c, ref s))
+                if ((s.Timer <= 0 || s.NoCharge) && Starts(c, ref s))
                 {
                     s.State = ReactorState.Run; // (relit: it spools up from nothing as the load asks)
                     c.ReactorNews = true;
@@ -632,27 +635,33 @@ public static class ConstructReactor
 
     /// <summary>
     /// A relight's start: a warm one (a Scram Valve's) needs nothing; a cold one (no valve, or after a burst) takes
-    /// <see cref="ColdStartKjPerMw"/> of its cores' MW from the ship's batteries, or a ready Start Cell's charge. False: it waits for charge.
+    /// <see cref="ColdStartKjPerMw"/> of its cores' MW from the ship's batteries (at most half of what they hold), or a ready Start Cell's
+    /// charge. With neither it starts slowly on its own heat: <see cref="FlatStart"/> more, lit at its end unless charge or a ready cell
+    /// comes first (a ship whose batteries went flat in a scram is never dark for good). False: not lit yet.
     /// </summary>
     private static bool Starts(Construct c, ref CStack s)
     {
         if (!s.Cold)
             return true;
+        var kj = MathF.Min(ColdStartKjPerMw * s.Make, 0.5f * c.ChargeCapacity); // (a plant bigger than its batteries takes half of them)
         if (s.Cells > 0 && s.CellWait <= 0)
             s.CellWait = StartCellRecharge; // (the cell lights it, and recharges)
-        else if (c.Electrical) // (a body with no circuit keeps no charge to ask)
-        {
-            var kj = ColdStartKjPerMw * s.Make;
-            if (c.Charge < kj)
-            {
-                if (!s.NoCharge)
-                    c.ReactorNews = true;
-                s.NoCharge = true;
-                return false;
-            }
+        else if (c.Electrical && c.ChargeCapacity > 0 && c.Charge >= kj)
             c.UseCharge(kj);
+        else if (!c.Electrical || c.ChargeCapacity <= 0 || s.NoCharge && s.Timer <= 0)
+        {
+            // (a body with no circuit or no battery keeps no charge to ask; a flat start's time is up)
         }
-        (s.Cold, s.NoCharge) = (false, false);
+        else
+        {
+            if (!s.NoCharge)
+            {
+                (s.NoCharge, s.Timer) = (true, FlatStart);
+                c.ReactorNews = true;
+            }
+            return false;
+        }
+        (s.Cold, s.NoCharge, s.Timer) = (false, false, 0);
         return true;
     }
 
@@ -687,7 +696,7 @@ public static class ConstructReactor
             Say(c, k, said);
             world.Events.Add(s.State switch
             {
-                ReactorState.Scrammed when s.NoCharge => $"construct {c.Id}: reactor stack {k + 1} waits for charge to start cold",
+                ReactorState.Scrammed when s.NoCharge => $"construct {c.Id}: reactor stack {k + 1} has no charge for a cold start: lights slowly in {s.Timer:0} s",
                 ReactorState.Scrammed => $"construct {c.Id}: reactor stack {k + 1} scrams (relights in {s.Timer:0} s)",
                 ReactorState.Critical => $"construct {c.Id}: reactor stack {k + 1} is CRITICAL (bursts in {s.Timer:0} s)",
                 _ => $"construct {c.Id}: reactor stack {k + 1} may light again",
@@ -748,7 +757,7 @@ public static class ConstructReactor
     /// <summary>A stack's state line: scrammed or critical with its timer, or null when it runs.</summary>
     public static string? StateLine(in CStack s, bool forced) => s.State switch
     {
-        ReactorState.Scrammed when s.NoCharge => $"SCRAMMED: a cold start needs {ColdStartKjPerMw * s.Make:0} kJ of charge - charge the batteries or fit a Start Cell",
+        ReactorState.Scrammed when s.NoCharge => $"SCRAMMED: no charge for a cold start: lights slowly in {MathF.Ceiling(s.Timer):0} s - charge the batteries or fit a Start Cell",
         ReactorState.Scrammed when s.Timer > 0 => $"SCRAMMED: relights in {MathF.Ceiling(s.Timer):0} s once its cores are over {ScramBelow * 100:0}%{(forced ? " (forced)" : "")}",
         ReactorState.Scrammed => $"SCRAMMED: mend its cores over {ScramBelow * 100:0}% to relight, or force it at a Control Collar",
         ReactorState.Critical => $"CRITICAL: bursts in {MathF.Ceiling(s.Timer):0} s - cut its fuel, take the Force off or fit a Scram Valve",

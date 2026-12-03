@@ -183,9 +183,12 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   - **Capacitor Tap**: the plant runs up to its rating (half a core) over what the circuit draws and puts it straight into the ship's
     Capacitor Banks, past their own refill rate, before the batteries' recharge. Fuel and heat as for power.
   - **Start Cell**: a **cold start** (after a scram with no Scram Valve, or a burst) now takes 200 kJ of the ship's charge for each MW
-    its cores make (`ColdStartKjPerMw`: S 300 kJ, L 4 MJ) when its timer runs out; with too little it waits, "SCRAMMED: a cold start
-    needs X kJ of charge" (an event too; the pose's state byte carries 0x80 for it, protocol 571). A ready Start Cell lights it with
-    none, then recharges over 5 minutes. A Scram Valve's relight is warm and needs nothing; a body with no circuit needs nothing.
+    its cores make (`ColdStartKjPerMw`: S 300 kJ, L 4 MJ; at most half of what its batteries hold) when its timer runs out. With too
+    little it starts slowly on its own heat, 120 s more (`FlatStart`), and lights at once if charge or a ready cell comes first:
+    "SCRAMMED: no charge for a cold start: lights slowly in N s" (an event too; the pose's state byte carries 0x80 for it, protocol
+    571). So a ship whose batteries go flat in a scram is slow to relight, never dark for good. A ready Start Cell lights it with no
+    charge, then recharges over 5 minutes (a burst breaks its cells with the rest of the stack: they work once mended). A Scram
+    Valve's relight is warm and needs nothing; a body with no circuit or no battery needs nothing.
   - **Heat Sink**: 90 s of its rating (a core of its bore) more in the heat loop's store, on a plant with an exchanger.
   - **Core Fuel Buffer**: a lit plant runs on 15 s after its fuel is cut (a shot line, an empty tank), burning nothing; it fills again
     while fed. Each one adds. A cold plant never lights on it. (It also keeps a critical core's alarm running 15 s after its fuel is cut.)

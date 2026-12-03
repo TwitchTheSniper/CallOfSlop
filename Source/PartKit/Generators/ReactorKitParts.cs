@@ -97,7 +97,7 @@ public sealed class ReactorKitParts : IPartGenerator
         ("Capacitor Tap", "CapTap", 0.4, CoreMw * 0.5, 700, 35, 40, 25,
             "Weld it into a reactor stack: the plant puts up to {0} MW of its spare output straight into the ship's Capacitor Banks, past their refill rate, so energy guns fill faster in a fight."),
         ("Start Cell", "StartCell", 0.4, 0, 500, 30, 25, 20,
-            "Weld it into a reactor stack: a cold start (after a scram with no Scram Valve, or a burst) then needs no ship charge. One start, then it recharges over 5 minutes."),
+            "Weld it into a reactor stack: a cold start (after a scram with no Scram Valve, or a burst) then needs no ship charge, where with flat batteries it would take 2 minutes more. One start, then it recharges over 5 minutes."),
         ("Heat Sink", "HeatSink", 0.6, CoreMw, 1_600, 90, 10, 30,
             "Weld it into a reactor stack with a Reactor Exchanger: it holds 90 s of {0} MW in the ship's heat loop, so the loop takes a long burn or folded radiators before anything is cut."),
         ("Core Fuel Buffer", "Buffer", 0.5, 0, 800, 45, 5, 20,

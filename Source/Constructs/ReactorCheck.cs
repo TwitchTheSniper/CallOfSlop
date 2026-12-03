@@ -250,7 +250,7 @@ public static class ReactorCheck
                 r.Go(ConstructReactor.ColdStart - ConstructReactor.RelightValve);
                 r.Say(r.State == ReactorState.Run, $"may light after the {ConstructReactor.ColdStart:0} s cold start ({r.State})");
             }, null),
-            ("no valve, load kept on: the batteries go flat and the cold start waits for charge", false, false, r =>
+            ("no valve, load kept on: the batteries go flat and the cold start lights slowly", false, false, r =>
             {
                 r.Hit(0.5f);
                 r.Go(1);
@@ -258,6 +258,8 @@ public static class ReactorCheck
                 r.Go(ConstructReactor.ColdStart + 2);
                 r.Say(r.State == ReactorState.Scrammed && r.S.NoCharge, $"waits for charge ({r.State}, no charge {r.S.NoCharge}; {r.Events})");
                 r.Say(ConstructReactor.StateLine(r.S, false)?.Contains("Start Cell") == true, $"says so: {ConstructReactor.StateLine(r.S, false)}");
+                r.Go(ConstructReactor.FlatStart);
+                r.Say(r.State == ReactorState.Run, $"lights slowly {ConstructReactor.FlatStart:0} s on ({r.State})");
             }, null),
             ("...with a Start Cell: it lights with no charge, once", false, false, r =>
             {
