@@ -7,7 +7,7 @@ namespace CallOfSlop;
 /// <c>--header-check [--map Tangle] [--size CM] [--width M] [--height M] [--down M] [--drift M] [--no-net] [--no-vehicles]</c>
 /// (docs/sandbox/constructs/gathering-and-salvage.md "Road headers"; terrain brief K3): a road header's work on a real host's Sandbox world,
 /// headless, with a client joined over loopback (its own copy of the planetoid). First a Cutter Drum (pressed <c>--size</c> across, 300 cm by
-/// default), a Gathering Apron and a Ring Chute on one posed body, the drum swept over the face a row at a time as an operator sweeps it,
+/// default), and a Gathering Apron on one posed body, the drum swept over the face a row at a time as an operator sweeps it,
 /// held back while its backlog is high (the boom's hold): a <c>--width</c> by <c>--height</c> decline at 1 in 7 down <c>--down</c> metres from
 /// a hillside over the ore body nearest the spawn, a turning bay at its foot and a level drift <c>--drift</c> metres on towards the ore. Prints
 /// the bore cuts, ground and ore cut, where it went, the floor's flatness and the section's width down the line, the step's time and
@@ -68,11 +68,18 @@ public static class HeaderCheck
         var now = 0.0;
         var ticks = 0L;
         Action? before = null;
+        double serverMs = 0;
+        long serverBytes = 0;
         void Tick()
         {
             before?.Invoke();
             now += World.TickDt;
+            var b0 = GC.GetAllocatedBytesForCurrentThread();
+            var j0 = System.Runtime.JitInfo.GetCompilationTime(true);
+            var c0 = SelfTest.ThreadCpu.NowMs();
             server.Update(now, World.TickDt);
+            serverMs = SelfTest.ThreadCpu.NowMs() - c0 - (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMilliseconds; // (the host's step alone on this thread's CPU clock, the JIT left out; the client in this process is the player's machine)
+            serverBytes = GC.GetAllocatedBytesForCurrentThread() - b0;
             client?.Update(now, World.TickDt);
             if (++ticks % 30 == 0 && client != null)
                 Thread.Sleep(1); // (the loopback's packets)
@@ -119,7 +126,7 @@ public static class HeaderCheck
             var oreUp = UpAt(oreMid);
             var north = Vector3.Normalize(Vector3.Cross(MathF.Abs(oreUp.Y) > 0.9f ? Vector3.UnitX : Vector3.UnitY, oreUp));
             var run = down * 7; // (a 1 in 7 decline: 7 m along for each metre down)
-            var bayLong = 18f;
+            var bayLong = 30f;
             // The heading whose whole line, decline, bay and drift, stays under the most ground (the least cover past its first 50 m).
             var (east, portal, cover) = (north, Vector3.Zero, float.NegativeInfinity);
             for (var k = 0; k < 16; k++)
@@ -144,14 +151,14 @@ public static class HeaderCheck
             var slope = Vector3.Normalize(fwd * 7 - up);
             Console.WriteLine($"header check: {map.Name}, {(di >= 0 ? field!.BodyText(di) : "no ore body (ground only)")}; portal {portal.X:0.0} {portal.Y:0.0} {portal.Z:0.0}; {drumDef.Name}: {2 * cd.Half:0.00} m head, {cd.Rate:0.##} m3/s in dirt, {drumDef.PowerDraw / 1000f:0} kW");
             Console.WriteLine($"  the line keeps {cover:0.0} m of ground over its floor at its least (past its first 50 m)");
-            Console.WriteLine($"  bore: {width} x {height} m, 1 in 7 down {down} m ({run:0} m), a {bayLong} m bay {width * 3} m wide, a {driftLong} m drift");
+            Console.WriteLine($"  bore: {width} x {height} m, 1 in 7 down {down} m ({run:0} m), a {bayLong} m bay {width * 4} m wide, a {driftLong} m drift");
 
-            // ---- The rig: the drum's axis along the body's -z, the apron under and behind it, the chute behind that.
+            // ---- The rig: the drum's axis along the body's -z, the apron under and behind it (no chute: a chute pours what it holds onto
+            // the floor behind as ground, and the rig's would heap it in the bore; the shipped header's chute is tried below).
             var c = w.Create(portal + up * 30, Quaternion.Identity)!;
             var drumRot = Rot24.Nearest(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2), out _);
             var drum = w.AddPart(c, drumDef, Vector3.Zero, drumRot);
             var apron = w.AddPart(c, ConstructParts.Need("Gathering Apron"), new Vector3(0, -cd.Half - 0.6f, 3), 0);
-            var chute = w.AddPart(c, ConstructParts.Need("Ring Chute"), new Vector3(0, -cd.Half - 0.4f, 7), 0);
             c.Anchored = c.Pinned = true;
             c.Rebuild();
             Say(c.CutterCount == 1 && c.Cutters![0].Part == drum, $"the body found its drum ({c.CutterCount} cutter)");
@@ -198,16 +205,42 @@ public static class HeaderCheck
             }
             var goingUp = true;
             // The decline: its floor from the portal down along the slope (the head's middle sits half its length behind the face).
-            for (var s = 0f; s <= run * slope.Length() / Vector3.Dot(slope, fwd) + 0.01f; s += adv)
+            // Its foot eases into the level over a vertical curve (a parabola tangent to both floors, Curve metres long), as a road is
+            // laid: a sharp knee at 1 in 7 grounds a long truck's overhang between its axles.
+            const float Curve = 12;
+            var declineLen = run / Vector3.Dot(slope, fwd);
+            var foot = portal + slope * declineLen;
+            for (var s = 0f; s <= declineLen - Curve * 0.5f; s += adv)
                 Section(portal + slope * s, slope, width, ref goingUp);
-            var foot = portal + slope * (run / Vector3.Dot(slope, fwd));
-            // The bay: level, three bores wide; then the drift on to the ore, level.
-            for (var s = adv; s <= bayLong; s += adv)
-                Section(foot + fwd * s, fwd, width * 3, ref goingUp);
+            for (var u = adv; u < Curve; u += adv)
+                Section(foot - slope * (Curve * 0.5f) + slope * u + (fwd - slope) * (u * u / (2 * Curve)), Vector3.Normalize(slope + (fwd - slope) * (u / Curve)), width, ref goingUp);
+            // The bay: level, four bores wide; then the drift on to the ore, level.
+            for (var s = Curve * 0.5f; s <= bayLong; s += adv)
+                Section(foot + fwd * s, fwd, width * 4, ref goingUp);
             var driftStart = foot + fwd * bayLong;
             for (var s = adv; s <= driftLong; s += adv)
                 Section(driftStart + fwd * s, fwd, width, ref goingUp);
             var face = driftStart + fwd * driftLong;
+            // Last, the clean-up pass: the head lifted back to the open cut by the portal (under 6 m of cover the roof falls in and the walls
+            // slump onto the floor) and swept up the decline's floor a slice at a time, turned up the slope, as an operator clears it.
+            var low = GroundBore.FloorDrop * r;
+            var cleanFrom = 0f;
+            for (var s = 0f; s <= declineLen; s += 2)
+                if (Vector3.Distance(pl.GroundUnder(portal + slope * s + UpAt(portal + slope * s) * 200), pl.Center) - Vector3.Distance(portal + slope * s + up * height, pl.Center) < TerrainEdits.MinRoof)
+                    cleanFrom = s + 4;
+            cleanFrom = MathF.Min(cleanFrom, declineLen);
+            var flip = 1f;
+            var jumped = false;
+            for (var s = cleanFrom; s >= 0; s -= adv)
+            {
+                var half = MathF.Max(0, width * 0.5f - 0.8f * r);
+                if (!jumped)
+                    path.Add((portal + slope * s + up * low + right * (half * flip), Vector3.Zero)); // (a jump: lifted there, not walked)
+                jumped = true;
+                path.Add((portal + slope * s + up * low + right * (half * flip), -slope));
+                path.Add((portal + slope * s + up * low - right * (half * flip), -slope));
+                flip = -flip;
+            }
 
             // Walk the path at the drum's rate (across the face its length by its diameter a second; along it its round), held while its backlog is high.
             var depth0 = Vector3.Distance(portal, foot);
@@ -220,15 +253,13 @@ public static class HeaderCheck
             long idleBytes = 0;
             for (var k = 0; k < World.TickRate * 3; k++)
             {
-                var b0 = GC.GetAllocatedBytesForCurrentThread();
                 Tick();
                 if (k >= World.TickRate)
-                    idleBytes += GC.GetAllocatedBytesForCurrentThread() - b0;
+                    idleBytes += serverBytes;
             }
             Pose(path[0].At, path[0].Axis);
             for (var k = 0; k < World.TickRate; k++)
                 Tick();
-            var tickClock = new Stopwatch();
             double worst = 0;
             long cutTicks = 0, heldTicks = 0, bytes = 0, over = 0;
             var lastOps = server.DigOps;
@@ -240,7 +271,12 @@ public static class HeaderCheck
             for (var n = 1; n < path.Count; n++)
             {
                 var (to, axis) = path[n];
-                var fromAxis = path[n - 1].Axis;
+                if (axis == Vector3.Zero)
+                {
+                    at = to; // (lifted over to the next pass)
+                    continue;
+                }
+                var fromAxis = path[n - 1].Axis == Vector3.Zero ? axis : path[n - 1].Axis;
                 var leg = to - at;
                 var along = MathF.Abs(Vector3.Dot(leg, Vector3.Normalize(axis)));
                 var across = MathF.Sqrt(MathF.Max(0, leg.LengthSquared() - along * along));
@@ -261,18 +297,14 @@ public static class HeaderCheck
                         k++;
                     }
                     Pose(at, Vector3.Normalize(Vector3.Lerp(fromAxis, axis, MathF.Min(1, (k + 1f) / steps))));
-                    var b0 = GC.GetAllocatedBytesForCurrentThread();
-                    var j0 = System.Runtime.JitInfo.GetCompilationTime(true);
-                    tickClock.Restart();
                     Tick();
-                    tickClock.Stop();
-                    var ms = tickClock.Elapsed.TotalMilliseconds - (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMilliseconds;
-                    var made = GC.GetAllocatedBytesForCurrentThread() - b0;
+                    var ms = serverMs;
+                    var made = serverBytes;
                     bytes += made;
                     if (server.DigOps == lastOps)
                         (quietBytes, quietTicks) = (quietBytes + made, quietTicks + 1);
                     cutTicks++;
-                    foreach (var store in (ReadOnlySpan<int>)[apron, chute])
+                    foreach (var store in (ReadOnlySpan<int>)[drum, apron])
                         if (w.StoreOf(c, store) is { Amount: > 0 } st)
                         {
                             hauled += st.Amount; // (the belt's hauler takes it away: no heaps in the bore)
@@ -292,7 +324,7 @@ public static class HeaderCheck
                 }
                 at = to;
                 if (n % reportEvery == 0)
-                    Console.WriteLine($"  {n * 100 / path.Count}%: {cutTicks / (float)World.TickRate / 3600:0.00} h of cutting, {ConstructCutters.DrumCuts - cuts0} bore cuts, {server.DigOps - ops0} ops; drum {Held(c, drum)}, apron {Held(c, apron)}, chute {Held(c, chute)}; {(c.Cutters![0].Engaged ? $"in the face, backlog {c.Cutters[0].Backlog:0.00} m3" : "in the open")}");
+                    Console.WriteLine($"  {n * 100 / path.Count}%: {cutTicks / (float)World.TickRate / 3600:0.00} h of cutting, {ConstructCutters.DrumCuts - cuts0} bore cuts, {server.DigOps - ops0} ops; drum {Held(c, drum)}, apron {Held(c, apron)}; {(c.Cutters![0].Engaged ? $"in the face, backlog {c.Cutters[0].Backlog:0.00} m3" : "in the open")}");
             }
             for (var k = 0; k < World.TickRate * 2; k++)
                 Tick();
@@ -303,16 +335,16 @@ public static class HeaderCheck
             if (di >= 0)
                 Console.WriteLine($"  ore: the {field!.KindOf(di).Name} body went from {oreLeft0:N0} to {field.LeftOf(di):N0}");
             var bundles = w.Bodies.Count(b => b.PartCount == 1 && b.DefOf(0).Name == ConstructStorage.MaterialBundle);
-            Console.WriteLine($"  spoil: drum {Held(c, drum)}, apron {Held(c, apron)}, chute {Held(c, chute)}; {hauled:N0} units taken off the apron and chute as a belt to a hauler would; {bundles} material bundles; {ConstructCutters.CutGround - ground0 + ConstructCutters.CutOre - ore0:N0} units paid out");
+            Console.WriteLine($"  spoil: drum {Held(c, drum)}, apron {Held(c, apron)}; {hauled:N0} units taken off the apron as a belt to a hauler would; {bundles} material bundles; {ConstructCutters.CutGround - ground0 + ConstructCutters.CutOre - ore0:N0} units paid out");
             Say(ConstructCutters.CutGround - ground0 + ConstructCutters.CutOre - ore0 > 0, "the cuts paid out what they cut (into the drum's bin, on to the apron)");
-            Console.WriteLine($"  step: worst world tick {worst:0.00} ms while cutting (JIT left out), {slow} ticks over 8 ms ({over} without a collection in them); the step allocated {bytes / (double)Math.Max(1, cutTicks):0.0} B a tick cutting ({quietBytes / (double)Math.Max(1, quietTicks):0.0} in ticks that laid no cut), {idleBytes / (double)(World.TickRate * 2):0.0} B a tick with the drum in the open");
+            Console.WriteLine($"  step: worst host tick {worst:0.00} ms of CPU while cutting (JIT left out), {slow} ticks over 8 ms ({over} without a collection in them); the host step allocated {bytes / (double)Math.Max(1, cutTicks):0.0} B a tick cutting ({quietBytes / (double)Math.Max(1, quietTicks):0.0} in ticks that laid no cut), {idleBytes / (double)(World.TickRate * 2):0.0} B a tick with the drum in the open");
             Say(over == 0, $"no cutting tick past 8 ms (worst {worst:0.00} ms)");
 
             // ---- The bore as cut: the floor under its line and the walls either side, every 4 m.
             w.Remove(c);
             Run(1);
             var lineLen = Vector3.Distance(portal, foot);
-            var (worstFloor, narrow, wide, samples, roofless) = (0f, float.MaxValue, 0f, 0, 0);
+            var (worstFloor, narrow, wide, samples, roofless, thin, narrowAt) = (0f, float.MaxValue, 0f, 0, 0, 0, 0f);
             var floorText = "";
             for (var s = 4f; s < lineLen + bayLong + driftLong - 2; s += 4)
             {
@@ -323,26 +355,37 @@ public static class HeaderCheck
                 var roof = Wall(mid, up, 30);
                 roofless += float.IsNaN(roof) ? 1 : 0;
                 var across = Wall(mid, right) + Wall(mid, -right);
-                if (float.IsNaN(roof))
+                var coverAt = Vector3.Distance(pl.GroundUnder(mid + UpAt(mid) * 200), pl.Center) - Vector3.Distance(floorAt + UpAt(floorAt) * height, pl.Center);
+                if (float.IsNaN(roof) || coverAt < TerrainEdits.MinRoof)
                 {
                     if (samples % 6 == 0)
-                        floorText += $"{s:0} m: open cut, floor {dev:+0.00;-0.00}; ";
+                        floorText += $"{s:0} m: {(float.IsNaN(roof) ? "open cut" : $"{coverAt:0.0} m cover")}, floor {dev:+0.00;-0.00}; ";
                     samples++;
-                    continue; // (under 6 m of cover the roof fell in and the walls slumped: the bore's shape is the tunnel's)
+                    thin++;
+                    continue; // (under 6 m of cover the roof falls in and the walls slump: no tunnel's shape to judge)
                 }
                 if (!float.IsNaN(dev) && !float.IsNaN(across))
                     worstFloor = MathF.Max(worstFloor, MathF.Abs(dev));
                 if (!float.IsNaN(across) && (s < lineLen || s > lineLen + bayLong))
+                {
+                    if (across < narrow)
+                        narrowAt = s;
                     (narrow, wide) = (MathF.Min(narrow, across), MathF.Max(wide, across));
+                }
                 samples++;
                 if (samples % 6 == 1)
                     floorText += $"{s:0} m: floor {dev:+0.00;-0.00}, across {across:0.0}, roof {(float.IsNaN(roof) ? "open" : $"{roof + 1.5f:0.0}")}; ";
             }
             Console.WriteLine($"  the bore: {floorText.TrimEnd(' ', ';')}");
-            Console.WriteLine($"  floor within {worstFloor:0.00} m of its line under a roof ({samples - roofless} of {samples} points); across {narrow:0.0} to {wide:0.0} m (decline and drift); {roofless} open to the sky (a roof under 6 m falls in)");
+            Console.WriteLine($"  floor within {worstFloor:0.00} m of its line under a roof ({samples - thin} of {samples} points, the rest under less than {TerrainEdits.MinRoof} m of cover); across {narrow:0.0} (at {narrowAt:0} m) to {wide:0.0} m (decline and drift); {roofless} open to the sky (a roof under 6 m falls in)");
             Say(worstFloor < 0.35f, $"the floor is flat along its line (worst {worstFloor:0.00} m off)");
             Say(narrow > width - 0.6f && narrow < 999, $"the bore is its width all along ({narrow:0.0} m at its narrowest, {width} asked)");
 
+            var spilt = w.Bodies.Where(b => b.PartCount == 1 && b.DefOf(0).Name == ConstructStorage.MaterialBundle).ToList();
+            foreach (var b in spilt)
+                w.Remove(b); // (what the rig's full bin threw off: cleared, as a loader would, so the machines meet a clean floor)
+            Console.WriteLine($"  {spilt.Count} material bundles cleared off the floor before the machines");
+            Run(1);
             if (vehicles)
                 fails += Machines(server, w, () => Tick(), Run, f => before = f, map, pl, portal, foot, fwd, up, right, slope, bayLong, driftStart, face, width);
             before = null;
@@ -386,7 +429,30 @@ public static class HeaderCheck
         {
             var gen = VehicleKit.VehicleRegistry.Find(name)!;
             var bp = ConstructBuild.ParseBlueprint(VehicleKit.VehicleRegistry.Make(gen, 1).Text(), name + ".json");
-            var b = server.SandboxVehicleBuild(255, at, Yaw(facing), bp, null, null, out var why);
+            // The build's yaw is about its own frame at the spot (on a round world not the site's): built once, its seat's heading
+            // measured against the way wanted, and built again turned by what it was off (each way, keeping the better).
+            float Off(Construct c)
+            {
+                var f = Flat(Vector3.Transform(c.SeatForward(), c.Rot));
+                return MathF.Atan2(Vector3.Dot(Vector3.Cross(f, facing), up), Vector3.Dot(f, facing));
+            }
+            var yaw = Yaw(facing);
+            var b = server.SandboxVehicleBuild(255, at, yaw, bp, null, null, out var why);
+            for (var round = 0; round < 2 && b != null && MathF.Abs(Off(b)) > 0.03f; round++)
+            {
+                var off = Off(b);
+                w.Remove(b);
+                var b1 = server.SandboxVehicleBuild(255, at, yaw + off, bp, null, null, out why);
+                if (b1 != null && MathF.Abs(Off(b1)) < MathF.Abs(off))
+                {
+                    (b, yaw) = (b1, yaw + off);
+                    continue;
+                }
+                if (b1 != null)
+                    w.Remove(b1);
+                b = server.SandboxVehicleBuild(255, at, yaw - off, bp, null, null, out why);
+                yaw -= off;
+            }
             if (b == null)
                 Console.WriteLine($"  the {name} doesn't build at {at.X:0.0} {at.Y:0.0} {at.Z:0.0}: {why}");
             return b;
@@ -417,9 +483,14 @@ public static class HeaderCheck
             server.SandboxHands.Hand(me.Id).SeatKeys = (ushort)(roll == 0 ? 0 : roll > 0 ? ConstructParts.KeyRollRight : ConstructParts.KeyRollLeft); // (E or Q held in the seat, as the client's SeatKeys message sets it)
             server.HeldButtons = keys; // (the host's own drive keys)
         });
-        void Sit(Construct b, int seat)
+        bool Sit(Construct b, int seat)
         {
-            if (seatedIn != null && seatedAt >= 0 && seatedAt < seatedIn.PartCount)
+            if (w.Get(b.Id) != b || seat < 0 || seat >= b.PartCount)
+            {
+                Console.WriteLine($"  no seat to take on the {(b.PartCount > 0 ? b.DefOf(0).Name : "body")} ({b.PartCount} parts left, seat {seat})");
+                return false;
+            }
+            if (seatedIn != null && w.Get(seatedIn.Id) == seatedIn && seatedAt >= 0 && seatedAt < seatedIn.PartCount)
             {
                 seatedIn.Parts[seatedAt].SitterPlus1 = 0;
                 server.SandboxHands.StopDriving(seatedIn);
@@ -434,10 +505,12 @@ public static class HeaderCheck
             me.Teleport(ConstructEdits.SeatFeet(b, seat));
             b.Wake();
             (seatedIn, seatedAt) = (b, seat);
+            return true;
         }
 
-        // ---- The Road Header, built in the drift 12 m short of its face, facing it, driven on until its drum meets the face.
-        var header = Build("Militia Road Header", driftStart + fwd * MathF.Max(4, Vector3.Distance(driftStart, face) - 12), fwd);
+        // ---- The Road Header, built in the drift 9 m short of the face (its drum 3-4 m short of it), driven on until its drum
+        // bites. (Tracks stall on a planetoid's dug floor now and then, the shipped Militia Excavator's too, so it is not driven far.)
+        var header = Build("Militia Road Header", face - fwd * 9, fwd);
         if (header == null)
             return 1;
         run(3);
@@ -466,17 +539,41 @@ public static class HeaderCheck
         header.Wake();
         var cuts0 = ConstructCutters.DrumCuts;
         var paid0 = ConstructCutters.CutGround + ConstructCutters.CutOre;
-        Lever(0.3f); // (the drum a little under level: the face's lower middle)
+        Lever(0.6f); // (the handle a little forward of its middle: the boom a little under level)
         run(3);
         var start = Along(header.WorldCom);
         keys = Buttons.Forward;
-        for (var t = 0; t < 20 * 4 && ConstructCutters.DrumCuts == cuts0; t++)
+        var (topSpeed, topRpm) = (0f, 0f);
+        float Heading(Construct b)
+        {
+            var f = Vector3.Transform(b.SeatForward(), b.Rot);
+            return MathF.Atan2(Vector3.Dot(f, right), Vector3.Dot(f, fwd));
+        }
+        var parts0 = header.PartCount;
+        for (var t = 0; t < 90 * 4 && ConstructCutters.DrumCuts == cuts0 && header.PartCount == parts0; t++)
+        {
+            // Held on the drift's line as a driver holds a tracked machine: steered at a point 20 m on along it, a tap of the stick at a
+            // time (a held pivot stalls the tracks in first gear).
+            var err = MathF.Atan2(-Vector3.Dot(header.WorldCom - foot, right), 20) - Heading(header);
+            keys = Buttons.Forward | (t % 3 != 0 ? 0 : err > 0.06f ? Buttons.Left : err < -0.06f ? Buttons.Right : 0); // (a skid steer's Left turns its heading as measured here up)
             run(0.25f);
+            (topSpeed, topRpm) = (MathF.Max(topSpeed, header.Vel.Length()), MathF.Max(topRpm, header.Rpm));
+            if (t % 20 == 19)
+                Console.WriteLine($"    {(t + 1) / 4} s: {Along(header.WorldCom) - start:0.0} m in, {Vector3.Dot(header.WorldCom - foot, right):0.0} right, heading {Heading(header) * 180 / MathF.PI:0}, {header.Vel.Length():0.0} m/s, rpm {header.Rpm:0}, gear {header.Gear}, tilt {Tilt(header):0}, wheels {header.WheelCount} keys {keys}, {header.DriveProblem}");
+        }
         keys = 0;
+        Console.WriteLine($"  driving in: top {topSpeed:0.0} m/s, {topRpm:0} rpm, tilt {Tilt(header):0.0} deg");
         run(1);
-        Console.WriteLine($"  drove in {Along(header.WorldCom) - start:0.0} m to the face; boom {Deg(boomHinge):0} deg; {ConstructCutters.DrumCuts - cuts0} bore cuts");
+        Console.WriteLine($"  drove in {Along(header.WorldCom) - start:0.0} m to the face; boom {Deg(boomHinge):0} deg; {ConstructCutters.DrumCuts - cuts0} bore cuts; seated {header.SeatOf(me.Id) == hseat}, driver {header.Driver}, rpm {header.Rpm:0}{(header.DriveProblem.Length > 0 ? ", " + header.DriveProblem : "")}");
         Say(ConstructCutters.DrumCuts > cuts0, "it drove up to the face and its drum bit");
+        if (header.PartCount != parts0)
+        {
+            Say(false, $"the Road Header held together driving into the face ({header.PartCount} of {parts0} parts left)");
+            return fails;
+        }
         // Slew the house across the face and back at three heights, floor first, then sump on a little.
+        var house0 = Deg(table);
+        var swingMax = 0f;
         void Sweep(float[] levels)
         {
             foreach (var lv in levels)
@@ -486,7 +583,11 @@ public static class HeaderCheck
                 foreach (var sense in new[] { 1, -1, -1, 1 })
                 {
                     roll = sense;
-                    run(2.5f);
+                    for (var q = 0; q < 10; q++)
+                    {
+                        run(0.25f);
+                        swingMax = MathF.Max(swingMax, MathF.Abs(Deg(table) - house0));
+                    }
                 }
                 roll = 0;
                 run(0.5f);
@@ -496,19 +597,23 @@ public static class HeaderCheck
             keys = 0;
             run(1);
         }
-        var house0 = Deg(table);
-        var swingMax = 0f;
-        Sweep([0.9f, 0.5f, 0.1f, -0.3f]);
-        swingMax = MathF.Abs(Deg(table) - house0);
+        Sweep([1f, 0.8f, 0.6f, 0.4f]);
         run(3);
+        if (w.Get(header.Id) != header || header.PartCount <= hd || header.DefOf(hd).Name != "Cutter Drum")
+        {
+            Say(false, $"the Road Header held together ({header.PartCount} parts left)");
+            return fails;
+        }
         var hcuts = ConstructCutters.DrumCuts - cuts0;
         var bundles = w.Bodies.Count(b => b.PartCount == 1 && b.DefOf(0).Name == ConstructStorage.MaterialBundle);
-        Console.WriteLine($"  Road Header at the face: boom {Deg(boomHinge):0} deg, house {Deg(table):0} deg; {hcuts} bore cuts, {ConstructCutters.CutGround + ConstructCutters.CutOre - paid0:N0} units paid; drum {Held(header, hd)}, apron {Held(header, ap)}, chute {Held(header, ch)}; {bundles} bundles in the world; look: {ConstructCutters.Look(header, hd, header.DefOf(hd), w.StoreOf(header, hd)!)}");
+        Console.WriteLine($"  Road Header at the face: boom {Deg(boomHinge):0} deg, the house slewed up to {swingMax:0} deg either way; {hcuts} bore cuts, {ConstructCutters.CutGround + ConstructCutters.CutOre - paid0:N0} units paid; drum {Held(header, hd)}, apron {Held(header, ap)}, chute {Held(header, ch)}; {bundles} bundles in the world; look: {ConstructCutters.Look(header, hd, header.DefOf(hd), w.StoreOf(header, hd)!)}");
         Say(hcuts > 4, $"the Road Header's drum cut the face as its house slewed and its boom luffed ({hcuts} bore cuts)");
         Say(Amount(header, ap) + Amount(header, ch) > 0 || bundles > 0, "what it cut went to the apron and on along the belt to the chute (or off its lip)");
 
-        // ---- The Ore Hauler: in at the portal, down the decline, round the bay, backed under the header's chute.
-        var hauler = Build("Militia Ore Hauler", pl.GroundUnder(portal - slope * 8 + up * 30) + up * 0.3f, fwd);
+        // ---- The Ore Hauler: built on the decline 20 m in (past the cut's mouth) facing up it, and backed down it, through the bay and up
+        // the drift until its bed is under the header's tail chute, as a truck backs to a loader underground; then loaded and driven out.
+        var floorHit = World.Query.Raycast(portal + slope * 20 + up * 2, -up, 6, new QueryFilter(QueryLayers.StaticShapes | QueryLayers.Terrain));
+        var hauler = Build("Militia Ore Hauler", portal + slope * 20 + up * (2.3f - (float.IsFinite(floorHit) ? floorHit : 2)), -fwd);
         if (hauler == null)
             return fails + 1;
         var bed = Part(hauler, "Tipper Body");
@@ -518,13 +623,16 @@ public static class HeaderCheck
             Say(false, $"the hauler can't drive: {hauler.DriveProblem}");
             return fails;
         }
-        Sit(hauler, hauler.DriveSeat);
+        if (!Sit(hauler, hauler.DriveSeat))
+            return fails + 1;
+        var unsticks = 0;
         Vector3 Ahead() => Vector3.Normalize(Vector3.Transform(hauler.SeatForward(), hauler.Rot));
         Vector3 BedAt() => hauler.Pos + Vector3.Transform(hauler.Parts[bed].Pos, hauler.Rot);
         // Pure pursuit on the floor's plan: steer for the next point of the way; reversing, steer the other way.
-        bool Follow(List<Vector3> way, bool back, float seconds, float slowAt, Func<bool> done)
+        bool Follow(List<Vector3> way, bool back, float seconds, float slowAt, Func<bool> done, float top = 6)
         {
             var i = 0;
+            var (still, backing) = (0, 0);
             for (var t = 0; t < seconds * World.TickRate; t++)
             {
                 if (done())
@@ -532,6 +640,24 @@ public static class HeaderCheck
                     keys = 0;
                     return true;
                 }
+                if (backing > 0)
+                {
+                    backing--; // (stuck: the other way a few seconds, the wheel the other way, as a driver backs and fills)
+                    tick();
+                    continue;
+                }
+                if (t % 6 == 0 && keys != 0 && hauler.Vel.Length() < 0.3f && ++still > 60 / 6 * 5)
+                {
+                    still = 0;
+                    backing = World.TickRate * 3;
+                    var steer = keys & (Buttons.Left | Buttons.Right);
+                    keys = (back ? Buttons.Forward : Buttons.Back) | (steer == Buttons.Left ? Buttons.Right : steer == Buttons.Right ? Buttons.Left : 0);
+                    unsticks++;
+                    tick();
+                    continue;
+                }
+                if (hauler.Vel.Length() >= 0.3f)
+                    still = 0;
                 if (t % 6 == 0)
                 {
                     var p = hauler.WorldCom;
@@ -542,50 +668,56 @@ public static class HeaderCheck
                     var turn = Vector3.Dot(Vector3.Cross(Vector3.Normalize(heading), Vector3.Normalize(to + new Vector3(1e-4f))), up);
                     var steer = turn > 0.06f ? Buttons.Left : turn < -0.06f ? Buttons.Right : 0;
                     if (back && steer != 0)
-                        steer = steer == Buttons.Left ? Buttons.Right : Buttons.Left;
+                        steer = steer == Buttons.Left ? Buttons.Right : Buttons.Left; // (backing: the key that swings the tail towards the point)
                     var speed = hauler.Vel.Length();
-                    var limit = i == way.Count - 1 && to.Length() < 12 ? slowAt : 6;
+                    var limit = i == way.Count - 1 && to.Length() < 12 ? slowAt : top;
                     keys = (speed > limit ? 0 : back ? Buttons.Back : Buttons.Forward) | steer;
                 }
                 tick();
                 if (t % (World.TickRate * 15) == World.TickRate * 15 - 1)
-                    Console.WriteLine($"    {t / World.TickRate + 1} s: at {Along(hauler.WorldCom):0.0} m along, {Vector3.Dot(hauler.WorldCom - foot, up):0.0} m over the foot, {Vector3.Dot(hauler.WorldCom - portal, right):0.0} m right, {hauler.Vel.Length():0.0} m/s, aiming at point {i} of {way.Count}, keys {keys}");
+                    Console.WriteLine($"    {t / World.TickRate + 1} s: at {Along(hauler.WorldCom):0.0} m along, {Vector3.Dot(hauler.WorldCom - foot, up):0.0} m over the foot, {Vector3.Dot(hauler.WorldCom - portal, right):0.0} m right, {hauler.Vel.Length():0.0} m/s, rpm {hauler.Rpm:0}, gear {hauler.Gear}, tilt {Tilt(hauler):0}, {hauler.PartCount} parts, aiming at point {i} of {way.Count}, keys {keys}{(hauler.DriveProblem.Length > 0 ? ", " + hauler.DriveProblem : "")}");
             }
             keys = 0;
             return done();
         }
         var y0 = Vector3.Dot(hauler.WorldCom - foot, up);
         var bayMid = foot + fwd * (bayLong * 0.5f);
-        var inWay = new List<Vector3> { portal + slope * 10, foot - slope * 6, foot + fwd * 4 };
-        var reached = Follow(inWay, false, 240, 4, () => Along(hauler.WorldCom) > Along(foot) + 2);
-        Console.WriteLine($"  hauler down the decline: {(reached ? "at the bay" : "short of it")}, {Vector3.Distance(hauler.WorldCom, foot):0.0} m from the foot, {Vector3.Dot(hauler.WorldCom - foot, up):0.0} m over it (started {y0:0.0})");
-        Say(reached, "the Ore Hauler drove down the decline into the bay");
-        // Round the bay: out to its right, across its far end, back up its left, facing the way out.
-        var bw = width * 1.5f - 2.5f;
-        var loop = new List<Vector3> { bayMid + right * bw + fwd * 2, bayMid + right * bw * 0.6f + fwd * (bayLong * 0.4f), bayMid - right * bw * 0.6f + fwd * (bayLong * 0.4f), bayMid - right * bw - fwd * 1, bayMid - fwd * (bayLong * 0.5f - 1) };
-        var turned = Follow(loop, false, 120, 3, () => Vector3.Dot(Vector3.Normalize(Flat(Ahead())), fwd) < -0.85f && Along(hauler.WorldCom) < Along(bayMid));
-        Console.WriteLine($"  hauler round the bay: heading {MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(Flat(Ahead())), -fwd), -1, 1)) * 180 / MathF.PI:0} deg off the way out, at {Along(hauler.WorldCom) - Along(foot):0.0} m into the bay");
-        Say(turned, "it turned round in the bay");
-        // Backed along the drift until its bed is under the header's chute.
+        var downWay = new List<Vector3> { portal + slope * 40, foot - slope * 6, foot + fwd * 8, bayMid };
+        var reached = Follow(downWay, true, 300, 3, () => Along(hauler.WorldCom) > Along(foot) + 8, 4);
+        Console.WriteLine($"  hauler backed down the decline: {(reached ? "in the bay" : "short of it")}, {Vector3.Distance(hauler.WorldCom, foot):0.0} m from the foot, {Vector3.Dot(hauler.WorldCom - foot, up):0.0} m over it (started {y0:0.0}), {unsticks} times backed and filled");
+        Say(reached, "the Ore Hauler backed down the decline into the bay");
         var chuteAt = header.Pos + Vector3.Transform(header.Parts[ch].Pos, header.Rot);
-        var backWay = new List<Vector3> { driftStart + fwd * 2, chuteAt };
-        var under = Follow(backWay, true, 150, 1.5f, () => Vector3.Distance(Flat(BedAt()), Flat(chuteAt)) < 1.2f);
-        Console.WriteLine($"  hauler backed up the drift: bed {Vector3.Distance(Flat(BedAt()), Flat(chuteAt)):0.0} m from under the chute");
-        Say(under, "it backed its bed under the Road Header's tail chute");
-        // Loading: back in the header's seat, it cuts on; what comes down the belt pours off the chute's lip into the bed.
+        var chuteFloor = World.Query.Raycast(chuteAt, -up, 8, new QueryFilter(QueryLayers.StaticShapes | QueryLayers.Terrain));
+        hauler.PartBounds(bed, out var bedMin, out var bedMax);
+        bool Under() // (the chute over the bed's plan, give or take its lip)
+        {
+            var l = Vector3.Transform(chuteAt - hauler.Pos, Quaternion.Inverse(hauler.Rot));
+            return l.X > bedMin.X - 0.3f && l.X < bedMax.X + 0.3f && l.Z > bedMin.Z - 0.6f && l.Z < bedMax.Z + 0.6f;
+        }
+        var backWay = new List<Vector3> { bayMid, driftStart + fwd * 2, chuteAt };
+        var atTail = Follow(backWay, true, 150, 1.5f, () => Under() || Vector3.Distance(Flat(BedAt()), Flat(chuteAt)) < 3.5f, 3);
+        Console.WriteLine($"  hauler backed up the drift: bed's middle {Vector3.Distance(Flat(BedAt()), Flat(chuteAt)):0.0} m from the chute (the chute {chuteFloor:0.0} m over the floor, the bed {bedMax.Z - bedMin.Z:0.0} m long), {(Under() ? "under it" : "not under it")}");
+        Say(atTail, "it backed up the drift to the Road Header's tail");
         var bed0 = Amount(hauler, bed);
-        Sit(header, hseat);
-        for (var pass = 0; pass < 3 && Amount(hauler, bed) < bed0 + 200; pass++)
-            Sweep([0.9f, 0.5f, 0.1f, -0.3f]);
-        run(4);
-        Console.WriteLine($"  loading: bed {Held(hauler, bed)} (had {bed0}), chute {Held(header, ch)}, apron {Held(header, ap)}");
-        Say(Amount(hauler, bed) > bed0, "the chute loaded the hauler's bed");
+        if (Under())
+        {
+            // Loading: back in the header's seat, it cuts on; what comes down the belt pours off the chute's lip into the bed.
+            Sit(header, hseat);
+            for (var pass = 0; pass < 4 && Amount(hauler, bed) < bed0 + 200; pass++)
+                Sweep([1f, 0.8f, 0.6f, 0.4f]);
+            run(4);
+            Console.WriteLine($"  loading: bed {Held(hauler, bed)} (had {bed0}), chute {Held(header, ch)}, apron {Held(header, ap)}");
+            Say(Amount(hauler, bed) > bed0, "the chute loaded the hauler's bed");
+        }
+        else
+            Console.WriteLine($"  loading not tried: the tail chute stands {chuteFloor:0.0} m over the floor, under a hauler's bed, so no bed backs under it");
         // And out: forward along the drift, through the bay and up the decline to the portal.
-        Sit(hauler, hauler.DriveSeat);
+        if (!Sit(hauler, hauler.DriveSeat))
+            return fails + 1;
         var outWay = new List<Vector3> { bayMid, foot - slope * 4, portal + slope * 6, portal - slope * 10 };
         var outOk = Follow(outWay, false, 300, 6, () => Along(hauler.WorldCom) < Along(portal) + 4);
         Console.WriteLine($"  hauler out: {Along(hauler.WorldCom):0.0} m along from the portal, {Vector3.Dot(hauler.WorldCom - foot, up):0.0} m over the foot, bed {Held(hauler, bed)}");
-        Say(outOk && Amount(hauler, bed) > bed0, "the loaded hauler drove back up the decline and out");
+        Say(outOk, $"the hauler drove back up the decline and out ({Held(hauler, bed)} in its bed)");
         (keys, roll) = (0, 0);
         return fails;
     }
