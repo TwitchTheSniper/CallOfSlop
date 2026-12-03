@@ -424,9 +424,8 @@ public sealed class Piece
     public bool BayMatch; // a bay as wide and tall as its door opening (DesignHangar.Of), Karl 2026-11-27
     public string BayFloor = "Fixed"; // a bay's floor: Fixed or Lift-out (DesignHangar.FloorBox)
     public int Link;
-    public string Fit = ""; // a weapon mount's weapon (DesignWeaponMounts.cs; "": empty)
     /// <summary>
-    /// A module socket's turret (Sean, 2026-11-30): the Weapon Designer design it takes, by name ("": empty), and, for a player's own design,
+    /// A module socket's module (Sean, 2026-11-30; any mount since brief F, 2026-12-02): the Weapon Designer design it takes, by name ("": empty), and, for a player's own design,
     /// that design's JSON (the game's WeaponDesign.ToJson; "" for a shipped one), carried as opaque text so the design travels with the ship
     /// to the host, which makes the turret from it. Both written only when set, so older designs' files and hashes are unchanged.
     /// </summary>
@@ -480,7 +479,7 @@ public sealed class Piece
         ["kind"] = Kind, ["surface"] = Surface, ["z"] = ShipDesign.R(Z), ["t"] = ShipDesign.R4(T), ["u"] = ShipDesign.R(U), ["v"] = ShipDesign.R(V),
         ["side"] = Side, ["copy"] = Copy, ["mirror"] = Mirror, ["pair"] = Pair, ["size"] = ShipDesign.R(Size), ["recess"] = ShipDesign.R(Recess), ["clad"] = ShipDesign.R(Clad), ["turn"] = ShipDesign.R(Turn), ["room"] = Room,
         ["gap"] = ShipDesign.R(Gap), ["hole"] = ShipDesign.R(Hole), ["depth"] = ShipDesign.R(Depth), ["double"] = Double,
-        ["feed"] = Feed, ["fit"] = Fit,
+        ["feed"] = Feed, ["fit"] = "", // (the retired fitted weapons', Sean 2026-12-02: always empty, kept so a design's text and hash stay as they were)
     }))))))))))));
 
     /// <summary>The longest module socket's design name and design JSON a piece keeps (a turret design is a few hundred bytes).</summary>
@@ -490,8 +489,7 @@ public sealed class Piece
     public static Piece FromJson(JsonObject o, int id)
     {
         var p = DesignEngines.Read(o, DesignRealParts.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id)))))))))))));
-        if ((string?)o["fit"] is { } fit && PieceWeapons.Fits(p.Kind, fit))
-            p.Fit = fit;
+        PieceWeapons.Migrate(p, (string?)o["fit"] ?? ""); // (the retired weapon pieces and fitted weapons as module sockets: Ship Designer brief F)
         if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))
             p.At = [ShipDesign.F(at[0], 0), ShipDesign.F(at[1], 0), ShipDesign.F(at[2], 0)];
         if ((string?)o["module"] is { Length: > 0 and <= MaxModuleName } module && PieceWeapons.IsModuleSocket(p.Kind))
@@ -500,7 +498,6 @@ public sealed class Piece
             if ((string?)o["moduleDesign"] is { Length: > 0 and <= MaxModuleDesign } md)
                 p.ModuleDesign = md;
         }
-        PieceWeapons.Init(p);
         return p;
     }
 

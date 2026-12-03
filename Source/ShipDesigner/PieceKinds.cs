@@ -41,14 +41,8 @@ public static class PieceKinds
     [
         // The stand-in drives (Main, Small, Lift, Retro) are retired (brief E, Sean 2026-12-02): an old design's become the game's engines
         // on load (DesignEngines.Retired). The RCS quads and Landing legs are the game's parts (DesignRealParts.Kits.cs).
-        new("RCS quad", "Drives", "skin", null, "", "Four of the game's RCS Thrusters (80 kN each) round a block: what a ship turns on. They burn the ship's fuel.", _ => { }),
-        new("Torpedo sponson", "Weapons", "skin", null, "", "Two torpedo tubes in an armoured sponson, 8 m long.", m =>
+        new("RCS quad", "Drives", "skin", null, "", "Four of the game's RCS Thrusters (80 kN each) round a block: what a ship turns on. They burn the ship's fuel.", _ =>
         {
-            m.Box(-1.2, 0, -4.0, 1.2, 1.5, 3.2, Armour);
-            m.Box(-1.0, 0, 3.2, 1.0, 1.2, 4.0, Gun);
-            m.Box(-0.8, 0.25, 3.95, -0.1, 0.95, 4.05, Black);
-            m.Box(0.1, 0.25, 3.95, 0.8, 0.95, 4.05, Black);
-            m.Box(-1.25, 1.5, -3.0, 1.25, 1.56, 2.0, Blue);
         }),
         new("Sensor mast", "Systems", "skin", null, "", "A mast with a dish and a lamp.", m =>
         {

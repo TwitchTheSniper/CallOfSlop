@@ -12,15 +12,10 @@ namespace CallOfSlop;
 /// are wired from one hidden latched switch at the helm (<c>lights</c>), which starts on, and keep the designer's colour and aim as their own
 /// settings (ConstructLamps.Aimed); the grapples and cutters are worked by the helm's hook key (G) through a hidden Input Reader and a
 /// Toggle (each press grips or lets go). F works a clamp or a lock and a tow tool couples a hitch, as on any build.</item>
-/// <item>Weapon mounts: the mount and its fitted weapon are two elements, split from the designer's own drawing
-/// (<see cref="PieceWeapons.Split"/>); the weapon is the game's gun for it (<see cref="PieceWeapons.GamePart"/>: its damage, rate, rounds and
-/// sound), its muzzle at the drawn barrel's tip and its bore along the drawn barrel, an ammo box (hidden, full as a spawned ship's are)
-/// welded to it. Each Gunner seat gets a hidden Fire Director (the helm's when there is none) wired from the seat and into the guns
-/// nearest it, so the seat's fire key fires them (ConstructWeapons.StepGuns). The torpedo sponson has no gun in the game yet: drawn,
-/// inert, logged. A module socket's plate is wired as a gun (its Data 1 passes the order to a fitted turret: DesignParts.Turrets.cs).</item>
-/// <item>Turrets (package H): a turret ring's weapon rides two joints, a bearing (a turntable) and a trunnion (a motor hinge), so the
-/// director's seat lays it on what its sitter looks at (ConstructWeapons.Aim: AimJoints); a director's wire through relays still counts
-/// as the director's (ConstructWeapons.RelayedDirector). The renderer draws a joint's segment at its live pose (ConstructRenderDesign).</item>
+/// <item>Weapon mounts and module sockets (brief F, Sean 2026-12-02: the old fitted weapons retired): a Hull mount or Turret ring is the
+/// game's Hull Mount or Turret Ring, empty; a module socket is the game's socket part set for its module, which is fitted once the body is
+/// built (DesignParts.Turrets.cs). Each Gunner seat gets a hidden Fire Director (the helm's when there is none) wired from the seat and into
+/// the sockets nearest it: a plate's Data 1 passes the order to the module's guns or missiles, so the seat's fire key fires them.</item>
 /// <item>Hangars (package H): a hangar bay is the game's Hangar Bay dock of its size, its catch box the designer's bay volume (held to the
 /// part's side), its frame the designer's boxes, its door the drawn leaf (an event door: F); a lift platform is a one-span lift (a
 /// piston) and a ramp deck a motor hinge, each with the designer's deck as its leaf, worked by F as a lift's car (DesignParts.Risers.cs).</item>
@@ -34,7 +29,6 @@ namespace CallOfSlop;
 public static partial class DesignParts
 {
     public const float LogicKg = 5f; // a hidden director, switch, reader or toggle
-    public const float AmmoKg = 15f; // a gun's hidden ammo box (the Ammo Box's)
     public const float RelayStep = 7f; // m between a long wire's hidden relays (under ConstructBuild.WireReach, 8)
 
     /// <summary>
@@ -50,7 +44,6 @@ public static partial class DesignParts
         for (var i = 0; i < els.Count; i++)
             switch (els[i].Fn)
             {
-                case "gun": guns.Add(i); break;
                 case ModSockFn: guns.Add(i); socks++; break; // (a module socket's plate: its Data 1 passes the director's order into the turret's guns, DesignParts.Turrets.cs)
                 case "lamp": lamps.Add(i); break;
                 case "breach": breaches.Add(i); break;
@@ -144,8 +137,6 @@ public static partial class DesignParts
         foreach (var m in PieceWeapons.Mounts)
             k.Piece(m.Name, Mount);
         // (floodlights, tow points, clamps, locks, the grapple and the cutter are the game's own parts: DesignRealParts, DesignParts.Real.cs)
-        k.Fn("gun", GunStart, GunFinish);
-        k.Fn("ammo", _ => Bare("Ammo Box"));
         k.Fn("director", _ => Bare("Fire Director"));
         k.Fn(CargoPortFn, _ => Bare("Cargo Port")); // (a cargo hatch's port: DesignParts.Doors.cs)
         k.Fn("switch", _ => SwitchStart());
@@ -168,153 +159,34 @@ public static partial class DesignParts
 
     // ---- Weapon mounts ------------------------------------------------------------------------------------------------------
 
-    /// <summary>A mount with a weapon on it becomes two elements, the mount and the weapon (with its ammo box), split from the designer's own drawing.</summary>
+    /// <summary>
+    /// A mount or socket piece (Ship Designer brief F, Sean 2026-12-02: the old fitted weapons retired): a module socket is the game's socket
+    /// part set for the module it takes (DesignParts.Turrets.cs); a Hull mount or Turret ring is the game's Hull Mount or Turret Ring, built as
+    /// that part (<see cref="Element.Real"/>) on the axes the designer draws it on (PieceWeapons.PartAxes), its origin on the skin at the
+    /// piece's foot, welded to its band by the plain socket that faces into the hull. Empty: a player fits what goes in it by hand.
+    /// </summary>
     private static void Mount(in PieceAt a)
     {
-        var (p, e, els) = (a.P, a.E, a.Els);
-        if (PieceWeapons.MountOf(p.Kind) is { Module: > 0 } mk)
+        if (PieceWeapons.MountOf(a.P.Kind) is not { } k)
+            return;
+        if (k.Module > 0)
         {
-            ModuleSocket(a, mk); // (DesignParts.Turrets.cs)
+            ModuleSocket(a, k); // (DesignParts.Turrets.cs)
             return;
         }
-        if (p.Fit.Length == 0)
-            return; // (an empty mount: structure)
-        if (PieceWeapons.GamePart(p.Fit) is not { } part)
+        var key = $"{(k.Ring ? "Turret Ring" : "Hull Mount")} {k.Name[^1]}";
+        if (ConstructParts.Find(key) is not { } t)
         {
-            Console.WriteLine($"[design] the {p.Fit} on {p.Kind} {e.Id} has no gun in the game yet: drawn, inert");
+            Console.WriteLine($"[design] REFUSED the {a.P.Kind} {a.E.Id}: the game has no part \"{key}\" to build it as; it is made as structure");
             return;
         }
-        if (ConstructParts.Find(part) is null)
-        {
-            Console.WriteLine($"[design] REFUSED the {p.Fit} on {p.Kind} {e.Id}: its game part \"{part}\" isn't loaded; drawn, inert");
-            return;
-        }
-        var (mount, weapon) = PieceWeapons.Split(p, a.W, a.Trunk);
-        if (weapon is not { Tris: > 0 })
-            return;
-        Reshape(e, mount);
-        var g = new Element { Id = e.Id + ".gun", Kind = "piece", Name = p.Fit, Fn = "gun" };
-        Reshape(g, weapon);
-        // The bore along the drawn barrel (the weapon's +Z, towards the bow on the skin), the muzzle at its tip: the middle of the
-        // corners within 2 cm of the furthest along it (a twin mount's two barrels' mouths: the middle between them).
-        // A spinal mount's gun fires out of the end face it sits in (its frame's Y, Karl 2026-11-27).
-        var spinal = PieceWeapons.MountOf(p.Kind) is { Spinal: true };
-        var bore = Vector3.Normalize(spinal ? a.Y : a.Z);
-        var far = float.MinValue;
-        for (var i = 0; i + 2 < weapon.P.Count; i += 3)
-            far = MathF.Max(far, Vector3.Dot(new Vector3((float)weapon.P[i], (float)weapon.P[i + 1], (float)weapon.P[i + 2]), bore));
-        var (sum, n) = (Vector3.Zero, 0);
-        for (var i = 0; i + 2 < weapon.P.Count; i += 3)
-            if (new Vector3((float)weapon.P[i], (float)weapon.P[i + 1], (float)weapon.P[i + 2]) is var v && Vector3.Dot(v, bore) > far - 0.02f)
-                (sum, n) = (sum + v, n + 1);
-        g.ThrustAt = sum / Math.Max(1, n);
-        g.Exhaust = bore;
-        g.Rot = Facing(-bore, spinal ? a.Z : a.Y); // (a gun fires along its part's -z: ConstructWeapons.BuildHeavy)
-        // On a turret ring: its bearing (a turntable) and its trunnion (a motor hinge riding it) first, the weapon on the trunnion, so the
-        // Gunner seat's director lays it (ConstructWeapons: AimJoints); else fixed on its mount.
-        var (under, seg) = PieceWeapons.MountOf(p.Kind) is { Ring: true } ring ? Turret(a, ring, g, bore) : (a.At, (byte)0);
-        g.Seg = seg;
-        els.Add(g);
-        var gi = els.Count - 1;
-        Weld(els, under, gi);
-        // Its rounds: a hidden ammo box in the mount's trunk under the skin, welded to the gun (a box bolted to a gun feeds it); on a turret,
-        // inside the weapon's house, turning with it (no feed crosses a turret's joints in a design yet).
-        var box = seg == 0 ? a.O - a.Y * (0.15f * a.S) : (g.BoxMin + g.BoxMax) * 0.5f;
-        els.Add(new Element { Id = g.Id + ".ammo", Kind = "ammo", Name = "ammo box", Fn = "ammo", Kg = AmmoKg, Seg = seg, BoxMin = box - new Vector3(0.1f), BoxMax = box + new Vector3(0.1f), NoCollider = seg != 0 });
-        Weld(els, gi, els.Count - 1);
+        if (MathF.Abs(a.S - 1) > 0.01f)
+            Console.WriteLine($"[design] the {a.P.Kind} {a.E.Id} is drawn at size {a.S:0.##}: it is the game's {key}, at its own size");
+        var (_, py, pz) = PieceWeapons.PartAxes(k);
+        var (ax, ay, az) = (a.X, a.Y, a.Z);
+        Vector3 W(double[] v) => Vector3.Normalize(ax * (float)v[0] + ay * (float)v[1] + az * (float)v[2]);
+        AsReal(a.E, t, key, W(py), W(pz), a.O, a.P.Kind, into: -Vector3.Normalize(ay), footAt: Vector3.Zero);
     }
-
-    // ---- Turrets ------------------------------------------------------------------------------------------------------------
-
-    public const float TurretElevMin = -10f, TurretElevMax = 80f; // degrees a turret's trunnion lays its weapon below and above its ring
-    public const float BearingKgPerSize = 40f; // a turret's bearing and its trunnion, each, at Size 1 (squared with the size)
-    public const float TurretSideways = 0.25f; // a ring whose axis's climb is under this (over 75 degrees off the vertical) turns about its own way, not the ship's up
-
-    /// <summary>
-    /// A turret ring's two joints, added before its weapon (a joint's parts come after it: BuildSteps): its bearing, a turntable about the
-    /// ring's axis through the ring's top, and its trunnion, a motor hinge across the bore through the weapon's middle, riding the bearing.
-    /// Both take the game's Turret Ring of the mount's size for their speed and strength. A joint turns about one of the ship's six ways (its
-    /// part's turn is a Rot24), so a ring on a curved skin turns about the way nearest its axis (logged past 15 degrees). Returns the element
-    /// the weapon is welded to and the weapon's segment: the mount and 0 when the body has no joints left (the weapon fixed, logged).
-    /// </summary>
-    private static (int Under, byte Seg) Turret(in PieceAt a, PieceWeapons.Mount ring, Element g, Vector3 bore)
-    {
-        var els = a.Els;
-        var joints = 0;
-        foreach (var x in els)
-            if (x.Joint != null)
-                joints++;
-        if (joints + 2 > Construct.MaxJoints)
-        {
-            Console.WriteLine($"[design] the {a.P.Fit} on {a.P.Kind} {a.E.Id} is fixed: the body's {Construct.MaxJoints} joints are all used");
-            return (a.At, 0);
-        }
-        var y = Vector3.Normalize(a.Y);
-        // Its bearing upright (up or down the ship) unless the ring stands within TurretSideways of the vertical: a gunner's aim reads a
-        // joint about a level axis as an elevation (ConstructWeapons.Aim), so a shoulder's ring tilted well off the vertical still turns
-        // about the ship's up, and only a ring on a near-vertical side turns about its own (nearest) way.
-        var up = MathF.Abs(y.Y) >= TurretSideways ? (byte)(y.Y > 0 ? 2 : 3) : NearestDir(y);
-        var tilt = MathF.Acos(Math.Clamp(Vector3.Dot(ConstructParts.DirVector(up), y), -1, 1)) * 180 / MathF.PI;
-        if (tilt > 15)
-            Console.WriteLine($"[design] the turret {a.E.Id} stands {tilt:0} degrees off the ship's axes: it turns about {ConstructParts.DirVector(up)}");
-        var part = ConstructParts.Find("Turret Ring " + ring.Name[^1]) ?? ConstructParts.Find("Turret Ring S");
-        var (speed, strength) = part != null ? (part.MotorSpeed, part.MotorStrength) : (MathF.PI / 3, 12000f);
-        // (a bigger ring turns a heavier house: at least three times the weapon's weight a metre off its pivot, so it never sags)
-        strength = MathF.Max(strength * a.S * a.S * a.S, g.Kg * 9.81f * 3f * MathF.Max(1f, (g.BoxMax - g.BoxMin).Length() * 0.5f));
-        var top = a.O + y * ((float)ring.Top * a.S);
-        var kg = BearingKgPerSize * a.S * a.S;
-        var bearing = new Element
-        {
-            Id = a.E.Id + ".ring", Kind = "turret", Name = "Turret bearing", Kg = kg, BoxMin = top - y * 0.06f - new Vector3(0.05f), BoxMax = top - y * 0.06f + new Vector3(0.05f),
-            NoCollider = true, // (inside the ring's own hull)
-            Joint = new JointSpec { Type = JointType.Turntable, Axis = up, Pivot = top, Speed = speed, Strength = strength, Limited = false, Min = float.NegativeInfinity, Max = float.PositiveInfinity }, // (turning for ever, as a Turret Ring's)
-        };
-        els.Add(bearing);
-        var bi = els.Count - 1;
-        Weld(els, a.At, bi);
-        // The trunnion through the weapon's middle, across its bore and the bearing's axis (so the two lay it both ways), turned so that a
-        // positive angle raises the bore off the ring.
-        var mid = (g.BoxMin + g.BoxMax) * 0.5f;
-        var axisUp = ConstructParts.DirVector(up);
-        var acrossWay = Vector3.Cross(axisUp, bore);
-        var across = NearestDir(acrossWay.LengthSquared() > 0.1f ? acrossWay : Vector3.Cross(y, bore));
-        if (Vector3.Dot(Vector3.Cross(ConstructParts.DirVector(across), bore), axisUp) < 0)
-            across ^= 1;
-        var trunnion = new Element
-        {
-            Id = a.E.Id + ".elev", Kind = "turret", Name = "Turret trunnion", Kg = kg, Seg = (byte)(joints + 1), BoxMin = mid - new Vector3(0.05f), BoxMax = mid + new Vector3(0.05f), NoCollider = true,
-            Joint = new JointSpec
-            {
-                Type = JointType.Motor, Axis = across, Pivot = mid, Speed = speed, Strength = strength, Limited = true,
-                Min = TurretElevMin * MathF.PI / 180, Max = TurretElevMax * MathF.PI / 180,
-            },
-        };
-        els.Add(trunnion);
-        Weld(els, bi, els.Count - 1);
-        return (els.Count - 1, (byte)(joints + 2));
-    }
-
-    /// <summary>An element's look, area, mass and collider made again from <paramref name="m"/> (the ship's frame).</summary>
-    private static void Reshape(Element e, DesignMesh m)
-    {
-        e.Mesh = new LookBuilder();
-        for (var t = 0; t < m.Tris; t++)
-            e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN));
-        e.Area = e.Mesh.Area;
-        e.Kg = e.Area * PieceKgPerM2;
-        e.Hulls = [];
-        HullOf(e, m.P);
-    }
-
-    private static ConstructPartDef GunStart(Element e)
-    {
-        var d = Bare(PieceWeapons.GamePart(e.Name)!);
-        if (d.GunEnergy > 0 && d.GunMag > 0)
-            d.GunEnergy = 0; // (an energy gun with rounds, the railgun: a design has no capacitors yet, so it fires on its rounds alone)
-        return d;
-    }
-
-    private static void GunFinish(Element e, ConstructPartDef d) => d.GunMuzzle = e.ThrustAt;
 
     // ---- Floodlights, tow points, clamps, grapples ------------------------------------------------------------------------
 

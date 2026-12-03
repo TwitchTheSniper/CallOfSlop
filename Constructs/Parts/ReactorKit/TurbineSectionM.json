@@ -9,6 +9,20 @@
   "sizeClass": "medium",
   "collider": "boxes",
   "onBreak": "disable",
+  "ports": [
+    {
+      "name": "Steam in",
+      "type": "pipe",
+      "dir": "in",
+      "fluid": "steam",
+      "at": [
+        0.0,
+        0.78,
+        -0.4455
+      ],
+      "face": "+y"
+    }
+  ],
   "reactorPiece": {
     "kind": "Turbine",
     "bore": 1.5,
@@ -618,6 +632,20 @@
       "color": "#9a9c98",
       "detail": true,
       "finish": "steel"
+    },
+    {
+      "min": [
+        -0.105,
+        0.45,
+        -0.5055
+      ],
+      "max": [
+        0.105,
+        0.78,
+        -0.3855
+      ],
+      "color": "#4a5a52",
+      "finish": "painted steel"
     }
   ],
   "sockets": [

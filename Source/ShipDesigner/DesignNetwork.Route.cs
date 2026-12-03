@@ -21,11 +21,11 @@ public static partial class DesignNetwork
 
     /// <summary>The pieces a shell services (drives, legs, hatches, guns, masts) and the room machines that have a service hatch.</summary>
     public static bool Serviced(string kind) => DesignEngines.Is(kind) || kind is "RCS quad" or "Heavy RCS"
-        or "Landing leg" or "Cargo hatch" or "Boarding hatch" or "Sensor mast" or "Radiator" or "PDC socket" or "Torpedo sponson"
-        or "Life support unit" or "Smart terminal" || kind.StartsWith("Turret ring", StringComparison.Ordinal);
+        or "Landing leg" or "Cargo hatch" or "Boarding hatch" or "Sensor mast" or "Radiator"
+        or "Life support unit" or "Smart terminal" || kind.StartsWith("Turret ring", StringComparison.Ordinal) || PieceWeapons.IsModuleSocket(kind);
 
     /// <summary>A weapon mount: its spur is a hoist where the run it leaves has a rail.</summary>
-    private static bool Gun(string kind) => kind is "PDC socket" or "Torpedo sponson" || kind.StartsWith("Turret ring", StringComparison.Ordinal);
+    private static bool Gun(string kind) => PieceWeapons.IsModuleSocket(kind) || kind.StartsWith("Turret ring", StringComparison.Ordinal);
 
     /// <summary>Rooms with no port of their own (the network runs through them, or they are only a way between decks).</summary>
     private static bool NoPort(string kind) => kind is "Corridor" or "Shaft";

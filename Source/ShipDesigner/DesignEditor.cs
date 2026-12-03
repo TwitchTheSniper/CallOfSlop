@@ -527,7 +527,7 @@ public sealed class DesignEditor
                 DesignSeats.Init(d, p);
                 DesignLightBars.Init(p);
                 if (DesignArmour.Is(p)) DesignArmour.Plain(p);
-                PieceWeapons.Init(p); // a weapon socket's weapon (Karl, 2026-11-27)
+                PieceWeapons.Init(p); // the spinal socket's gun (brief F, 2026-12-02)
                 DesignEngines.Init(p); // an engine's working train (Karl, 2026-12-01)
                 DesignRealParts.Init(p); // a piece built as a game part: its own size (brief A, 2026-12-02)
                 o["id"] = p.Id;
@@ -685,21 +685,15 @@ public sealed class DesignEditor
                 if (o["hole"] is not null) p.Hole = Math.Clamp(Snap(D(o, "hole"), 0.05), 0.5, 2.5);
                 if (o["depth"] is not null) p.Depth = Math.Clamp(Snap(D(o, "depth"), 0.01), 0.05, 1);
                 if (o["double"] is not null) p.Double = (bool)o["double"]!;
-                if ((string?)o["fit"] is { } fit)
-                {
-                    if (fit.Length > 0 && !PieceWeapons.Fits(p.Kind, fit))
-                        return "that weapon doesn't fit this mount";
-                    p.Fit = fit.Length == 0 && PieceWeapons.MountOf(p.Kind)?.Only is { } only ? only : fit; // (a weapon socket keeps its weapon)
-                }
                 if ((string?)o["module"] is { } module)
                 {
                     if (module.Length > 0 && !PieceWeapons.IsModuleSocket(p.Kind))
-                        return "only a module socket takes a turret design";
+                        return "only a module socket takes a weapon design";
                     if (module.Length > Piece.MaxModuleName)
-                        return "that turret design's name is too long";
+                        return "that weapon design's name is too long";
                     var md = (string?)o["moduleDesign"] ?? "";
                     if (md.Length > Piece.MaxModuleDesign)
-                        return "that turret design is too big";
+                        return "that weapon design is too big";
                     (p.Module, p.ModuleDesign) = (module, module.Length > 0 ? md : ""); // (a shipped turret: no design text; a player's: its JSON)
                 }
                 if (o["feed"] is not null)

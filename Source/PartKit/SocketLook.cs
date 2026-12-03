@@ -89,15 +89,22 @@ public static class SocketLook
     }
 
     /// <summary>
-    /// An index tick across the line at (u, v): <see cref="TickL"/> long along (<paramref name="du"/>, <paramref name="dv"/>), the line's
-    /// normal in the face, 2 cm wide; <paramref name="outward"/> shifts it that far along the normal (off something inside the line).
+    /// An index tick's length (across the line) and width (along it) for a socket <paramref name="span"/> metres across: 5 by 2 cm on a
+    /// small one, growing so the ticks still read from a few metres off on a big one (brief F's look check, 2026-12-03), at most 10 by 3.5 cm.
     /// </summary>
-    public static void Tick(Part p, Face f, double u, double v, double du, double dv, double outward = 0)
+    public static (double L, double W) TickSize(double span) => (Math.Round(Math.Clamp(TickL + 0.015 * span, TickL, 0.1), 3), Math.Round(Math.Clamp(TickW + 0.004 * span, TickW, 0.035), 3));
+
+    /// <summary>
+    /// An index tick across the line at (u, v): <see cref="TickSize"/> long along (<paramref name="du"/>, <paramref name="dv"/>), the line's
+    /// normal in the face, and wide; <paramref name="outward"/> shifts it that far along the normal (off something inside the line).
+    /// </summary>
+    public static void Tick(Part p, Face f, double u, double v, double du, double dv, double outward = 0, double span = 0)
     {
         var len = Math.Sqrt(du * du + dv * dv);
         (du, dv) = (du / len, dv / len);
+        var (tl, tw) = TickSize(span);
         double mu = u + du * outward, mv = v + dv * outward;
-        double hu = Math.Abs(du) * TickL * 0.5 + Math.Abs(dv) * TickW * 0.5, hv = Math.Abs(dv) * TickL * 0.5 + Math.Abs(du) * TickW * 0.5;
+        double hu = Math.Abs(du) * tl * 0.5 + Math.Abs(dv) * tw * 0.5, hv = Math.Abs(dv) * tl * 0.5 + Math.Abs(du) * tw * 0.5;
         p.Add(f.Box(mu - hu, mv - hv, TickTop - Deep, mu + hu, mv + hv, TickTop, Hazard, Fin(HazardFinish)));
     }
 

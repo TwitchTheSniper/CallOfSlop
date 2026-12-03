@@ -128,7 +128,7 @@ public sealed partial class ModuleSocketParts
         var clear = new List<(double U, double V)>();
         foreach (var (x, z) in Circle(c, c, lineR, 4))
         {
-            SocketLook.Tick(p, f, x, z, x - c, z - c, 0.012);
+            SocketLook.Tick(p, f, x, z, x - c, z - c, 0.012, d);
             clear.Add((c + (x - c) * (r - 0.077) / lineR, c + (z - c) * (r - 0.077) / lineR));
         }
         // The size pips on the bolt circle from the keyed side (-x -z), one a whole metre, stepping towards -z.

@@ -368,6 +368,10 @@ them changes nothing on every peer.
   at a time (the server takes a bore whose start is within the drill's reach plus a bore's length of the eye). RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
   R cycles plain, flat floor, held, held and flat. The outline is a ring across the line at each end and four lines along it. Pit plans
   don't stop it.
+- **The road header** (brief K3): a Cutter Drum lays a flat-floored, unheld bore of its head each time it moves a share of its radius
+  (`DigKind.BoreFlat` through `Game.Dig`, `ConstructCutters.Drum.cs`), so a drum swept over a face a row at a time cuts a tunnel of any
+  section its boom reaches; its rate follows the drum's size and the ground's hardness (brief G's table). It never stops for supports: by
+  the roof rule a cut under 6 m of cover falls in. See gathering-and-salvage.md "Road headers" and `--header-check`.
 - **Window verb** `digbore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `digbore drift R LEN [held]`
   (a level tunnel along the facing), host only, through `Game.Dig`.
 - **`--bore-check [--map Tangle] [--at LAT,LON] [--flat NAME]`** (headless, `borecheck.log`): every planetoid's bedrock against its deepest
@@ -380,6 +384,24 @@ them changes nothing on every peer.
 - **Bedrock is deep enough** (measured 2026-12-02, `--bore-check`): bedrock is 24 m under a world's lowest ground, and on every Frostreach
   world that is far under every ore body's foot (levite pipes included): the least room is 78 m on Mille (a hollow world: its bedrock is
   the cavity's roof), 88 m on Crumb, 393 m on Redrock and over 1.5 km on the big worlds. `BedrockDepth` is unchanged.
+
+## Wheel cuts
+
+`DigKind.WheelCut` (protocol 567, terrain brief M; `GroundBore.cs`, so `TerrainEditsBore.cs` and `PlanetEditsBore.cs` cut it) is a bucket
+wheel's slewed slice: the wheel's disc, its radius round, swept along the straight line `At` to `To` (the way its axle went since its last cut,
+the slab its buckets cover either side included), its ends flat. So the floor across the slice and the toe of the face it leaves are the
+rim's arc, where a bench box left a square corner; slices side by side leave the shallow cusps a real wheel does. It is a bore with flat ends
+and no floor plane: the same closed form, a roof thinner than `MinRoof` over it falls in, its ore through `ResourceField.OreCutBore`, its far
+end on the wire and in a save (`GroundShape.HasTo`; `GroundShape.IsRound` is a bore or a wheel cut). Limits (`GroundBore.Fits`): radius 0.25 to
+`WheelMaxRadius` (20 m, a 40 m wheel), at most 32 m end to end. Only a rig lays one (`ConstructCutters.Slice`):
+
+- A whole wheel (a Bucket Wheel, or Rim Arcs that make all four quarters) moved within about 37 degrees of along its axle since its last cut
+  (`SlewShare`) cuts a slice. Crowded or lowered in its own plane, a wheel short of a whole, or one past 40 m cuts the bench box as before.
+- Within reach of a guarded pit plan (`PitPlans.Guarded`: the disc could pass the box the plan checks), it lays the bench box kept to the
+  plan instead, so a wheel still stops at the plan's floor and walls.
+- `--wheel-check` counts the round slices and reads the floor across the last one against the rim's arc: on 2026-12-03 the stock 6 m wheel
+  read 0.34 m up 1.3 m either side of 0.02 m under its centre (the arc: 0.32 m), the 12 m Rim Arc wheel 0.65 / 0.01 / 0.65 (0.63), a 22 m
+  wheel 1.10 / 0.00 / 1.15 (1.15), on the Proving Ground and on Tangle alike.
 
 ## Dark underground
 

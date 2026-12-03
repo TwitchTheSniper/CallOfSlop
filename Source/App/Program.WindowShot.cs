@@ -18,7 +18,7 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe partial class Program
 {
-    private static bool _windowShot, _wsCalm;
+    private static bool _windowShot, _wsCalm, _wsNoWilds;
     private static float _wsDusk; // --dusk F: 0 day to 1 dark, on any map (Program.Storm.cs)
     private static int _wsExit;
     private static string _wsOut = "", _wsMap = "Proving Ground", _wsBlueprint = "", _wsDesign = ""; // (--design: _wsBlueprint holds its name once picked)
@@ -85,6 +85,7 @@ public static unsafe partial class Program
             _wsBlueprint = _wsDesign; // (spawned and found as a blueprint is; its name is the design's once read)
         _wsAt = Val("--at") is { } at ? WsVec(at) : null;
         _wsCalm = args.Any(a => a.Equals("--calm", StringComparison.OrdinalIgnoreCase)); // (no cold storm: a site is seen whole)
+        _wsNoWilds = args.Any(a => a.Equals("--no-wilds", StringComparison.OrdinalIgnoreCase)); // (the host's map without its wild zombies)
         _wsNoHands = args.Any(a => a.Equals("--no-hands", StringComparison.OrdinalIgnoreCase));
         ConstructRender.NoAimGlow = _wsNoHands; // (and no HUD: Program.cs)
         _wsDusk = float.TryParse(Val("--dusk"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? Math.Clamp(dk, 0f, 1f) : 0f; // (a dusk on any map: its light dimmed, lamps throwing their dark light; Program.Storm.cs)
@@ -177,6 +178,8 @@ public static unsafe partial class Program
                     return;
                 }
                 _settings.MapName = map.Name;
+                if (_wsNoWilds && map.Sandbox != null)
+                    map.Sandbox.Wilds = null; // (--no-wilds: a machine tried without the wild zombies coming for it, as --excavator-check does)
                 if (_wsNet.StartsWith("host", StringComparison.OrdinalIgnoreCase))
                 {
                     if (_wsNet.Split(':') is [_, var hp] && ushort.TryParse(hp, out var hport))

@@ -44,6 +44,13 @@ public sealed class DiggingTable
     public float RubbleShare = 0.6f, HoleRubbleShare = 0.9f, RubbleMinCrater = 1f, HoleReach = 1.2f, ChargeBurden = 0.8f;
 
     /// <summary>
+    /// Tunnelling heads (gathering-and-salvage.md "Road headers"): a Cutter Drum cuts <see cref="DrumRate"/> D^3 cubic metres a second in dirt
+    /// (the bucket wheel's law), draws <see cref="DrumWatts"/> W a cubic metre a second, and lays its next bore cut once its head has moved
+    /// <see cref="DrumStep"/> of its radius (at least <see cref="DrumStepMin"/> m) since the last.
+    /// </summary>
+    public float DrumRate = 0.25f, DrumWatts = 350_000f, DrumStep = 0.6f, DrumStepMin = 0.15f;
+
+    /// <summary>
     /// Shafts (terrain brief K5; gathering-and-salvage.md "Shafts and hoists"): a drill rig whose bit it works at <see cref="ShaftMinBit"/> m or
     /// more digs a real hole as it bores, a bore op each <see cref="ShaftStep"/> m down its string, held (lined) through the top
     /// <see cref="ShaftHeldDepth"/> m, its spoil lifted into the Collar Hopper.
@@ -52,6 +59,9 @@ public sealed class DiggingTable
 
     /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world.</summary>
     public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
+
+    /// <summary>Boring machines (ConstructCutters.Bore.cs): a Face Wheel's advance in dirt (m/s; harder ground slower), the length of each bore it lays (m), the most its Shield's rams push it at (m/s).</summary>
+    public float BoreAdvance = 0.1f, BoreStep = 1f, BoreRamSpeed = 0.5f;
     public int ScoopOpsPerStep = 4;
 
     /// <summary>Loose ground slumps (GameSandboxSlump.cs; docs/sandbox/TERRAIN-DIGGING.md "Slumping"): the angles of repose in degrees (dug dirt,
@@ -129,6 +139,18 @@ public sealed class DiggingTable
                                 default: throw new FormatException($"unknown key \"scoops.{q.Name}\"");
                             }
                         break;
+                    case "tunnelling":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "about": break;
+                                case "drumRate": t.DrumRate = Num(q.Value, "tunnelling.drumRate", 0.001f, 10); break;
+                                case "drumWatts": t.DrumWatts = Num(q.Value, "tunnelling.drumWatts", 1000, 10_000_000); break;
+                                case "drumStep": t.DrumStep = Num(q.Value, "tunnelling.drumStep", 0.1f, 2); break;
+                                case "drumStepMin": t.DrumStepMin = Num(q.Value, "tunnelling.drumStepMin", 0.05f, 2); break;
+                                default: throw new FormatException($"unknown key \"tunnelling.{q.Name}\"");
+                            }
+                        break;
                     case "slump":
                         foreach (var q in p.Value.EnumerateObject())
                             switch (q.Name)
@@ -151,6 +173,17 @@ public sealed class DiggingTable
                             }
                         if (t.SlumpMinRadius > t.SlumpMaxRadius)
                             throw new FormatException("\"slump.minRadius\" is more than \"slump.maxRadius\"");
+                        break;
+                    case "boring":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "about": break;
+                                case "advance": t.BoreAdvance = Num(q.Value, "boring.advance", 0.001f, 10); break;
+                                case "step": t.BoreStep = Num(q.Value, "boring.step", 0.25f, 8); break;
+                                case "ramSpeed": t.BoreRamSpeed = Num(q.Value, "boring.ramSpeed", 0.05f, 5); break;
+                                default: throw new FormatException($"unknown key \"boring.{q.Name}\"");
+                            }
                         break;
                     case "plans":
                         foreach (var q in p.Value.EnumerateObject())

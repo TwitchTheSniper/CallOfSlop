@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Reactor Exchanger S",
-  "description": "Carries 1.5 MW of a reactor stack's waste heat into the ship's heat loop, for its radiators to shed. A stack with none holds at a tenth of what its cores make. Bore S: welds only to S reactor pieces.",
+  "description": "Carries 1.5 MW of a reactor stack's waste heat into the ship's heat loop, for its radiators to shed. A stack with none holds at a tenth of what its cores make. Its two side mounts take a Hull Radiator each (an outboard pod's wings). Bore S: welds only to S reactor pieces.",
   "group": "Ship",
   "section": "Ship reactors",
   "role": "frame",
@@ -573,6 +573,34 @@
       "shape": "cylinder",
       "segments": 10,
       "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.43,
+        -0.1,
+        -0.5
+      ],
+      "max": [
+        -0.33,
+        0.1,
+        -0.3
+      ],
+      "color": "#2e3134",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.33,
+        -0.1,
+        -0.5
+      ],
+      "max": [
+        0.43,
+        0.1,
+        -0.3
+      ],
+      "color": "#2e3134",
+      "finish": "dirty steel"
     }
   ],
   "sockets": [
@@ -602,6 +630,24 @@
         -0.4
       ],
       "dir": "-y"
+    },
+    {
+      "name": "left",
+      "at": [
+        -0.43,
+        0.0,
+        -0.4
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "right",
+      "at": [
+        0.43,
+        0.0,
+        -0.4
+      ],
+      "dir": "+x"
     }
   ]
 }

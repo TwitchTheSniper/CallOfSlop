@@ -870,6 +870,20 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "erector",
+     "like": "Segment Erector",
+     "label": "segment erector",
+     "preset": "solid 200x200x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -5837,6 +5851,19 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "shield",
+     "like": "Shield",
+     "label": "shield",
+     "preset": "hollow 290x290x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "hollow"
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -8770,11 +8797,11 @@
    ],
    "across": [
     10,
-    180
+    1200
    ],
    "length": [
     5,
-    100
+    400
    ],
    "aspect": [
     0.1,
@@ -8827,6 +8854,20 @@
      ],
      "uniform": "z",
      "dieFeatures": false
+    },
+    {
+     "id": "facewheel",
+     "like": "Face Wheel",
+     "label": "face wheel",
+     "preset": "round 300x300x60 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "round"
+     ],
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -9796,6 +9837,17 @@
      "along": "z",
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "apron",
+     "like": "Gathering Apron",
+     "label": "gathering apron",
+     "preset": "plate 300x10x240 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -9897,6 +9949,16 @@
      "like": "Cutter Pick",
      "label": "cutter pick",
      "preset": "round 10x10x15 steel",
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
+    },
+    {
+     "id": "drum",
+     "like": "Cutter Drum",
+     "label": "cutter drum",
+     "preset": "round 100x100x120 steel",
+     "auto": false,
      "body": "like",
      "along": "y",
      "dieFeatures": false
@@ -13282,6 +13344,36 @@
    "die": "housing",
    "pattern": "caplamp",
    "blank": "hollow 20x15x20 metal"
+  },
+  {
+   "part": "Face Wheel",
+   "die": "ring",
+   "pattern": "facewheel",
+   "blank": "round 300x300x60 steel"
+  },
+  {
+   "part": "Shield",
+   "die": "tank",
+   "pattern": "shield",
+   "blank": "hollow 290x290x400 steel"
+  },
+  {
+   "part": "Segment Erector",
+   "die": "bracket",
+   "pattern": "erector",
+   "blank": "solid 200x200x100 steel"
+  },
+  {
+   "part": "Cutter Drum",
+   "die": "bit",
+   "pattern": "drum",
+   "blank": "round 100x100x120 steel"
+  },
+  {
+   "part": "Gathering Apron",
+   "die": "bucket",
+   "pattern": "apron",
+   "blank": "plate 300x10x240 steel"
   }
  ]
 }

@@ -2180,6 +2180,10 @@
     {"output": "Scram Valve M", "materials": {"steel": 152, "copper": 34}, "seconds": 38, "techTier": 2},
     {"output": "Control Collar M", "materials": {"steel": 118, "copper": 51}, "seconds": 30, "techTier": 2},
     {"output": "Scram Valve L", "materials": {"steel": 622, "copper": 138}, "seconds": 60, "techTier": 3},
-    {"output": "Control Collar L", "materials": {"steel": 484, "copper": 207}, "seconds": 48, "techTier": 3}
+    {"output": "Control Collar L", "materials": {"steel": 484, "copper": 207}, "seconds": 48, "techTier": 3},
+    {"output": "Coolant Pump S", "materials": {"steel": 50, "copper": 20}, "seconds": 25, "techTier": 2},
+    {"output": "Coolant Pump M", "materials": {"steel": 169, "copper": 68}, "seconds": 38, "techTier": 2},
+    {"output": "Coolant Pump L", "materials": {"steel": 691, "copper": 276}, "seconds": 60, "techTier": 3},
+    {"output": "Reactor Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3}
   ]
 }

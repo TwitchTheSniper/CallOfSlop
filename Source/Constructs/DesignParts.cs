@@ -258,9 +258,10 @@ public static partial class DesignParts
         /// <summary>A storage piece (DesignParts.Storage.cs): where its game part's origin stands (the ship's frame while made, the part's after; NaN: not one) and the piece's size its part is scaled by.</summary>
         public Vector3 StoreAt = new(float.NaN);
         public float StoreScale = 1f;
-        /// <summary>A module socket's (DesignParts.Systems.cs, <see cref="PieceWeapons.Mount.Module"/>): the game's socket part it is, the turret
-        /// design it takes (a name, and a player design's JSON: Piece.Module, ModuleDesign) and the depth its Opening is set to. Its part's origin is <see cref="StoreAt"/>.</summary>
-        public string SocketPart = "", Turret = "", TurretJson = "";
+        /// <summary>A module socket's (DesignParts.Systems.cs, <see cref="PieceWeapons.Mount.Module"/>): the game's socket part it is, the kind
+        /// of module it takes (PieceWeapons.Mount.Takes), the design it takes (a name, and a player design's JSON: Piece.Module, ModuleDesign) and
+        /// the depth its Opening is set to. Its part's origin is <see cref="StoreAt"/>.</summary>
+        public string SocketPart = "", SocketTakes = "turret", Turret = "", TurretJson = "";
         public float SocketDepth;
         /// <summary>A module socket's hidden ammo store (DesignParts.Turrets.cs): the element whose plate's "Ammo A" its "Ammo out" feeds (-1: none).</summary>
         public int FeedInto = -1;
@@ -283,7 +284,7 @@ public static partial class DesignParts
     }
 
     /// <summary>What a piece kind's work (<see cref="KindTable.Piece"/>) is handed: the piece, its copy's element and index, its copy's place, the list.</summary>
-    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els, double Trunk = double.NaN)
+    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els)
     {
         public float S => (float)P.Size;
         public Vector3 O => V(W.O) - V(W.Y) * (float)P.Recess; // (its foot on the skin, past its recess)
