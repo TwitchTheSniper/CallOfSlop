@@ -24,6 +24,8 @@ public enum DrillBitKind : byte { None, Tricone, Drag, Auger, Core }
 /// <item>Once the bore reaches an ore body (<see cref="ResourceField.OreAt"/> at its tip), the head draws that body's ore from every 3 m
 /// spot within the cone, half of what each spot's column holds down to the rig's reach (the rest stays for an excavator). When every
 /// spot is worked out, a drill-follow rail steps it on 2 x 6 d (<see cref="ConstructDrillFollow"/>), and a moved bit starts a new bore.</item>
+/// <item>A Core Crown bores on through any ore to the rods' reach, logging what it passes (<see cref="CoreLogSet.Note"/>: the Planner's Section
+/// view), and draws only there, from the first body down its hole.</item>
 /// </list>
 /// Server, from the gatherer's 10 Hz step. A bore's spot list is made once (its columns read a few spots a step), so a step allocates
 /// nothing but a new bore's arrays.
@@ -234,13 +236,13 @@ public static class ConstructDrillRig
         public Vector3 Collar, Down;
         public int Deposit = -1;
         public byte Material;
-        public float Grade, Radius, Reach;
+        public float Grade, Radius, Reach, Carry; // (Carry: the bore's depth past the store's whole millimetres)
         public uint[] Keys = [];
         public Vector3[] Spots = [];
         public int[] Caps = [];
         public int Count, Known;
         public bool Dug;
-        public float Under; // what its depth is past the store's whole millimetres (m): a slow bit's step is under a millimetre in hard rock
+        public float BarrenAt = -1; // (a core hole bored to this reach with no ore down it)
         public float DugTo; // a shaft's (a bit worked at DiggingTable.ShaftMinBit or more): how deep its bore ops reach (m)
         public byte[] SpoilMaterial = new byte[4]; // ...and the spoil of its last op still to go into the Collar Hopper, by material
         public float[] Spoil = new float[4];
@@ -309,7 +311,7 @@ public static class ConstructDrillRig
             return Stall(world, st, GatherStall.BinFull);
         var kind = c.Parts[rig.Bit].D.DrillBit;
         var f = Factors(kind);
-        var depth = st.JobAmount / 1000f + bore.Under;
+        var depth = st.JobAmount / 1000f;
         var dt = ConstructGatherer.Every / (float)World.TickRate;
         var shaft = rig.Worked >= DiggingTable.Current.ShaftMinBit - 1e-3f && world.DrillDig != null && Game.DigGround != null; // (a big bit digs a real shaft: ShaftDig)
         if (!bore.Dug)
@@ -321,9 +323,23 @@ public static class ConstructDrillRig
         }
         if (bore.Deposit < 0)
         {
-            // Boring: on down through the cover until the tip finds ore or the rods run out.
+            // Boring: on down through the cover until the tip finds ore or the rods run out. A core crown logs what it passes and bores on
+            // through the ore to its rods' reach (a core hole: CoreLogs.cs); there it draws from the first body it met.
             var tip = bore.Collar + bore.Down * depth;
-            if (!shaft && field.OreAt(tip, out var grade, out var dep) is { } ore && grade > 0) // (a shaft goes on down through ore: its ore comes up with its spoil)
+            var core = kind == DrillBitKind.Core;
+            if (core)
+                world.CoreLogs.Note(field, bore.Collar, bore.Down, depth);
+            if (core && depth >= rig.Reach - 1e-3f && bore.BarrenAt != rig.Reach && FirstOre(field, bore, rig.Reach, out var firstGrade, out var firstDep) is { } first)
+            {
+                bore.Deposit = firstDep;
+                bore.Grade = firstGrade;
+                bore.Material = RecyclingTable.Current.IdOf(first.Material);
+                Columns(bore, field, rig.Reach);
+                st.JobTicks = 0;
+                SetProgress(world, st, 100);
+                return true;
+            }
+            if (!core && !shaft && field.OreAt(tip, out var grade, out var dep) is { } ore && grade > 0) // (a shaft goes on down through ore: its ore comes up with its spoil)
             {
                 bore.Deposit = dep;
                 bore.Grade = grade;
@@ -335,6 +351,7 @@ public static class ConstructDrillRig
             }
             if (depth >= rig.Reach - 1e-3f)
             {
+                bore.BarrenAt = core ? rig.Reach : -1; // (a core hole with no ore down it: FirstOre isn't read again each step, until more rods reach further)
                 SetProgress(world, st, 100);
                 return Stall(world, st, shaft ? GatherStall.WorkedOut : GatherStall.NoDeposit); // (no ore within its rods' reach; a shaft: sunk as deep as its rods go)
             }
@@ -346,7 +363,7 @@ public static class ConstructDrillRig
             var stone = depth > DiggingTable.Current.StoneDepth;
             var hard = stone ? DiggingTable.Current.Hardness[(int)GroundKind.Stone] * GroundHardness.Layer(bore.Collar + bore.Down * depth, DiggingTable.Current) : 1f; // (by the rock layer at the bit: hard rock)
             var speed = BoreMetresPerSecond / hard * (stone ? f.Stone : f.Dirt) * share;
-            var next = MathF.Min(depth + speed * dt, rig.Reach);
+            var next = MathF.Min(depth + bore.Carry + speed * dt, rig.Reach);
             if (shaft)
             {
                 if (bore.SpoilCount > 0 && !Unload(world, c, rig.Hopper, hopper, bore, out var why))
@@ -358,7 +375,7 @@ public static class ConstructDrillRig
             if (rig.RodLength > 0 && MathF.Floor(next / rig.RodLength) > MathF.Floor(depth / rig.RodLength) && next < rig.Reach)
                 st.JobTicks = (int)(RodChangeSeconds * World.TickRate); // (a joint: the head picks the next rod and screws it on)
             st.JobAmount = (int)(next * 1000);
-            bore.Under = next - st.JobAmount / 1000f; // (carried to the next step, or a bit slower than a millimetre a step never gets on)
+            bore.Carry = next - st.JobAmount / 1000f; // (under a millimetre a step: a core crown in hard rock bores 0.5 mm a step, which the whole millimetres lost)
             world.NoteHole(bore.Collar, bore.Down, next); // (a hole a Blast Charge can go down once the rig moves on: ConstructBlastCharges.cs)
             SetProgress(world, st, (byte)Math.Clamp((int)(next / MathF.Max(rig.Reach, 0.01f) * 99), 0, 99));
             return true;
@@ -382,6 +399,16 @@ public static class ConstructDrillRig
         field.TakeOre(bore.Deposit, took);
         world.Yield(CYieldKind.Gathered, c, bore.Material, world.Deposit(c, rig.Hopper, took, bore.Material));
         return true;
+    }
+
+    /// <summary>A core hole at its reach: the first ore body down it (read once, as the bore turns to drawing), or null.</summary>
+    private static ResourceKind? FirstOre(ResourceField field, Bore bore, float reach, out float grade, out int deposit)
+    {
+        for (var y = CoreLogSet.Step * 0.5f; y < reach; y += CoreLogSet.Step)
+            if (field.OreAt(bore.Collar + bore.Down * y, out grade, out deposit) is { } ore && grade > 0)
+                return ore;
+        (grade, deposit) = (0, -1);
+        return null;
     }
 
     /// <summary>Every spot is worked out: step a drill-follow rail on 2 x 6 d, and forget the bore (the moved bit starts a new one).</summary>
@@ -623,7 +650,8 @@ public static class ConstructDrillRig
         }
         if (st.Busy)
         {
-            var what = st.Progress < 100 ? $", boring ({st.Progress}% of its reach)" : ", drawing ore";
+            var coring = found && c!.Parts[rig.Bit].D.DrillBit == DrillBitKind.Core;
+            var what = st.Progress < 100 ? $", boring ({st.Progress}% of its reach){(coring ? ", logging its core: the Planner's Section view" : "")}" : ", drawing ore";
             if (c != null && BoreOf(world, c, head) is { Deposit: >= 0 } b && found && c.Parts[rig.Bit].D.DrillBit == DrillBitKind.Core)
                 what += $", core reads {RecyclingTable.Current.NameOf(b.Material)} grade {b.Grade:0.00}";
             return $"{what}{(st.Drive == ShaftState.Turning ? $", {st.DriveRpm}/{d.GatherRpm:0} rpm" : "")} - {size}";

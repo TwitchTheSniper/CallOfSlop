@@ -748,6 +748,7 @@ public sealed partial class Game
         Crowd.SetGoal(false);
         Crowd.Hold = false;
         StressState = StressPhase.Off;
+        Crowd.Dug = DugNotes; // (digs and fills patched into the window: GameZombieEarthworks.cs)
         if (World.Map.Planetoid is { } planet)
             Crowd.SetupWindowed(World.Map, planet, HordeCrowd.ParticleCap); // (a round world: a window, laid where the first group is: GameSandboxCrowdWindow.cs)
         else

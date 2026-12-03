@@ -1016,7 +1016,7 @@ public static class ConstructConfig
                 CfgKey.Units => d.Logic is CLogic.Speed or CLogic.Instrument,
                 CfgKey.Snap or CfgKey.Spring => d.Logic == CLogic.AnalogLever,
                 CfgKey.ValueY or CfgKey.RestY => d.Logic == CLogic.AnalogLever && d.Stick,
-                CfgKey.Value => d.Logic is CLogic.AnalogLever or CLogic.Counter or CLogic.Memory or CLogic.Numpad or CLogic.RandomPulse,
+                CfgKey.Value => d.Logic is CLogic.AnalogLever or CLogic.Counter or CLogic.Memory or CLogic.Numpad or CLogic.RandomPulse or CLogic.Utilities,
                 CfgKey.Code or CfgKey.Invert => d.Logic == CLogic.CodeLock,
                 CfgKey.Decimals => d.Logic is CLogic.Numpad or CLogic.Display or CLogic.Instrument,
                 CfgKey.Unit => d.Logic is CLogic.Display or CLogic.Instrument,

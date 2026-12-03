@@ -270,6 +270,25 @@ the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container
 Brief C's skin systems (2026-12-02): Floodlight S, M, L (Floodlight, Medium, Large), Tow eye and Tow hitch, Docking clamp S, M, L and
 Capital, Magnetic lock (Lock or Lock Medium), Hull grapple, Breaching cutter, Ammo socket, Shell magazine (Large or Medium) and Ammo hoist
 (Medium or Large 8 m). Brief B adds the rooms' furniture (below).
+Brief D made new parts where the game had none
+(`ShipFittingParts` in the part kit, `Constructs/Parts/ShipFittings`): Fuel tank S and L are the Ship Fuel Tank S and L (2,000 and
+12,000 L; a pick between the two; a design's drives and the game's own engines on it burn from them with no pipes, as before:
+`Construct.DesignTankWorking`, `DesignParts.IsShipTank`), Air scrubber the Air Scrubber (a Life Support Unit with a quarter of its
+reserve, 1 kW), Sensor mast the Sensor Mast (on the skin; a 20 km radar with the Long Range Sensor's proximity output), Crew console the
+Crew Console (F opens the Crew panel: `DesignParts.IsCrewConsole` reads the part) and Crew hiring bench the Crew Hiring Bench (a part
+file's `"creativeOnly": true`: offered only with infinite parts). The Retro Pod (a skin housing whose front plate is a mount for a Drive
+Nozzle XS, its train inside) is a part only: the Retro drive piece converts to it with the drives (brief E).
+Brief D's consoles: Sensor console is the Sensor Console (a seat at a radar desk with its own 10 km set; its operator locks a contact
+for the missiles with no Fire Director: `ConstructRadar.CanLock`), Comms console the Comms Console (a radio sender out to 50 km on its
+channel, `radiotx`), and Utilities console the Utilities Console (logic kind `utilities`: eight keyed buttons, each flipping its own Data
+out, 1 to 8, kept in its Value setting; a press also works the design's armour plates set to that number, `DesignParts.ArmourPlates`).
+Ship heat (Sean, 2026-12-02: designer ships first; `ConstructShipHeat.cs`): Radiator is the Hull Radiator (a skin part, `"radiator":
+{"area": 31}`). A design's body is one heat loop: each reactor makes 1 MW of heat per MW it gives, each drive of 1 MN or more 0.5 MW per
+MN it pushes (smaller bells and nozzles none). Radiators shed 0.25 MW a square metre, twice that in full air; with none, the sources shed
+a tenth of the reactors' rated heat and a quarter of the drives'. The rest fills a store of 2 MJ a piece on the loop; past 90% full
+every source is cut towards what is shed (all the way at full): the seat line says "HOT: output 86%", the vitals a SHIP HEAT row. The
+pose carries the fill and the share (protocol 562). Bodies with no design element (the Zero Day frigate, hand-built ships) have no
+heat. Cooling Jackets, Coolant Exchangers and separate loops come with the modular reactor kit.
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
@@ -286,6 +305,10 @@ Capital, Magnetic lock (Lock or Lock Medium), Hull grapple, Breaching cutter, Am
   (`ConstructLamps.Aimed`; the settings use `CfgKey.Pitch` and `TargetHeading`, the enum being full). A grapple or cutter is on the helm's
   hook key. A Shell magazine that feeds a module socket still holds that socket's hidden store (`SocketMagazines`); the magazine part
   itself comes empty.
+- **Cargo hatch.** Each cargo hatch carries the game's Cargo Port's rules on a small hidden box in its frame (`DesignParts.CargoPortIn`):
+  held by a Docking Clamp with the hatch within 8 m of a Cargo Dock, the dock loads and unloads the ship's stores (`LinkDocks`), and the
+  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs go to brief E, mounts and rings to F; the light
+  switch and the docking hatch lids stay designer-built (Sean, 2026-12-02).
 - **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
   always 1, and an old design's Size is put back to 1 on load.
 - **Mirror and Pair.** A copy is the part turned. A part that isn't the same across its own x (details aside: `DesignRealParts.Symmetric`)

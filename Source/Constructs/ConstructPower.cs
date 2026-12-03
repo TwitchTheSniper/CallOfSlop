@@ -192,6 +192,7 @@ public static class ConstructPower
         if (c.Dirty)
             c.Rebuild();
         Mains(c);
+        ConstructShipHeat.Step(c, dt); // (a design's heat loop: what the last steps made, its store and the share its sources may give)
         var electrical = c.HasBattery || world.PowerRequired;
         var wants = c.Engine >= 0 && (c.Driven || c.EngineWired || c.SteerRuns || c.RotorRuns || c.GenRuns) && c.HasFuel; // (an engine with nothing to drive still runs: a power take-off)
         if (electrical != c.Electrical)

@@ -522,7 +522,7 @@ public static partial class DesignCheck
             for (var k = 0; k < c.ThrusterCount; k++)
                 if (c.Thrusters[k].Level > 0.05f)
                     fired++;
-            var line = $"[design] sortie {name,-8} {seconds:0} s: height {c.WorldCom.Y - ground:0.0} m (moved {d.Y:+0.0;-0.0} up, {MathF.Sqrt(d.X * d.X + d.Z * d.Z):0.0} along), turned {turned:+0;-0} deg, speed {c.Vel.Length():0.0} m/s, worst tilt {tilt:0} deg, {fired} of {c.ThrusterCount} thrusters lit, asleep {c.Asleep}, fuel {c.FuelLeft:0} of {c.FuelCapacity():0} L{(c.Electrical ? $", charge {c.Charge:0} of {c.ChargeCapacity:0} kJ, plants {c.PlantOut:0} kW" : "")}";
+            var line = $"[design] sortie {name,-8} {seconds:0} s: height {c.WorldCom.Y - ground:0.0} m (moved {d.Y:+0.0;-0.0} up, {MathF.Sqrt(d.X * d.X + d.Z * d.Z):0.0} along), turned {turned:+0;-0} deg, speed {c.Vel.Length():0.0} m/s, worst tilt {tilt:0} deg, {fired} of {c.ThrusterCount} thrusters lit, asleep {c.Asleep}, fuel {c.FuelLeft:0} of {c.FuelCapacity():0} L{(c.Electrical ? $", charge {c.Charge:0} of {c.ChargeCapacity:0} kJ, plants {c.PlantOut:0} kW" : "")}{(c.HeatOn ? $", heat {ConstructShipHeat.Fill(c) * 100:0}% of {c.HeatCap:0} MJ, shedding {c.HeatShed:0.0} MW, output {c.HeatShare * 100:0}%" : "")}";
             Console.WriteLine(line);
             return name == "turn" ? turned : name == "ahead" ? MathF.Sqrt(d.X * d.X + d.Z * d.Z) : c.WorldCom.Y - ground;
         }
@@ -535,6 +535,8 @@ public static partial class DesignCheck
         Leg("hold", 0, 3);
         Leg("land", Buttons.Crouch, 12);
         var rest = Leg("rest", 0, 3);
+        if (c.HeatOn)
+            Console.WriteLine($"[design] heat: {c.RadiatorArea:0} m2 of radiator shed {ConstructShipHeat.Shed(c):0.0} MW here (self-shed {c.HeatRated:0.0} MW with none), store {c.HeatCap:0} MJ");
         Console.WriteLine($"[design] sortie: straight ahead it sank {sank:0.00} m at the most");
         Console.WriteLine($"[design] sortie: a world step with it flying ({SelfTest.ThreadCpu.Kind}): mean {sum / Math.Max(1, n):0.000} ms, worst {worst:0.00} ms ({worstAt}), {slow} over 4 ms, {_stepJitMs - jit0:0.0} ms of JIT left out, {(GC.GetAllocatedBytesForCurrentThread() - bytes0) / Math.Max(1, n)} bytes allocated a step");
         c.Parts[seat].SitterPlus1 = 0;

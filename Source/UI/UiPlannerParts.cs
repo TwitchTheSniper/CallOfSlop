@@ -29,6 +29,7 @@ public sealed partial class Ui
         _plDetailFromMap = false;
         _plBackN = 0;
         _plPicView = null;
+        PlannerSectionReset();
     }
 
     /// <summary>What each row of the Lines tab makes, worked out again at most four times a second.</summary>
@@ -150,6 +151,15 @@ public sealed partial class Ui
         _ => ThDim,
     };
 
+    /// <summary>A line row that is the pit's: its Role is Extraction, or it has rigs on its Run wires.</summary>
+    private static bool PlannerIsPit(PlannerConsoleRows.View v, int part)
+    {
+        for (var k = 0; k < v.LineN; k++)
+            if (v.Lines[k].Part == part && v.Lines[k].Kind == PlannerRowKind.Line)
+                return v.Lines[k].Role == LineRole.Extraction || v.Lines[k].Rigs > 0;
+        return false;
+    }
+
     /// <summary>The drill-in, in place of the Lines tab's table. False: it closed (Back from the top, or its row is gone).</summary>
     private bool PlannerDetail(ConstructWorld world, Construct c, PlannerConsoleRows.View v, double now)
     {
@@ -171,7 +181,23 @@ public sealed partial class Ui
                 return false;
         }
         ImGui.SameLine();
+        if (dv.Kind == PlannerRowKind.Line && PlannerIsPit(v, dv.Part))
+        {
+            if (ImGui.Button(_plSection ? "Machines"u8 : "Section view"u8))
+                _plSection = !_plSection;
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("The ground between two core holes, as a slice: bore them with a Core Crown on a drill rig");
+            ImGui.SameLine();
+        }
+        else
+            _plSection = false;
         ImGuiSafe.TextColored(ThDim, dv.Title);
+        if (_plSection)
+        {
+            ImGui.Separator();
+            PlannerSection(world, c);
+            return true;
+        }
         // The part, large, with how far it has come.
         PlPicture(dv.Pic, PlBigPic * _scale);
         ImGui.SameLine();

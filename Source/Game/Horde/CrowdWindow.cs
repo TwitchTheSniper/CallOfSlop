@@ -170,6 +170,42 @@ public sealed class CrowdWindowGround
         return Ground != null;
     }
 
+    /// <summary>
+    /// Once laid: probes again the height points within the frame's square (<paramref name="x0"/>, <paramref name="z0"/>) to
+    /// (<paramref name="x1"/>, <paramref name="z1"/>), and their deep water: the ground under them was dug or filled (DugNotes;
+    /// terrain brief J). Each from a little over the height it had, so a pit's floor and a bank's top are both found. Returns
+    /// the points probed.
+    /// </summary>
+    public int Reprobe(float x0, float z0, float x1, float z1)
+    {
+        if (Ground == null)
+            return 0;
+        int i0 = Math.Clamp((int)MathF.Floor((x0 + Half) / HCell), 0, HN - 1), i1 = Math.Clamp((int)MathF.Ceiling((x1 + Half) / HCell), 0, HN - 1);
+        int j0 = Math.Clamp((int)MathF.Floor((z0 + Half) / HCell), 0, HN - 1), j1 = Math.Clamp((int)MathF.Ceiling((z1 + Half) / HCell), 0, HN - 1);
+        var f = Frame;
+        var centre = _planet.Center;
+        var radius = (float)_planet.Radius;
+        var n = 0;
+        for (var j = j0; j <= j1; j++)
+            for (var i = i0; i <= i1; i++)
+            {
+                var k = j * HN + i;
+                var p = f.O + f.R * (-Half + i * HCell) - f.N * (-Half + j * HCell) + f.U * (_h[k] + ProbeOver);
+                var g = _planet.GroundUnder(p);
+                var rel = g - centre;
+                var d = rel.Length();
+                var y = Vector3.Dot(g - f.O, f.U);
+                if (float.IsFinite(y))
+                    _h[k] = y;
+                Deep[k] = d > 1e-3f && _planet.CrowdDeepWater(rel / d, d - radius, WadeDepth);
+                n++;
+            }
+        return n;
+    }
+
+    /// <summary>How far over the old height a probe again starts (m): a fill as tall as this is found on its top, a taller one from under it (the fill's own top is still found: GroundUnder answers the span a point is in).</summary>
+    public const float ProbeOver = 3f;
+
     /// <summary>Is the nearest height point to the frame's (x, z) deep water?</summary>
     public bool DeepAt(float x, float z)
     {

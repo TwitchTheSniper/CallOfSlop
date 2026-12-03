@@ -75,6 +75,11 @@ public sealed partial class Game
             }
             return;
         }
+        if (Crowd.PatchWindow())
+        {
+            Console.WriteLine("[sandbox] the ground under the crowd window changed more than its notes keep: laying it again");
+            return;
+        }
         if (ServerTick % 300 == 0 && Crowd.WindowFloodStale())
         {
             Console.WriteLine("[sandbox] a pit under the crowd window flooded or drained: laying it again");

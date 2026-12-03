@@ -522,6 +522,12 @@ up (`ConstructBlastCharges.cs`; a fire is queued in the logic and done after it,
 prints the hardness down a line and the layers met, open blasts and their rubble and sizing time, a charge down a 5 m hole fired by a
 wired Switch, one in the open, and on a flat map whether a joined client ends with the host's ground.
 
+## Zombies at earthworks
+
+A ditch, a bank or a pit holds the zombies on a round world by how each type moves (walkers stop at a 2 m drop, wall
+climbers scale it, pouncers leap a narrow trench, a deep pit holds what falls in), and a fill that would bury one lifts
+or kills it: docs/sandbox/WILDS.md "Earthworks".
+
 ## Next slices
 
 1. Nav patches around craters, foliage removed over dug ground.

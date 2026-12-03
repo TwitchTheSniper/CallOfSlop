@@ -323,6 +323,9 @@ public sealed partial class ResourceField : IOreShade
         return best;
     }
 
+    /// <summary>How deep a world point lies under the ground as built (m; negative: over it).</summary>
+    public float DepthUnder(Vector3 p) => DepthOf(p);
+
     /// <summary>The ground's top as built over a world point, and how deep the point lies under it (m).</summary>
     private float DepthOf(Vector3 p)
     {

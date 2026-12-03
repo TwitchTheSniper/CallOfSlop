@@ -60,6 +60,7 @@ public static class LogicBlocks
                 d.DataIn = Numbered(BusWidth);
                 break;
             case CLogic.BusOut:
+            case CLogic.Utilities: // (its buttons, 1 to 8: LogicInputs.cs)
                 d.DataOut = Numbered(BusWidth);
                 break;
             case CLogic.Display when wide > 1:
