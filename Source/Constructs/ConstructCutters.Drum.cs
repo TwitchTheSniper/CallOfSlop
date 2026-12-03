@@ -50,13 +50,18 @@ public static partial class ConstructCutters
     }
 
     /// <summary>A drum's cutting capsule in the world: its ends (each its radius in from the head's ends) and radius, clamped to a bore's limits.</summary>
+    /// <summary>The least length of a drum's capsule along its axis, so its flat floor follows the axis (metres).</summary>
+    private const float MinSpan = 0.2f;
+
     private static void DrumCapsule(CutterDef cd, Vector3 root, Vector3 nose, out Vector3 a, out Vector3 b, out float r)
     {
         r = Math.Clamp(cd.Half, GroundBore.MinRadius, GroundBore.MaxRadius);
         var axis = nose - root;
         var len = axis.Length();
         var dir = len > 1e-4f ? axis / len : Vector3.UnitY;
-        var inset = MathF.Min(r, len * 0.5f);
+        // Its ends kept at least MinSpan apart along its axis: a head no longer than its diameter collapsed to a point, whose flat floor is
+        // level (GroundBore's foot), so a drum sumped down a slope cut a level floor each slice and left a staircase a hauler stalls on.
+        var inset = MathF.Min(r, MathF.Max(0, len * 0.5f - MinSpan * 0.5f));
         (a, b) = (root + dir * inset, nose - dir * inset);
         var span = Vector3.Distance(a, b);
         if (span > GroundBore.MaxLength - 0.05f) // (a drum pressed longer than a bore takes: its middle)
