@@ -8,6 +8,7 @@ namespace CallOfSlop.VehicleKit;
 /// each shipped digging rig (the Militia Trencher, Wheel Excavator, Dragline and Stacker) spawned from its committed blueprint on a real host's Sandbox world
 /// (Tangle by default, its wilds off unless <c>--wilds</c>) with a joined client, the host seated in it, and worked as a player would: driven by the seat's
 /// keys, its levers and switches set, its cutter run. Each step says what moved, what it dug and what the client saw. Exit code: failures; nothing is saved.
+/// <c>--fell</c>: each driven rig stands 7 m short of a tree, facing it, so its W drive meets the trunk: one over <see cref="ConstructPhysics.FellMass"/> fells it.
 /// </summary>
 public static class DigRigCheck
 {
@@ -38,13 +39,13 @@ public static class DigRigCheck
         {
             var name = names[k];
             var full = Rigs.FirstOrDefault(r => r.Equals(name, StringComparison.OrdinalIgnoreCase) || r.EndsWith(" " + name, StringComparison.OrdinalIgnoreCase)) ?? name;
-            fails += One(full, map, withClient, args.Any(a => a.Equals("--wilds", StringComparison.OrdinalIgnoreCase)));
+            fails += One(full, map, withClient, args.Any(a => a.Equals("--wilds", StringComparison.OrdinalIgnoreCase)), args.Any(a => a.Equals("--fell", StringComparison.OrdinalIgnoreCase)));
         }
         Console.WriteLine(fails == 0 ? "dig rig check: done" : $"dig rig check: {fails} FAILED");
         return fails;
     }
 
-    private static int One(string name, Map map, bool withClient, bool wilds)
+    private static int One(string name, Map map, bool withClient, bool wilds, bool fell)
     {
         var fails = 0;
         void Say(bool ok, string what)
@@ -159,6 +160,34 @@ public static class DigRigCheck
             }
             var w = server.Constructs;
             var up = UpAt(spot);
+            var felled0 = w.Felled;
+            var tree = Vector3.Zero;
+            if (fell && gen.Checks?.Towed != true && (World.Query as PhysicsWorld)?.Planet?.Flora is { } woods)
+            {
+                // The nearest tree on ground about as high as the spot: the rig moved to stand 7 m short of it, facing it.
+                var fwd = Vector3.Normalize(Vector3.Transform(-Vector3.UnitZ, c.Rot));
+                var trunks = new List<ContactShape>();
+                woods.GatherTrunks(spot - new Vector3(15), spot + new Vector3(15), trunks); // (a box much wider meets no trees: PlanetFlora.MaxPoints)
+                var best = float.MaxValue;
+                foreach (var t in trunks)
+                {
+                    var foot = t.Box.Center - t.Box.AxisY * t.Box.Half.Y;
+                    var stand = Ground(foot - fwd * 7);
+                    if (MathF.Abs(Vector3.Dot(stand - spot, up)) < 1.5f && MathF.Abs(Vector3.Dot(foot - stand, up)) < 1f && Vector3.Distance(foot, spot) is var d && d < best)
+                        (best, tree) = (d, foot);
+                }
+                if (best < float.MaxValue)
+                {
+                    var stand = Ground(tree - fwd * 7);
+                    c.Pos += stand - spot;
+                    c.Vel = c.AngVel = Vector3.Zero;
+                    c.Wake();
+                    Console.WriteLine($"  --fell: moved 7 m short of the tree at {tree.X:0.0} {tree.Y:0.0} {tree.Z:0.0} ({trunks.Count} trunks round, {best:0} m from its spot), facing it");
+                    spot = stand;
+                }
+                else
+                    Say(false, $"--fell: a tree on level ground near the rig's spot ({trunks.Count} trunks within 15 m)");
+            }
             int Part(string part, int nth = 0) => Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Name == part).Skip(nth).DefaultIfEmpty(-1).First();
             int[] All(Func<ConstructPartDef, bool> f) => Enumerable.Range(0, c.PartCount).Where(i => f(c.DefOf(i))).ToArray();
             int Joint(int part) => Enumerable.Range(0, c.JointCount).FirstOrDefault(j => c.Joints[j].Hinge == part, -1);
@@ -202,17 +231,22 @@ public static class DigRigCheck
                 var f = Fwd();
                 server.HeldButtons = b;
                 Tick(seconds);
+                server.HeldButtons = Buttons.Jump; // (Space brakes it, as a driver does: let go, a hub-motor rig coasts on at 6 m/s, off its spot and into the trees)
+                Tick(2);
                 server.HeldButtons = 0;
                 Tick(1);
                 return Vector3.Dot(c.WorldCom - p0, f);
             }
             if (gen.Checks?.Towed != true) // (a dragline walks on its levers: below)
             {
-                var moved = Drive(Buttons.Forward, 4);
-                Console.WriteLine($"  W held 4 s: {moved:0.0} m forward, tilt {Tilt():0.0} deg");
-                Say(moved > 2, $"W drives it forward ({moved:0.0} m in 4 s)");
-                var back = Drive(Buttons.Back, 3);
-                Say(back < -0.5f, $"S drives it back ({-back:0.0} m in 3 s)");
+                // (2 s each way: at 6-7 m/s a longer drive leaves the level, tree-free spot the dig steps below were chosen for)
+                var moved = Drive(Buttons.Forward, 2);
+                Console.WriteLine($"  W held 2 s: {moved:0.0} m forward, tilt {Tilt():0.0} deg");
+                if (tree != Vector3.Zero)
+                    Say(w.Felled > felled0 == c.Mass >= ConstructPhysics.FellMass, $"{(c.Mass >= ConstructPhysics.FellMass ? "it felled the tree it drove into" : "the tree stopped it (too light to fell one)")}: {w.Felled - felled0} felled, {c.Mass / 1000:0.0} t");
+                Say(moved > 1, $"W drives it forward ({moved:0.0} m in 2 s)");
+                var back = Drive(Buttons.Back, 2);
+                Say(back < -0.5f, $"S drives it back ({-back:0.0} m in 2 s)");
             }
             var ops0 = server.DigOps;
             switch (gen is VehicleShape vs ? vs.Shape : name)
@@ -303,6 +337,7 @@ public static class DigRigCheck
                     padBody.Anchored = padBody.Pinned = true;
                     padBody.Rebuild();
                     var iron = RecyclingTable.Current.IdOf("iron ore");
+                    var padAt = c.WorldCom;
                     var fed = 0;
                     var h0 = Deg(ring);
                     for (var k = 0; k < 10; k++)
@@ -310,7 +345,7 @@ public static class DigRigCheck
                         fed += w.Deposit(c, hopper, 200, iron); // (as a hauler or a wheel excavator's chute would pour it in)
                         roll = k is >= 4 and < 6 ? 1 : 0; // (a slew across the pad partway)
                         Tick(3);
-                        Console.WriteLine($"    {(k + 1) * 3} s: hopper {What(c, hopper)}, head {What(c, head)}, pad {What(padBody, pad)}, house {Deg(ring):0} deg");
+                        Console.WriteLine($"    {(k + 1) * 3} s: hopper {What(c, hopper)}, head {What(c, head)}, pad {What(padBody, pad)}, house {Deg(ring):0} deg, tilt {Tilt():0.0} deg, moved {Vector3.Distance(c.WorldCom, padAt):0.00} m");
                     }
                     roll = 0;
                     Tick(4);

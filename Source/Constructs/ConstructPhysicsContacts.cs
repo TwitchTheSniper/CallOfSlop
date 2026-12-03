@@ -336,7 +336,11 @@ public static partial class ConstructPhysics
                 flora.GatherTrunks(lo, hi, _gather, FloraClear, rough);
                 flora.GatherRocks(lo, hi, _gather, rough); // (and its monoliths, solid to everything: the filters above leave them out with the trunks)
                 if (_gather.Count > 0)
+                {
+                    var nb = n;
                     n = ShapesAgainst(c, col, g, f, mid, v, w, query, margin, dt, n);
+                    n = Fell(c, nb, n); // (a heavy body driving into a trunk fells it: ConstructFelling.cs)
+                }
             }
             n = start + ReducePoints(_cand.AsSpan(start, n - start));
         }
