@@ -317,7 +317,7 @@ public static class ExcavatorCheck
     }
 
     /// <summary>A round world's ground over a vein, searched outwards from the equator: null when none is found.</summary>
-    private static Vector3? VeinSpot(Map map, Planetoid pl)
+    internal static Vector3? VeinSpot(Map map, Planetoid pl)
     {
         if (map.Resources is not { } field)
             return null;

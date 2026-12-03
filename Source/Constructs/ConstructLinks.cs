@@ -40,6 +40,8 @@ public sealed partial class ConstructWorld
     public const int MaxXWires = 255; // in the world (was 64): its count is a byte on the wire (ConstructNet), so 255 is the most; docs/perf/LIMITS.md
     public const float XWireReach = 12f; // a wire between constructs reaches this far (part centre to part centre)
     public const float CoupleReach = 0.6f; // a ball and an eye couple when their points are this close
+    public const float WinchTaut = 0.25f; // a winch whose rope is stretched this far past its length stalls (well short of TearSlack)
+    public const float WinchTautPerSpeed = 0.15f; // and this much more a m/s of its reel: a rope reeling a hanging load stretches about a fifteenth of its speed (the rope row's push, ConstructPhysics), so a 4 m/s Cargo Winch reels at its rate and stalls only past 0.85 m
     public const float TearSlack = 1.5f; // a coupling pulled this far past its length tears (a teleport, a blast)
 
     public readonly CCoupling[] Couplings = new CCoupling[MaxCouplings];
@@ -382,6 +384,8 @@ public sealed partial class ConstructWorld
         var to = cp.Length - MathF.Sign(sig) * d.WinchSpeed * World.TickDt;
         if (sig > 0 && !cb.Anchored && cb.Mass * ConstructPhysics.GravityAccel - cb.LiftNow > d.WinchRating)
             return; // (too heavy: the winch stalls)
+        if (sig > 0 && Vector3.Distance(HitchPoint(ca, cp.PartA), HitchPoint(cb, cp.PartB)) > cp.Length + WinchTaut + d.WinchSpeed * WinchTautPerSpeed)
+            return; // (its rope already taut past its length, what it holds held back: a dragline's hoist against its drag rope stalls, it doesn't reel on until the rope tears)
         to = Math.Clamp(to, d.WinchMin, d.HitchChain);
         if (to == cp.Length)
             return;

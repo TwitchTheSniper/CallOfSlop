@@ -1585,14 +1585,17 @@ public static class ConstructBuild
     }
 
     /// <summary>
-    /// A towed blueprint, spawned with its first eye on the tower's first ball and coupled. A tower with no ball, or a trailer
+    /// A towed blueprint, spawned with its first eye on the tower's first ball and coupled. A tower with hooks and no ball: <see cref="SpawnOnHooks"/>. A tower with neither, or a trailer
     /// with no eye, stands alone: the blueprint is at fault, not the spawn. <paramref name="built"/>: its steps already done (GroundJob).
     /// </summary>
     private static void SpawnTow(ConstructWorld world, Construct c, Blueprint bp, Vector3 ground, float yaw, Quaternion rot, GroundJob? built)
     {
         var ball = HitchOf(c, HitchKind.Ball);
         if (ball < 0)
+        {
+            SpawnOnHooks(world, c, bp, ground, yaw, rot, built);
             return;
+        }
         var at = ground + Vector3.Transform(new Vector3(0, 0, c.LocalMax.Z + 6), rot);
         var t = built != null ? built.Join(at, yaw, out _) : BuildOnGround(world, bp, at, yaw, out _);
         var eye = t == null ? -1 : HitchOf(t, HitchKind.Eye);
@@ -1605,6 +1608,43 @@ public static class ConstructBuild
         t.NetHistReset();
         if (world.CanCouple(c, ball, t, eye) == null)
             world.Couple(c, ball, t, eye);
+    }
+
+    /// <summary>
+    /// A towed blueprint for a tower with hooks and no ball (a dragline's drums, terrain brief N): spawned hanging <see cref="HangUnder"/> under the first
+    /// hook's coupling point (its rope's lead: a dragline's sheave; on the ground if that is lower), then each hook coupled to an eye in part order (the hoist drum to the bucket's
+    /// hoist eye, the drag drum to its drag eye). A hook whose eye is out of its chain's reach stays free.
+    /// </summary>
+    /// <summary>How far under its first hook's lead a hung tow's lowest point spawns (a dragline bucket about 2 m tall hangs on a short rope).</summary>
+    private const float HangUnder = 3;
+
+    private static void SpawnOnHooks(ConstructWorld world, Construct c, Blueprint bp, Vector3 ground, float yaw, Quaternion rot, GroundJob? built)
+    {
+        var first = HitchOf(c, HitchKind.Hook);
+        if (first < 0)
+            return;
+        var up = Vector3.Transform(Vector3.UnitY, rot);
+        var over = ConstructWorld.HitchPoint(c, first);
+        var hang = MathF.Max(0, Vector3.Dot(over - ground, up) - HangUnder); // (it hangs a little under the lead, clear of the ground: a bucket set down on a slope bites and won't lift)
+        var at = over - up * hang;
+        var t = built != null ? built.Join(at, yaw, out _) : BuildOnGround(world, bp, at, yaw, out _);
+        if (t == null)
+            return;
+        var eye = 0;
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            if (c.DefOf(i).Role != PartRole.Hitch || c.DefOf(i).Hitch != HitchKind.Hook)
+                continue;
+            while (eye < t.PartCount && !(t.DefOf(eye).Role == PartRole.Hitch && t.DefOf(eye).Hitch == HitchKind.Eye))
+                eye++;
+            if (eye >= t.PartCount)
+                return;
+            if (world.CanCouple(c, i, t, eye) is { } why)
+                Console.WriteLine($"[build] {bp.Name}: its eye stays free: {why}");
+            else
+                world.Couple(c, i, t, eye);
+            eye++;
+        }
     }
 
     /// <summary>
@@ -1675,7 +1715,7 @@ public static class ConstructBuild
                     Why = _run.Why;
                     _ready = true;
                 }
-                else if (_tow != null && HitchOf(body, HitchKind.Ball) >= 0)
+                else if (_tow != null && (HitchOf(body, HitchKind.Ball) >= 0 || HitchOf(body, HitchKind.Hook) >= 0))
                     _towJob = new GroundJob(World, _tow);
                 else
                     _ready = true;
