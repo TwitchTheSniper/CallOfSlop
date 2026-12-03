@@ -239,7 +239,8 @@ public sealed class CoreLogSet
         return w.Span.ToArray();
     }
 
-    public void Load(byte[] bytes)
+    /// <summary>Reads the CORE section; its material bytes go through the file's own names (<paramref name="names"/>; null: this build's ids).</summary>
+    public void Load(byte[] bytes, WorldNamesRead? names = null)
     {
         Clear();
         var r = new SaveReader(bytes);
@@ -263,6 +264,9 @@ public sealed class CoreLogSet
             }
             log.Grow(count);
             r.Bytes(count).CopyTo(log.Material, 0);
+            if (names != null)
+                for (var i = 0; i < count; i++)
+                    log.Material[i] = log.Material[i] == 0 || log.Material[i] >= names.Materials.Length ? (byte)0 : names.Material(log.Material[i]); // (a material this build lacks reads 0: no ore)
             r.Bytes(count).CopyTo(log.Grade, 0);
             r.Bytes(count).CopyTo(log.Hard, 0);
             log.Count = count;

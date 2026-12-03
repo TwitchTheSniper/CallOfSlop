@@ -643,7 +643,7 @@ public sealed partial class Game
                 WorldReadPitPlans(r); // (the world's pit plans: GameSandboxPitPlans.cs)
                 break;
             case WorldSaveWriter.CoreLogsTag:
-                Constructs.CoreLogs.Load(r.Bytes(r.I32())); // (the world's core logs: CoreLogs.cs)
+                Constructs.CoreLogs.Load(r.Bytes(r.I32()), names); // (the world's core logs, their materials by the file's names: CoreLogs.cs)
                 break;
             case WorldSaveWriter.MarketsTag:
                 WorldReadMarkets(r, stock: Keep == null); // (the stations' stock and moorings: GameStationSave.cs)

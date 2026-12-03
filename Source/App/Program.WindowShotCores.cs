@@ -6,7 +6,7 @@ namespace CallOfSlop;
 /// The window tool's verb for core logs (underground brief K6): <c>coresection [N] [DEPTH]</c> (host) stands a small works by the player (a
 /// Planner Console watching a Line Console whose Run wire holds a Rotary Head: an Extraction line), logs N core holes (3 by default) DEPTH m
 /// deep (40) in a line across the nearest ore body within 300 m of it (or by the works when none), and opens the planner on that line's
-/// Section view, to see the slice drawn.
+/// Section view, to see the slice drawn. <c>coresection list</c> lists the world's core logs (after <c>loadworld</c>).
 /// </summary>
 public static unsafe partial class Program
 {
@@ -19,6 +19,13 @@ public static unsafe partial class Program
         if (!g.IsServer || g.Constructs.Resources is not { } field)
         {
             WsFail("coresection: host only, on a world with ore");
+            return true;
+        }
+        if (arg == "list") // ("coresection list": the world's core logs, as after a load)
+        {
+            WsSay($"coresection: {g.Constructs.CoreLogs.Logs.Count} core logs");
+            foreach (var l in g.Constructs.CoreLogs.Logs)
+                WsSay($"  {l.Describe()}");
             return true;
         }
         var words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);

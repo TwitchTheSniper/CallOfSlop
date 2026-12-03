@@ -242,6 +242,7 @@ public static class ConstructDrillRig
         public int[] Caps = [];
         public int Count, Known;
         public bool Dug;
+        public float BarrenAt = -1; // (a core hole bored to this reach with no ore down it)
     }
 
     private static long KeyOf(Construct c, int part) => (long)c.Id << 32 | (uint)part;
@@ -318,7 +319,7 @@ public static class ConstructDrillRig
             var core = kind == DrillBitKind.Core;
             if (core)
                 world.CoreLogs.Note(field, bore.Collar, bore.Down, depth);
-            if (core && depth >= rig.Reach - 1e-3f && FirstOre(field, bore, rig.Reach, out var firstGrade, out var firstDep) is { } first)
+            if (core && depth >= rig.Reach - 1e-3f && bore.BarrenAt != rig.Reach && FirstOre(field, bore, rig.Reach, out var firstGrade, out var firstDep) is { } first)
             {
                 bore.Deposit = firstDep;
                 bore.Grade = firstGrade;
@@ -340,6 +341,7 @@ public static class ConstructDrillRig
             }
             if (depth >= rig.Reach - 1e-3f)
             {
+                bore.BarrenAt = core ? rig.Reach : -1; // (a core hole with no ore down it: FirstOre isn't read again each step, until more rods reach further)
                 SetProgress(world, st, 100);
                 return Stall(world, st, GatherStall.NoDeposit); // (no ore within its rods' reach)
             }
