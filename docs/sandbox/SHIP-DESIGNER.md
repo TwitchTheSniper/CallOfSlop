@@ -429,7 +429,13 @@ is in `DesignParts.cs` (the bill of materials):
   (`Piece.ModuleDesign`, written only when set), so it travels with the ship's text to the host, which makes the turret's blueprint
   again from it (never a client's text). The designer reserves its trunk and works as a hologram (the shipped turret's depth for its
   size) and warns when a room or the skin clips it; in the game the socket's Opening takes the depth `WeaponDesignCheck` asks for,
-  and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut). When
+  and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut).
+  Socket visuals brief S2 (2026-12-03): an empty Opening socket, a Turret ring and a Hull mount show the part's blanking cover
+  (`PieceWeapons.Covered`, module-sockets.md 2.1 "The blanking cover"), a Hardpoint socket's Proud plate is drawn whole as the game
+  draws it, and the cladding round a round mount keeps clear on a circle just past its flange (`PieceWeapons.RoundClear` plus the
+  plates' own clearance, cut on a fine outline) with a trim ring of the flange metal over the plates' cut edge, laid on the skin's
+  curve (`PieceWeapons.TrimRing`). The old 16-sided designer trunk of a Turret ring went with brief F: the ring is the game's part,
+  its bore under the cover. When
   the body is built in Creative, each named turret is built and fitted by the socket's rules (`ConstructEdits.FitBody`), a step a
   turret (`--design-check FILE --creative` shows the sockets and what each holds); in Survival the socket stays empty for a works to
   supply (logged). Fed and wired (2026-12-01): the plate joins the systems pass as a gun, wired from its nearest Gunner seat's

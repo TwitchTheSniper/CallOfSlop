@@ -153,6 +153,36 @@ public static class SocketLook
         p.Add(lens);
     }
 
+    /// <summary>
+    /// The blanking cover an empty socket shows (socket visuals brief S2, Sean's choice 2, 2026-12-02): a lid of the flange metal across
+    /// the socket's open middle, its top <paramref name="top"/> over the face at (u, v), round (<paramref name="r"/>) or <paramref name="w"/>
+    /// by <paramref name="l"/> along u and v, <paramref name="depth"/> thick, with a ring of <paramref name="bolts"/> bolt heads. Written as
+    /// the part's <c>"blank"</c> (ConstructParts, PartBlank), not as boxes: it is drawn only, and only while <paramref name="socket"/> is
+    /// unused ("module": while no module is seated in an Opening socket), by ConstructRender.Sockets in game and by the Ship Designer
+    /// (DesignEngines.DrawBlank). No collider, nothing on the wire. u and v are the two axes besides the face's normal, in x, y, z order.
+    /// </summary>
+    public static void Blank(Part p, Face f, double u, double v, double top, double depth, string socket, double r = 0, double w = 0, double l = 0)
+    {
+        var span = r > 0 ? 2 * r : Math.Min(w, l);
+        var br = Math.Round(Math.Min(BoltR(span) * 0.8, 0.03), 4);
+        var bolts = r > 0 ? Math.Clamp((int)Math.Round(2 * Math.PI * r / 0.3 / 4) * 4, 8, 32) : Math.Clamp((int)Math.Round((w + l) / 0.3 / 2) * 2, 4, 32);
+        var at = f.At(u, v, top);
+        var o = new PyDict { ["at"] = Py.L(Py.Round(at[0], 4), Py.Round(at[1], 4), Py.Round(at[2], 4)), ["dir"] = f.Front };
+        if (r > 0)
+            o["r"] = Py.Round(r, 4);
+        else
+        {
+            o["w"] = Py.Round(w, 4);
+            o["l"] = Py.Round(l, 4);
+        }
+        o["depth"] = Py.Round(depth, 4);
+        o["bolts"] = bolts;
+        o["boltR"] = br;
+        o["socket"] = socket;
+        o["color"] = Flange;
+        p.Set(("blank", o));
+    }
+
     /// <summary>Is (u, v) within <paramref name="clear"/> of any of <paramref name="marks"/>?</summary>
     public static bool Near(double u, double v, IEnumerable<(double U, double V)> marks, double clear) =>
         marks.Any(m => Math.Abs(m.U - u) < clear && Math.Abs(m.V - v) < clear);

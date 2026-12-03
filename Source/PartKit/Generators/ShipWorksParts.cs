@@ -179,6 +179,7 @@ public sealed class ShipWorksParts : IPartGenerator
             angles.Add(a);
             SocketLook.Tick(p, flange, lineR * Math.Cos(a), lineR * Math.Sin(a), Math.Cos(a), Math.Sin(a), 0, 2 * r);
         }
+        SocketLook.Blank(p, flange, 0, 0, -0.003, 0.012, "top", r: open + 0.01); // (the blanking cover across the bore of an empty ring, 3 mm under the flange's top, its edge 1 cm in under the flange: brief S2)
         var bw = SocketLook.TickSize(2 * r).W;
         // (the pips and bolts on a circle between the race's lip and the line)
         var bc = Math.Round((r * 0.92 + lineR - SocketLook.Line * 0.5) * 0.5, 4);
@@ -992,6 +993,7 @@ public sealed class ShipWorksParts : IPartGenerator
         var pin = li - 0.06;
         SocketLook.Pips(p, fc, -pin, -pin, 1, 0, 0, s + 1);
         SocketLook.Lamp(p, fc, pin - 0.01, -pin + 0.01, glow: true);
+        SocketLook.Blank(p, fc, 0, 0, 0.003, 0.008, "out", r: ring + 0.01); // (the blanking cover inside the ring of a mount with nothing through it, 3 mm proud of the face, its edge 1 cm in under the ring: brief S2)
         p.Sock("out", P(0, 0, 0), "+z");
         // The inner face's grid (half a metre apart) for works side by side; the ribs stand clear of it.
         var n = (int)Math.Floor((hw - 0.25) / 0.5 + 1e-6);

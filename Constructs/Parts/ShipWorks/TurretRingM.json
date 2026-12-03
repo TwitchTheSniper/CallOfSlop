@@ -6,6 +6,20 @@
   "section": "Ship fittings",
   "role": "joint",
   "tool": "wrench",
+  "blank": {
+    "at": [
+      0.0,
+      0.077,
+      0.0
+    ],
+    "dir": "+y",
+    "r": 0.49,
+    "depth": 0.012,
+    "bolts": 12,
+    "boltR": 0.0158,
+    "socket": "top",
+    "color": "#2c3136"
+  },
   "power": 40.0,
   "joint": {
     "type": "turntable",

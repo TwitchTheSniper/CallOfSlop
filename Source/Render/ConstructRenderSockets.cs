@@ -33,8 +33,9 @@ public static partial class ConstructRender
         var held = SocketHeld is { } sh && world.Get(sh.Id) == sh && sh.Modules.Length > 0 ? sh : null;
         foreach (var c in world.Bodies)
         {
-            if (c.ModSockets.Length == 0 || Vector3.Distance(c.WorldCom, eye) - c.Radius > SocketRange)
+            if (Vector3.Distance(c.WorldCom, eye) - c.Radius > SocketRange)
                 continue;
+            DrawBlanks(gfx, c, eye);
             for (var si = 0; si < c.ModSockets.Length; si++)
             {
                 var s = c.ModSockets[si];
@@ -84,6 +85,9 @@ public static partial class ConstructRender
                 gfx.Draw(Matrix4x4.CreateScale(0.012f, 0.03f, 0.03f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(side, pq)), lc, 1f, mode: 2);
             }
         }
+        // The blanking cover across an empty Opening socket's middle (brief S2; a design's own sockets carry it in their mesh: PieceWeapons.Covered).
+        if (s.Module < 0 && s.Style == ModStyle.Through && d.Blank is { Socket: < 0 } blank && !DesignParts.IsDesign(d))
+            DrawBlank(gfx, c, s.Plate, blank);
         float hw = s.Wm * 0.5f, hl = s.Lm * 0.5f;
         // The depth marks round the liner, and an empty well's floor.
         if (s.Style != ModStyle.Proud && !hide && s.InTheWay < 0)
@@ -127,6 +131,82 @@ public static partial class ConstructRender
             Overhang(gfx, c, si, s, held!);
         gfx.SetDepthTest(true);
     }
+
+    // ---- Blanking covers (socket visuals brief S2, Sean's choice 2, 2026-12-02) -------------------------------------------------
+
+    private static readonly Dictionary<Construct, (int Stamp, int[] Parts)> _blankParts = new(ReferenceEqualityComparer.Instance);
+    private const int BlankBodiesKept = 256; // (bodies whose list is kept; past it the lists are made again as bodies come near)
+    private static ushort _blankDisc, _blankBolt; // the shapes the lid and its bolts are drawn with (PartShapes), made on first use
+
+    /// <summary>
+    /// The covers on the body's parts that have one on a plain socket (a Turret Ring's bore while nothing stands on its top, a Hull Mount's
+    /// hole while nothing is on its outer face: the part's "blank", PartBlank), each drawn while that socket is unused. The parts are
+    /// listed once per shape of the body (StructStamp), so a body with none costs a lookup.
+    /// </summary>
+    private static void DrawBlanks(Renderer gfx, Construct c, Vector3 eye)
+    {
+        if (!_blankParts.TryGetValue(c, out var e) || e.Stamp != c.StructStamp)
+        {
+            if (_blankParts.Count >= BlankBodiesKept)
+                _blankParts.Clear();
+            var n = 0;
+            for (var i = 0; i < c.PartCount; i++)
+                if (c.DefOf(i).Blank is { Socket: >= 0 })
+                    n++;
+            var list = n == 0 ? [] : new int[n];
+            n = 0;
+            for (var i = 0; i < c.PartCount && n < list.Length; i++)
+                if (c.DefOf(i).Blank is { Socket: >= 0 })
+                    list[n++] = i;
+            _blankParts[c] = e = (c.StructStamp, list);
+        }
+        foreach (var i in e.Parts)
+        {
+            if (i >= c.PartCount || c.Parts[i].Broken || c.DefOf(i).Blank is not { Socket: >= 0 } b || c.SocketUsed(i, b.Socket))
+                continue;
+            if (Vector3.DistanceSquared(c.ToWorld(c.Parts[i].Pos), eye) > SocketRange * SocketRange)
+                continue;
+            DrawBlank(gfx, c, i, b);
+        }
+    }
+
+    /// <summary>One cover on part <paramref name="i"/>: its lid (a 24-sided disc, or a slab) and its bolt heads, laid out as the Ship Designer lays them (SocketBlank).</summary>
+    private static void DrawBlank(Renderer gfx, Construct c, int i, PartBlank b)
+    {
+        if (_blankDisc == 0)
+        {
+            _blankDisc = PartShapes.For(new PartBox { Shape = "cylinder", Segments = ShipDesigner.SocketBlank.Segments, Size = Vector3.One });
+            _blankBolt = PartShapes.For(new PartBox { Shape = "cylinder", Segments = 8, Size = Vector3.One });
+        }
+        Freeform.PartWorld(c, i, out var pp, out var pq);
+        var (iu, iv, inn, sg) = ShipDesigner.SocketBlank.Axes(b.Dir);
+        Vector3 U = default, V = default, N = default;
+        U[iu] = 1;
+        V[iv] = 1;
+        N[inn] = (float)sg;
+        U = Vector3.Transform(U, pq);
+        V = Vector3.Transform(V, pq);
+        N = Vector3.Transform(N, pq);
+        var top = pp + Vector3.Transform(b.At, pq);
+        // (a cylinder shape runs along its unit box's z: its z goes along the cover's normal)
+        if (b.R > 0)
+            gfx.Draw(Along(top - N * (b.Depth * 0.5f), U * (2 * b.R), V * (2 * b.R), N * b.Depth), b.Colour, shape: _blankDisc);
+        else
+            gfx.Draw(Along(top - N * (b.Depth * 0.5f), U * b.W, V * b.L, N * b.Depth), b.Colour);
+        var rise = (float)(ShipDesigner.SocketBlank.BoltRise + ShipDesigner.SocketBlank.BoltSink);
+        for (var k = 0; k < b.Bolts; k++)
+        {
+            var (bu, bv) = ShipDesigner.SocketBlank.Bolt(k, b.Bolts, b.R, b.W, b.L, b.BoltR);
+            var mid = top + U * (float)bu + V * (float)bv + N * (float)((ShipDesigner.SocketBlank.BoltRise - ShipDesigner.SocketBlank.BoltSink) * 0.5);
+            gfx.Draw(Along(mid, U * (2 * b.BoltR), V * (2 * b.BoltR), N * rise), BlankBolt, shape: _blankBolt);
+        }
+    }
+
+    private static readonly Vector3 BlankBolt = new(0.72f, 0.74f, 0.77f); // (the bolt heads: the designer's Pale, PieceKinds.Pale)
+
+    /// <summary>A unit box's model: middle <paramref name="mid"/>, its x, y and z sides the given vectors (whole lengths).</summary>
+    private static Matrix4x4 Along(Vector3 mid, Vector3 x, Vector3 y, Vector3 z) =>
+        new(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, mid.X, mid.Y, mid.Z, 1);
 
     /// <summary>Is held body <paramref name="held"/>'s free module of socket <paramref name="s"/>'s size within the gun's catch of its face?</summary>
     private static bool HeldNear(Construct c, in CModSocket s, Construct held, Vector3 face)

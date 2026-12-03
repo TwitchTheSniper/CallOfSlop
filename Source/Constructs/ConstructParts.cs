@@ -493,6 +493,15 @@ public enum BoxWork : byte { None, Spin, Stroke, Glow, Smoke, Ram, Shear, Pin, P
 
 /// <summary>An attachment point: where on the part (on a face of its bounds) and which way it faces (an axis, 0..5: +X -X +Y -Y +Z -Z).</summary>
 /// <param name="Class">Its size class (<see cref="ConstructParts.Small"/> and up): a socket snaps only to one of its own class; docs/sandbox/CONSTRUCTS.md, "Size classes".</param>
+/// <summary>
+/// A part's blanking cover (socket visuals brief S2, Sean 2026-12-02: a bolted cover on an empty socket): a lid <see cref="Depth"/> thick
+/// whose top's middle is <see cref="At"/> (the part's frame), facing <see cref="Dir"/> (a socket direction); round (<see cref="R"/> &gt; 0)
+/// or <see cref="W"/> by <see cref="L"/> along the two other axes in x, y, z order; with <see cref="Bolts"/> bolt heads of radius
+/// <see cref="BoltR"/> round its edge (ShipDesigner.SocketBlank lays them). Drawn while socket <see cref="Socket"/> is unused, or, with
+/// it -1, while a module socket in the Opening style has no module. Drawn only: no box, no collider, nothing on the wire.
+/// </summary>
+public sealed record PartBlank(Vector3 At, byte Dir, float R, float W, float L, float Depth, int Bolts, float BoltR, int Socket, Vector3 Colour);
+
 public readonly record struct CSocket(string Name, Vector3 At, byte Dir, SocketKind Kind, byte Class = 0);
 
 /// <summary>One part type, from a JSON file in Constructs/Parts (loaded by <see cref="ConstructParts"/>).</summary>
@@ -719,6 +728,7 @@ public sealed partial class ConstructPartDef
     public float LightRange, LightStrength = 1f, LightCone;
     public Vector3 LightDir;
     public Vector3? LightAt;
+    public PartBlank? Blank; // "blank": the blanking cover an empty socket shows (drawn only: ConstructRender.Sockets, socket visuals brief S2)
     public int StatusBox = -1; // the status lamp ("status" on a box; ProductionLines), or -1
     public int[] UseBoxes = []; // the boxes the aim glow covers ("use" in the file, an Analog Lever's handle); none: the part's use region, or all of it
     public float IdleRpm, PeakRpm, MaxRpm; // engine: idle, where the curve peaks, the limiter
@@ -1546,7 +1556,7 @@ public static partial class ConstructParts
 
     private static readonly string[] TopKeys =
     [
-        "format", "name", "description", "role", "tool", "attachSeconds", "mass", "health", "armour", "material", "finish", "friction", "collider",
+        "format", "name", "description", "role", "tool", "attachSeconds", "blank", "mass", "health", "armour", "material", "finish", "friction", "collider",
         "onBreak", "color", "boxes", "sockets", "engine", "wheel", "suspension", "fuelTank", "fluidTank", "seat", "hinge", "joint", "logic",
         "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "creativeOnly", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
         "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "reactorPiece", "shipDock", "shipDesigner", "weaponDesigner", "reactorDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
@@ -2278,6 +2288,7 @@ public static partial class ConstructParts
             throw new ConstructPartException($"{file}: only hinges and doors have \"leaf\" sockets");
         SmartRotation.ParseFaces(d, Opt(root, "faces"), Opt(root, "faceAxis"), file);
         ParseLight(d, root, file);
+        ParseBlank(d, root, file);
         CockpitStations.Give(d); // (a seat's Station setting: CockpitStations.cs)
         BulkBelts.ParseDef(d, Opt(root, "bulkBelt"), file); // (a bulk belt piece, after its storage and ports: BulkBelts.cs)
         if (Opt(root, "rig") is { } rig) // (a dragline's, shovel's or grab's piece: ConstructRigs.cs)
@@ -2614,6 +2625,35 @@ public static partial class ConstructParts
         }
         if (Opt(b, "at") is { } at)
             d.LightAt = Vec(at, file, "light.at");
+    }
+
+    /// <summary>A socket's "blank" block (PartBlank): at, dir, r or w and l, depth, bolts, boltR, socket (a socket's name, or "module"), color.</summary>
+    private static void ParseBlank(ConstructPartDef d, JsonElement root, string file)
+    {
+        if (Opt(root, "blank") is not { } b)
+            return;
+        const string bw = "blank";
+        Known(b, ["at", "dir", "r", "w", "l", "depth", "bolts", "boltR", "socket", "color"], $"{file}: \"{bw}\"");
+        var at = Vec(Need(b, "at", file + ": blank"), file, "blank.at");
+        var dir = DirOf(Str(Need(b, "dir", file + ": blank"), file, "blank.dir"), file, bw);
+        float r = Opt(b, "r") is { } rr ? Num(rr, file, "blank.r") : 0, w = Opt(b, "w") is { } ww ? Num(ww, file, "blank.w") : 0, l = Opt(b, "l") is { } ll ? Num(ll, file, "blank.l") : 0;
+        if (r <= 0 && (w <= 0 || l <= 0))
+            throw new ConstructPartException($"{file}: \"blank\" needs \"r\", or \"w\" and \"l\"");
+        Range(r, 0, 30, file, "blank.r");
+        Range(w, 0, 60, file, "blank.w");
+        Range(l, 0, 60, file, "blank.l");
+        var depth = Num(Need(b, "depth", file + ": blank"), file, "blank.depth");
+        Range(depth, 0.002f, 0.1f, file, "blank.depth");
+        var bolts = Opt(b, "bolts") is { } bn ? (int)Num(bn, file, "blank.bolts") : 0;
+        Range(bolts, 0, 64, file, "blank.bolts");
+        var br = Opt(b, "boltR") is { } brr ? Num(brr, file, "blank.boltR") : 0;
+        Range(br, 0, 0.1f, file, "blank.boltR");
+        var sock = Str(Need(b, "socket", file + ": blank"), file, "blank.socket");
+        var si = sock == "module" ? -1 : Array.FindIndex(d.Sockets, x => x.Name == sock);
+        if (sock != "module" && si < 0)
+            throw new ConstructPartException($"{file}: \"blank.socket\" names no socket of the part (\"{sock}\")");
+        var colour = Opt(b, "color") is { } c ? Colour(c, file, "blank.color") : new Vector3(0.2f);
+        d.Blank = new PartBlank(at, dir, r, w, l, depth, bolts, br, si, colour);
     }
 
     private static readonly string[] LogicKinds = Enum.GetNames<CLogic>().Skip(1).Select(n => n.ToLowerInvariant()).ToArray();

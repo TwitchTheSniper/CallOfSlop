@@ -176,10 +176,88 @@ public static class PieceWeapons
         _ => "a spinal gun",
     };
 
-    /// <summary>The cladding clearance round a mount (it cuts no hole: its plate or ring covers the skin): across (X) and along (Z).</summary>
+    /// <summary>
+    /// The cladding clearance round a mount (it cuts no hole: its plate or ring covers the skin): across (X) and along (Z). A round one is a
+    /// circle just outside its flange (socket visuals brief S2: the cut followed a 16-sided outline 10 cm out, and the cladding's own
+    /// clearance for its plates' rise came on top of that), cut on a finer outline (DesignScene's RoundFoot) and finished with a trim ring
+    /// over the plates' cut edge (<see cref="TrimRing"/>).
+    /// </summary>
     public static (double Hx, double Hz, bool Round)? Footprint(string name) => MountOf(name) is { } k
-        ? k.Module > 0 && k.ModL > 0 ? (k.Module / 2 + 0.1, k.ModL / 2.0 + 0.1, false) : (Reach(k) + 0.1, Reach(k) + 0.1, k.Ring)
+        ? k.Module > 0 && k.ModL > 0 ? (k.Module / 2 + 0.1, k.ModL / 2.0 + 0.1, false) : k.Ring ? (Reach(k) + RoundClear, Reach(k) + RoundClear, true) : (Reach(k) + 0.1, Reach(k) + 0.1, false)
         : null;
+
+    /// <summary>A round mount's clearance past its flange before the cladding's own (its plates' rise: DesignScene's Cutout.Resolve).</summary>
+    public const double RoundClear = 0.02;
+
+    /// <summary>The trim ring's metal: the socket kit's flange (PartKit SocketLook.Flange, WeaponLook.Frame).</summary>
+    public const string TrimColour = "#2c3136";
+
+    /// <summary>
+    /// The trim ring over the cladding's cut edge round a round mount (socket visuals brief S2), into the body's cladding mesh: a flat band
+    /// from 2 cm inside the cut's edge (radius <paramref name="r"/>) to 2.5 cm past it, 4 mm over the plates' top (<paramref name="rise"/>
+    /// over the skin), with a lip down to just under the skin on its inside, so the plates' trimmed edge and their skirts are hidden under
+    /// it. Laid on the skin's curve: each of its points is found on the skin along the opening's normal (<paramref name="at"/>: u, v, n in
+    /// the opening's frame to the world), as the plates are. World points, as the cladding is laid.
+    /// </summary>
+    public static void TrimRing(DesignMesh m, HullBody h, Func<double, double, double, (double X, double Y, double Z)> at, double r, double rise)
+    {
+        var n = Math.Clamp((int)Math.Ceiling(2 * Math.PI * r / 0.08), 24, 128);
+        double ri = Math.Max(0.05, r - 0.02), ro = r + 0.025, top = rise + 0.004;
+        var col = DesignMesh.Hex(TrimColour);
+        // The skin's height along the normal at (u, v): where the body's depth crosses nought, by halving (0 if no crossing: a flat piece).
+        double Skin(double u, double v)
+        {
+            double lo = -0.6, hi = 0.6;
+            var (lx, ly, lz) = at(u, v, lo);
+            if (!(h.Depth(lx, ly, lz) > 0))
+                return 0;
+            var (hx, hy, hz) = at(u, v, hi);
+            if (h.Depth(hx, hy, hz) > 0)
+                return 0;
+            for (var k = 0; k < 24; k++)
+            {
+                var mid = (lo + hi) * 0.5;
+                var (mx, my, mz) = at(u, v, mid);
+                if (h.Depth(mx, my, mz) > 0)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            return (lo + hi) * 0.5;
+        }
+        var inner = new (double, double, double)[n + 1];
+        var innerLow = new (double, double, double)[n + 1];
+        var outer = new (double, double, double)[n + 1];
+        var outerLow = new (double, double, double)[n + 1];
+        for (var i = 0; i <= n; i++)
+        {
+            var a = 2 * Math.PI * (i % n) / n;
+            double c = Math.Cos(a), s = Math.Sin(a);
+            double si = Skin(ri * c, ri * s), so = Skin(ro * c, ro * s);
+            inner[i] = at(ri * c, ri * s, si + top);
+            innerLow[i] = at(ri * c, ri * s, si - 0.005);
+            outer[i] = at(ro * c, ro * s, so + top);
+            outerLow[i] = at(ro * c, ro * s, so + top - 0.012);
+        }
+        // (each quad wound to face out of the skin, whichever way round the opening's frame turns)
+        var (o0, o1) = (at(0, 0, 0), at(0, 0, 1));
+        var (e0, e1, e2) = (at(1, 0, 0), at(0, 1, 0), o0);
+        double ax = e0.X - e2.X, ay = e0.Y - e2.Y, az = e0.Z - e2.Z, bx = e1.X - e2.X, by = e1.Y - e2.Y, bz = e1.Z - e2.Z;
+        var flip = (ay * bz - az * by) * (o1.X - o0.X) + (az * bx - ax * bz) * (o1.Y - o0.Y) + (ax * by - ay * bx) * (o1.Z - o0.Z) < 0;
+        void Q((double, double, double) p0, (double, double, double) p1, (double, double, double) p2, (double, double, double) p3, (byte, byte, byte) c)
+        {
+            if (flip)
+                m.Quad(p0, p3, p2, p1, c, false);
+            else
+                m.Quad(p0, p1, p2, p3, c, false);
+        }
+        for (var i = 0; i < n; i++)
+        {
+            Q(inner[i], outer[i], outer[i + 1], inner[i + 1], col);                                 // (its top)
+            Q(innerLow[i], inner[i], inner[i + 1], innerLow[i + 1], DesignMesh.Tone(col, 0.8));     // (its inner lip, down past the plates' edge)
+            Q(outer[i], outerLow[i], outerLow[i + 1], outer[i + 1], DesignMesh.Tone(col, 0.9));     // (its outer edge over the plates)
+        }
+    }
 
     /// <summary>How far a mount reaches across the skin: its half size, or a round module socket's plate (the game part, its plug's rim).</summary>
     private static double Reach(Mount k) => k.Module > 0 && GamePartOf(k) is not null ? k.Module / 2 : k.Half;
@@ -215,29 +293,53 @@ public static class PieceWeapons
     /// shows, just proud of a flat skin, under a fitted module's plug (15 mm over the face).</summary>
     private const double ModuleFaceProud = 0.008;
 
-    /// <summary>Draws a mount as its game part (<see cref="GamePartOf"/>), in the mount's frame (Y out of the skin, Z towards the bow); false: it has none.</summary>
-    private static bool DrawGamePart(DesignMesh m, Mount k)
+    /// <summary>Whether a module socket is in the Opening style on a design (the game's <c>Through</c>: its middle left out, a turret's
+    /// works or a missile battery passing back through it), as DesignParts.Turrets.cs sets it; a hardpoint's is Proud (its guns stand on its face).</summary>
+    public static bool Opening(Mount k) => k.Module > 0 && k.Takes != "hardpoint";
+
+    /// <summary>
+    /// Whether a mount shows its blanking cover (socket visuals brief S2, Sean's choice 2: a bolted cover on an empty socket): a module socket
+    /// in the Opening style with no module named, and a Hull mount or Turret ring always (a design builds them empty, for a player to fit
+    /// by hand; in game the cover is drawn on the real part while nothing is fitted, ConstructRender.Sockets). <paramref name="p"/> null: a
+    /// palette picture, empty.
+    /// </summary>
+    public static bool Covered(Mount k, Piece? p) => k.Module > 0 ? Opening(k) && (p is null || p.Module.Length == 0) : true;
+
+    /// <summary>Draws a mount as its game part (<see cref="GamePartOf"/>), in the mount's frame (Y out of the skin, Z towards the bow), with
+    /// its blanking cover when empty (<see cref="Covered"/>); false: it has none.</summary>
+    private static bool DrawGamePart(DesignMesh m, Mount k, Piece? p)
     {
         if (GamePartOf(k) is not { } part)
             return false;
         var (x, y, z) = PartAxes(k);
+        var cover = Covered(k, p);
         if (k.Module > 0)
         {
-            // The module socket: its "module" face on the skin, its plate in the hull (its own y up, out of the skin), drawn in Opening style:
-            // its middle left out, as the game draws it.
+            // The module socket: its "module" face on the skin, its plate in the hull (its own y up, out of the skin), drawn as the game draws
+            // its style: in Opening style its middle left out (the cover across it while empty), a hardpoint's Proud plate whole.
             var at = part.Sockets.GetValueOrDefault("module") ?? [0, 0, 0];
             double[] o = [-(x[0] * at[0] + y[0] * at[1] + z[0] * at[2]), -(x[1] * at[0] + y[1] * at[1] + z[1] * at[2]) + ModuleFaceProud, -(x[2] * at[0] + y[2] * at[1] + z[2] * at[2])];
-            m.Within(o[0], o[1], o[2], x, y, z, () => DesignEngines.DrawPart(m, part, open: true));
+            m.Within(o[0], o[1], o[2], x, y, z, () =>
+            {
+                DesignEngines.DrawPart(m, part, open: Opening(k));
+                if (cover)
+                    DesignEngines.DrawBlank(m, part);
+            });
         }
         else
-            m.Within(0, 0, 0, x, y, z, () => DesignEngines.DrawPart(m, part)); // (a Hull Mount or Turret Ring: its origin on the skin, the game's part whole)
+            m.Within(0, 0, 0, x, y, z, () =>
+            {
+                DesignEngines.DrawPart(m, part); // (a Hull Mount or Turret Ring: its origin on the skin, the game's part whole)
+                if (cover)
+                    DesignEngines.DrawBlank(m, part);
+            });
         return true;
     }
 
     /// <summary>Draws a mount: its game part, else a stand-in of the right size (no part files to hand).</summary>
-    private static void DrawMount(DesignMesh m, Mount k)
+    private static void DrawMount(DesignMesh m, Mount k, Piece? p = null)
     {
-        if (DrawGamePart(m, k))
+        if (DrawGamePart(m, k, p))
             return;
         var a = k.Half;
         if (k.Module > 0 && k.ModL == 0)
@@ -298,8 +400,8 @@ public static class PieceWeapons
         }
     }
 
-    /// <summary>Draws a mount in the piece's frame (Y out of the skin, Z towards the bow).</summary>
-    public static void Draw(DesignMesh m, Mount k) => DrawMount(m, k);
+    /// <summary>Draws a mount in the piece's frame (Y out of the skin, Z towards the bow): <paramref name="p"/>, the piece (its module), or null for a palette picture.</summary>
+    public static void Draw(DesignMesh m, Mount k, Piece? p = null) => DrawMount(m, k, p);
 
     /// <summary>A module's reserved volume in its socket's frame: centre and half sizes (X across, Y out, Z towards the bow); a hull mount's
     /// or a turret ring's own part under the skin (its base, a ring's trunk, coupling and feed stub: the game builds the whole part, which

@@ -7,6 +7,21 @@
   "role": "frame",
   "tool": "welder",
   "sizeClass": "medium",
+  "blank": {
+    "at": [
+      0.0,
+      -0.386,
+      1.0
+    ],
+    "dir": "+y",
+    "w": 0.78,
+    "l": 2.78,
+    "depth": 0.012,
+    "bolts": 12,
+    "boltR": 0.0146,
+    "socket": "module",
+    "color": "#2c3136"
+  },
   "mass": 255.0,
   "health": 660,
   "armour": 24,
