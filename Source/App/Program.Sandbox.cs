@@ -1252,8 +1252,8 @@ public static unsafe partial class Program
             return _sbStoreText = ConstructPress.Look(hit.Body, hit.Part, st, near, held, _game?.Local is { } pm ? _game.TickEye(pm) : Gfx.CameraPosition); // (the nearest bay to the eye: bodies at the tick)
         if (cd.IsExtruder)
             return _sbStoreText = ConstructExtruder.Look(hit.Body, hit.Part, st, near, inv);
-        if (cd.Trench is TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute)
-            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st); // (a trencher's chain or spoil auger, a bucket wheel or ladder chain, a ring chute: ConstructCutters.cs)
+        if (cd.Trench is TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute or TrenchPiece.FaceWheel)
+            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st, _game?.Constructs); // (a trencher's chain or spoil auger, a bucket wheel or ladder chain, a ring chute, a boring machine's face wheel: ConstructCutters.cs)
         if (cd.Stockpile != StockpilePiece.None)
             return _sbStoreText = ConstructStockpiles.Look(hit.Body, hit.Part, cd, st, near && st.Amount > 0 ? SandboxKeys.Do(SandboxKeys.Use, $"take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {RecyclingTable.Current.NameOf(st.Material)}") : null); // (a Stockpile Pad's heap, a Stacker Head: ConstructStockpiles.cs)
         if (cd.IsScoop)

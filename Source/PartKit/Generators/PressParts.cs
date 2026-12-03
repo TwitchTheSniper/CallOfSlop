@@ -751,6 +751,7 @@ public sealed partial class PressParts : IPartGenerator
         bracketPatterns.AddRange(More("bracket")); // (Assembler parts to the press, PressParts.ToPress.cs: at the end of the list, as every die's new patterns)
         bracketPatterns.AddRange(Late("bracket"));
         bracketPatterns.AddRange(RigPatterns("bracket")); // (the ore extraction kit's rig pieces, PressParts.Rigs.cs: last)
+        bracketPatterns.AddRange(BoringDie("bracket")); // (the boring machine's erector, PressParts.Boring.cs: after them)
         // Housing: a flange round each open end, a lid seam at 0.9 of its height on its sides, four bosses on its long edges.
         var housing = new List<object?>();
         foreach (var (z0, z1) in new[] { (0.0, 0.06), (0.94, 1.0) })
@@ -1197,7 +1198,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("small", "Small Fuel Tank", "small fuel tank", "hollow 40x40x40 steel", scale: capacity),
             Pattern("drum", "Fuel Drum", "fuel drum", "pipe5 45x45x90 steel", blanks: ["pipe"], scale: capacity),
             Pattern("fluid", "Fluid Tank", "fluid tank", "hollow 45x45x50 steel", scale: capacity),
-            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)).And(Belt("tank")).And(DrillPatterns("tank")), FaceSockets());
+            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)).And(Belt("tank")).And(DrillPatterns("tank")).And(BoringDie("tank")), FaceSockets());
         // Beam: an end flange at each end, 0.05 of its length and 1.15 of its section; a column's base plates, a strut's middle band.
         var beam = Py.L(
             Feature("flange", [-0.075, -0.075, 0, 1.075, 1.075, 0.05], "bare", proud: "xy", clamp: "z", min: 1, max: 50),
@@ -1318,6 +1319,9 @@ public sealed partial class PressParts : IPartGenerator
             Add(part, die, pattern, blank);
         // The stockpile's pieces (PressParts.Stockpile.cs): after the bucket wheel's.
         foreach (var (part, die, pattern, blank) in StockpilePresets())
+            Add(part, die, pattern, blank);
+        // The boring machine's pieces (PressParts.Boring.cs): after the stockpile's.
+        foreach (var (part, die, pattern, blank) in BoringPresets())
             Add(part, die, pattern, blank);
         return r;
     }
