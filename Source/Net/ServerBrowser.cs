@@ -968,7 +968,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      and Aim round: CfgKey.Pitch and TargetHeading), so a body's floodlight settings no longer line up with an older peer's.
     // 560: the bore cut (brief K1, 2026-12-02; TERRAIN-DIGGING.md "Bores"): DigKind.Bore, BoreFlat, BoreHeld and BoreHeldFlat after PitBlock, each
     //      carrying its far end as a grade does (Msg.TerrainDig, the world save's GNDS); CActKind.Sculpt takes a bore with its far end (Creative only).
-    public const ushort ProtocolVersion = 560;
+    // 561: core logs (underground brief K6, 2026-12-02): Msg.CoreLogs takes RemovedTalkChoices' slot, the world's core holes and what each met.
+    public const ushort ProtocolVersion = 561;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

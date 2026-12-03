@@ -471,6 +471,7 @@ public sealed partial class ConstructWorld
         DrillPieces.Clear();
         PlannerOn.Clear(); // (the Works Planner's caches: WorksPlanner)
         PitPlans.Clear(); // (the world's pit plans go with it: PitPlans.cs)
+        CoreLogs.Clear(); // (and its core logs: CoreLogs.cs)
         PlannerKitStations.Clear();
         PlannerKitWork.Clear();
         OvenSplit.Clear(); // (and which ovens build their kits split: ConstructBakeOven.PrintFor)

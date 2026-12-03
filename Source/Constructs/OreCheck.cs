@@ -8,7 +8,8 @@ namespace CallOfSlop;
 /// words and as a section (cover dots, ore by the kind's letter, gas as ~), and with <c>--dig</c> a hand-drill column dug down
 /// through its body on the real dug ground, scoop by scoop: what came out as ore and what as spoil; with <c>--drill</c> the shipped
 /// Rotary Drill Rig (the drill kit) stood over the same column in a creative world, its hopper emptied as a chute would, run for S
-/// seconds (default 1200): its bore and its draw minute by minute. The default map is the
+/// seconds (default 1200): its bore and its draw minute by minute; <c>--core</c> fits it with a Core Crown instead (a core hole: brief K6),
+/// prints its core log and reads the log back through the save and the wire. The default map is the
 /// Proving Ground; a planetoid works the same (<c>--map Caledon</c>). Nothing is saved; the dug ground is cleared after.
 /// </summary>
 public static class OreCheck
@@ -22,6 +23,7 @@ public static class OreCheck
         var only = Flag("--kind");
         var dig = args.Any(a => a.Equals("--dig", StringComparison.OrdinalIgnoreCase));
         var drill = args.Any(a => a.Equals("--drill", StringComparison.OrdinalIgnoreCase));
+        _core = args.Any(a => a.Equals("--core", StringComparison.OrdinalIgnoreCase));
         var drillSeconds = float.TryParse(Flag("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 1200f;
         var table = ResourceTable.Current;
         if (table.Problem.Length > 0)
@@ -183,6 +185,8 @@ public static class OreCheck
     /// creative world, for <paramref name="seconds"/> of its 10 Hz gather step: its bore and draw a minute at a time, its hopper emptied
     /// each step as a chute would. False when it drew no ore of the deposit.
     /// </summary>
+    private static bool _core;
+
     private static bool DrillColumn(Map map, ResourceField field, int di, ResourceKind kind, float seconds)
     {
         var w = new ConstructWorld { Resources = field, CreativeRecycling = true };
@@ -191,6 +195,8 @@ public static class OreCheck
             Console.WriteLine($"  drill: {why}: FAILED");
             return false;
         }
+        if (_core)
+            c.Parts[rig.Bit].Def = ConstructParts.Need("Core Crown").Id; // (the Bit die's bits are one size: the crown sits where the tricone did)
         var st = w.StoreOf(c, head)!;
         var hopper = w.StoreOf(c, rig.Hopper)!;
         var left = field.LeftOf(di);
@@ -212,7 +218,33 @@ public static class OreCheck
                 Console.WriteLine($"    {(k + 1) / World.TickRate / 60,3} min: {Look()}, {got} {kind.Material} drawn");
         }
         Console.WriteLine($"  drill: {seconds / 60:0.#} min drew {got} {kind.Material}; the deposit went from {left:N0} to {field.LeftOf(di):N0}{(got > 0 ? "" : ": FAILED")}");
-        return got > 0;
+        return got > 0 & (!_core || CoreLogBack(w.CoreLogs, rig.Reach));
+    }
+
+    /// <summary>The core rig's log: printed, its depth against the rods' reach, and read back through the save's bytes and the wire's.</summary>
+    private static bool CoreLogBack(CoreLogSet set, float reach)
+    {
+        if (set.Logs.Count != 1)
+        {
+            Console.WriteLine($"  core: {set.Logs.Count} logs, not one: FAILED");
+            return false;
+        }
+        var l = set.Logs[0];
+        Console.WriteLine($"  core: {l.Describe()}");
+        var ok = l.Depth >= MathF.Min(reach, CoreLogSet.MaxSamples * CoreLogSet.Step) - CoreLogSet.Step;
+        var saved = new CoreLogSet();
+        saved.Load(set.SaveBytes());
+        var w = new PacketWriter();
+        w.Begin(Msg.CoreLogs);
+        CoreLogSet.Write(w, l);
+        var sent = new CoreLogSet();
+        var r = new PacketReader(w.Span[1..]);
+        var read = sent.Read(ref r);
+        bool Same(CoreLog? b) => b != null && b.Id == l.Id && b.Collar == l.Collar && b.Down == l.Down && b.Count == l.Count
+            && l.Material.AsSpan(0, l.Count).SequenceEqual(b.Material.AsSpan(0, b.Count)) && l.Grade.AsSpan(0, l.Count).SequenceEqual(b.Grade.AsSpan(0, b.Count)) && l.Hard.AsSpan(0, l.Count).SequenceEqual(b.Hard.AsSpan(0, b.Count));
+        ok &= read && Same(saved.Get(l.Id)) && Same(sent.Get(l.Id)) && saved.NextId == set.NextId;
+        Console.WriteLine($"  core: {l.Depth:0.#} m logged of {reach:0.#} m reach; save {(Same(saved.Get(l.Id)) ? "same" : "DIFFERS")}, wire {(read && Same(sent.Get(l.Id)) ? "same" : "DIFFERS")}{(ok ? "" : ": FAILED")}");
+        return ok;
     }
 
     /// <summary>A hand-drill column down through a deposit's body on the real dug ground: ore and spoil, scoop by scoop. False when no ore came out.</summary>
