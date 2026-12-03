@@ -629,6 +629,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
         new() { Name = "Module Turret S Assembled", Size = 'S', Kit = new GunKit { Pattern = "heavy", Calibres = 7, Action = "Autocannon Drive" } },
         new() { Name = "Module Turret M Assembled", Size = 'M', Ready = true, Kit = new GunKit { Pattern = "heavy", Calibres = 11, Action = "Autocannon Drive", Muzzle = "Gun Muzzle Brake" } },
         new() { Name = "Module Hardpoint S Assembled", Mount = WeaponMount.Hardpoint, Size = 'S', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Barrels = 2, Feed = "Box Magazine", Scope = true } },
+        new() { Name = "Module Hardpoint M Cannons", Mount = WeaponMount.Hardpoint, Size = 'M', Gun = "Cannon", Box = true }, // (the Ship Designer's hull railgun socket's place, brief F: PieceWeapons.HardpointM)
         new() { Name = "Module Missile Box 2x3", Mount = WeaponMount.Launcher, Launcher = "Box" },
         new() { Name = "Module Missile Cells 3x3", Mount = WeaponMount.Launcher, Launcher = "Cells" },
     ];
