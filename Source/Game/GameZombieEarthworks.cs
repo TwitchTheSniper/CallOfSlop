@@ -61,8 +61,9 @@ public sealed partial class Game
         }
         // At the edge: stand there facing the way it is sent (a dug barrier is no stuck spell: nothing to side-step round).
         HordeFrame.At = z.Position;
-        if (!z.WaterStop && z.StuckStage == 0 && now - z.StuckAt > 0.9)
-            ZEdgeHolds++;
+        if (now > z.EdgeHoldUntil)
+            ZEdgeHolds++; // (a new stand, not each tick of one)
+        z.EdgeHoldUntil = now + 0.5;
         var yaw = HordeFrame.Yaw(to - z.Position);
         if (z.Sim.Grounded && z.Sim.Velocity.LengthSquared() < 0.04f && (ServerTick + z.Id) % HoldMoveEvery != 0)
         {

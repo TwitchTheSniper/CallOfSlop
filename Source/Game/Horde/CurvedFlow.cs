@@ -175,7 +175,9 @@ public sealed class CurvedFlow
                 {
                     var k = j * N + i;
                     budget--;
-                    var g = planet.GroundUnder(f.Ground[k] + f.Up * PatchOver);
+                    var over = f.Up * (Vector3.Dot(f.Ground[k] - f.O, f.Up) + PatchOver);
+                    var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell) + over;
+                    var g = FaceSide(planet, f, p, planet.GroundUnder(p));
                     var h = (g - centre).Length();
                     if (!float.IsFinite(h) || MathF.Abs(h - f.Height[k]) < 0.05f)
                         continue;
@@ -192,6 +194,52 @@ public sealed class CurvedFlow
         }
         f.DugLeft = f.DugSeq < dug.Seq;
         return false;
+    }
+
+    /// <summary>How far either side of a cell's middle (along the field's two axes, m) a cell on dug ground is probed for a face.</summary>
+    public const float FaceProbe = Cell * 0.45f;
+
+    /// <summary>
+    /// A cell on or beside dug ground (<paramref name="g"/>: the ground under its middle <paramref name="p"/>) whose ground
+    /// steps by more than <see cref="DropMax"/> within it stands on a face: a ditch's or a pit's sheer side, which the
+    /// joined skin draws as a ramp less than a metre across. Its middle may fall on that ramp, half way down, and two such
+    /// half-steps in a row would let a walker down (or up) a wall no single step allows; so the cell takes the top or the
+    /// foot of the face, whichever its middle is nearer, and every way over the face meets the whole of it in one step.
+    /// Ground nobody dug is left as it is (four more probes: only where a dig could have made a face).
+    /// </summary>
+    private static Vector3 FaceSide(Planetoid planet, Field f, Vector3 p, Vector3 g)
+    {
+        if (planet.EditsIfMade is not { } e)
+            return g;
+        var u = g - planet.Center;
+        var h = u.Length();
+        if (!float.IsFinite(h) || h < 1f)
+            return g;
+        u /= h;
+        if (!e.NearDug(u.X, u.Y, u.Z))
+            return g;
+        Vector3 lo = g, hi = g;
+        float hLo = h, hHi = h;
+        for (var s = 0; s < 4; s++)
+        {
+            var q = planet.GroundUnder(p + (s < 2 ? f.R : f.North) * ((s & 1) == 0 ? FaceProbe : -FaceProbe));
+            var hq = (q - planet.Center).Length();
+            if (!float.IsFinite(hq))
+                continue;
+            if (hq < hLo)
+            {
+                hLo = hq;
+                lo = q;
+            }
+            if (hq > hHi)
+            {
+                hHi = hq;
+                hi = q;
+            }
+        }
+        if (hHi - hLo <= DropMax)
+            return g;
+        return h - hLo < hHi - h ? lo : hi;
     }
 
     /// <summary>How far over a cell's old ground a probe again starts (m): a fill to that height is found on its top, a taller one from inside it (GroundUnder answers the span a point is in).</summary>
@@ -380,7 +428,7 @@ public sealed class CurvedFlow
             budget--;
             int i = k % N, j = k / N;
             var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell);
-            var g = planet.GroundUnder(p);
+            var g = FaceSide(planet, f, p, planet.GroundUnder(p));
             f.Ground[k] = g;
             f.Height[k] = (g - centre).Length();
             f.Block[k] = !float.IsFinite(f.Height[k]);
@@ -688,11 +736,11 @@ public sealed class CurvedFlow
         }
         var dist = f.Dist[(int)way];
         var here = dist[k];
-        if (float.IsFinite(here) && here <= PlaneDist(f, goal - pos + f.O) * 1.15f + Cell * 1.5f)
-            return goal; // (the field's way is about the straight line: walk it, not the grid's directions)
         var k1 = Next(f, k, way, dist, out var e1);
         if (k1 < 0)
             return goal;
+        if (e1 == Edge.Walk && here < Barrier && here <= PlaneDist(f, goal - pos + f.O) * 1.15f + Cell * 1.5f)
+            return goal; // (the field's way is about the straight line: walk it, not the grid's directions; never where the next step is a climb, a leap or an edge, nor where the way meets an edge it waits at)
         switch (e1)
         {
             case Edge.Barrier:

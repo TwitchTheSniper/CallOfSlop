@@ -35,6 +35,9 @@ public sealed partial class Zombie
     /// <summary>A wall climber whose field leads it up a wall (server, terrain brief J): it looks for that wall's top until then, whatever height its prey is at.</summary>
     public double FieldClimbUntil;
 
+    /// <summary>Server: a zombie standing at an edge its field can't cross stands until then (each tick of the stand moves it on: the count of stands).</summary>
+    public double EdgeHoldUntil;
+
     /// <summary>The type state byte on the wire (clients): plates (bits 0-1), grabbing (bit 2), lying in wait (bits 3-5, protocol 552: ZombiesAmbush.cs).</summary>
     public byte TypeState => (byte)((Plates & 3) | (Grabbing ? 4 : 0) | (((byte)Lurk & 7) << 3));
 }

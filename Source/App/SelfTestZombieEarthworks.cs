@@ -20,14 +20,59 @@ public static partial class SelfTest
     private static int EarthworksScenes(Map map, Planetoid pl, double seconds)
     {
         var problems = 0;
-        var hostAt = GroundAt(pl, DirOf(30, 60) * (float)pl.Radius);
-        problems += DitchScene(map, pl, hostAt, "walker", 10f, 3f, 6f, seconds, mustCross: false);
-        problems += DitchScene(map, pl, hostAt, "climber", 10f, 3f, 6f, seconds, mustCross: true);
-        problems += DitchScene(map, pl, hostAt, "pouncer", 9f, 3f, 4f, seconds, mustCross: true);
-        problems += DitchScene(map, pl, hostAt, "walker", 9f, 3f, 4f, seconds, mustCross: false);
-        problems += PitScene(map, pl, hostAt, seconds);
+        var hostAt = FlatSpot(pl);
+        Line($"earthworks: the host at {hostAt.X:F0}, {hostAt.Y:F0}, {hostAt.Z:F0}");
+        problems += DitchScene(map, pl, hostAt, "walker", 10f, 3f, 6f, seconds, mustCross: false, slump: true);
+        problems += DitchScene(map, pl, hostAt, "climber", 10f, 3f, 6f, seconds, mustCross: true, slump: true);
+        var slump = DiggingTable.Current.SlumpOn;
+        try
+        {
+            DiggingTable.Current.SlumpOn = false; // (sides that hold, as stone does: a narrow trench in dirt slumps into a wide shallow one a walker walks)
+            problems += DitchScene(map, pl, hostAt, "pouncer", 9f, 3f, 4f, seconds, mustCross: true, slump: false);
+            problems += DitchScene(map, pl, hostAt, "walker", 9f, 3f, 4f, seconds, mustCross: false, slump: false);
+            problems += PitScene(map, pl, hostAt, seconds);
+        }
+        finally
+        {
+            DiggingTable.Current.SlumpOn = slump;
+        }
         problems += BuryScene(map, pl, hostAt);
         return problems;
+    }
+
+    /// <summary>The flattest dry ground near 30, 60 (its heights within 30 m of it, sampled): the scenes need a walk round the ditch, not a hillside.</summary>
+    private static Vector3 FlatSpot(Planetoid pl)
+    {
+        var best = GroundAt(pl, DirOf(30, 60) * (float)pl.Radius);
+        var bestSpread = float.MaxValue;
+        for (var la = 26f; la <= 34f; la += 0.25f)
+            for (var lo = 56f; lo <= 64f; lo += 0.25f)
+            {
+                var c = GroundAt(pl, DirOf(la, lo) * (float)pl.Radius);
+                if (pl.WaterDepth(c) >= 0)
+                    continue;
+                GravityFrames.Frame(c, out var right, out var up, out var north);
+                float lowH = 0, highH = 0;
+                for (var k = 0; k < 16 && highH - lowH < bestSpread; k++)
+                {
+                    var a = MathF.PI * k / 8;
+                    for (var r = 10f; r <= 30f; r += 10f)
+                    {
+                        var g = GroundAt(pl, c - pl.Center + right * (MathF.Cos(a) * r) + north * (MathF.Sin(a) * r));
+                        var h = Vector3.Dot(g - c, up);
+                        lowH = MathF.Min(lowH, h);
+                        highH = MathF.Max(highH, h);
+                        if (pl.WaterDepth(g) >= 0)
+                            highH = float.MaxValue;
+                    }
+                }
+                if (highH - lowH < bestSpread)
+                {
+                    bestSpread = highH - lowH;
+                    best = c;
+                }
+            }
+        return best;
     }
 
     /// <summary>A ring of bench cuts <paramref name="width"/> m wide and <paramref name="depth"/> deep, <paramref name="r"/> m round <paramref name="centre"/>. Returns the ops that changed the ground.</summary>
@@ -36,15 +81,23 @@ public static partial class SelfTest
         GravityFrames.Frame(centre, out var right, out var up, out var north);
         var n = Math.Max(8, (int)MathF.Ceiling(MathF.PI * 2 * r / 4f));
         var ops = 0;
+        var ground = new Vector3[n];
+        for (var k = 0; k < n; k++)
+        {
+            var a = MathF.PI * 2 * k / n;
+            ground[k] = pl.GroundUnder(centre + right * (MathF.Cos(a) * r) + north * (MathF.Sin(a) * r) + up * 20f);
+        }
         for (var k = 0; k < n; k++)
         {
             float a0 = MathF.PI * 2 * (k - 0.2f) / n, a1 = MathF.PI * 2 * (k + 1.2f) / n; // (overlapping: no step left at a join)
-            var g0 = pl.GroundUnder(centre + right * (MathF.Cos(a0) * r) + north * (MathF.Sin(a0) * r) + up * 20f);
-            var g1 = pl.GroundUnder(centre + right * (MathF.Cos(a1) * r) + north * (MathF.Sin(a1) * r) + up * 20f);
+            Vector3 g0 = ground[k], g1 = ground[(k + 1) % n]; // (the ground as it was: a cut's ends overlap its neighbours')
+            g0 = centre + right * (MathF.Cos(a0) * r) + north * (MathF.Sin(a0) * r) + up * Vector3.Dot(g0 - centre, up);
+            g1 = centre + right * (MathF.Cos(a1) * r) + north * (MathF.Sin(a1) * r) + up * Vector3.Dot(g1 - centre, up);
             var floor = MathF.Min(Vector3.Dot(g0 - centre, up), Vector3.Dot(g1 - centre, up)) - depth;
             var at = g0 + up * (floor - Vector3.Dot(g0 - centre, up));
             var to = g1 + up * (MathF.Max(Vector3.Dot(g0 - centre, up), Vector3.Dot(g1 - centre, up)) + 3f - Vector3.Dot(g1 - centre, up));
-            if (g.Dig(new DigOp(DigKind.BenchCut, at, width * 0.5f, To: to)) > 0)
+            var got = g.Dig(new DigOp(DigKind.BenchCut, at, width * 0.5f, To: to));
+            if (got > 0)
                 ops++;
         }
         return ops;
@@ -59,7 +112,7 @@ public static partial class SelfTest
         return MathF.Sqrt(x * x + y * y);
     }
 
-    private static int DitchScene(Map map, Planetoid pl, Vector3 hostAt, string type, float r, float width, float depth, double seconds, bool mustCross)
+    private static int DitchScene(Map map, Planetoid pl, Vector3 hostAt, string type, float r, float width, float depth, double seconds, bool mustCross, bool slump)
     {
         var now = 0.0;
         if (PlanetGame(map, ref now, hostAt) is not var (g, me))
@@ -89,7 +142,7 @@ public static partial class SelfTest
                 if (d < inside && inAt < 0)
                     inAt = now - t0;
             });
-            Line($"{type} vs a ditch {width:F0} m wide, {depth:F0} m deep, {r:F0} m round the host ({ops} cuts): came within {nearest:F1} m (inside is under {inside:F1}), lowest {lowest:F1} m; "
+            Line($"{type} vs a ditch {width:F0} m wide, {depth:F0} m deep, {r:F0} m round the host ({ops} cuts, {(slump ? $"its dirt slumping: {g.SlumpMoves} moves" : "sides held")}): came within {nearest:F1} m (inside is under {inside:F1}), lowest {lowest:F1} m; "
                 + $"{(inAt >= 0 ? $"inside after {inAt:F1} s" : "never inside")}; holds {g.ZEdgeHolds}, leaps over a gap {g.ZGapLeaps}, climbs asked {g.ZFieldClimbs}, climbs {g.ZFreeClimbs}, fields patched {g.ZFlow.DugPatches}");
             if (mustCross && inAt < 0)
             {
