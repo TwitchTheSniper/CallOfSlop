@@ -107,14 +107,14 @@ public sealed partial class Game
     /// <summary>The most builds of a blueprint one send may ask for.</summary>
     public const int PlanMost = 20;
 
-    /// <summary>Server: null when player <paramref name="p"/> stands at a whole Planner Console or Weapon Designer Console (<paramref name="body"/>, <paramref name="part"/>), else why not.</summary>
+    /// <summary>Server: null when player <paramref name="p"/> stands at a whole Planner Console, Weapon Designer Console or Reactor Designer Console (<paramref name="body"/>, <paramref name="part"/>), else why not.</summary>
     private string? PlannerAt(Player p, ushort body, ushort part)
     {
         if (Constructs.Get(body) is not { } at || part >= at.PartCount)
             return "the console is gone";
         var d = at.DefOf(part);
-        if (!PlannerNet.IsPlanner(d) && !d.IsWeaponDesignerConsole)
-            return "that is sent from a Planner Console or a Weapon Designer Console";
+        if (!PlannerNet.IsPlanner(d) && !d.IsWeaponDesignerConsole && !d.IsReactorDesignerConsole)
+            return "that is sent from a Planner Console, a Weapon Designer Console or a Reactor Designer Console";
         if (at.Parts[part].Broken)
             return $"the {d.Name} is wrecked";
         ref var cp = ref at.Parts[part];
