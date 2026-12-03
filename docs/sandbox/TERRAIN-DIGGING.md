@@ -393,8 +393,8 @@ end on the wire and in a save (`GroundShape.HasTo`; `GroundShape.IsRound` is a b
 
 - A whole wheel (a Bucket Wheel, or Rim Arcs that make all four quarters) moved within about 37 degrees of along its axle since its last cut
   (`SlewShare`) cuts a slice. Crowded or lowered in its own plane, a wheel short of a whole, or one past 40 m cuts the bench box as before.
-- Inside a guarded pit plan, where the plan would cut the slice's bench box back, it lays the trimmed box instead, so a wheel still stops at
-  the plan's floor and walls.
+- Within reach of a guarded pit plan (`PitPlans.Guarded`: the disc could pass the box the plan checks), it lays the bench box kept to the
+  plan instead, so a wheel still stops at the plan's floor and walls.
 - `--wheel-check` counts the round slices and reads the floor across the last one against the rim's arc: on 2026-12-03 the stock 6 m wheel
   read 0.34 m up 1.3 m either side of 0.02 m under its centre (the arc: 0.32 m), the 12 m Rim Arc wheel 0.65 / 0.01 / 0.65 (0.63), a 22 m
   wheel 1.10 / 0.00 / 1.15 (1.15), on the Proving Ground and on Tangle alike.

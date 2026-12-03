@@ -822,7 +822,7 @@ public static partial class ConstructCutters
         var op = new DigOp(DigKind.BenchCut, a, half, To: b + up * height).Quantised;
         var asked = op;
         var kept = world.PitPlans.KeepBench(ref op); // (a guarded pit plan's walls and floor: false, nothing of it may be cut; PitPlans.cs)
-        var round = wheel.Kind == DigKind.WheelCut && kept && op == asked; // (a wheel's slice where no plan cuts its box back; kept to a plan, the box)
+        var round = wheel.Kind == DigKind.WheelCut && kept && op == asked && !world.PitPlans.Guarded(wheel); // (a wheel's slice clear of every guarded plan; near one, the box kept to it)
         if (round)
             op = wheel.Quantised;
         var (oa, ob) = kept && op != asked && !round ? (op.At, PitPlan.AtHeight(op.To, PitPlan.HeightOf(op.At))) : (a, b); // (kept to the plan: the ore is looked for in what is cut)
@@ -997,10 +997,13 @@ public static partial class ConstructCutters
         {
             // (what one lump didn't take is set down beside it as one bundle, not lost: a bucket ladder's mixed load with no belt or chute
             // that takes its kind, terrain brief Q)
+            // (a mixed bin: each kind its own bundle, as Withdraw brings the next kind up)
             var at = from + down * 0.2f;
-            var load = Math.Min(st.Amount, ushort.MaxValue);
-            if (world.SpillBundle(st.Material, load, at, c.PointVel(at)))
+            for (var kind = 0; kind < 8 && st.Amount > 0; kind++)
             {
+                var load = Math.Min(st.Amount, ushort.MaxValue);
+                if (!world.SpillBundle(st.Material, load, at, c.PointVel(at)))
+                    break;
                 if (world.LastSpilled is { } spilt)
                     spilt.Origin = $"set down by body {c.Id}'s {c.DefOf(part).Name} (part {part}): another material waits behind it";
                 world.Withdraw(c, part, load);
