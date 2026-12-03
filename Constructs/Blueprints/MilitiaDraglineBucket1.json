@@ -1,0 +1,11 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Militia Dragline Bucket 1",
+  "group": "Militia",
+  "description": "A dragline's bucket: its hoist eye on top, its drag eye on the left chain. A Militia Dragline's drums couple to it.",
+  "steps": [
+    {"part": "Dragline Bucket", "paint": "#26282a"},
+    {"part": "Tow Eye", "on": 0, "socket": "hoist", "by": "bottom", "spin": 1},
+    {"part": "Tow Eye", "on": 0, "socket": "dragL", "by": "+x"}
+  ]
+}

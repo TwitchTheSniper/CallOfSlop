@@ -161,11 +161,14 @@ public static class DigRigCheck
                 Tick(1);
                 return Vector3.Dot(c.WorldCom - p0, f);
             }
-            var moved = Drive(Buttons.Forward, 4);
-            Console.WriteLine($"  W held 4 s: {moved:0.0} m forward, tilt {Tilt():0.0} deg");
-            Say(moved > 2, $"W drives it forward ({moved:0.0} m in 4 s)");
-            var back = Drive(Buttons.Back, 2);
-            Say(back < -0.5f, $"S drives it back ({-back:0.0} m in 2 s)");
+            if (gen.Checks?.Towed != true) // (a dragline walks on its levers: below)
+            {
+                var moved = Drive(Buttons.Forward, 4);
+                Console.WriteLine($"  W held 4 s: {moved:0.0} m forward, tilt {Tilt():0.0} deg");
+                Say(moved > 2, $"W drives it forward ({moved:0.0} m in 4 s)");
+                var back = Drive(Buttons.Back, 2);
+                Say(back < -0.5f, $"S drives it back ({-back:0.0} m in 2 s)");
+            }
             var ops0 = server.DigOps;
             switch (gen is VehicleShape vs ? vs.Shape : name)
             {
@@ -269,6 +272,98 @@ public static class DigRigCheck
                     var piled = w.StoreOf(padBody, pad) is { } ps && ps.Material == iron ? ps.Amount : 0;
                     Say(piled > 0, $"the belt carried the hopper's ore to the head and it piled on the pad: {piled} of {fed} iron ore");
                     Say(MathF.Abs(Deg(ring) - h0) > 3, $"E slewed the boom ({Deg(ring) - h0:0} deg)");
+                    break;
+                }
+                case "Dragline":
+                {
+                    // Its levers: 0 hoist, 1 drag, 2 slew, 3 walk (value 0.5 stops each; 1 reels in, turns right, walks forward).
+                    var table = Part("Turntable 3x3 Medium");
+                    var hoistDrum = Part("Hoist Drum");
+                    var dragDrum = Part("Hoist Drum", 1);
+                    Construct? bucket = null;
+                    var ropes = 0;
+                    for (var k = 0; k < w.CouplingCount; k++)
+                        if (w.Couplings[k].BodyA == c.Id && w.Get(w.Couplings[k].BodyB) is { } b)
+                        {
+                            bucket = b;
+                            ropes++;
+                        }
+                    Say(bucket != null && ropes == 2, $"its bucket spawned on both ropes ({ropes} coupled)");
+                    if (bucket == null)
+                        break;
+                    var scoop = Enumerable.Range(0, bucket.PartCount).First(i => bucket.DefOf(i).Name == "Dragline Bucket");
+                    float Height() => Vector3.Dot(bucket.WorldCom - Ground(bucket.WorldCom), UpAt(bucket.WorldCom));
+                    float Reach() => Vector3.Dot(bucket.WorldCom - c.WorldCom, Fwd());
+                    string Ropes()
+                    {
+                        var r = "";
+                        for (var k = 0; k < w.CouplingCount; k++)
+                            if (w.Couplings[k].BodyA == c.Id)
+                                r += $" {(w.Couplings[k].PartA == hoistDrum ? "hoist" : "drag")} {w.Couplings[k].Length:0.0} m";
+                        return r;
+                    }
+                    Console.WriteLine($"  as built: bucket {Reach():0.0} m out, {Height():0.0} m up; ropes{Ropes()}");
+                    void Run(string what, int lever, float value, float seconds)
+                    {
+                        Lever(lever, value);
+                        Tick(seconds);
+                        Lever(lever, 0.5f);
+                        Tick(1);
+                        c.WorldFrame(c.Parts[Part(Generators.Dragline.Tub)].Seg, out var tq, out _);
+                        var tubTilt = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Transform(Vector3.UnitY, tq), UpAt(c.WorldCom)), -1, 1)) * 180 / MathF.PI;
+                        Console.WriteLine($"  {what}: bucket {Reach():0.0} m out, {Height():0.0} m up, {What(bucket, scoop)}; ropes{Ropes()}; tilt {Tilt():0.0} deg (the Tub {tubTilt:0.0}), house {Deg(table):0} deg");
+                    }
+                    var p0 = c.WorldCom;
+                    var f = Fwd();
+                    float PadUp(int i)
+                    {
+                        c.WorldFrame(c.Parts[i].Seg, out var q, out var t);
+                        var pad = t + Vector3.Transform(c.Parts[i].Pos + Rot24.Apply(c.Parts[i].Rot, new Vector3(0, c.DefOf(i).BoundsMin.Y, 0)), q);
+                        return Vector3.Dot(pad - Ground(pad), UpAt(pad));
+                    }
+                    void Hold(string what, int lever, float value, int seconds)
+                    {
+                        Lever(lever, value);
+                        for (var k = 0; k < seconds; k++)
+                        {
+                            Tick(1);
+                            Console.WriteLine($"    {what} {k + 1} s: house {Deg(table):0} deg, bucket {Reach():0.0} m out, {Height():0.0} m up, tilt {Tilt():0.0} deg; walked {Vector3.Dot(c.WorldCom - p0, f):0.00} m (step {c.ShoeClock:0.00}), pads {string.Join(" ", All(d => d.Rig?.Kind == RigKind.Shoe).Select(PadUp).Select(h => h.ToString("0.00")))} m up");
+                        }
+                        Lever(lever, 0.5f);
+                        Tick(1);
+                    }
+                    // Slew right and back with the bucket hung as built, set it down and walk a step cycle.
+                    var s0 = Deg(table);
+                    Hold("slew right", 2, 1, 4);
+                    var slewed = Deg(table) - s0;
+                    Hold("slew left", 2, 0, 4);
+                    Say(MathF.Abs(slewed) > 10, $"the slew lever turns the house ({slewed:0} deg in 4 s, back to {Deg(table) - s0:0})");
+                    // A dragline walks with its bucket on the ground: a hung one's weight on the boom's point presses the Tub's rim down as the shoes lift it.
+                    Lever(0, 0);
+                    Lever(1, 0);
+                    Tick(4);
+                    Lever(0, 0.5f);
+                    Lever(1, 0.5f);
+                    Tick(2);
+                    Console.WriteLine($"  the bucket set down (hoist and drag paid out 4 s): bucket {Reach():0.0} m out, {Height():0.0} m up; ropes{Ropes()}");
+                    p0 = c.WorldCom;
+                    f = Fwd();
+                    Console.WriteLine($"    the ground under it falls {Vector3.Dot(Ground(c.WorldCom - f * 3) - Ground(c.WorldCom + f * 3), UpAt(c.WorldCom)):0.00} m over 6 m forward");
+                    Hold("walk", 3, 1, 14);
+                    var walked = Vector3.Dot(c.WorldCom - p0, f);
+                    Say(walked > 0.4f, $"the walk lever walks it forward ({walked:0.0} m in 14 s)");
+                    // A cast: the bucket (on the ground out under the sheave since the walk) dragged in through the ground, then hoisted.
+                    var r0 = Reach();
+                    var dig0 = server.DigOps;
+                    Hold("drag in", 1, 1, 8);
+                    var dragged = r0 - Reach();
+                    Say(dragged > 1, $"the drag lever pulls the bucket in ({dragged:0.0} m; {server.DigOps - dig0} dig ops)");
+                    var h1 = Height();
+                    Lever(1, 0); // (the drag eased as the hoist lifts, as a driver does)
+                    Run("hoist reeled in 4 s, the drag eased", 0, 1, 4);
+                    Lever(1, 0.5f);
+                    Say(Height() > h1 + 0.5f, $"the hoist lever lifts the bucket ({h1:0.0} to {Height():0.0} m up)");
+                    Console.WriteLine($"  the bucket holds {What(bucket, scoop)}");
                     break;
                 }
                 default:

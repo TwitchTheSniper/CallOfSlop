@@ -116,6 +116,6 @@ public static class Styles
         LootTable = "militia",
         Limits = new() { ["crookedPlates"] = 2, ["tiltDegrees"] = 1, ["thirdSeat"] = 1, ["slits"] = 0 },
         Seeds = new() { ["Ore Hauler"] = [1] }, // (the factory kit's ore loop spawns seed 1; the shape's other seeds were never committed)
-        Committed = ["Ore Hauler", "Excavator", "Trencher", "Wheel Excavator", "Stacker"], // (it ships no vehicles, but the factory kit's ore loop spawns these by name: --gen-vehicles compares them)
+        Committed = ["Ore Hauler", "Excavator", "Trencher", "Wheel Excavator", "Stacker", "Dragline", "Dragline Bucket"], // (it ships no vehicles, but the factory kit's ore loop spawns these by name: --gen-vehicles compares them)
     };
 }
