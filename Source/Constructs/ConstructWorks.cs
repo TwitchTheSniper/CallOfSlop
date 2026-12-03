@@ -775,7 +775,7 @@ public static class ConstructWorks
     /// Flat damage an engine train's Armour Collars take off a hit on part <paramref name="part"/>: each working one in its train gives
     /// ShipWorks.CollarArmour to its bell and every piece of its hot zone (0 for anything else). A hit's path: cheap for a part outside the works.
     /// </summary>
-    public static float ArmourOf(Construct c, int part) => c.Parts[part].D.Armour + TrainArmour(c, part); // (what every hit, blast and round reads)
+    public static float ArmourOf(Construct c, int part) => c.Parts[part].D.Armour + TrainArmour(c, part) + ConstructReactor.CoreArmour(c, part); // (what every hit, blast and round reads; a reactor's Core Armour bands too)
 
     public static float TrainArmour(Construct c, int part)
     {

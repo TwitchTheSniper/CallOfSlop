@@ -183,6 +183,8 @@ public static class ConstructModules
             return 0; // (a Router's Data out: a link to a display, no value)
         if (p.D.TrainFn == TrainFunction.Sensor)
             return ConstructWorks.SensorPort(c, part, port); // (an engine's Sensor Ring: health and heat)
+        if (p.D.ReactorKind == ReactorPiece.Sensor)
+            return ConstructReactor.SensorPort(c, part, port); // (a Reactor Sensor Ring: health and state)
         if (p.D.WidePorts)
             return LogicBlocks.OutPort(c, part, port); // (a Data Bus's breakout)
         if (p.D.Lifter != null)

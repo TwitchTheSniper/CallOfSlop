@@ -21,7 +21,11 @@ public static class ReactorCheck
     private enum Rads { Near, None, Wings, Far }
 
     /// <summary>A case: its stacks, its steam pipes (stack, piece) to (stack, piece), its radiators and what the rule says.</summary>
-    private sealed record Case(string Name, Stack[] Stacks, Rads Radiators, Func<CStack, Construct, float[], string?> Expect, (int S, int P, int T, int Q)[]? Steam = null, bool Drive = false);
+    private sealed record Case(string Name, Stack[] Stacks, Rads Radiators, Func<CStack, Construct, float[], string?> Expect, (int S, int P, int T, int Q)[]? Steam = null, bool Drive = false,
+        Action<Construct, int>? Tick = null, float Fuel = 1, float Draw = 1, string? Extra = null);
+
+    /// <summary>The run add-ons' cases' notes (a tick hook's findings, read by its Expect).</summary>
+    private static float _capFull;
 
     private static readonly string[] Plain = ["End Dome", "Core Segment", "Reactor Injector", "Turbine Section", "Alternator Section", "Reactor Exchanger"];
     public static int Cli(string[] args)
@@ -73,6 +77,32 @@ public static class ReactorCheck
                 (st, c, outs) => c.RadiatorArea > 0 ? $"{c.RadiatorArea:0} m2 sheds though over {ConstructShipHeat.PumpReach:0} m off" : c.HeatShare > 0.5f ? $"its heat never cut it (share {c.HeatShare:0.##})" : null),
             new("far radiators, pump", [new(["End Dome", "Core Segment", "Reactor Injector", "Turbine Section", "Alternator Section", "Coolant Pump", "Reactor Exchanger"])], Rads.Far,
                 (st, c, outs) => c.RadiatorArea <= 0 ? "its radiators shed nothing with a pump" : Full(st, core, outs)),
+            // The run add-ons. A Confinement Sleeve: 30% more heat, which a second turbine pair turns, less its 5% draw (its exchangers first: an L stack this long puts its far end past the pump's reach).
+            new("confinement sleeve", [new(["End Dome", "Core Segment", "Reactor Injector", "Confinement Sleeve", "Reactor Exchanger", "Reactor Exchanger", "Turbine Section", "Alternator Section", "Turbine Section", "Alternator Section"])], Rads.Near,
+                (st, c, outs) => MathF.Abs(st.Make - 1.3f * core) > 0.01f * core ? $"makes {st.Make:0.##} MW, not {1.3f * core:0.##}" : Full(st, 1.3f * core * (1 - ConstructReactor.SleeveDraw), outs)),
+            // A Governor at Economy: 80% of its output, 70% of the fuel for the output it would give.
+            new("governor at economy", [new(["End Dome", "Core Segment", "Reactor Injector", "Governor", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => outs[^1] < 0.79f * core * 1000 || outs[^1] > 0.81f * core * 1000 ? $"gives {outs[^1] / 1000:0.##} MW, not {0.8f * core:0.##}" : null,
+                Tick: (c, t) => { if (t == 0) Governor(c, -100); }, Fuel: 0.7f / 0.8f),
+            // ...at Power: 110% at 130%.
+            new("governor at power", [new(["End Dome", "Core Segment", "Reactor Injector", "Governor", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => outs[^1] < 1.09f * core * 1000 || outs[^1] > 1.11f * core * 1000 ? $"gives {outs[^1] / 1000:0.##} MW, not {1.1f * core:0.##}" : null,
+                Tick: (c, t) => { if (t == 0) Governor(c, 100); }, Fuel: 1.3f / 1.1f, Draw: 1.2f),
+            // A Surge Ring held on from 10 s: 125% for 20 s, then 90% while it recovers (a 40 s run).
+            new("surge ring", [new(["End Dome", "Core Segment", "Reactor Injector", "Surge Ring", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => outs[19] < 1.2f * core * 1000 ? $"gives {outs[19] / 1000:0.##} MW surging, not {1.25f * core:0.##}" : outs[^1] > 0.91f * core * 1000 || outs[^1] < 0.85f * core * 1000 ? $"gives {outs[^1] / 1000:0.##} MW spent, not {0.9f * core:0.##}" : !st.SurgeSpent && !c.Stacks[0].SurgeSpent ? "never spent" : null,
+                Tick: (c, t) => Surge(c, t >= 10 * World.TickRate), Fuel: 0, Draw: 1.3f),
+            // A Heat Sink: 90 s of its rating more in the loop's store.
+            new("heat sink", [new(["End Dome", "Core Segment", "Reactor Injector", "Heat Sink", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => c.HeatCap < st.Sink * ConstructReactor.HeatSinkSeconds || st.Sink < 0.99f * core ? $"store {c.HeatCap:0} MJ, sink {st.Sink:0.##} MW" : Full(st, core, outs)),
+            // A Core Fuel Buffer: its fuel cut at 10 s, it runs on 15 s and goes out.
+            new("core fuel buffer", [new(["End Dome", "Core Segment", "Reactor Injector", "Core Fuel Buffer", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => outs[20] < 0.95f * core * 1000 ? $"gives {outs[20] / 1000:0.##} MW 10 s after its fuel was cut" : outs[^1] > 0 ? $"still gives {outs[^1] / 1000:0.##} MW 20 s after" : null,
+                Tick: (c, t) => { if (t >= 10 * World.TickRate) c.UseFuel(c.FuelLeft); }, Fuel: 0),
+            // A Capacitor Tap: the circuit asks half; the tap fills an emptied Capacitor Bank S (400 kW refill) with the rest, well before its own refill would (the turbine spools 8 s first).
+            new("capacitor tap", [new(["End Dome", "Core Segment", "Reactor Injector", "Capacitor Tap", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => _capFull <= 0 || _capFull > 0.85f * c.CapCapacity / 400 ? $"its bank filled at {_capFull:0.#} s (its own refill alone takes {c.CapCapacity / 400:0.#} s)" : null,
+                Tick: (c, t) => { if (t == 0) (c.Cap, _capFull) = (0, 0); else if (_capFull <= 0 && c.CapCapacity > 0 && c.Cap >= 0.95f * c.CapCapacity) { _capFull = t / (float)World.TickRate; Console.WriteLine($"  its bank full at {_capFull:0.0} s"); } }, Fuel: 0, Draw: 0.5f, Extra: "Capacitor Bank S"),
             // F, hot tap: half the core's heat piped to a drive's chamber (an XS train stood on the slab), the rest turned.
             new("hot tap", [new(["End Dome", "Core Segment", "Reactor Injector", "Hot Tap", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
                 (st, c, outs) => HotTap(st, c, outs, core), Drive: true),
@@ -113,9 +143,10 @@ public static class ReactorCheck
             var fuel0 = c.FuelLeft;
             double worst = 0;
             using (place.In())
-                for (var t = 0; t < seconds * World.TickRate; t++)
+                for (var t = 0; t < (k.Tick != null ? Math.Max(seconds, 40) : seconds) * World.TickRate; t++)
                 {
-                    c.MotorWork = st.Rated * 1000 * 1000 * ConstructPower.MotorEfficiency; // (a stand-in draw of the stack's rating, as GensetRun's)
+                    k.Tick?.Invoke(c, t);
+                    c.MotorWork = k.Draw * st.Rated * 1000 * 1000 * ConstructPower.MotorEfficiency; // (a stand-in draw of the stack's rating, as GensetRun's)
                     var c0 = SelfTest.ThreadCpu.NowMs();
                     var j0 = System.Runtime.JitInfo.GetCompilationTime(true);
                     w.Step(q, World.TickDt);
@@ -133,9 +164,9 @@ public static class ReactorCheck
             Console.WriteLine($"  look: {ConstructReactor.Look(c, c.Stacks[0].First)}");
             var fault = outs.Count == 0 ? "no samples" : k.Expect(c.Stacks[0], c, outs.ToArray());
             Say(fault == null, fault ?? "as the rule says");
-            if (st.Rated > 0 && st.Fed && burnt > 0)
+            if (st.Rated > 0 && st.Fed && burnt > 0 && k.Fuel > 0)
             {
-                var want = ConstructReactor.FuelPerMw * made;
+                var want = ConstructReactor.FuelPerMw * made * k.Fuel;
                 Say(MathF.Abs(burnt - want) <= 0.05f * want + 0.01f, string.Create(ci, $"fuel {burnt:0.###} l against {want:0.###} l by the rule"));
             }
             // A joined client's copy: its stacks are built from the parts alone.
@@ -179,9 +210,11 @@ public static class ReactorCheck
         }
         var d = size switch { "M" => 1.5f, "L" => 2.4f, _ => 1.0f };
         var core = ConstructReactor.CoreMwPerM3 * d * d * d;
-        string[] Stack(bool valve, bool collar)
+        string[] Stack(bool valve, bool collar, string? extra)
         {
             var l = new List<string> { "End Dome", "Core Segment", "Reactor Injector" };
+            if (extra != null)
+                l.Add(extra);
             if (valve)
                 l.Add("Scram Valve");
             if (collar)
@@ -189,7 +222,7 @@ public static class ReactorCheck
             l.AddRange(["Turbine Section", "Alternator Section", "Reactor Exchanger"]);
             return l.ToArray();
         }
-        (string Name, bool Valve, bool Collar, Action<Run> Do)[] cases =
+        (string Name, bool Valve, bool Collar, Action<Run> Do, string? Extra)[] cases =
         [
             ("valve: hurt to 50%, mended", true, false, r =>
             {
@@ -203,9 +236,11 @@ public static class ReactorCheck
                 r.Say(r.State == ReactorState.Run, $"mended: may light {ConstructReactor.RelightValve:0} s on ({r.State})");
                 r.Go(12);
                 r.Say(r.Out > 0.9f * r.Rated, $"relit: gives {r.Out / 1000:0.##} of {r.Rated / 1000:0.##} MW");
-            }),
+            }, null),
             ("no valve: hurt to 50%, mended at once: a cold start", false, false, r =>
             {
+                r.Load = 0; // (the ship sheds its load: the stack fills its batteries, which then keep the cold start's charge)
+                r.Go(5);
                 r.Hit(0.5f);
                 r.Go(1);
                 r.Mend();
@@ -214,7 +249,32 @@ public static class ReactorCheck
                 r.Say(r.State == ReactorState.Scrammed, "not lit after the valve's 30 s");
                 r.Go(ConstructReactor.ColdStart - ConstructReactor.RelightValve);
                 r.Say(r.State == ReactorState.Run, $"may light after the {ConstructReactor.ColdStart:0} s cold start ({r.State})");
-            }),
+            }, null),
+            ("no valve, load kept on: the batteries go flat and the cold start lights slowly", false, false, r =>
+            {
+                r.Hit(0.5f);
+                r.Go(1);
+                r.Mend();
+                r.Go(ConstructReactor.ColdStart + 2);
+                r.Say(r.State == ReactorState.Scrammed && r.S.NoCharge, $"waits for charge ({r.State}, no charge {r.S.NoCharge}; {r.Events})");
+                r.Say(ConstructReactor.StateLine(r.S, false)?.Contains("Start Cell") == true, $"says so: {ConstructReactor.StateLine(r.S, false)}");
+                r.Go(ConstructReactor.FlatStart);
+                r.Say(r.State == ReactorState.Run, $"lights slowly {ConstructReactor.FlatStart:0} s on ({r.State})");
+            }, null),
+            ("...with a Start Cell: it lights with no charge, once", false, false, r =>
+            {
+                r.Hit(0.5f);
+                r.Go(1);
+                r.Mend();
+                r.Go(ConstructReactor.ColdStart + 2);
+                r.Say(r.State == ReactorState.Run && r.S.CellWait > 0, $"lit by its Start Cell ({r.State}, recharges in {r.S.CellWait:0} s)");
+                r.Go(12);
+                r.Say(r.Out > 0.9f * r.Rated, $"relit: gives {r.Out / 1000:0.##} of {r.Rated / 1000:0.##} MW");
+            }, "Start Cell"),
+            ("Core Armour: 15 off a hit on its core", false, false, r =>
+            {
+                r.Say(MathF.Abs(r.CoreArmour - ConstructReactor.CoreArmourEach) < 0.01f, $"its core's armour {r.CoreArmour:0.#} over its own");
+            }, "Core Armour"),
             ("forced, no valve: runs hurt, goes critical, bursts", false, true, r =>
             {
                 r.Force(true);
@@ -227,14 +287,14 @@ public static class ReactorCheck
                 r.Client();
                 r.Go(ConstructReactor.AlarmSeconds + 1);
                 r.Say(r.Burst && !r.Lit, $"burst after its alarm ({r.Events})");
-            }),
+            }, null),
             ("forced with a valve: the valve trips", true, true, r =>
             {
                 r.Force(true);
                 r.Hit(0.2f);
                 r.Go(ConstructReactor.AlarmSeconds + 2);
                 r.Say(!r.Burst && r.State == ReactorState.Scrammed, $"scrammed, no burst ({r.State}; {r.Events})");
-            }),
+            }, null),
             ("forced, the Force taken off mid-alarm", false, true, r =>
             {
                 r.Force(true);
@@ -244,13 +304,13 @@ public static class ReactorCheck
                 r.Force(false);
                 r.Go(ConstructReactor.AlarmSeconds + 2);
                 r.Say(!r.Burst && r.State == ReactorState.Scrammed, $"shut down, no burst ({r.State}; {r.Events})");
-            }),
+            }, null),
             ("destroyed outright while lit", false, false, r =>
             {
                 r.Hit(0f);
                 r.Go(1);
                 r.Say(r.Burst, $"bursts at once ({r.Events})");
-            }),
+            }, null),
             ("destroyed while scrammed (cold)", true, false, r =>
             {
                 r.Hit(0.5f);
@@ -258,12 +318,12 @@ public static class ReactorCheck
                 r.Hit(0f);
                 r.Go(2);
                 r.Say(!r.Burst, $"no burst ({r.Events})");
-            }),
+            }, null),
         ];
         foreach (var k in cases)
         {
             Console.WriteLine($"{k.Name} ({size}):");
-            var bp = ConstructBuild.ParseBlueprint(Blueprint(new Case(k.Name, [new(Stack(k.Valve, k.Collar))], Rads.Near, (_, _, _) => null), size, (int)MathF.Ceiling(core / 15.5f)), "reactor check");
+            var bp = ConstructBuild.ParseBlueprint(Blueprint(new Case(k.Name, [new(Stack(k.Valve, k.Collar, k.Extra))], Rads.Near, (_, _, _) => null), size, (int)MathF.Ceiling(core / 15.5f)), "reactor check");
             if (bp == null)
             {
                 Say(false, "the blueprint reads");
@@ -309,12 +369,18 @@ public static class ReactorCheck
 
         public void Say(bool ok, string what) => say(ok, what);
 
+        /// <summary>The load's share of the stack's rating.</summary>
+        public float Load = 1;
+
+        /// <summary>The armour a hit on its core meets over the part's own.</summary>
+        public float CoreArmour => ConstructWorks.ArmourOf(c, CoreAt) - c.Parts[CoreAt].D.Armour;
+
         public void Go(float seconds)
         {
             using (place.In())
                 for (var t = 0; t < seconds * World.TickRate; t++)
                 {
-                    c.MotorWork = c.Stacks[0].Rated * 1000 * 1000 * ConstructPower.MotorEfficiency;
+                    c.MotorWork = Load * c.Stacks[0].Rated * 1000 * 1000 * ConstructPower.MotorEfficiency;
                     w.Step(_q, World.TickDt);
                 }
         }
@@ -389,6 +455,22 @@ public static class ReactorCheck
         return MathF.Abs(hi - (1 - ConstructReactor.TapSaving)) > 0.001f || lo != 1 ? $"burn share {hi:0.##} at 80%, {lo:0.##} at 40%" : null;
     }
 
+    /// <summary>Sets the case's Governor's dial (%).</summary>
+    private static void Governor(Construct c, float pct)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].D.ReactorKind == ReactorPiece.Governor)
+                ConstructConfig.Put(ref c.Parts[i], c.Parts[i].D, CfgKey.Strength, pct);
+    }
+
+    /// <summary>Holds the case's Surge Ring's wire on or off (as a wired lever would, after the logic step: the body has no wires).</summary>
+    private static void Surge(Construct c, bool on)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].D.ReactorKind == ReactorPiece.Surge)
+                (c.Parts[i].InCount, c.Parts[i].In) = ((byte)(on ? 1 : 0), on ? 1f : 0f);
+    }
+
     /// <summary>MW a Hull Radiator sheds on the check's ground, in full air (twice its 7.75 in space).</summary>
     private const float RadiatorMw = 15.5f;
 
@@ -445,6 +527,8 @@ public static class ReactorCheck
         steps.Add("{\"part\": \"Fuel Tank\", \"on\": 1, \"socket\": \"t35\", \"by\": \"-y\"}");
         var tank = steps.Count - 1;
         steps.Add("{\"part\": \"Ship Battery S\", \"on\": 1, \"socket\": \"t61\", \"by\": \"bottom\"}"); // (a circuit: a body with no battery is never on)
+        if (k.Extra != null)
+            steps.Add($"{{\"part\": \"{k.Extra}\", \"on\": 1, \"socket\": \"t55\", \"by\": \"deck\"}}");
         if (k.Radiators == Rads.Wings)
             for (var i = 0; i < Math.Min(2, radiators); i++)
                 steps.Add($"{{\"part\": \"Hull Radiator\", \"on\": {exchanger}, \"socket\": \"{(i == 0 ? "right" : "left")}\", \"by\": \"bottom\"}}");

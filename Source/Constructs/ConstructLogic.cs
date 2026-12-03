@@ -196,6 +196,11 @@ public static class ConstructLogic
                 if (d.TrainFn == TrainFunction.Sensor)
                     p.Out1 = ConstructWorks.SensorPort(c, i, 1);
             }
+            else if (d.ReactorKind == ReactorPiece.Sensor)
+            {
+                next = ConstructReactor.SensorPort(c, i, 0); // (level; heat on its second output, health and state read as wired: ConstructModules.Output)
+                p.Out1 = ConstructReactor.SensorPort(c, i, 1);
+            }
             else if (d.Rig is { Kind: RigKind.Grab })
                 next = ConstructRigs.GrabOut(world, c, i, ref p, high[i] > 0); // (shut 1, open -1: changes over each time it is set down; a high wire holds it open)
             else if (d.Rig is { Kind: RigKind.Shoe })
@@ -514,7 +519,7 @@ public static class ConstructLogic
         for (var i = 0; i < c.PartCount; i++)
         {
             ref var p = ref c.Parts[i];
-            if (p.Out != p.OutNext && !p.D.Logic.IsReadout() && p.D.TrainFn is not (TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector))
+            if (p.Out != p.OutNext && !p.D.Logic.IsReadout() && p.D.TrainFn is not (TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector) && p.D.ReactorKind != ReactorPiece.Sensor)
                 changed = true; // (a gauge's dial moving doesn't wake the body: a battery bank charging kept a 1 km ship's physics awake for minutes; what reads it wakes it by its own change)
             p.Out = p.OutNext;
             p.Keys = 0;
