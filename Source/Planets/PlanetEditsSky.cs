@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// of a shaft, 0 a few metres into a tunnel. Samples are kept per metre of column and of height until the ground changes, so a face's many
 /// vertices, and the blocks made in one frame, cost one answer; a point open straight up within 2.5 m of the top takes the sky at once.
 /// <para>
-/// A dig only redoes the blocks it changed: opening a shaft over an old tunnel lights that tunnel's blocks when their own
+/// Samples outlive a change by up to half a second while the ground keeps changing (a machine digging every tick). A dig only redoes the blocks it changed: opening a shaft over an old tunnel lights that tunnel's blocks when their own
 /// ground next changes, not at once (a known limit).
 /// </para>
 /// </summary>
@@ -68,9 +68,21 @@ public sealed partial class PlanetEdits
     {
         if (_skyVersion == Version)
             return;
+        // A machine digging every tick changes the ground every frame: the samples are kept for up to SkyKeep seconds of changes, so
+        // its block isn't worked out cold each frame. The block being dug is made again every tick anyway, so a sample a dig made
+        // stale is put right within that time.
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_skyVersion >= 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_skyCleared, now).TotalSeconds < SkyKeep)
+            return;
         _skyVersion = Version;
+        _skyCleared = now;
         _sky.Clear();
     }
+
+    /// <summary>How long (s) sky samples are kept while the ground keeps changing.</summary>
+    private const double SkyKeep = 0.5;
+
+    private long _skyCleared;
 
     /// <summary>The share of the sky (0-1) that reaches dug ground at world point <paramref name="p"/> facing <paramref name="n"/>.</summary>
     public float SkyAt(Vector3 p, Vector3 n)
