@@ -19,7 +19,7 @@ public static partial class DesignParts
             var p = d.Pieces[pi];
             if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is null || DesignSwitchPieces.Is(p.Kind))
                 continue; // (a light switch is its room's: DesignParts.Switches.cs)
-            var one = DesignScene.PieceMesh(d, p, copies: false, shut: true); // (its doors shut, each leaf its own element: DesignParts.Doors.cs)
+            var one = DesignScene.PieceMesh(d, p, copies: false, shut: true, blanks: false); // (its doors shut, each leaf its own element: DesignParts.Doors.cs; an empty module socket's cover drawn while empty, ConstructRender.DrawSocketBlanks)
             if (one.Tris == 0)
                 continue;
             var w0 = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);

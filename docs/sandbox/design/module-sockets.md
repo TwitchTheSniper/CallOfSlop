@@ -99,10 +99,12 @@ key, not new code.
   Opening style (`Through`) while no module is seated, a Turret Ring while nothing stands on its `top`, a Hull Mount while nothing is
   on its `out` face. It is the part file's `"blank"` (written by `SocketLook.Blank`: its lid's top middle, its way, round `r` or `w`
   by `l`, `depth`, `bolts`, `boltR`, the `socket` that hides it, or `"module"`), read into `ConstructPartDef.Blank` and drawn only:
-  no box, no collider, nothing on the wire. `ConstructRender.Sockets` draws it within `SocketRange` (the parts that have one listed
-  per body shape, allocating nothing a frame); the Ship Designer draws the same lid from the same numbers (`SocketBlank`,
-  `DesignEngines.DrawBlank`). A ship design's own module sockets carry it in their mesh while the piece names no module (a module
-  fitted later in game covers it with its plug).
+  no box, no collider, nothing on the wire. `ConstructRender.DrawSocketBlanks` draws it in the opaque pass, straight after the
+  constructs and at each part's drawn pose, within `SocketRange` (the parts that have one listed per body shape on the body,
+  allocating nothing a frame); the Ship Designer draws the same lid from the same numbers (`SocketBlank`, `DesignEngines.DrawBlank`).
+  A ship design's module sockets take the part's blank into their element (`DesignParts.ModSockFinish`, 8 mm up, where the designer
+  draws the plate's face over the skin), so in game it goes as soon as a module is fitted; the designer page bakes it into the
+  piece's mesh while the piece names no module, the game's element mesh leaves it out (`PieceMesh(..., blanks: false)`).
 
 ### 2.2 Kinds
 

@@ -46,40 +46,32 @@ public static partial class ConstructRender
     }
 
     /// <summary>
-    /// The blanking covers of empty sockets near the eye (socket visuals brief S2): once a frame, before the glass (SandboxModule's
-    /// DrawObjectives). They are solid, so they are drawn with depth writes on and blending off: a closed shape drawn without depth
-    /// writes shows whichever of its faces is drawn last, and a lid then showed its dark underside (2026-12-03). The blended pass's
-    /// state is put back as the glass leaves it (blending on, depth writes off), and only when a cover was drawn.
+    /// The blanking covers of empty sockets near the eye (socket visuals brief S2): once a frame in the opaque pass, straight after the
+    /// constructs (Program.DrawSandbox), each at its part's drawn pose (<see cref="PartDrawn"/>). Solid, so never in the blended pass: there,
+    /// with depth writes off, a closed shape shows whichever of its faces is drawn last, and a lid showed its dark underside (2026-12-03).
+    /// A design's module sockets get theirs here too (its def's blank, moved into the element's frame: DesignParts.ModSockFinish), so a
+    /// turret fitted in play takes the cover away.
     /// </summary>
     public static void DrawSocketBlanks(Renderer gfx, ConstructWorld world)
     {
         var eye = gfx.CameraPosition;
-        _blankState = false;
         foreach (var c in world.Bodies)
         {
             if (Vector3.Distance(c.WorldCom, eye) - c.Radius > SocketRange)
                 continue;
             DrawBlanks(gfx, c, eye);
-            // An empty Opening socket's middle (a design's own sockets carry it in their mesh: PieceWeapons.Covered).
+            // An empty Opening socket's middle.
             for (var si = 0; si < c.ModSockets.Length; si++)
             {
                 var s = c.ModSockets[si];
                 if (s.Stand || s.Module >= 0 || s.Style != ModStyle.Through || s.Plate >= c.PartCount || c.Parts[s.Plate].Broken)
                     continue;
-                var d = c.DefOf(s.Plate);
-                if (d.Blank is not { Socket: < 0 } blank || DesignParts.IsDesign(d) || Vector3.DistanceSquared(c.ToWorld(c.Parts[s.Plate].Pos), eye) > SocketRange * SocketRange)
+                if (c.DefOf(s.Plate).Blank is not { Socket: < 0 } blank || Vector3.DistanceSquared(c.ToWorld(c.Parts[s.Plate].Pos), eye) > SocketRange * SocketRange)
                     continue;
                 DrawBlank(gfx, c, s.Plate, blank);
             }
         }
-        if (_blankState)
-        {
-            gfx.SetBlend(true);
-            gfx.SetDepthWrite(false);
-        }
     }
-
-    private static bool _blankState; // (a cover was drawn this frame: the opaque state is on)
 
     private static void DrawSocket(Renderer gfx, Construct c, int si, in CModSocket s, Vector3 eye, Construct? held)
     {
@@ -166,21 +158,17 @@ public static partial class ConstructRender
 
     // ---- Blanking covers (socket visuals brief S2, Sean's choice 2, 2026-12-02) -------------------------------------------------
 
-    private static readonly Dictionary<Construct, (int Stamp, int[] Parts)> _blankParts = new(ReferenceEqualityComparer.Instance);
-    private const int BlankBodiesKept = 256; // (bodies whose list is kept; past it the lists are made again as bodies come near)
     private static ushort _blankDisc, _blankBolt; // the shapes the lid and its bolts are drawn with (PartShapes), made on first use
 
     /// <summary>
     /// The covers on the body's parts that have one on a plain socket (a Turret Ring's bore while nothing stands on its top, a Hull Mount's
     /// hole while nothing is on its outer face: the part's "blank", PartBlank), each drawn while that socket is unused. The parts are
-    /// listed once per shape of the body (StructStamp), so a body with none costs a lookup.
+    /// listed once per shape of the body (StructStamp) on the body itself (<see cref="Construct.BlankParts"/>), so a body with none costs a compare.
     /// </summary>
     private static void DrawBlanks(Renderer gfx, Construct c, Vector3 eye)
     {
-        if (!_blankParts.TryGetValue(c, out var e) || e.Stamp != c.StructStamp)
+        if (c.BlankStamp != c.StructStamp)
         {
-            if (_blankParts.Count >= BlankBodiesKept)
-                _blankParts.Clear();
             var n = 0;
             for (var i = 0; i < c.PartCount; i++)
                 if (c.DefOf(i).Blank is { Socket: >= 0 })
@@ -190,9 +178,9 @@ public static partial class ConstructRender
             for (var i = 0; i < c.PartCount && n < list.Length; i++)
                 if (c.DefOf(i).Blank is { Socket: >= 0 })
                     list[n++] = i;
-            _blankParts[c] = e = (c.StructStamp, list);
+            (c.BlankStamp, c.BlankParts) = (c.StructStamp, list);
         }
-        foreach (var i in e.Parts)
+        foreach (var i in c.BlankParts)
         {
             if (i >= c.PartCount || c.Parts[i].Broken || c.DefOf(i).Blank is not { Socket: >= 0 } b || c.SocketUsed(i, b.Socket))
                 continue;
@@ -205,18 +193,12 @@ public static partial class ConstructRender
     /// <summary>One cover on part <paramref name="i"/>: its lid (a 24-sided disc, or a slab) and its bolt heads, laid out as the Ship Designer lays them (SocketBlank).</summary>
     private static void DrawBlank(Renderer gfx, Construct c, int i, PartBlank b)
     {
-        if (!_blankState)
-        {
-            _blankState = true;
-            gfx.SetBlend(false);
-            gfx.SetDepthWrite(true);
-        }
         if (_blankDisc == 0)
         {
             _blankDisc = PartShapes.For(new PartBox { Shape = "cylinder", Segments = ShipDesigner.SocketBlank.Segments, Size = Vector3.One, Ends = "closed" });
             _blankBolt = PartShapes.For(new PartBox { Shape = "cylinder", Segments = 8, Size = Vector3.One, Ends = "closed" });
         }
-        Freeform.PartWorld(c, i, out var pp, out var pq);
+        PartDrawn(c, i, out var pp, out var pq); // (where the part's own boxes are drawn this frame, not the tick's pose)
         var (iu, iv, inn, sg) = ShipDesigner.SocketBlank.Axes(b.Dir);
         Vector3 U = default, V = default, N = default;
         U[iu] = 1;

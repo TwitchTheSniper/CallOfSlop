@@ -1433,6 +1433,7 @@ public static unsafe partial class Program
         ConstructRender.ShellRigs = ScenePresentation.Enabled; // (robot shells nobody wears: drawn as worn ones, below)
         GatherModulePulls(g, now); // (a module the physics gun pulls on shakes: ModulePullLook.cs)
         ConstructRender.Draw(Gfx, g.Constructs, g.TickAlpha, blendTicks: g.IsServer);
+        ConstructRender.DrawSocketBlanks(Gfx, g.Constructs); // (empty sockets' blanking covers, solid: ConstructRenderSockets.cs)
         ConstructRender.ShellRigs = false;
         var perf = Perf.Measure(PerfArea.CDrawRigs); // (the F9 window's rows under "Constructs (draw)")
         if (ConstructRender.ShellRigCount > 0)

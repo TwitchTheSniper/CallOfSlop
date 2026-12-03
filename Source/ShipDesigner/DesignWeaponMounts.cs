@@ -307,12 +307,12 @@ public static class PieceWeapons
 
     /// <summary>Draws a mount as its game part (<see cref="GamePartOf"/>), in the mount's frame (Y out of the skin, Z towards the bow), with
     /// its blanking cover when empty (<see cref="Covered"/>); false: it has none.</summary>
-    private static bool DrawGamePart(DesignMesh m, Mount k, Piece? p)
+    private static bool DrawGamePart(DesignMesh m, Mount k, Piece? p, bool blanks = true)
     {
         if (GamePartOf(k) is not { } part)
             return false;
         var (x, y, z) = PartAxes(k);
-        var cover = Covered(k, p);
+        var cover = blanks && Covered(k, p);
         if (k.Module > 0)
         {
             // The module socket: its "module" face on the skin, its plate in the hull (its own y up, out of the skin), drawn as the game draws
@@ -337,9 +337,9 @@ public static class PieceWeapons
     }
 
     /// <summary>Draws a mount: its game part, else a stand-in of the right size (no part files to hand).</summary>
-    private static void DrawMount(DesignMesh m, Mount k, Piece? p = null)
+    private static void DrawMount(DesignMesh m, Mount k, Piece? p = null, bool blanks = true)
     {
-        if (DrawGamePart(m, k, p))
+        if (DrawGamePart(m, k, p, blanks))
             return;
         var a = k.Half;
         if (k.Module > 0 && k.ModL == 0)
@@ -401,7 +401,7 @@ public static class PieceWeapons
     }
 
     /// <summary>Draws a mount in the piece's frame (Y out of the skin, Z towards the bow): <paramref name="p"/>, the piece (its module), or null for a palette picture.</summary>
-    public static void Draw(DesignMesh m, Mount k, Piece? p = null) => DrawMount(m, k, p);
+    public static void Draw(DesignMesh m, Mount k, Piece? p = null, bool blanks = true) => DrawMount(m, k, p, blanks);
 
     /// <summary>A module's reserved volume in its socket's frame: centre and half sizes (X across, Y out, Z towards the bow); a hull mount's
     /// or a turret ring's own part under the skin (its base, a ring's trunk, coupling and feed stub: the game builds the whole part, which

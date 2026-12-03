@@ -1841,8 +1841,8 @@ public static partial class DesignScene
         return k.ToString();
     }
 
-    /// <summary>A piece's mesh in the ship's frame (what the scene sends for it); <paramref name="copies"/> false leaves out its mirrored and paired copies (DesignParts' colliders mirror one piece's hull themselves); <paramref name="shut"/> draws every door leaf shut (the game's doors start so).</summary>
-    public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false)
+    /// <summary>A piece's mesh in the ship's frame (what the scene sends for it); <paramref name="copies"/> false leaves out its mirrored and paired copies (DesignParts' colliders mirror one piece's hull themselves); <paramref name="shut"/> draws every door leaf shut (the game's doors start so); <paramref name="blanks"/> false leaves out an empty module socket's blanking cover (the game draws it while the socket is empty: ConstructRender.DrawSocketBlanks).</summary>
+    public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false, bool blanks = true)
     {
         var h = d.Hull(p.Hull)!;
         var kind = PieceKinds.Find(p.Kind)!;
@@ -1879,7 +1879,7 @@ public static partial class DesignScene
             PieceKinds.CargoHatch(m, cw, ckx * p.Hole, ckz * p.Hole); // (per unit of the mesh's X and Z, which the frame scales across by Hole) // (its well runs in to its room's wall and no further, on a slant where the wall meets it so: DesignWindows.cs)
         }
         else if (PieceWeapons.MountOf(p.Kind) is { } mk)
-            PieceWeapons.Draw(m, mk, p); // a weapon mount or module socket: the game's part (brief F, 2026-12-02)
+            PieceWeapons.Draw(m, mk, p, blanks); // a weapon mount or module socket: the game's part (brief F, 2026-12-02)
         else if (kind.Socket == "shaft")
             PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
         else if (!DesignRealParts.Draw(p, w, m) && !DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
