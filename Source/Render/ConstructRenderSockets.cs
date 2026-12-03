@@ -6,6 +6,7 @@ namespace CallOfSlop;
 /// Module sockets seen (docs/sandbox/design/module-sockets.md 2.4, Sean 2026-11-21): what a socket's well and room are, drawn on the part.
 /// <list type="bullet">
 /// <item>The lock slider's knob on the frame's side, at its end by its state (red locked, green free).</item>
+/// <item>The status lamp on the frame's face (socket look kit): off empty, amber fitted and free, green locked, red with something in its room.</item>
 /// <item>Depth marks round a dug socket's liner every <see cref="MarkStep"/> m, heavier each metre (not with Hide connector on).</item>
 /// <item>The floor of an empty Flush or Well socket, where its module will seat.</item>
 /// <item>With the socket's settings panel open (or a module held near it): the ghost well, seen through the hull it will cut, and the
@@ -22,7 +23,8 @@ public static partial class ConstructRender
     public static ConstructWorld? SocketWorld;
 
     private static readonly Vector3 MarkC = new(0.95f, 0.8f, 0.3f), FloorC = new(0.16f, 0.17f, 0.19f), GhostC = new(0.35f, 0.8f, 1f),
-        RoomOk = new(0.35f, 1f, 0.45f), RoomBad = new(1f, 0.3f, 0.25f), LockOn = new(0.85f, 0.18f, 0.15f), LockOff = new(0.25f, 0.75f, 0.3f);
+        RoomOk = new(0.35f, 1f, 0.45f), RoomBad = new(1f, 0.3f, 0.25f), LockOn = new(0.85f, 0.18f, 0.15f), LockOff = new(0.25f, 0.75f, 0.3f),
+        LampAmber = new(1f, 0.7f, 0.28f), LampGreen = new(0.3f, 1f, 0.45f), LampRed = new(1f, 0.25f, 0.2f);
 
     /// <summary>Once a frame in the blended pass.</summary>
     public static void DrawSockets(Renderer gfx, ConstructWorld world)
@@ -70,6 +72,14 @@ public static partial class ConstructRender
             var k = ModuleSockets.ControlAt(d, locked ? ModuleSockets.LockZ1 - 0.035f : ModuleSockets.LockZ0 + 0.035f) + new Vector3(0.016f, 0, 0);
             var m = Matrix4x4.CreateScale(0.022f, 0.026f, 0.05f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(k, pq));
             gfx.Draw(m, locked ? LockOn : LockOff);
+            // The status lamp's lit lens (socket look kit, brief S1): off while empty, red with something in its room, green locked,
+            // amber fitted and free. Drawn here, with the knob, so the part's own boxes stay merged in the static batch.
+            if (s.InTheWay >= 0 || s.Module >= 0)
+            {
+                var lc = s.InTheWay >= 0 ? LampRed : locked ? LampGreen : LampAmber;
+                var la = ModuleSockets.LampAt(d) + new Vector3(0, 0.007f, 0); // (over the unlit lens, which stands 10 mm over the face)
+                gfx.Draw(Matrix4x4.CreateScale(0.034f, 0.008f, 0.034f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(la, pq)), lc, 1f, mode: 2);
+            }
         }
         float hw = s.Wm * 0.5f, hl = s.Lm * 0.5f;
         // The depth marks round the liner, and an empty well's floor.

@@ -11,7 +11,7 @@
   "health": 665,
   "armour": 24,
   "material": "steel",
-  "color": "#c9a21c",
+  "color": "#e0a820",
   "attachSeconds": 6.1,
   "onBreak": "detach",
   "modulePlug": {
@@ -144,7 +144,7 @@
         -0.42,
         1.495
       ],
-      "color": "#c9a21c",
+      "color": "#e0a820",
       "detail": true,
       "shape": "tube",
       "segments": 32,
@@ -162,7 +162,7 @@
         -0.42,
         1.37
       ],
-      "color": "#c9a21c",
+      "color": "#e0a820",
       "detail": true,
       "shape": "cylinder",
       "segments": 32,
@@ -216,7 +216,7 @@
         -0.408,
         0.664
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -233,7 +233,7 @@
         -0.408,
         0.9511
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -250,7 +250,7 @@
         -0.408,
         1.1954
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -267,7 +267,7 @@
         -0.408,
         1.3728
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -284,7 +284,7 @@
         -0.408,
         1.4661
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -301,7 +301,7 @@
         -0.408,
         1.4661
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -318,7 +318,7 @@
         -0.408,
         1.3728
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -335,7 +335,7 @@
         -0.408,
         1.1954
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -352,7 +352,7 @@
         -0.408,
         0.9511
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -369,7 +369,7 @@
         -0.408,
         0.664
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -386,7 +386,7 @@
         -0.408,
         0.362
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -403,7 +403,7 @@
         -0.408,
         0.0749
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -420,7 +420,7 @@
         -0.408,
         -0.1694
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -437,7 +437,7 @@
         -0.408,
         -0.3468
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -454,7 +454,7 @@
         -0.408,
         -0.4401
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -471,7 +471,7 @@
         -0.408,
         -0.4401
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -488,7 +488,7 @@
         -0.408,
         -0.3468
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -505,7 +505,7 @@
         -0.408,
         -0.1694
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -522,7 +522,7 @@
         -0.408,
         0.0749
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -539,7 +539,7 @@
         -0.408,
         0.362
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true,
       "shape": "cylinder",
       "segments": 8,
@@ -569,7 +569,7 @@
         -0.31,
         0.525
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {
@@ -596,7 +596,7 @@
         -0.31,
         1.475
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {
@@ -623,7 +623,7 @@
         -0.31,
         0.525
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {
@@ -650,7 +650,7 @@
         -0.31,
         -0.455
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {

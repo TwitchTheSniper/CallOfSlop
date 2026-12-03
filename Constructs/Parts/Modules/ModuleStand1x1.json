@@ -112,7 +112,7 @@
         0.417,
         -0.38
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
@@ -125,7 +125,7 @@
         0.417,
         0.496
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
@@ -138,7 +138,7 @@
         0.417,
         0.38
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
@@ -151,119 +151,214 @@
         0.417,
         0.38
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
-        -0.452,
-        0.407,
-        -0.452
+        -0.41,
+        0.403,
+        -0.41
       ],
       "max": [
-        -0.408,
-        0.423,
-        -0.408
+        0.41,
+        0.419,
+        -0.39
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.452,
-        0.407,
-        0.408
+        -0.41,
+        0.403,
+        0.39
       ],
       "max": [
-        -0.408,
-        0.423,
-        0.452
+        0.41,
+        0.419,
+        0.41
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.022,
-        0.407,
-        -0.452
+        -0.41,
+        0.403,
+        -0.39
       ],
       "max": [
-        0.022,
-        0.423,
-        -0.408
+        -0.39,
+        0.419,
+        0.39
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.022,
-        0.407,
-        0.408
+        0.39,
+        0.403,
+        -0.39
       ],
       "max": [
-        0.022,
-        0.423,
-        0.452
+        0.41,
+        0.419,
+        0.39
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        0.408,
-        0.407,
-        -0.452
+        -0.01,
+        0.405,
+        -0.435
       ],
       "max": [
-        0.452,
-        0.423,
-        -0.408
+        0.01,
+        0.421,
+        -0.385
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        0.408,
-        0.407,
-        0.408
+        -0.01,
+        0.405,
+        0.385
       ],
       "max": [
-        0.452,
-        0.423,
-        0.452
+        0.01,
+        0.421,
+        0.435
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.452,
-        0.407,
-        -0.022
+        -0.435,
+        0.405,
+        -0.01
       ],
       "max": [
-        -0.408,
-        0.423,
-        0.022
+        -0.385,
+        0.421,
+        0.01
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        0.408,
-        0.407,
-        -0.022
+        0.385,
+        0.405,
+        -0.01
       ],
       "max": [
-        0.452,
-        0.423,
-        0.022
+        0.435,
+        0.421,
+        0.01
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.37,
+        0.404,
+        -0.454
+      ],
+      "max": [
+        -0.342,
+        0.42,
+        -0.426
+      ],
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.46,
+        0.407,
+        -0.46
+      ],
+      "max": [
+        -0.42,
+        0.423,
+        -0.42
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.46,
+        0.407,
+        0.42
+      ],
+      "max": [
+        -0.42,
+        0.423,
+        0.46
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.42,
+        0.407,
+        -0.46
+      ],
+      "max": [
+        0.46,
+        0.423,
+        -0.42
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.42,
+        0.407,
+        0.42
+      ],
+      "max": [
+        0.46,
+        0.423,
+        0.46
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
     },
     {
       "min": [
