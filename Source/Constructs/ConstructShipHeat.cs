@@ -94,12 +94,14 @@ public static class ConstructShipHeat
         var oldArea = 0f;
         var reactors = 0f;
         var drives = 0f;
+        var sinkMj = 0f;
         for (var k = 0; k < c.StackCount; k++)
             if (c.Stacks[k].OnLoop)
             {
                 // A reactor stack with an exchanger is on the loop on any body: 1 MW of heat per MW it gives (ConstructReactor.cs).
                 pieces += c.Stacks[k].PlantPieces; // (a plant's head: every stack steam pipes join to it)
                 reactors += c.Stacks[k].Rated;
+                sinkMj += c.Stacks[k].Sink * ConstructReactor.HeatSinkSeconds; // (a Heat Sink holds 90 s of its rating)
             }
         // A reactor's exchangers pump its loop only so far (the page's outboard pod): a radiator further than PumpReach from every one
         // of them sheds only with a working Coolant Pump in a stack aboard.
@@ -153,7 +155,7 @@ public static class ConstructShipHeat
         }
         c.HeatOn = reactors + drives > 0;
         c.HeatRated = reactors * ReactorSelfShed + drives * DriveSelfShed;
-        c.HeatCap = pieces * StoreMjPerPiece;
+        c.HeatCap = pieces * StoreMjPerPiece + sinkMj;
         c.HeatStore = Math.Clamp(c.HeatStore, 0, c.HeatCap);
         if (!c.HeatOn)
             c.HeatShare = 1;

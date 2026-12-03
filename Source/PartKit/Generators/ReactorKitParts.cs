@@ -82,6 +82,32 @@ public sealed class ReactorKitParts : IPartGenerator
             "Pipes {0} MW of a reactor stack's core heat to a torch drive: run a pipe from its Steam out to the Steam in of a Drive Core or Reaction Chamber. While the reactor runs, that drive burns 30% less fuel above half throttle. The heat it takes makes no power."),
     ];
 
+    /// <summary>
+    /// The run add-ons (brief D, 2026-12-03: the page's "Add-ons that change how it runs", each one welded piece that gives the engineer a
+    /// lever at a cost; ConstructReactor's Step). Written after <see cref="DriveAddOns"/> in every size, their rows after all of those.
+    /// </summary>
+    public static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] RunAddOns =
+    [
+        ("Governor", "Governor", 0.4, 0, 600, 35, 20, 25,
+            "Weld it into a reactor stack: its dial (or a wire into it, -1 to 1) runs the plant from Economy, 80% of its output at 70% of the fuel, to Power, 110% at 130%."),
+        ("Surge Ring", "Surge", 0.4, 0, 700, 45, 15, 25,
+            "Weld it into a reactor stack and wire a button or a lever into it. While its wire is on the plant gives 25% more at twice the fuel, for up to 20 s; then it is held to 90% for 40 s while it recovers."),
+        ("Confinement Sleeve", "Sleeve", 0.5, CoreMw * 0.3, 1_000, 50, 40, 30,
+            "Weld it into a reactor stack: its field drives the cores harder, {0} MW more heat for the turners to use, and takes 5% of what the plant gives to run."),
+        ("Capacitor Tap", "CapTap", 0.4, CoreMw * 0.5, 700, 35, 40, 25,
+            "Weld it into a reactor stack: the plant puts up to {0} MW of its spare output straight into the ship's Capacitor Banks, past their refill rate, so energy guns fill faster in a fight."),
+        ("Start Cell", "StartCell", 0.4, 0, 500, 30, 25, 20,
+            "Weld it into a reactor stack: a cold start (after a scram with no Scram Valve, or a burst) then needs no ship charge, where with flat batteries it would take 2 minutes more. One start, then it recharges over 5 minutes."),
+        ("Heat Sink", "HeatSink", 0.6, CoreMw, 1_600, 90, 10, 30,
+            "Weld it into a reactor stack with a Reactor Exchanger: it holds 90 s of {0} MW in the ship's heat loop, so the loop takes a long burn or folded radiators before anything is cut."),
+        ("Core Fuel Buffer", "Buffer", 0.5, 0, 800, 45, 5, 20,
+            "Weld it into a reactor stack: a lit plant runs on for 15 s after its fuel is cut (a shot-through line, an empty tank), and it fills again while fed. Each one adds."),
+        ("Core Armour", "Armour", 0.3, 0, 900, 70, 0, 20,
+            "Weld it into a reactor stack: each one takes 15 off every hit on the stack's cores, and with any fitted a burst's blast is halved."),
+        ("Reactor Sensor Ring", "Sensor", 0.3, 0, 400, 20, 15, 20,
+            "Weld it into a reactor stack. Its four data outputs give the plant's level (%), the ship's heat store (%), its worst core's health (%) and its state (0 runs, 1 scrammed, 2 critical), for gauges, displays and logic."),
+    ];
+
     private static double[] P(double x, double y, double z) => [x, y, z];
 
     /// <summary>Where along a turner its Steam in stands (clear of its casing bolts and fins).</summary>
@@ -254,6 +280,60 @@ public sealed class ReactorKitParts : IPartGenerator
                 p.Add(Box(P(R(-0.1 * d), R(0.3 * d), R(-len * 0.75)), P(R(0.1 * d), R(body + 0.1 * d), R(-len * 0.25)), Hazard, shape: Kw(("finish", "hazard paint")))); // (the dump valve's body)
                 Cyl(p, R(0.04 * d), R(-len * 0.45), R(-len * 0.55), Pale, "painted steel", segments: 10, y: R(body + 0.13 * d)); // (its vent nozzle, a short stub)
                 break;
+            case "Governor":
+                Cyl(p, R(body), R(z0), R(z1), Dark, "painted steel");
+                Cyl(p, R(body + 0.012 * d), R(-len * 0.3), R(-len * 0.7), Copper, "copper", inner: 0.95); // (its governor windings)
+                Look(p, R(-0.1 * d), R(0.28 * d), R(-len * 0.72), R(0.1 * d), R(body + 0.06 * d), R(-len * 0.28), Steel, "dirty steel"); // (the dial box)
+                Cyl(p, R(0.05 * d), R(-len * 0.45), R(-len * 0.55), Hazard, "hazard paint", segments: 12, y: R(body + 0.084 * d)); // (its dial, on top)
+                break;
+            case "Surge":
+                Cyl(p, R(body), R(z0), R(z1), Steel, "dirty steel");
+                for (var b = 0; b < 3; b++) // (spray rings, glowing with the boost)
+                    Cyl(p, R(body + 0.015 * d + b * 0.003), R(-len * (0.2 + b * 0.25)), R(-len * (0.3 + b * 0.25)), Lamp, "", inner: 0.94);
+                Look(p, R(-0.08 * d), R(0.3 * d), R(-len * 0.65), R(0.08 * d), R(body + 0.07 * d), R(-len * 0.35), Hazard, "hazard paint"); // (the boost valve)
+                break;
+            case "Sleeve":
+                Cyl(p, R(body * 0.96), R(z0), R(z1), Dark, "dirty steel");
+                for (var b = 0; b < 4; b++) // (field coils)
+                    Cyl(p, R(body + 0.02 * d + (b % 2) * 0.003), R(-len * (0.14 + b * 0.2)), R(-len * (0.24 + b * 0.2)), Copper, "copper", inner: 0.9);
+                Look(p, R(0.3 * d), R(0.08 * d), R(-len * 0.42), R(body + 0.08 * d), R(0.24 * d), R(-len * 0.58), Lamp, "", glow: true); // (its field lamp box)
+                break;
+            case "CapTap":
+                Cyl(p, R(body), R(z0), R(z1), Clad, "painted steel");
+                Cyl(p, R(body + 0.012 * d), R(-len * 0.35), R(-len * 0.65), Pale, "painted steel", inner: 0.95);
+                foreach (var sx in new[] { -1.0, 1.0 }) // (two bus bar boxes, one each side)
+                    Look(p, R(sx * 0.3 * d), R(0.05 * d), R(-len * 0.7), R(sx * (body + 0.07 * d)), R(0.22 * d), R(-len * 0.3), Copper, "copper");
+                break;
+            case "StartCell":
+                Cyl(p, R(body), R(z0), R(z1), Steel, "dirty steel");
+                Look(p, R(-0.15 * d), R(0.26 * d), R(-len * 0.78), R(0.15 * d), R(body + 0.09 * d), R(-len * 0.22), Dark, "painted steel"); // (the cell's case)
+                Look(p, R(-0.05 * d), R(body + 0.093 * d), R(-len * 0.6), R(0.05 * d), R(body + 0.11 * d), R(-len * 0.4), Lamp, "", glow: true); // (its charge lamp)
+                break;
+            case "HeatSink":
+                Cyl(p, R(body * 0.9), R(z0), R(z1), Steel, "dirty steel");
+                for (var b = 0; b < 6; b++) // (thick fins: the sink's mass)
+                    Cyl(p, R(body + 0.03 * d + (b % 2) * 0.004), R(-len * (0.12 + b * 0.13)), R(-len * (0.18 + b * 0.13)), Trim, "dirty steel", inner: 0.85);
+                break;
+            case "Buffer":
+                Cyl(p, R(body), R(z0), R(z1), Pale, "painted steel");
+                Cyl(p, R(body + 0.015 * d), R(-len * 0.15), R(-len * 0.25), Hazard, "hazard paint", inner: 0.94);
+                Cyl(p, R(body + 0.015 * d), R(-len * 0.75), R(-len * 0.85), Hazard, "hazard paint", inner: 0.94);
+                Look(p, R(-0.06 * d), R(0.3 * d), R(-len * 0.58), R(0.06 * d), R(body + 0.06 * d), R(-len * 0.42), Steel, "dirty steel"); // (its fill valve)
+                break;
+            case "Armour":
+                Cyl(p, R(body + 0.035 * d), R(z0), R(z1), Steel, "dirty steel", segments: 12); // (a thick plated band, faceted)
+                break;
+            case "Sensor":
+                Cyl(p, R(body), R(z0), R(z1), Dark, "painted steel");
+                for (var a = 0; a < 3; a++) // (gauges round the top half)
+                {
+                    var ang = Math.PI / 4 + a * Math.PI / 4;
+                    var (x, y) = ((body + 0.01 * d) * Math.Cos(ang), (body + 0.01 * d) * Math.Sin(ang));
+                    var q = 0.045 * d;
+                    Look(p, R(x - q), R(y - q), R(-len * 0.3), R(x + q), R(y + q), R(-len * 0.7), Pale, "painted steel");
+                }
+                Look(p, R(-0.05 * d), R(-0.36 * d), R(-len * 0.65), R(0.05 * d), R(-0.3 * d + 0.005), R(-len * 0.35), Dark, "painted steel"); // (the junction box, under it)
+                break;
             case "Collar":
                 Cyl(p, R(body), R(z0), R(z1), Dark, "painted steel");
                 Cyl(p, R(body + 0.01 * d), R(-len * 0.4), R(-len * 0.6), Pale, "painted steel", inner: 0.95);
@@ -264,6 +344,9 @@ public sealed class ReactorKitParts : IPartGenerator
         if (k.Kind == "Collar")
             p.Set(("config", Py.L(Kw(("key", "latched"), ("type", "toggle"), ("default", false), ("label", "Force relight"), ("group", "Reactor"),
                 ("tooltip", "Runs a hurt core anyway, past the scram. A core under a quarter of its health then goes critical: a 20 s alarm, then it bursts. Turn it off to shut the stack down.")))));
+        if (k.Kind == "Governor")
+            p.Set(("config", Py.L(Kw(("key", "strength"), ("label", "Economy - Power"), ("group", "Reactor"), ("unit", "%"), ("min", -100), ("max", 100), ("step", 5), ("default", 0),
+                ("tooltip", "-100%: 80% of the output at 70% of the fuel. +100%: 110% at 130%. A wire into it (-1 to 1) sets it instead.")))));
         if (k.Kind == "Injector")
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Fuel in", "in", [0, R(body + 0.08 * d), R(-len / 2)], "+y", "fuel"))));
         else if (k.Kind == "Core") // (steam pipes join stacks into one plant: a core's spare heat to another stack's turners)
@@ -286,7 +369,7 @@ public sealed class ReactorKitParts : IPartGenerator
     public static IEnumerable<(string Name, int Seconds, int Tier, (string, int)[] M)> Recipes(bool late = false)
     {
         foreach (var (s, k) in All())
-            if (DriveAddOns.Any(a => a.Name == k.Name) == late)
+            if ((DriveAddOns.Any(a => a.Name == k.Name) || RunAddOns.Any(a => a.Name == k.Name)) == late)
             {
                 var d3 = s.D * s.D * s.D;
                 var m = new List<(string, int)> { ("steel", Math.Min(2000, (int)Math.Round(k.Steel * d3))) };
@@ -310,6 +393,9 @@ public sealed class ReactorKitParts : IPartGenerator
                 yield return (s, k);
         foreach (var s in Sizes)
             foreach (var k in DriveAddOns)
+                yield return (s, k);
+        foreach (var s in Sizes)
+            foreach (var k in RunAddOns)
                 yield return (s, k);
     }
 

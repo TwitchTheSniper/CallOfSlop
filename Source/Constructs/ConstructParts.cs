@@ -1047,6 +1047,7 @@ public sealed partial class ConstructPartDef
     public bool HasOutput => Role == PartRole.Seat || Rig is { Kind: RigKind.Grab or RigKind.Shoe } || IsExtruder || IsRouter || IsMedia || Monitor != MonitorKind.None || PlantShaft > 0 || (Role == PartRole.Logic && Logic is not (CLogic.Lamp or CLogic.Horn or CLogic.Brake or CLogic.GravityWell or CLogic.GravityGen or CLogic.Display or CLogic.Instrument or CLogic.RadioTx or CLogic.BlastCharge))
                              || Role == PartRole.Hose && HoseCarry == HoseCarry.Data && HoseEnd == HoseEnd.Inlet // (a data lead's inlet puts out what the lead carries)
                              || TrainFn is TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector // (a Sensor Ring's four outputs, a Throttle Valve's level: ConstructWorks.SensorPort)
+                             || ReactorKind == ReactorPiece.Sensor // (a Reactor Sensor Ring's four outputs: ConstructReactor.SensorPort)
                              || ModData > 0; // (a module plate's or plug's Data k: a pass-through, ModuleSockets.PassWires; no value of its own)
 
     /// <summary>
@@ -1072,7 +1073,7 @@ public sealed partial class ConstructPartDef
     public bool Settable => Configurable || TextSlots > 0; // the configure tool opens a panel on it (settings, or only its text)
 
     /// <summary>How many wires may come into it (0: it takes no input).</summary>
-    public int MaxInputs => Rig is { Kind: RigKind.Shoe } ? 1 : IsSpeaker || Surface is { Control: > 0 } || TrainFn is TrainFunction.Throttle or TrainFunction.Mixture or TrainFunction.Reheat or TrainFunction.Selector ? 1 : ModData > 0 ? DataIn.Length * ModuleSockets.DataWires : Role switch // (a speaker's one cable comes from what it repeats; a control surface's angle)
+    public int MaxInputs => Rig is { Kind: RigKind.Shoe } ? 1 : IsSpeaker || Surface is { Control: > 0 } || TrainFn is TrainFunction.Throttle or TrainFunction.Mixture or TrainFunction.Reheat or TrainFunction.Selector || ReactorKind is ReactorPiece.Governor or ReactorPiece.Surge ? 1 : ModData > 0 ? DataIn.Length * ModuleSockets.DataWires : Role switch // (a speaker's one cable comes from what it repeats; a control surface's angle)
     {
         PartRole.Joint or PartRole.Hinge or PartRole.Engine or PartRole.Gun => 4,
         PartRole.Door => Door != null ? 3 * ModuleSockets.DataWires : 0, // an event door: Open (high open, low shut), Toggle, Lock (ConstructDoors.cs), several controls each (wires on one port add up)
@@ -1736,6 +1737,8 @@ public static partial class ConstructParts
             Range(d.ReactorRating, 0f, 100_000f, file, "reactorPiece.rating");
             d.ReactorBore = Num(Need(rx, "bore", file), file, "reactorPiece.bore");
             Range(d.ReactorBore, 0.2f, 20f, file, "reactorPiece.bore");
+            if (d.ReactorKind == ReactorPiece.Sensor)
+                d.DataOut = ConstructReactor.SensorPorts; // (a Reactor Sensor Ring's four outputs)
         }
         if (Opt(root, "radiator") is { } rad)
         {

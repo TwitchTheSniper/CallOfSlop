@@ -209,6 +209,13 @@ public static partial class DesignParts
         var turn = Rot24.Quat(Facing(V(sz), V(sy)));
         var f = DesignReactors.Foot(plan.Shape);
         var foot = new Vector3((float)f[0], (float)f[1], (float)f[2]);
+        // A mirrored copy (its place left-handed: DesignParts.Mirror) mirrors the layout across the design's x, as the designer draws it:
+        // each place's x flipped and each part's turn mirrored about its own x (M R M, a true turn), so the pieces, which are alike across
+        // their own x, lie as the mirror image; a weld or pipe by a socket goes by the socket at the mirrored place (an Exchanger's
+        // "right" mount for its "left").
+        var mirrored = Vector3.Dot(Vector3.Cross(V(a.W.X), V(a.W.Y)), V(a.W.Z)) * Vector3.Dot(Vector3.Cross(V(sx), V(sy)), V(sz)) < 0;
+        var mx = new Vector3(mirrored ? -1 : 1, 1, 1);
+        foot *= mx;
         var band = e.Links.Count > 0 ? e.Links[0] : -1; // (the floor's band it was welded to: DesignParts.Pieces.cs)
         var first = plan.Floor[0].Part;
         var elOf = new int[plan.Parts.Count];
@@ -221,9 +228,9 @@ public static partial class DesignParts
                 elOf[i] = -1;
                 continue;
             }
-            var q = Rot24.Quat(rot);
+            var q = mirrored ? MirrorTurn(rot) : Rot24.Quat(rot);
             var wr = Rot24.Nearest(Quaternion.Concatenate(q, turn), out _);
-            var at = a.O + Vector3.Transform(pos - foot, turn);
+            var at = a.O + Vector3.Transform(pos * mx - foot, turn);
             var wq = Rot24.Quat(wr);
             var bmid = at + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, wq);
             var bhalf = Rot24.ApplyHalf(wr, (t.BoundsMax - t.BoundsMin) * 0.5f);
@@ -246,17 +253,39 @@ public static partial class DesignParts
         }
         if (elOf[first] < 0)
             return;
-        e.RealSocket = plan.Floor[0].Sock; // (its weld to the band)
+        int Sock(int part, int sock) => mirrored ? MirrorSocket(plan.Parts[part].Part, sock) : sock;
+        e.RealSocket = Sock(first, plan.Floor[0].Sock); // (its weld to the band)
         foreach (var (pa, sa, pb, sb) in plan.Welds)
             if (elOf[pa] >= 0 && elOf[pb] >= 0)
-                WeldBy(els, elOf[pa], sa, elOf[pb], sb);
+                WeldBy(els, elOf[pa], Sock(pa, sa), elOf[pb], Sock(pb, sb));
         foreach (var (part, sock) in plan.Floor)
             if (part != first && elOf[part] >= 0 && band >= 0)
-                WeldBy(els, band, 0, elOf[part], sock);
+                WeldBy(els, band, 0, elOf[part], Sock(part, sock));
         var o = a.O;
         if (plan.Pipes.Count > 0)
             e.ReactorPipes = [.. plan.Pipes.Where(r => elOf[r.From] >= 0 && elOf[r.To] >= 0).Select(r =>
-                (elOf[r.From], r.FromPort, elOf[r.To], r.ToPort, r.Nodes.Select(n => (o + Vector3.Transform(n.Pos - foot, turn), elOf[n.Host] >= 0 ? elOf[n.Host] : elOf[r.From])).ToArray()))];
+                (elOf[r.From], r.FromPort, elOf[r.To], r.ToPort, r.Nodes.Select(n => (o + Vector3.Transform(n.Pos * mx - foot, turn), elOf[n.Host] >= 0 ? elOf[n.Host] : elOf[r.From])).ToArray()))];
+    }
+
+    /// <summary>A part's turn mirrored about the design's x (M R M with M = diag(-1, 1, 1): a true turn, the mirror image of a part alike across its own x).</summary>
+    private static Quaternion MirrorTurn(byte rot)
+    {
+        var r = Matrix4x4.CreateFromQuaternion(Rot24.Quat(rot));
+        (r.M12, r.M13, r.M21, r.M31) = (-r.M12, -r.M13, -r.M21, -r.M31);
+        return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(r));
+    }
+
+    /// <summary>The socket of <paramref name="part"/> at the place of <paramref name="sock"/> mirrored across the part's own x (itself when none is there).</summary>
+    private static int MirrorSocket(string part, int sock)
+    {
+        if (ConstructParts.Find(part) is not { } t || sock < 0 || sock >= t.Sockets.Length)
+            return sock;
+        var at = t.Sockets[sock].At * new Vector3(-1, 1, 1);
+        var (best, pick) = (0.02f, sock);
+        for (var s = 0; s < t.Sockets.Length; s++)
+            if (t.Sockets[s].Kind == t.Sockets[sock].Kind && Vector3.Distance(t.Sockets[s].At, at) is var d && d < best)
+                (best, pick) = (d, s);
+        return pick;
     }
 
     /// <summary>Server, as the body is built: each Ship reactor's steam pipes, along the design's own nodes. Returns how many it laid.</summary>

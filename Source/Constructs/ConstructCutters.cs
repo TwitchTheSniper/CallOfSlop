@@ -68,6 +68,8 @@ public struct CCutter
 {
     public ushort Part;
     public bool Engaged; // its loop is in the ground: the trencher's pieces' boxes stay out of the ground's contacts, and one capped row stands for them
+    public bool Touched; // a Cutter Drum's boxes met the ground's contacts in the last step (ConstructPhysicsContacts: its picks bite what they touch)
+    public byte TouchHold; // ticks a touched drum stays engaged with no hold while it goes on into the face
     public bool HasLast;
     public Vector3 LastRoot, LastNose; // the loop's ends a tick ago (the real motion, whatever moved them)
     public Vector3 Row, Up; // where the ground's hold acts, and which way
@@ -391,6 +393,14 @@ public static partial class ConstructCutters
     /// <summary>Is this part a trencher piece that leaves the ground's contacts to its chain's row while a chain on its body is in the ground?</summary>
     public static bool InCut(Construct c, int part) => c.CutterInGround && Digs(c.Parts[part].D.Trench);
 
+    /// <summary>The ground's contacts met a cutter's box that wasn't engaged (physics step): a turning Cutter Drum takes it as in the face.</summary>
+    internal static void Touch(Construct c, int part)
+    {
+        for (var k = 0; k < c.CutterCount; k++)
+            if (c.Cutters![k].Part == part)
+                c.Cutters[k].Touched = true;
+    }
+
     /// <summary>Has the body what turns this cutter: a Trencher Sprocket or a Tumbler for a chain, a Bucket Wheel Hub for a wheel?</summary>
     private static bool HasSprocket(Construct c, CutterDef cd)
     {
@@ -417,6 +427,14 @@ public static partial class ConstructCutters
     }
 
     private static Vector3 At(in CPart p, Quaternion q, Vector3 t, Vector3 v) => t + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, v), q);
+
+    /// <summary>Where a part's lumps leave it (a chute's lip, a chain's or an auger's spout), in the world.</summary>
+    internal static Vector3 Spout(Construct c, int part)
+    {
+        ref var p = ref c.Parts[part];
+        c.WorldFrame(p.Seg, out var q, out var t);
+        return At(p, q, t, p.D.TrenchThrow);
+    }
 
     private static Vector3 Dir(in CPart p, Quaternion q, Vector3 v) => Vector3.Transform(Rot24.Apply(p.Rot, v), q);
 

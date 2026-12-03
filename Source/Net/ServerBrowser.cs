@@ -989,7 +989,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      part files gain the rcs flag and the Leg Pod kit's part files came in, so part ids after them move.
     // 570: the Hot Tap (brief D layout F, 2026-12-03): 3 new part files (Hot Tap S/M/L) move later part ids, and Drive Cores and the
     //      Reaction Chamber XS gain a "Steam in" port.
-    public const ushort ProtocolVersion = 570;
+    // 571: the reactor run add-ons (brief D, 2026-12-03): 27 new part files (Governor, Surge Ring, Confinement Sleeve, Capacitor Tap,
+    //      Start Cell, Heat Sink, Core Fuel Buffer, Core Armour, Reactor Sensor Ring, S/M/L) move later part ids, and a stack's state byte
+    //      in the pose carries 0x80 while a cold start waits for charge.
+    public const ushort ProtocolVersion = 571;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

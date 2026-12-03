@@ -1856,7 +1856,7 @@ public static partial class ConstructNet
             var stacks = Math.Min(c.StackCount, Construct.MaxStacks);
             w.U8((byte)stacks); // (protocol 564: each reactor stack's damage state and its timer in whole seconds, ConstructReactor.cs)
             for (var k = 0; k < stacks; k++)
-                w.U8((byte)c.Stacks[k].State).U8((byte)Math.Clamp(MathF.Ceiling(c.Stacks[k].Timer), 0, 255));
+                w.U8((byte)((byte)c.Stacks[k].State | (c.Stacks[k].NoCharge ? 0x80 : 0))).U8((byte)Math.Clamp(MathF.Ceiling(c.Stacks[k].Timer), 0, 255));
         }
         if (c.HeatOn)
             w.U8(HeatByte(c)).U8(ShareOut(c.HeatShare)); // (protocol 562: a design's heat loop, its store's fill and the share its sources give: ConstructShipHeat.cs)
@@ -1982,7 +1982,8 @@ public static partial class ConstructNet
                     var secs = r.U8();
                     if (c != null && !stale && sk < c.StackCount)
                     {
-                        c.Stacks[sk].State = state < (byte)ReactorState.COUNT ? (ReactorState)state : ReactorState.Run;
+                        c.Stacks[sk].State = (state & 0x7f) < (byte)ReactorState.COUNT ? (ReactorState)(state & 0x7f) : ReactorState.Run;
+                        c.Stacks[sk].NoCharge = (state & 0x80) != 0; // (protocol 571: a cold start waiting for charge)
                         c.Stacks[sk].Timer = secs;
                     }
                 }

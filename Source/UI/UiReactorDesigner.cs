@@ -235,7 +235,7 @@ public sealed partial class Ui
 
     // ---- The pieces --------------------------------------------------------------------------------------------------------------------
 
-    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll", "Pump", "Tap"];
+    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll", "Pump", "Tap", "Gov", "Surge", "Slv", "CapT", "Cell", "Sink", "Buf", "Arm", "Sens"];
 
     /// <summary>Each kind's colour on the strip: what it does (heat made, closed, fed, turned, shed).</summary>
     private static ImColor8 RdColour(ReactorPiece k, byte a = 255) => k switch
@@ -250,6 +250,15 @@ public sealed partial class Ui
         ReactorPiece.Collar => new ImColor8(170, 150, 110, a),
         ReactorPiece.Pump => new ImColor8(60, 150, 120, a),
         ReactorPiece.Tap => new ImColor8(230, 120, 40, a),
+        ReactorPiece.Governor => new ImColor8(200, 180, 90, a),
+        ReactorPiece.Surge => new ImColor8(240, 200, 70, a),
+        ReactorPiece.Sleeve => new ImColor8(190, 90, 140, a),
+        ReactorPiece.CapTap => new ImColor8(110, 170, 240, a),
+        ReactorPiece.StartCell => new ImColor8(140, 200, 90, a),
+        ReactorPiece.HeatSink => new ImColor8(160, 100, 80, a),
+        ReactorPiece.Buffer => new ImColor8(200, 150, 60, a),
+        ReactorPiece.Armour => new ImColor8(100, 104, 110, a),
+        ReactorPiece.Sensor => new ImColor8(120, 200, 200, a),
         _ => new ImColor8(70, 190, 170, a),
     };
 
@@ -265,6 +274,15 @@ public sealed partial class Ui
         ReactorPiece.Collar => "its Force relight runs a hurt core anyway",
         ReactorPiece.Pump => $"Hull Radiators over {ConstructShipHeat.PumpReach:0} m from every exchanger shed only with one aboard",
         ReactorPiece.Tap => $"piped to a drive's Steam in, gives it {rating:0.##} MW of heat: {ConstructReactor.TapSaving * 100:0}% less fuel above half thrust",
+        ReactorPiece.Governor => "a dial from Economy (80% at 70% fuel) to Power (110% at 130%)",
+        ReactorPiece.Surge => $"on its wire, +{ConstructReactor.SurgeBoost * 100:0}% for {ConstructReactor.SurgeSeconds:0} s at twice the fuel, then {ConstructReactor.SurgeSulk * 100:0}% for {ConstructReactor.SurgeRecover:0} s",
+        ReactorPiece.Sleeve => $"{rating:0.##} MW more heat from the cores, for {ConstructReactor.SleeveDraw * 100:0}% of the output",
+        ReactorPiece.CapTap => $"puts up to {rating:0.##} MW of spare output into the Capacitor Banks",
+        ReactorPiece.StartCell => $"a cold start with no ship charge, once in {ConstructReactor.StartCellRecharge / 60:0} min",
+        ReactorPiece.HeatSink => $"holds {ConstructReactor.HeatSinkSeconds:0} s of {rating:0.##} MW in the heat loop",
+        ReactorPiece.Buffer => $"runs on {ConstructReactor.BufferSeconds:0} s after the fuel is cut",
+        ReactorPiece.Armour => $"-{ConstructReactor.CoreArmourEach:0} a hit on the cores, a burst halved",
+        ReactorPiece.Sensor => "level, heat, health and state out",
         _ => $"carries {rating:0.##} MW into the heat loop",
     };
 
