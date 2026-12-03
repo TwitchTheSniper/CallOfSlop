@@ -143,7 +143,9 @@ public static partial class DesignParts
             Console.WriteLine($"[design] REFUSED the {p.Kind} {e.Id}: its parts aren't known; it is made as structure");
             return;
         }
-        var (pa, pb, pc) = DesignEngines.PartAxes(a.W);
+        var (pa, pb, pc) = DesignEngines.PartAxes(p, a.W);
+        var pod = DesignEngines.IsPod(p.Kind); // (a Retro pod: the pod stands on the skin by its bottom, its bell on its front plate, its train behind the bell)
+        var lift = (float)DesignEngines.PodLift(p);
         Vector3 ax = V(pa), ay = V(pb), az = V(pc);
         var rot = Facing(az, ay);
         var q = Rot24.Quat(rot);
@@ -160,7 +162,7 @@ public static partial class DesignParts
                     return;
                 break;
             }
-            var at = a.O + az * (float)along; // (its origin on the axis: a mount's and a bell's at the skin, a train piece's front where the one before ends)
+            var at = a.O + az * (float)along + (role == "mount" ? Vector3.Zero : ay * lift); // (its origin on the axis: a mount's and a bell's at the skin, a train piece's front where the one before ends)
             var bmid = at + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, q);
             var bhalf = Rot24.ApplyHalf(rot, (t.BoundsMax - t.BoundsMin) * 0.5f);
             var x = role == "mount" ? e : new Element { Id = $"{e.Id}.e{n}", Kind = "engine", Name = part.Name };
@@ -184,7 +186,7 @@ public static partial class DesignParts
             switch (role)
             {
                 case "mount":
-                    x.RealSocket = Sock("in"); // (welded to the band by its inner face, as a Hull Mount goes through a hull)
+                    x.RealSocket = Sock(pod ? "bottom" : "in"); // (welded to the band by its inner face, as a Hull Mount goes through a hull; a pod by its floor)
                     prev = a.At;
                     prevBack = x.RealSocket;
                     break;
@@ -193,7 +195,9 @@ public static partial class DesignParts
                     els.Add(x);
                     var hi = els.Count - 1;
                     x.RealSocket = Sock("mount");
-                    WeldBy(els, mountAt, Sock2(els[mountAt], "out"), hi, x.RealSocket);
+                    WeldBy(els, mountAt, Sock2(els[mountAt], pod ? "mount" : "out"), hi, x.RealSocket);
+                    if (pod)
+                        (prev, prevBack) = (hi, Sock("train")); // (a pod's train goes on the bell's back, through the front plate's hole: ConstructWorks.InLine finds it there)
                     // (what the flight computer and the checks read: it pushes out of the skin, from its bell's mouth)
                     x.RealThrust = true;
                     x.Force = t.ThrustForce;

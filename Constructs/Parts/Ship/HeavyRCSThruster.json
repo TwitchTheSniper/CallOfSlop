@@ -15,7 +15,8 @@
       -0.48,
       0
     ],
-    "burnRate": 0.75
+    "burnRate": 0.75,
+    "rcs": true
   },
   "ports": [
     {

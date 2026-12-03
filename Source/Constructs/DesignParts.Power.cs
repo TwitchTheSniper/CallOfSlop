@@ -5,7 +5,7 @@ namespace CallOfSlop;
 /// Designer's Fuel tank S and L and Reactor S, M and L (DesignFurnishings, groups Tanks and Power) are working parts in game:
 /// <list type="bullet">
 /// <item>A fuel tank is the real Ship Fuel Tank S or L (2,000 and 12,000 L: DesignRealParts.Table, brief D), and comes full on a spawn (Construct.FinishRebuild).</item>
-/// <item>A design's drives, lift drives, retros and RCS burn fuel (<see cref="BurnPerMn"/> litres a second for each MN at full), and a reactor
+/// <item>A design's engines, Retro pods and RCS (the game's own parts since brief E) burn fuel as their part files say, and a reactor
 /// burns a little all the time it runs (<see cref="Reactors"/>). A ship's plumbing is taken as laid: every working tank aboard feeds every one of
 /// them, with no pipes (<see cref="ConstructPartDef.ShipPlumbed"/>, Construct.FuelReaches). With every tank dry or shot away, nothing pushes.</item>
 /// <item>A reactor or a battery bank makes the ship electrical (ConstructPower): its lamps, light switches, terminals and life support then
@@ -15,9 +15,6 @@ namespace CallOfSlop;
 /// </summary>
 public static partial class DesignParts
 {
-    /// <summary>Litres of fuel a second, per MN of a design thruster's force at full (the Zero Day's 2.25 MN bell burns 4.5).</summary>
-    public const float BurnPerMn = 2f;
-
     /// <summary>A reactor piece at size 1: kW it makes, litres of fuel a second at full (a share of a drive's: an hour at full is about a drive's minute).</summary>
     private static readonly Dictionary<string, (float Kw, float Burn)> Reactors = new(StringComparer.Ordinal)
     {

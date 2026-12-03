@@ -984,9 +984,12 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 568: the road header (underground brief K3, 2026-12-03; gathering-and-salvage.md "Road headers"): the Cutter Drum and Gathering Apron part
     //      files came in (Constructs/Parts/RoadHeader) and the Ring Chute gained an In port, so part ids after them move; the Pressing table gained
     //      the drum and apron patterns. No message changed.
-    // 569: the Hot Tap (brief D layout F, 2026-12-03): 3 new part files (Hot Tap S/M/L) move later part ids, and Drive Cores and the
+    // 569: Ship Designer brief E (2026-12-03; SHIP-DESIGNER.md "Thrusters"): designs build their drives, RCS and landing legs as the game's
+    //      parts (Drive Nozzles, Retro Pods, RCS Thrusters, Leg Pod kits settled open), so a design's built elements differ; the RCS Thruster
+    //      part files gain the rcs flag and the Leg Pod kit's part files came in, so part ids after them move.
+    // 570: the Hot Tap (brief D layout F, 2026-12-03): 3 new part files (Hot Tap S/M/L) move later part ids, and Drive Cores and the
     //      Reaction Chamber XS gain a "Steam in" port.
-    public const ushort ProtocolVersion = 569;
+    public const ushort ProtocolVersion = 570;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

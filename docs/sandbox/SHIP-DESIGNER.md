@@ -277,7 +277,8 @@ Brief D made new parts where the game had none
 reserve, 1 kW), Sensor mast the Sensor Mast (on the skin; a 20 km radar with the Long Range Sensor's proximity output), Crew console the
 Crew Console (F opens the Crew panel: `DesignParts.IsCrewConsole` reads the part) and Crew hiring bench the Crew Hiring Bench (a part
 file's `"creativeOnly": true`: offered only with infinite parts). The Retro Pod (a skin housing whose front plate is a mount for a Drive
-Nozzle XS, its train inside) is a part only: the Retro drive piece converts to it with the drives (brief E).
+Nozzle XS, its train inside) is the Engines group's **Retro pod** (brief E): a works mount, its bell ahead, its train (Reaction Chamber XS,
+Fuel Injector XS and an Igniter XS, so it lights at once) run back inside it.
 Brief D's consoles: Sensor console is the Sensor Console (a seat at a radar desk with its own 10 km set; its operator locks a contact
 for the missiles with no Fire Director: `ConstructRadar.CanLock`), Comms console the Comms Console (a radio sender out to 50 km on its
 channel, `radiotx`), and Utilities console the Utilities Console (logic kind `utilities`: eight keyed buttons, each flipping its own Data
@@ -308,7 +309,7 @@ reactor stacks"). Cooling Jackets and separate loops come later with the kit.
   itself comes empty.
 - **Cargo hatch.** Each cargo hatch carries the game's Cargo Port's rules on a small hidden box in its frame (`DesignParts.CargoPortIn`):
   held by a Docking Clamp with the hatch within 8 m of a Cargo Dock, the dock loads and unloads the ship's stores (`LinkDocks`), and the
-  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs go to brief E, mounts and rings to F; the light
+  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs are the game's parts since brief E (below), mounts and rings go to F; the light
   switch and the docking hatch lids stay designer-built (Sean, 2026-12-02).
 - **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
   always 1, and an old design's Size is put back to 1 on load.
@@ -538,25 +539,30 @@ is in `DesignParts.cs` (the bill of materials):
   (the mode `pieces`; usability step 5, 2026-11-30) is a gallery of what goes outside only: per-category filters, a search, picture cards
   under category headings. Furniture and windows between rooms are the Interior tab's Fit out; a floor piece's link to its room isn't
   drawn in Exterior, and R (Shift+R by 15 degrees) turns a picked piece there as in the plan views.
-- **Thrusters:** a drive pushes along its face's normal (`ThrustExhaust`, any direction, not only an axis), 3 MN for a Main
-  drive and 0.8 MN for a Small one at size 1, by size squared. A **Lift drive** (skin, the belly: a short 3 m bell, 3 MN) is what a
-  ship hovers and lands on, and a **Retro drive** (skin: a pod whose 1 m bell faces ahead, 1.5 MN) what it brakes on; both have a
-  drive's service socket, so each wants a room within 3 m behind it (Karl, 2026-11-29). An RCS quad is four nozzle elements (two
-  across, two along), 0.15 MN each at size 1, 5% of a main drive (Heavy RCS 1.6 times its size): it turns the ship and nudges it,
-  and no longer holds it up or stops it (it was 5 MN, more than a main drive). New Horizon has four lift drives (two mirrored pairs
-  under the airlock and Engineering, either side of its centre of mass, so their throttles hold it level) and two retros low on its
-  bow flanks. A design with no lift drives can't hover under gravity now. **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
-  Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every drive, lift drive, retro and RCS nozzle burns
-  `BurnPerMn` (2 L/s) per MN of its force at full, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
+- **Thrusters** (brief E, Sean 2026-12-02: the four stand-in drives retired): a design's drives are the Engines group's game engines
+  (below), and a saved Main, Small, Lift or Retro drive loads as one: Main as a Drive Nozzle M with its train, Small as a Drive Nozzle
+  S, Lift as a Drive Nozzle S on the belly, Retro as a Retro pod (`DesignEngines.Retired`, `DesignRealParts.Retired`). An **RCS quad**
+  or **Heavy RCS** is a block on the skin with four of the game's RCS Thrusters (80 kN) or Heavy RCS Thrusters (250 kN) on its sides,
+  their bells out across the skin (`DesignRealParts.Kits.cs`); their part files say `"rcs"`, so the flight computer turns on them
+  first, and the stats count their push. A **Landing leg** is the game's leg pod kit, S, M, L or XL (a pick; an old leg takes the
+  size nearest its old reach): the housing on a pad under the skin, its six moving parts hung on it, built shut and settled open as
+  the ship is made, worked by the helm's gear key as any leg pod. A pod hangs straight down, so it stands as far out as its pad: on
+  a sloping belly its pad is deep. New Horizon flies on three Drive Nozzle M and two S astern, four Drive Nozzle M lifts on its
+  belly (two mirrored pairs, before the rooms and under Engineering), eight Retro pods on its flanks at its centre of mass's height,
+  four Heavy RCS quads at each end, and four XL leg pods well out on the belly's slope (tipping past 28 degrees). **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
+  Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every engine, Retro pod and RCS jet burns as its
+  part file says, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
   dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Reactor S, M or L
   (1.5, 5, 20 MW, burning 0.04 to 0.4 L/s at full load) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
   draws 4 kW and stops with the charge (the vitals panel says NO POWER). Creative keeps a design's tanks full. Moored at a station that
   sells hydrogen, the station card's REFUEL fills the tanks off your tab (`Game/GameStationRefuel.cs`, 80 L a unit). `--design-check`'s
   sortie lines print the fuel, charge and plant output.
 - **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
-  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its nozzles are RCS by name
+  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its RCS Thrusters are RCS by name
   (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong
-  one and on the RCS the way it hasn't (`ConstructFlight.Mix`). Spin is lost only to the air (none in vacuum), and the speed the
+  one, and the way it hasn't on every jet that pushes that way by its force (`ConstructFlight.Mix`, `LeanPush`: by name the
+  retros, as strong as an RCS jet, took 2% of a stop). Let go on the way up, it holds the height where it stops (`CStab.Rising`):
+  the real bells take a second or more to spool down, and pulled back to the stop it was set for, it sank as W was pressed. Spin is lost only to the air (none in vacuum), and the speed the
   keys ask for rises as the air thins, to 2,000 m/s (2026-11-29). **Flip and burn** (Karl, 2026-11-29: retros near the ground
   and for docking, flip and burn at speed): dampened, S held above 60 m/s, 400 m or more over the ground or out in space, where
   turning its stern into the way it goes and stopping on the main drive is quicker than the retros, it turns (the nose on the way

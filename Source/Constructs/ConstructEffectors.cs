@@ -24,6 +24,8 @@ public struct CEffector
     public ushort Index; // its source's own list index at the scan (c.Thrusters, c.Rotors, c.Surfaces), checked against Part before use
     public byte Channel; // a part with several commands: which
     public bool Rcs; // a reaction-control jet (a design's RCS nozzle): on Ship keys turns and small pushes lean on these (ConstructFlight.Solve)
+    // ...and with RCS by name, the share a weak way's push takes, leaning by force as with none: the turns' lean by name left a design's retros
+    // (Drive Nozzle XS, as strong as an RCS jet) at 2% while its RCS burned at full on a stop (brief E, 2026-12-03).
     public float Lo, Hi; // what a command may be
     public Vector3 Force, At, Torque; // N at a unit of command, where (the body's rest frame), and any turn of its own (N m, a gyro's)
     public float Auth; // how much of that it has now: 0 dead, out of fuel or out of air
@@ -56,7 +58,7 @@ public sealed class FlightEffectors
     public int Wanted; // what the scan would have listed with no cap (Caps.Hit past Max)
     public bool RcsNamed; // on Ship keys, some of its jets are RCS by name (CEffector.Rcs): turns are theirs alone
     public bool Leans; // Lean holds a first share, P what makes up the rest
-    public readonly float[] A = new float[Max * Rows], P = new float[Max * Rows], Lean = new float[Max * Rows]; // what a unit does to each row (scaled), and the share of each row each takes; on Ship keys, the share leaning on the jets with the longest levers (ConstructFlight.Solve)
+    public readonly float[] A = new float[Max * Rows], P = new float[Max * Rows], Lean = new float[Max * Rows], LeanPush = new float[Max * Rows]; // what a unit does to each row (scaled), and the share of each row each takes; on Ship keys, the share leaning on the jets with the longest levers (ConstructFlight.Solve)
     public readonly float[] PeakPos = new float[3], PeakNeg = new float[3]; // the strongest single push each way along Forward, Up, Right, on the row's scale (ConstructFlight.Solve)
     public readonly float[] Scale = new float[Rows]; // what a whole row is, N or N m (0: nothing answers it)
     public readonly float[] Low = new float[Max], High = new float[Max], U = new float[Max];
@@ -264,8 +266,10 @@ public sealed class ThrusterEffectors : IEffectorSource
             var byHand = WiredByHand(c, t.Part, stab, 0);
             t.GimbalScanned = false;
             var mix = t.Mixer >= 0 ? ConstructPhysics.MixOf(c, t.Mixer).Push : 1f; // (a Mixture Controller's dial as it is at the rebuild: a wire that moves it is made up by feedback)
+            // An RCS Thruster is an attitude jet on a design alone (brief E, 2026-12-03): a blueprint ship's (the Zero Day's Heavy RCS) turned on
+            // them alone and its nose stayed 69 deg down after a look (--flight-check), so blueprints keep the mix they were tuned on.
             // Scanned only once it is on the list: one past the cap marked Scanned would wait for a command that never comes (Neon, 2026-11-29)
-            t.Scanned = !byHand && found.Room(1) && found.Add(source, d.ThrustKind == ThrustKind.Repulsor ? EffectorKind.Repulsor : EffectorKind.Thruster, t.Part, 0, 0, 1, t.Dir * (d.ThrustForce * t.Cap * mix), t.At, default, k, d.ThrustRcs);
+            t.Scanned = !byHand && found.Room(1) && found.Add(source, d.ThrustKind == ThrustKind.Repulsor ? EffectorKind.Repulsor : EffectorKind.Thruster, t.Part, 0, 0, 1, t.Dir * (d.ThrustForce * t.Cap * mix), t.At, default, k, d.ThrustRcs && c.HasDesign);
             var gp = ConstructBoost.GimbalOf(c, t);
             if (gp < 0 || d.ThrustGimbal > 0 && (WiredByHand(c, t.Part, stab, 1) || WiredByHand(c, t.Part, stab, 2)) || !found.Room(2))
                 continue; // (the pitch and yaw wires are the bell's: a Gimbal Ring takes none)

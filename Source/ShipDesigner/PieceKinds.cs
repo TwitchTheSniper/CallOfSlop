@@ -29,7 +29,7 @@ public sealed record PieceKind(string Name, string Group, string Where, string? 
     /// clearance and hole size sliders (Karl, 2026-11-25).</summary>
     public (double Hx, double Hz, bool Round)? Footprint => Opening ?? Name switch
     {
-        "Main drive" => (1.35, 1.35, true), "Small drive" => (0.7, 0.7, true), "Lift drive" => (1.2, 1.2, true), "Retro drive" => (0.5, 1.0, false), "RCS quad" => (0.35, 0.35, false), _ => PieceDocking.Footprint(Name) ?? DesignEngines.Footprint(Name) ?? DesignFittings.Footprint(Name) ?? DesignMining.Footprint(Name) ?? DesignLightBars.Footprint(Name),
+        "RCS quad" => (0.35, 0.35, false), _ => PieceDocking.Footprint(Name) ?? DesignEngines.Footprint(Name) ?? DesignFittings.Footprint(Name) ?? DesignMining.Footprint(Name) ?? DesignLightBars.Footprint(Name),
     };
 }
 
@@ -39,44 +39,10 @@ public static class PieceKinds
 
     public static readonly PieceKind[] All =
     [
-        new("Main drive", "Drives", "aft", null, "", "A drive bell for the stern, 4 m across.", m =>
+        // The stand-in drives (Main, Small, Lift, Retro) are retired (brief E, Sean 2026-12-02): an old design's become the game's engines
+        // on load (DesignEngines.Retired). The RCS quads and Landing legs are the game's parts (DesignRealParts.Kits.cs).
+        new("RCS quad", "Drives", "skin", null, "", "Four of the game's RCS Thrusters (80 kN each) round a block: what a ship turns on. They burn the ship's fuel.", _ =>
         {
-            m.Frustum(-0.3, 1.35, 0.5, 1.35, 16, Armour);
-            m.Frustum(0.5, 1.2, 3.4, 2.0, 16, Gun, cap0: false, cap1: false);
-            m.Frustum(0.6, 1.0, 3.3, 1.85, 16, Black, cap0: true, cap1: false);
-            m.Frustum(3.3, 2.05, 3.45, 2.05, 16, Amber, cap0: false, cap1: false);
-        }),
-        new("Small drive", "Drives", "aft", null, "", "A smaller bell, 2 m across.", m =>
-        {
-            m.Frustum(-0.2, 0.7, 0.3, 0.7, 12, Armour);
-            m.Frustum(0.3, 0.6, 1.8, 1.0, 12, Gun, cap0: false, cap1: false);
-            m.Frustum(0.35, 0.5, 1.75, 0.92, 12, Black, cap1: false);
-        }),
-        // A lift drive (Karl, 2026-11-29): a short, wide bell for the belly, pushing the ship up. RCS is a few percent of a drive now, so a
-        // ship hovers and lands on these; it has a drive's service socket, so it wants a room over it as the stern's drives want one ahead.
-        new("Lift drive", "Drives", "skin", null, "", "A short drive bell for the belly, 3 m across: what a ship hovers and lands on.", m =>
-        {
-            m.Frustum(-0.3, 1.2, 0.3, 1.2, 16, Armour);
-            m.Frustum(0.3, 1.0, 1.4, 1.5, 16, Gun, cap0: false, cap1: false);
-            m.Frustum(0.35, 0.85, 1.35, 1.38, 16, Black, cap0: true, cap1: false);
-            m.Frustum(1.35, 1.55, 1.45, 1.55, 16, Amber, cap0: false, cap1: false);
-        }),
-        // A retro drive (Karl, 2026-11-29): a pod on the skin with a bell facing ahead (its frame's +Z is the bow's way), to brake on, as the stern's
-        // drives push on: with the RCS at a few percent of a drive, a ship couldn't stop without one.
-        new("Retro drive", "Drives", "skin", null, "", "A pod with a drive bell facing ahead, 1 m across: what a ship brakes on.", m =>
-        {
-            m.Box(-0.5, 0, -1.0, 0.5, 0.8, 1.0, Armour);
-            m.Barrel(0, 0.45, 1.0, 1.5, 0.38, 12, Gun);
-            m.Barrel(0, 0.45, 1.5, 1.9, 0.48, 12, Gun);
-            m.Barrel(0, 0.45, 1.6, 1.92, 0.4, 12, Black);
-        }),
-        new("RCS quad", "Drives", "skin", null, "", "Four small thrusters for turning.", m =>
-        {
-            m.Box(-0.35, 0, -0.35, 0.35, 0.5, 0.35, Armour);
-            m.Barrel(0, 0.3, 0.35, 0.6, 0.1, 8, Gun);
-            m.Barrel(0, 0.3, -0.35, -0.6, 0.1, 8, Gun);
-            m.Box(0.35, 0.22, -0.08, 0.55, 0.38, 0.08, Gun);
-            m.Box(-0.55, 0.22, -0.08, -0.35, 0.38, 0.08, Gun);
         }),
         new("Sensor mast", "Systems", "skin", null, "", "A mast with a dish and a lamp.", m =>
         {
@@ -92,16 +58,7 @@ public static class PieceKinds
             for (var z = -1.6; z < 2; z += 0.8)
                 m.Box(-0.09, 0.3, z, 0.09, 4.2, z + 0.08, Gun);
         }),
-        new("Landing leg", "Systems", "skin", null, "", "A landing leg pod for the belly, foot down.", m =>
-        {
-            m.Box(-0.8, 0, -1.3, 0.8, 0.9, 1.3, Armour);
-            m.Leaf(0, () => // (its leg, strut and pad: landing gear in the game that draws up into the pod, DesignParts.Pieces.cs Leg)
-            {
-                m.Frustum(0.9, 0.22, 3.0, 0.18, 8, Gun);
-                m.Frustum(3.0, 0.85, 3.25, 0.85, 12, Armour);
-            });
-            m.Box(-0.82, 0.3, -1.32, 0.82, 0.42, 1.32, Amber);
-        }),
+        new("Landing leg", "Systems", "skin", null, "", "A landing leg pod (the game's Leg Pod kit, S to XL) for the belly: its canopy opens and its leg comes down on the helm's gear key.", _ => { }),
         new("Docking collar", "Sockets", "skin", "dock", "any room", "A docking collar for another ship or a station's clamp.", m =>
         {
             m.Frustum(0, 1.45, 0.7, 1.35, 16, Armour, cap1: false);

@@ -58,6 +58,11 @@ public static partial class DesignParts
             return;
         }
         var (_, ya, za) = DesignRealParts.Axes(r, a.W);
+        if (r.Kit == KitKind.Quad)
+        {
+            QuadJets(a, t, key);
+            return;
+        }
         if (!r.Skin)
         {
             if (AsReal(e, t, key, V(ya), V(za), a.O, a.P.Kind))
@@ -83,6 +88,89 @@ public static partial class DesignParts
         a.Els.Add(x);
         Weld(a.Els, a.At, a.Els.Count - 1);
         RealSystem(a, x);
+        if (r.Kit == KitKind.LegPod)
+            PodKit(a, a.Els.Count - 1, key);
+    }
+
+    /// <summary>
+    /// An RCS quad's jets (brief E): the piece's element is its block (the drawing less its leaf), and each of the four is the game's RCS
+    /// Thruster (or Heavy) on the block's side by its base, its bell pointing out across the skin (DesignRealParts.Jets), welded to the block.
+    /// The real part pushes and burns the design's fuel; the element's thrust fields are what the flight computer's checks read.
+    /// </summary>
+    private static void QuadJets(in PieceAt a, ConstructPartDef t, string key)
+    {
+        if (DesignRealParts.Quad(a.P, a.W) is not { } q)
+            return;
+        var (sx, sy, sz) = DesignCatalogue.Axes(a.W);
+        Vector3 ax = V(sx), ay = V(sy), az = V(sz);
+        var n = 0;
+        foreach (var (at, dir) in DesignRealParts.Jets(q.Half, q.H, q.Pad.Top))
+        {
+            var foot = a.O + ax * (float)at[0] + ay * (float)at[1] + az * (float)at[2];
+            var d = Vector3.Normalize(ax * (float)dir[0] + ay * (float)dir[1] + az * (float)dir[2]);
+            var x = new Element { Id = $"{a.E.Id}.j{n++}", Kind = "piece", Name = a.P.Kind };
+            if (!AsReal(x, t, key, -d, ay, foot, a.P.Kind, into: -d, footAt: Vector3.Zero)) // (its base socket, at its origin, on the block's side)
+                continue;
+            (x.RealThrust, x.Force, x.Exhaust) = (true, t.ThrustForce, d);
+            x.ThrustAt = foot + Vector3.Transform(t.ThrustAt, Rot24.Quat(x.Rot));
+            x.Mouth = MathF.Max(0.05f, (t.BoundsMax.X - t.BoundsMin.X) * 0.4f);
+            a.Els.Add(x);
+            Weld(a.Els, a.At, a.Els.Count - 1);
+        }
+    }
+
+    /// <summary>
+    /// A Landing leg's pod kit (brief E): the housing (element <paramref name="housing"/>) is on its pad; its six moving parts go in its frame
+    /// (each part's "hang" socket meets the housing's socket of the same name at one point: LegPodParts), each welded by those two sockets, the
+    /// brace on the carriage's. They are built shut and settled open once the body is made (DesignParts.cs, after its rebuild), so a design stands on its legs as it is spawned; the helm's
+    /// gear key works them as any leg pod's (ConstructDoors.ToggleGear).
+    /// </summary>
+    private static void PodKit(in PieceAt a, int housing, string key)
+    {
+        var h = a.Els[housing];
+        var size = DesignRealParts.PodSize(key);
+        var placed = new Dictionary<string, int>(StringComparer.Ordinal) { ["housing"] = housing };
+        foreach (var (kit, _, on) in DesignRealParts.PodKit(size))
+        {
+            if (ConstructParts.Find(kit) is not { } t)
+            {
+                Console.WriteLine($"[design] REFUSED the {a.P.Kind} {a.E.Id}'s \"{kit}\": the game has no such part; the pod is left without it");
+                continue;
+            }
+            var hostAt = on == "brace" ? placed.GetValueOrDefault("carriage", -1) : housing;
+            if (hostAt < 0 || ConstructParts.Find(a.Els[hostAt].Real) is not { } host)
+            {
+                Console.WriteLine($"[design] REFUSED the {a.P.Kind} {a.E.Id}'s \"{kit}\": nothing to hang it on");
+                continue;
+            }
+            int Sock(ConstructPartDef d, string name)
+            {
+                for (var s = 0; s < d.Sockets.Length; s++)
+                    if (d.Sockets[s].Name == name)
+                        return s;
+                return -1;
+            }
+            var (hs, ks) = (Sock(host, on), Sock(t, "hang"));
+            if (hs < 0 || ks < 0)
+            {
+                Console.WriteLine($"[design] REFUSED the {a.P.Kind} {a.E.Id}'s \"{kit}\": no \"{on}\" socket on the {host.Name} or no \"hang\" on it");
+                continue;
+            }
+            var q = Rot24.Quat(h.Rot);
+            var bmid = h.StoreAt + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, q);
+            var bhalf = Rot24.ApplyHalf(h.Rot, (t.BoundsMax - t.BoundsMin) * 0.5f);
+            var x = new Element
+            {
+                Id = $"{a.E.Id}.{on}", Kind = "piece", Name = a.P.Kind, Rot = h.Rot, Kg = t.Mass, Boxes = [new ElementBox(bmid - bhalf, bmid + bhalf)],
+                BoxMin = bmid - bhalf, BoxMax = bmid + bhalf, Hulls = [], Points = null, Runs = null, Mesh = null,
+                Real = kit, RealSocket = ks, StoreAt = h.StoreAt, // (in the housing's frame, at its origin)
+            };
+            x.GearDown = t.Door is not null; // (built shut, as a blueprint builds a pod, then settled open once the body is made: its legs down, as the designer shows it standing)
+            a.Els.Add(x);
+            var xi = a.Els.Count - 1;
+            WeldBy(a.Els, hostAt, hs, xi, ks);
+            placed[on] = xi;
+        }
     }
 
     /// <summary>
@@ -110,5 +198,8 @@ public static partial class DesignParts
     {
         /// <summary>A real part's own settings past its part's defaults, set once it is added (DesignParts.Real.cs: a floodlight's colour and aim). Null: none.</summary>
         public (CfgKey Key, float Value)[]? RealCfg;
+
+        /// <summary>A leg pod's door (DesignParts.Real.cs, PodKit): settled open once the body is built (ConstructDoors.Settle moves it to its open place).</summary>
+        public bool GearDown;
     }
 }
