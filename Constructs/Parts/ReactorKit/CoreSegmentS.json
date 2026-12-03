@@ -8,6 +8,20 @@
   "tool": "welder",
   "collider": "boxes",
   "onBreak": "disable",
+  "ports": [
+    {
+      "name": "Steam out",
+      "type": "pipe",
+      "dir": "out",
+      "fluid": "steam",
+      "at": [
+        0,
+        0.52,
+        -0.5
+      ],
+      "face": "+y"
+    }
+  ],
   "reactorPiece": {
     "kind": "Core",
     "bore": 1.0,
@@ -592,6 +606,20 @@
       "detail": true,
       "glow": true,
       "paintable": false
+    },
+    {
+      "min": [
+        -0.07,
+        0.3,
+        -0.57
+      ],
+      "max": [
+        0.07,
+        0.52,
+        -0.43
+      ],
+      "color": "#4a5a52",
+      "finish": "painted steel"
     }
   ],
   "sockets": [

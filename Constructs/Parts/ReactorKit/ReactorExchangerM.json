@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Reactor Exchanger M",
-  "description": "Carries 5.06 MW of a reactor stack's waste heat into the ship's heat loop, for its radiators to shed. A stack with none holds at a tenth of what its cores make. Bore M: welds only to M reactor pieces.",
+  "description": "Carries 5.06 MW of a reactor stack's waste heat into the ship's heat loop, for its radiators to shed. A stack with none holds at a tenth of what its cores make. Its two side mounts take a Hull Radiator each (an outboard pod's wings). Bore M: welds only to M reactor pieces.",
   "group": "Ship",
   "section": "Ship reactors",
   "role": "frame",
@@ -574,6 +574,34 @@
       "shape": "cylinder",
       "segments": 10,
       "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.645,
+        -0.15,
+        -0.75
+      ],
+      "max": [
+        -0.495,
+        0.15,
+        -0.45
+      ],
+      "color": "#2e3134",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.495,
+        -0.15,
+        -0.75
+      ],
+      "max": [
+        0.645,
+        0.15,
+        -0.45
+      ],
+      "color": "#2e3134",
+      "finish": "dirty steel"
     }
   ],
   "sockets": [
@@ -603,6 +631,26 @@
         -0.6
       ],
       "dir": "-y",
+      "class": "small"
+    },
+    {
+      "name": "left",
+      "at": [
+        -0.645,
+        0.0,
+        -0.6
+      ],
+      "dir": "-x",
+      "class": "small"
+    },
+    {
+      "name": "right",
+      "at": [
+        0.645,
+        0.0,
+        -0.6
+      ],
+      "dir": "+x",
       "class": "small"
     }
   ]
