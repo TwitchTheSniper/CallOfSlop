@@ -140,6 +140,7 @@ public static class PartKit
         new Generators.EvaParts(), // (spacewalk gear: the suit locker, the MMU and its dock)
         new Generators.ServiceKitParts(), // (machine service hatches: the service levels and the Filter Cassette, docs/sandbox/design/service-hatches.md)
         new Generators.ShipBatteryParts(), // (ship batteries XS to Bank: a ship's circuit store)
+        new Generators.ReactorKitParts(), // (the modular reactor kit: cores, domes, injectors, turbines, alternators, converters, exchangers S to L)
         new Generators.ShipFittingParts(), // (Ship Designer pieces made real parts: fuel tanks, air scrubber, sensor mast, retro pod, crew console and bench)
         new Generators.LegPodParts(), // (landing leg pods S to L: a housing, two canopy leaves and a gantry with its leg)
         new Generators.WallBayParts(), // (in-wall bays: a bay in the lining, an insert, its pull-outs; ship systems; the hull airlock)
