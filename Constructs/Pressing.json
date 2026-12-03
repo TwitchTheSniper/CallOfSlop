@@ -9837,6 +9837,17 @@
      "along": "z",
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "apron",
+     "like": "Gathering Apron",
+     "label": "gathering apron",
+     "preset": "plate 300x10x240 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -9938,6 +9949,16 @@
      "like": "Cutter Pick",
      "label": "cutter pick",
      "preset": "round 10x10x15 steel",
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
+    },
+    {
+     "id": "drum",
+     "like": "Cutter Drum",
+     "label": "cutter drum",
+     "preset": "round 100x100x120 steel",
+     "auto": false,
      "body": "like",
      "along": "y",
      "dieFeatures": false
@@ -13341,6 +13362,18 @@
    "die": "bracket",
    "pattern": "erector",
    "blank": "solid 200x200x100 steel"
+  },
+  {
+   "part": "Cutter Drum",
+   "die": "bit",
+   "pattern": "drum",
+   "blank": "round 100x100x120 steel"
+  },
+  {
+   "part": "Gathering Apron",
+   "die": "bucket",
+   "pattern": "apron",
+   "blank": "plate 300x10x240 steel"
   }
  ]
 }

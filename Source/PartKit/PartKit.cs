@@ -93,6 +93,7 @@ public static class PartKit
         new Generators.TrencherParts(), // (the trencher's pieces: sprocket, boom, idler, cutter chain, spoil auger, crumber, pick; before the press, whose patterns name them)
         new Generators.BucketWheelParts(), // (the bucket wheel's and ladder's pieces; before the press, whose patterns name them)
         new Generators.BoringMachineParts(), // (the boring machine's pieces, terrain brief K4: before the press, whose patterns name them)
+        new Generators.RoadHeaderParts(), // (the road header's Cutter Drum and Gathering Apron, terrain brief K3; before the press, whose Bit and Bucket dies name them)
         new Generators.StockpileParts(), // (the stockpile's pieces: the Stockpile Pad and the Stacker Head; before the press, whose patterns name them)
         new Generators.MineParts(), // (the mine's supports and lights: Arch Set, Mine Prop, Mine Lamp, Cap Lamp; before the press, whose patterns name them)
         new Generators.DrillKitParts(), // (the drill kit's pieces, ore extraction brief E: before PressParts, whose Bit die and drill patterns name them)

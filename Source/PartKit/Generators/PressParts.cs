@@ -1326,6 +1326,9 @@ public sealed partial class PressParts : IPartGenerator
         // The boring machine's pieces (PressParts.Boring.cs): after the mine's.
         foreach (var (part, die, pattern, blank) in BoringPresets())
             Add(part, die, pattern, blank);
+        // The road header's pieces (PressParts.Buckets.cs): after the boring machine's.
+        foreach (var (part, die, pattern, blank) in RoadHeaderPresets())
+            Add(part, die, pattern, blank);
         return r;
     }
 
