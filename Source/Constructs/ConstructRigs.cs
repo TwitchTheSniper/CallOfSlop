@@ -12,6 +12,9 @@ public enum RigKind : byte
     Rope, // a Wire Rope: a fixed pendant (a hook with a chain), drawn as rope, over the lead it faces
     Grab, // a Grab Head: an eye whose output shuts and opens its grab's hinges, a step each time it is set down
     Shoe, // a Walking Shoe: steps its body along while its input is wired (a dragline walks)
+    Skip, // a Skip (terrain brief K5): a door scoop with an eye for a drum's rope; it tips into a store beside it at the top of its wind
+    Cage, // a Cage: an eye for a drum's rope on a car a person rides in a shaft
+    Guide, // a Shaft Guide: rails along its y that a Skip or a Cage hanging beside it rides, so it doesn't swing (ConstructShaft.cs)
 }
 
 /// <summary>A rig piece's numbers (<see cref="ConstructPartDef.Rig"/>; docs/sandbox/constructs/gathering-and-salvage.md "Rigs").</summary>
@@ -23,12 +26,14 @@ public sealed class RigDef
     public float Radius = 0.25f; // a drum's or a lead's rope radius: how far the rope is from its axle (m), so it turns by the rope run
     public byte Axle = 0; // a drum's or a lead's axle (a direction: +x by default): its "spin" boxes turn about it
     public float Step, Cycle; // a shoe: metres a step, seconds a step (down and up)
+    public Vector3 Eye; // a Skip's or a Cage's eye (part frame): where a drum's rope hooks it (the part's HitchAt, an eye on a part that isn't a hitch)
 
     /// <summary>This one pressed at another size: points mapped by <paramref name="map"/>, lengths by <paramref name="g"/> (Pressed.BuildLike).</summary>
     public RigDef Sized(Func<Vector3, Vector3> map, float g)
     {
         var r = (RigDef)MemberwiseClone();
         r.At = map(At);
+        r.Eye = map(Eye);
         r.Radius = Radius * g;
         r.Step = Step * g;
         r.Cycle = Cycle * MathF.Sqrt(MathF.Max(g, 0.01f)); // (a bigger shoe steps further and a little slower)
@@ -40,6 +45,9 @@ public sealed partial class ConstructPartDef
 {
     /// <summary>"rig": a dragline's, a shovel's or a grab's piece (<see cref="ConstructRigs"/>); null for every other part.</summary>
     public RigDef? Rig;
+
+    /// <summary>Does this part couple by a hitch: a hitch part, or a Skip or a Cage (an eye on a scoop or a car, terrain brief K5)?</summary>
+    public bool Couples => Role == PartRole.Hitch || Rig is { Kind: RigKind.Skip or RigKind.Cage };
 }
 
 /// <summary>A drum's or a rope's lead on its body: the rope hangs from the lead's point, not the drum's (rebuilt with the body).</summary>
@@ -50,7 +58,11 @@ public struct CRopeLead
 
 public sealed partial class Construct
 {
-    public const int MaxRopeLeads = 16, MaxShoes = 16;
+    public const int MaxRopeLeads = 16, MaxShoes = 16, MaxGuides = 128;
+    public ushort[]? Guides; // Shaft Guides on this body (ConstructShaft.cs), made the first time a body has one
+    public int GuideCount;
+    public bool ShaftRider; // a Skip or a Cage on this body: it rides the guides of a shaft it hangs in
+    public ShaftGuideHold GuideHold; // server: the guide a rider rides (ConstructShaft.Step)
     public CRopeLead[]? RopeLeads; // (made the first time a body has one)
     public int RopeLeadCount;
     public ushort[]? Shoes;
@@ -63,6 +75,8 @@ public sealed partial class Construct
     {
         RopeLeadCount = 0;
         ShoeCount = 0;
+        GuideCount = 0;
+        ShaftRider = false;
         var any = false;
         for (var i = 0; i < PartCount; i++)
             if (Parts[i].D.Rig != null)
@@ -77,7 +91,19 @@ public sealed partial class Construct
             var d = Parts[i].D;
             if (d.Rig is not { } r)
                 continue;
-            if (r.Kind == RigKind.Shoe && ShoeCount < MaxShoes)
+            if (r.Kind is RigKind.Skip or RigKind.Cage)
+                ShaftRider = true;
+            else if (r.Kind == RigKind.Guide)
+            {
+                if (GuideCount == MaxGuides)
+                {
+                    Console.WriteLine($"[shaft] {Id}: more than {MaxGuides} Shaft Guides on one body: part {i} and on aren't ridden (press longer guides)");
+                    continue;
+                }
+                Guides ??= new ushort[MaxGuides];
+                Guides[GuideCount++] = (ushort)i;
+            }
+            else if (r.Kind == RigKind.Shoe && ShoeCount < MaxShoes)
             {
                 Shoes ??= new ushort[MaxShoes];
                 Shoes[ShoeCount++] = (ushort)i;
@@ -141,13 +167,14 @@ public static class ConstructRigs
     {
         if (b.ValueKind != JsonValueKind.Object)
             throw new ConstructPartException($"{file}: \"rig\" is an object");
-        ConstructParts.Known(b, ["kind", "at", "out", "radius", "axle", "step", "cycle"], $"{file}, rig");
+        ConstructParts.Known(b, ["kind", "at", "out", "radius", "axle", "step", "cycle", "eye"], $"{file}, rig");
         var r = new RigDef
         {
             Kind = ConstructParts.Str(ConstructParts.Opt(b, "kind") ?? throw new ConstructPartException($"{file}: rig.kind is missing"), file, "rig.kind") switch
             {
                 "lead" => RigKind.Lead, "drum" => RigKind.Drum, "rope" => RigKind.Rope, "grab" => RigKind.Grab, "shoe" => RigKind.Shoe,
-                _ => throw new ConstructPartException($"{file}: rig.kind is \"lead\", \"drum\", \"rope\", \"grab\" or \"shoe\""),
+                "skip" => RigKind.Skip, "cage" => RigKind.Cage, "guide" => RigKind.Guide,
+                _ => throw new ConstructPartException($"{file}: rig.kind is \"lead\", \"drum\", \"rope\", \"grab\", \"shoe\", \"skip\", \"cage\" or \"guide\""),
             },
         };
         if (ConstructParts.Opt(b, "at") is { } at)
@@ -161,6 +188,10 @@ public static class ConstructRigs
             r.Radius = ConstructParts.Num(rad, file, "rig.radius");
             ConstructParts.Range(r.Radius, 0.02f, 20, file, "rig.radius");
         }
+        if (r.Kind is RigKind.Skip or RigKind.Cage)
+            r.Eye = ConstructParts.Vec(ConstructParts.Opt(b, "eye") ?? throw new ConstructPartException($"{file}: a skip's or a cage's rig names its \"eye\""), file, "rig.eye");
+        else if (ConstructParts.Opt(b, "eye") != null)
+            throw new ConstructPartException($"{file}: only a skip or a cage has an \"eye\"");
         if (r.Kind == RigKind.Shoe)
         {
             r.Step = ConstructParts.Num(ConstructParts.Opt(b, "step") ?? throw new ConstructPartException($"{file}: a shoe's rig names its \"step\" (m)"), file, "rig.step");
@@ -184,13 +215,25 @@ public static class ConstructRigs
                 throw new ConstructPartException($"{file}: a rope's rig is on a hook hitch with a chain and no winch");
             case RigKind.Grab when d.Role != PartRole.Hitch || d.Hitch != HitchKind.Eye:
                 throw new ConstructPartException($"{file}: a grab's rig is on an eye hitch");
-            case RigKind.Lead or RigKind.Shoe when d.Role == PartRole.Hitch:
-                throw new ConstructPartException($"{file}: a lead or a shoe isn't a hitch");
+            case RigKind.Lead or RigKind.Shoe or RigKind.Guide or RigKind.Cage when d.Role == PartRole.Hitch:
+                throw new ConstructPartException($"{file}: a lead, a shoe, a guide or a cage isn't a hitch (a cage's rig carries its eye)");
+            case RigKind.Skip when d.Role != PartRole.Storage || d.Scoop is not { Door: true }:
+                throw new ConstructPartException($"{file}: a skip's rig is on a scoop with a door");
         }
-        if (r.Kind == RigKind.Lead && (r.At.X < d.BoundsMin.X - 0.01f || r.At.Y < d.BoundsMin.Y - 0.01f || r.At.Z < d.BoundsMin.Z - 0.01f
-                                      || r.At.X > d.BoundsMax.X + 0.01f || r.At.Y > d.BoundsMax.Y + 0.01f || r.At.Z > d.BoundsMax.Z + 0.01f))
+        if (r.Kind is RigKind.Skip or RigKind.Cage)
+        {
+            if (Outside(d, r.Eye))
+                throw new ConstructPartException($"{file}: rig.eye is outside the part");
+            d.Hitch = HitchKind.Eye; // (an eye on a part that isn't a hitch: a drum's hook couples to it, ConstructLinks)
+            d.HitchAt = r.Eye;
+        }
+        if (r.Kind == RigKind.Lead && Outside(d, r.At))
             throw new ConstructPartException($"{file}: rig.at is outside the part");
     }
+
+    private static bool Outside(ConstructPartDef d, Vector3 v) =>
+        v.X < d.BoundsMin.X - 0.01f || v.Y < d.BoundsMin.Y - 0.01f || v.Z < d.BoundsMin.Z - 0.01f
+        || v.X > d.BoundsMax.X + 0.01f || v.Y > d.BoundsMax.Y + 0.01f || v.Z > d.BoundsMax.Z + 0.01f;
 
     /// <summary>
     /// The lead a drum's or a rope's rope runs over: the nearest Sheave or Fairlead on its body that stands within 60 degrees of its out
