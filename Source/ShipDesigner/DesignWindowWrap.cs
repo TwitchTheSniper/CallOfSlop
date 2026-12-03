@@ -346,31 +346,46 @@ public static partial class DesignScene
     /// <summary>Metres a unit of a window's frame (its glass's outline): its size, and its hole too where its kind is cut across by it.</summary>
     internal static double WrapScale(Piece p) => p.Size * (PieceKinds.Find(p.Kind)?.Footprint is not null ? p.Hole : 1);
 
-    /// <summary>What a wrapped window's laying needs, kept by its place and outline (the spokes are the slow part).</summary>
+    /// <summary>What a wrapped window's laying needs: its skin map, kept by its body's shape and its place (the spokes are the slow part), and
+    /// its patches, kept by that and its outline.</summary>
     private sealed class WrapData
     {
         public required WrapMap Map;
         public List<WrapPatch>? Cuts, Opens;
     }
 
+    private static readonly Dictionary<string, WrapMap> WrapMaps = [];
     private static readonly Dictionary<string, WrapData> WrapCache = [];
     private static readonly object WrapLock = new();
     private const int WrapCacheMax = 64;
 
-    /// <summary>Window p's skin map (its flat place, metres; its outline's reach), kept while its hull, place and size stay as they are.</summary>
+    private static string R(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Window p's skin map and patches. The map is walked on a copy of its body as it was when the map was made (the editor changes bodies
+    /// in place, and a build of the same shape on another thread may share it), so a key taken from the body's shape always names the skin
+    /// it walks; a corner dragged (its outline changed) keeps the map and makes only new patches.
+    /// </summary>
     private static WrapData WrapOf(HullBody h, Piece p, out Place w)
     {
         w = Where(h, p);
         var reach = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size).Max(q => Math.Sqrt(q.U * q.U + q.V * q.V)) * p.Size * Math.Max(1, p.Hole) + 0.15;
-        var key = h.ShapeKey() + "|" + h.Copies + "|" + string.Join(',', w.O.Concat(w.X).Concat(w.Y).Concat(w.Z).Select(v => v.ToString("R")))
-            + "|" + p.Size + "|" + p.Hole + "|" + p.Shape + "|" + p.GlassW + "|" + p.GlassH + "|" + string.Join(',', p.Pts) + "|" + string.Join(',', p.Bends);
+        var mapKey = h.ShapeKey() + "|" + h.Copies + "|" + string.Join(',', w.O.Concat(w.X).Concat(w.Y).Concat(w.Z).Select(R));
+        var key = mapKey + "|" + R(p.Size) + "|" + R(p.Hole) + "|" + p.Shape + "|" + R(p.GlassW) + "|" + R(p.GlassH) + "|" + string.Join(';', p.Pts.Select(R)) + "|" + string.Join(';', p.Bends.Select(R));
         lock (WrapLock)
         {
             if (WrapCache.TryGetValue(key, out var hit))
                 return hit;
             if (WrapCache.Count >= WrapCacheMax)
                 WrapCache.Clear();
-            var data = new WrapData { Map = new WrapMap(h, w, reach) };
+            if (!WrapMaps.TryGetValue(mapKey, out var map))
+            {
+                if (WrapMaps.Count >= WrapCacheMax)
+                    WrapMaps.Clear();
+                map = new WrapMap(h.Clone(h.Id), w, reach);
+                WrapMaps[mapKey] = map;
+            }
+            var data = new WrapData { Map = map };
             WrapCache[key] = data;
             return data;
         }

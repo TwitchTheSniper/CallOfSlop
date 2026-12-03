@@ -182,8 +182,18 @@ public sealed partial class Ui
     }
 
     /// <summary>A window's skin map when it is wrapped round its bends, or null.</summary>
-    private DesignScene.WrapMap? PtWrap(Piece p) =>
-        DesignWindowPieces.Is(p) && _sd is { } sd && DesignScene.Wraps(sd.Design, p) && sd.Design.Hull(p.Hull) is { } h ? DesignScene.WrapMapOf(h, p) : null;
+    private DesignScene.WrapMap? PtWrap(Piece p)
+    {
+        // (once a frame a piece: its key serialises the body's shape, and the handles ask for it per handle and per rim segment)
+        var frame = ImGui.GetFrameCount();
+        if (_ptWrapMemo is { } mm && mm.Frame == frame && mm.Id == p.Id)
+            return mm.Map;
+        var map = DesignWindowPieces.Is(p) && _sd is { } sd && DesignScene.Wraps(sd.Design, p) && sd.Design.Hull(p.Hull) is { } h ? DesignScene.WrapMapOf(h, p) : null;
+        _ptWrapMemo = (frame, p.Id, map);
+        return map;
+    }
+
+    private (int Frame, int Id, DesignScene.WrapMap? Map)? _ptWrapMemo;
 
     /// <summary>
     /// Where the mouse points on a wrapped window's skin, as a point of its flat place (metres): the ray's first way into its body near the
