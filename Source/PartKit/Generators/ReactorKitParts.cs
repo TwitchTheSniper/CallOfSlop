@@ -279,10 +279,14 @@ public sealed class ReactorKitParts : IPartGenerator
         return p.Stats(Math.Round(k.Mass * d3 * k.Len), Math.Round(1500 * d * d), 30, k.Seconds);
     }
 
-    /// <summary>The kit's Assembling rows, S then M then L, piece by piece (amounts by D cubed, capped at the table's limit).</summary>
-    public static IEnumerable<(string Name, int Seconds, int Tier, (string, int)[] M)> Recipes()
+    /// <summary>
+    /// The kit's Assembling rows, S then M then L, piece by piece (amounts by D cubed, capped at the table's limit). <paramref name="late"/>:
+    /// only the rows added after the Reactor Designer Console's (the Hot Tap on), which go after that row; otherwise only those before it.
+    /// </summary>
+    public static IEnumerable<(string Name, int Seconds, int Tier, (string, int)[] M)> Recipes(bool late = false)
     {
         foreach (var (s, k) in All())
+            if (DriveAddOns.Any(a => a.Name == k.Name) == late)
             {
                 var d3 = s.D * s.D * s.D;
                 var m = new List<(string, int)> { ("steel", Math.Min(2000, (int)Math.Round(k.Steel * d3))) };
@@ -309,8 +313,10 @@ public sealed class ReactorKitParts : IPartGenerator
                 yield return (s, k);
     }
 
-    /// <summary>The kit's part names in its recipes' order (Assembling's AfterCloche: its rows go at the table's end).</summary>
+    /// <summary>The kit's part names in its recipes' order (Assembling's AfterCloche: its rows go at the table's end), before or after the console's.</summary>
     public static string[] Names => Recipes().Select(r => r.Name).ToArray();
+
+    public static string[] LateNames => Recipes(late: true).Select(r => r.Name).ToArray();
 
     public void Make(PartOutput o)
     {

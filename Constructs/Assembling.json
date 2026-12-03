@@ -2184,9 +2184,9 @@
     {"output": "Coolant Pump S", "materials": {"steel": 50, "copper": 20}, "seconds": 25, "techTier": 2},
     {"output": "Coolant Pump M", "materials": {"steel": 169, "copper": 68}, "seconds": 38, "techTier": 2},
     {"output": "Coolant Pump L", "materials": {"steel": 691, "copper": 276}, "seconds": 60, "techTier": 3},
+    {"output": "Reactor Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3},
     {"output": "Hot Tap S", "materials": {"steel": 60, "copper": 10}, "seconds": 25, "techTier": 2},
     {"output": "Hot Tap M", "materials": {"steel": 202, "copper": 34}, "seconds": 38, "techTier": 2},
-    {"output": "Hot Tap L", "materials": {"steel": 829, "copper": 138}, "seconds": 60, "techTier": 3},
-    {"output": "Reactor Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3}
+    {"output": "Hot Tap L", "materials": {"steel": 829, "copper": 138}, "seconds": 60, "techTier": 3}
   ]
 }

@@ -334,8 +334,8 @@ public static class ConstructReactor
             if (s.TapDrawn)
             {
                 s.TapDrawn = false; // (the heat a drive drew through a Hot Tap is burnt for as power is: the tap saves the drive more than it costs)
-                if (on)
-                    c.UseFuel(FuelPerMw * s.Tapped * dt);
+                if (s.Fed && c.FuelLeft > 0 && s.State != ReactorState.Scrammed && !s.BurstDue)
+                    c.UseFuel(FuelPerMw * s.Tapped * dt); // (not `on`: a plant whose taps take all it makes gives no power but still heats)
             }
             if (s.Level <= 0)
                 continue;
@@ -653,7 +653,7 @@ public static class ConstructReactor
     }
 
     /// <summary>
-    /// Server, per tick: a drive's burn share for its Hot Tap (1 with none). A tap whose plant is lit and running feeds the chamber its
+    /// Server, per tick: a drive's burn share for its Hot Tap (1 with none). A tap whose plant is fed and not shut down feeds the chamber its
     /// core heat, so above half load the drive burns <see cref="TapSaving"/> less, and the plant burns for the tapped heat as for power.
     /// </summary>
     public static float TapBurn(Construct c, int tap, float level)
@@ -661,8 +661,8 @@ public static class ConstructReactor
         if (tap < 0 || level <= TapFrom || tap >= c.PartCount || !c.Parts[tap].Working || StackOfPart(c, tap) is not (var k and >= 0))
             return 1;
         ref var s = ref c.Stacks[c.Stacks[k].Head];
-        if (s.Level <= 0 || s.State != ReactorState.Run || s.Tapped <= 0)
-            return 1;
+        if (s.Tapped <= 0 || !s.Fed || c.FuelLeft <= 0 || s.BurstDue || s.State is not (ReactorState.Run or ReactorState.Critical))
+            return 1; // (a plant ready to light feeds its taps whether or not the circuit asks it for power)
         s.TapDrawn = true; // (the plant's next step burns for the heat)
         return 1 - TapSaving;
     }

@@ -167,7 +167,8 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
 - **Hot Tap** (layout F; S, M, L, a piece welded into a stack like the others): a pipe from its "Steam out" (the valve box on its top)
   to a drive's "Steam in" (a boss on top of each Drive Core and the Reaction Chamber XS) gives that drive the tap's rating (half a core
   of its size) of the plant's heat. That heat is taken out of what the plant turns (`CStack.Tapped`; the look line says "taps X MW to a
-  drive"), whether or not the drive runs. While the plant is lit and running, the drive burns 30% less above half its thrust
+  drive"), whether or not the drive runs. While the plant is fed and not shut down (whether or not the circuit asks it for power),
+  the drive burns 30% less above half its thrust
   (`ConstructReactor.TapBurn`, `TapSaving`, `TapFrom`), and the plant burns fuel for the tapped heat on the ticks it is drawn, as for
   power (an XS drive at full saves about 0.14 l/s; an S tap costs about 0.02). Found at a rebuild: `CWorksHead.Tap` (`TapInto`, after
   the works' train functions), copied to the thruster's `Tap`. A tap with no pipe, or piped to anything else, takes nothing.
