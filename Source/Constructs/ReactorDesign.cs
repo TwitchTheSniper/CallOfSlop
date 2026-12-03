@@ -33,8 +33,12 @@ public sealed class ReactorDesign : IPreviewDesign
     /// <summary>The kit's bores, smallest first (ReactorKitParts.Sizes).</summary>
     public static readonly char[] Bores = [.. ReactorKitParts.Sizes.Select(s => s.Size[0])];
 
-    /// <summary>The kinds in the order the designer lists them (the kit's order).</summary>
-    public static readonly ReactorPiece[] Kinds = [.. ReactorKitParts.Pieces.Select(p => Enum.Parse<ReactorPiece>(p.Kind))];
+    /// <summary>The kit's pieces and then its add-ons (the Scram Valve, the Control Collar), as one table.</summary>
+    private static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] Kit =
+        [.. ReactorKitParts.Pieces, .. ReactorKitParts.AddOns];
+
+    /// <summary>The kinds in the order the designer lists them (the kit's order, the add-ons last).</summary>
+    public static readonly ReactorPiece[] Kinds = [.. Kit.Select(p => Enum.Parse<ReactorPiece>(p.Kind))];
 
     private static int KitRow(ReactorPiece k)
     {
@@ -45,10 +49,10 @@ public sealed class ReactorDesign : IPreviewDesign
     }
 
     /// <summary>A kind's part name less its bore ("Core Segment").</summary>
-    public static string KindName(ReactorPiece k) => KitRow(k) is var i and >= 0 ? ReactorKitParts.Pieces[i].Name : k.ToString();
+    public static string KindName(ReactorPiece k) => KitRow(k) is var i and >= 0 ? Kit[i].Name : k.ToString();
 
     /// <summary>A kind's length as a share of its bore (the kit's table).</summary>
-    public static double KindLength(ReactorPiece k) => KitRow(k) is var i and >= 0 ? ReactorKitParts.Pieces[i].Len : 1;
+    public static double KindLength(ReactorPiece k) => KitRow(k) is var i and >= 0 ? Kit[i].Len : 1;
 
     /// <summary>The bore's width across (m).</summary>
     public static double BoreOf(char bore)

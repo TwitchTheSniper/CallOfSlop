@@ -214,6 +214,8 @@ public static unsafe class Lighting
         uniform sampler2DArrayShadow uLampShadow; // the lamps' cube faces, six layers a slot, compared in hardware (LampShadows.cs; read only while uLampQ.x is 1)
         uniform sampler3D uLitC; // r: sun reaching the cell, g, b: flicker phasor (128/255 = 0), a: flicker pace
         float gLitAmb = 1.0;     // the ambient factor the last ApplyLightAt used (the box shaders scale their rim light by it)
+        #define UNDER_FLOOR 0.03 // (RoomShade.Floor: the 3% every unlit place keeps, Sean 2026-12-02)
+        float gUnderSky = -1.0;  // under ground: the share of the sky that reaches p (dug ground: PlanetEdits.SkyAt), set before ApplyLightAt; under 0: not known
         float gSunVis = 1.0;     // ...how much of the sun it let through (materials: the sun's highlight)
         vec3 gLitDir = vec3(0.0); // ...the baked light's direction and colour there (the same)
         vec3 gLitCol = vec3(0.0);
@@ -603,8 +605,15 @@ public static unsafe class Lighting
             }
             else
                 RoomShade(p, n, room, roomSun);
+            if (gUnderSky >= 0.0) // (a mine: the sky's light falls to the 3% floor every unlit place keeps, and the sun with it: RoomShade.Floor)
+            {
+                room = min(room, mix(UNDER_FLOOR, 1.0, gUnderSky));
+                roomSun = min(roomSun, smoothstep(0.05, 0.45, gUnderSky));
+            }
             gLitAmb = room;
             float shade = SunShadow(p, n);
+            if (gUnderSky >= 0.0)
+                shade *= roomSun; // (the sun's map may not hold the dug faces: no sun down a tunnel either way)
             if (uShadowQ.x < 0.5)
                 shade *= roomSun; // (no sun map: the dark interiors' share towards the sun keeps it out of shut rooms)
             gSunVis = shade;

@@ -223,7 +223,7 @@ public sealed partial class Ui
 
     // ---- The pieces --------------------------------------------------------------------------------------------------------------------
 
-    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch"];
+    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll"];
 
     /// <summary>Each kind's colour on the strip: what it does (heat made, closed, fed, turned, shed).</summary>
     private static ImColor8 RdColour(ReactorPiece k, byte a = 255) => k switch
@@ -234,6 +234,8 @@ public sealed partial class Ui
         ReactorPiece.Turbine => new ImColor8(70, 130, 200, a),
         ReactorPiece.Alternator => new ImColor8(90, 160, 220, a),
         ReactorPiece.Converter => new ImColor8(150, 110, 200, a),
+        ReactorPiece.ScramValve => new ImColor8(200, 60, 60, a),
+        ReactorPiece.Collar => new ImColor8(170, 150, 110, a),
         _ => new ImColor8(70, 190, 170, a),
     };
 
@@ -245,6 +247,8 @@ public sealed partial class Ui
         ReactorPiece.Turbine => $"turns {rating:0.##} MW on a shaft (with an Alternator)",
         ReactorPiece.Alternator => $"makes {rating:0.##} MW from a turbine's shaft",
         ReactorPiece.Converter => $"turns {rating:0.##} MW at once, no shaft",
+        ReactorPiece.ScramValve => "a hit core relights in 30 s, not from cold; stops a critical one",
+        ReactorPiece.Collar => "its Force relight runs a hurt core anyway",
         _ => $"carries {rating:0.##} MW into the heat loop",
     };
 
@@ -440,7 +444,7 @@ public sealed partial class Ui
             if (i == hoverChip && !_rdDragging)
                 dl.AddRect(a0, a1, White8, 4 * _scale, 0, 2 * _scale);
             dl.PushClipRect(a0, a1, true);
-            DlText(dl, a0 + new float2(4 * _scale, (y1 - y0) * 0.5f - 8 * _scale), new ImColor8(12, 16, 20, 255), RdShort[(int)k]);
+            DlText(dl, a0 + new float2(4 * _scale, (y1 - y0) * 0.5f - 8 * _scale), new ImColor8(12, 16, 20, 255), (int)k < RdShort.Length ? RdShort[(int)k] : "");
             dl.PopClipRect();
         }
         if (dropAt >= 0)

@@ -70,6 +70,7 @@ public static class ReactorDesignCli
             ("turbine, no alternator", [ReactorPiece.Dome, ReactorPiece.Core, ReactorPiece.Injector, ReactorPiece.Turbine, ReactorPiece.Exchanger], (d, r) => r.Notes.Count > 0, "a hint"),
             ("no exchanger", [ReactorPiece.Dome, ReactorPiece.Core, ReactorPiece.Injector, ReactorPiece.Converter, ReactorPiece.Converter], (d, r) => r.Ok && !r.Stack.OnLoop && r.Notes.Count > 0, "a tenth, with a hint"),
             ("dome at the front", [ReactorPiece.Core, ReactorPiece.Injector, ReactorPiece.Converter, ReactorPiece.Exchanger, ReactorPiece.Dome], (d, r) => r.Refused == null && r.Stack.Why == 3, "builds; the core's back is still open"),
+            ("with a Scram Valve and a Control Collar", [ReactorPiece.Dome, ReactorPiece.Core, ReactorPiece.ScramValve, ReactorPiece.Collar, ReactorPiece.Injector, ReactorPiece.Turbine, ReactorPiece.Alternator, ReactorPiece.Exchanger], (d, r) => r.Ok && r.Stack.Pieces == 8, "lights, all 8 pieces in one stack"),
             ("domes both ends", [ReactorPiece.Dome, ReactorPiece.Core, ReactorPiece.Injector, ReactorPiece.Turbine, ReactorPiece.Alternator, ReactorPiece.Exchanger, ReactorPiece.Dome], (d, r) => r.Ok, "lights"),
         ];
         foreach (var (name, pieces, ok, want) in bad)

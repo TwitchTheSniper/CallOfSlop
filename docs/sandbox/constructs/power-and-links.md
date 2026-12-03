@@ -163,7 +163,25 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   yet (the machine and engine sounds walk plant parts only).
 - **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds six stacks headless (turbine with radiators, the same with none,
   a converter, no exchanger, an open core end, no injector), fuels and runs each against its rating, and checks the fuel burnt and a
-  joined client's copy.
+  joined client's copy. `--reactor-check --damage [--size S|M|L]` hurts, mends and destroys a stack's core with and without a Scram
+  Valve and a Control Collar (seven cases: scram and relight, cold start, forced to critical and burst, the valve tripping, the Force
+  taken off, destroyed while lit, destroyed while scrammed) and reads a joined client's copy of a critical stack.
+- **Damage: scram, relight and burst** (Sean, 2026-12-02: "a combination of scramming and relighting the reactor, and if it's damaged
+  sufficiently, it can explode"; the page's bands, first figures in `ConstructReactor`). A stack reads its worst working core's health:
+  - **Scram**: lit and under 60%, it shuts down at once (output 0). It relights 30 s later with a **Scram Valve** in the stack, 60 s (a
+    cold start) without, and only once its cores are mended over 60%.
+  - **Forced relight**: a **Control Collar**'s Force relight setting (CfgKey.Latched) runs a hurt core anyway (and counts the relight
+    down while hurt). Lit and forced under 25% with no valve it goes **critical**: a 20 s alarm (the look line counts it down), then it
+    **bursts**. A Scram Valve trips it by itself; taking the Force off shuts it down (a cold start); a cut fuel line puts it out.
+  - **Destroyed outright while lit** (`ConstructWorld.DamagePart`: a core at 0): it bursts at once. A scrammed or unlit core never bursts.
+  - **Burst**: a blast by the fuel blasts' table (`Constructs/FuelBlasts.json`) of 40 energy-litres for each MW of its cores' rating
+    (S about 4.4 m, M 6.3 m, L 9.9 m), at its cores' middle, a tick later; every piece of the stack is broken to disabled, and it stands
+    scrammed from cold. The world's events say each scram, alarm, relight and burst.
+  - The state is the server's (`ConstructReactor.StepDamage` in the power step, `After` for events and bursts). **Network (protocol
+    564)**: the plants' block carries a count of stacks and each one's state and timer, so a joined client's look line reads it. Not
+    saved: a loaded stack starts lit-ready and scrams again on its first step if its cores are still hurt.
+  - Not yet: a "run" wire on the Control Collar, the white glow and the alarm on panels and in sound, the Armour Collar halving a
+    burst, a cold start drawing battery.
 - **The Reactor Designer** (Sean, 2026-12-02: "its own reactor design screen and hand building"; 2026-12-03). Code:
   `Source/Constructs/ReactorDesign.cs` (the design, its blueprint, read back from a blueprint or a standing stack, and
   `ReactorDesignCheck`), `Source/UI/UiReactorDesigner.cs`, `Source/App/Program.SandboxReactorDesigner.cs`.
@@ -171,7 +189,7 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
     `"reactorDesigner": true`, ShipDockParts.cs) on the design last drawn, or at **any piece of a stack** standing in the world, on that
     stack read from its welds (`ReactorDesign.FromBody`: straight stacks only, a branched one says so). It closes on Esc, a reset, death
     and 6 m away. Built self-contained, so it can later become a Ship Designer tab or a pop-out from a placed piece.
-  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces on the left, dragged onto the stack or double-clicked
+  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and two add-ons (Scram Valve, Control Collar) on the left, dragged onto the stack or double-clicked
     onto its front (before an End Dome that closes it); the stack in 3D in the middle (`WeaponPreview`, through `IPreviewDesign`) and
     under it a strip of the pieces from back to front, each as long as the piece, dragged to move, right-clicked to take off; on the
     right what it gives, the three sums with the one (or the tie) that holds it back in amber, fuel and heat at full, the Hull Radiators
@@ -181,11 +199,11 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   - **Keep in my blueprints** writes it as a player blueprint (a held spawn in Creative); its description starts with
     `ReactorDesign.Marker`, which "Start from" lists beside five ready stacks (Turbine S, Direct S, Turbine M, Twin Core M, Turbine L).
     **Send to works** (at a console only) sends it to the nearest Building Station with a count, as the Weapon Designer Console does
-    (`Game.SandboxPlanBlueprintSend`; protocol 564 for the console part).
+    (`Game.SandboxPlanBlueprintSend`; protocol 565 for the console part).
   - **Check**: `--reactor-design` runs each ready stack's numbers against the rule, reads its blueprint back from its text and from each
     piece of the body it builds, and tries the refusals and hints on a few bad stacks.
-- Still to come (brief D's later parts): steam pipes and the six layouts (and the designer drawing them), the Coolant Pump, add-ons,
-  scram and relight, and the Ship Designer's Reactor S/M/L built as stacks.
+- Still to come (brief D's later parts): steam pipes and the six layouts, the Coolant Pump, the other add-ons,
+  and the Ship Designer's Reactor S/M/L built as stacks.
 
 ### Joint reactions
 

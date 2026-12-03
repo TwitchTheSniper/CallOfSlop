@@ -211,6 +211,8 @@ public static class ConstructPower
             c.PowerUse = 0;
             c.MotorWork = 0;
             ConstructPlant.Step(c, 0, dt); // (a stack shows a running engine with no battery too)
+            if (c.ReactorNews)
+                ConstructReactor.After(world, c);
             return;
         }
         if (engineDef is { FuelKind: EngineFuel.Electric })
@@ -300,6 +302,8 @@ public static class ConstructPower
         c.MotorWork = 0;
         c.PowerUse = watts;
         ConstructPlant.Step(c, watts / 1000f, dt); // (the power plants, and what the construct's stacks show)
+        if (c.ReactorNews)
+            ConstructReactor.After(world, c); // (a reactor stack scrammed, relit, went critical or bursts: ConstructReactor.cs)
         var kw = (c.EngineRunning ? c.AlternatorRate : 0f) + c.PlantOut - watts / 1000f;
         c.UseCharge(-kw * dt);
         var on = c.PowerOn ? c.Charge > 0 : c.Charge >= BackOnKJ;
