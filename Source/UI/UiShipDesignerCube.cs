@@ -156,4 +156,39 @@ public sealed partial class Ui
         }
         ImGui.PopFont();
     }
+
+    /// <summary>A picked piece's tool buttons (Free, Move, Rotate and a window's Corners) in a column under the cube, right-aligned to
+    /// it (Sean, 2026-12-03: in the side panel the row was cut off). Real buttons, so the yard doesn't orbit or pick under them; W, E and
+    /// T still pick a tool (UiShipDesignerInput.cs). Called before the yard reads the mouse.</summary>
+    private void ViewToolsInput(float2 min, float2 max)
+    {
+        if (Plan || !_sdLoaded || _selKind != "piece" || PtPiece is not { At: null } p)
+            return;
+        var window = PtWindow(p);
+        var w = 0f;
+        foreach (var (k, t, _) in PieceTools)
+            if (k != "corners" || window)
+                w = MathF.Max(w, ImGui.CalcTextSize(t).X);
+        w += 2 * ImGui.GetStyle().FramePadding.X;
+        var h = ImGui.GetFrameHeight();
+        var gap = 4 * _scale;
+        var x = CubeCentre(min, max).X + CubeHalf * 1.75f - w;
+        var y = min.Y + 14 * _scale + CubeHalf * 3.5f + 8 * _scale;
+        var back = ImGui.GetCursorScreenPos();
+        foreach (var (k, t, tip) in PieceTools)
+        {
+            if (k == "corners" && !window)
+                continue;
+            ImGui.SetCursorScreenPos(new float2(x, y));
+            ImGui.PushStyleColor(ImGuiCol.Button, _ptTool == k ? SdOn : SdOff);
+            var hit = ImGui.Button($"{t}##sdpt{k}", new float2(w, h));
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip(tip, 360 * _scale);
+            if (hit)
+                SetPieceTool(k.Length == 0 ? _ptTool : k);
+            y += h + gap;
+        }
+        ImGui.SetCursorScreenPos(back);
+    }
 }
