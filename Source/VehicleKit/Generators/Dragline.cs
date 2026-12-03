@@ -7,8 +7,8 @@ namespace CallOfSlop.VehicleKit.Generators;
 /// one, the house carries the Walking Shoes and the Tub is the base: here the house's spine is the body, a Turntable 3x3 Medium hangs under it upside down and
 /// the Tub stands on the turntable's leaf, so the slew lever turns the house on the Tub sitting on the ground, and the shoes (hung from the house's cross beams,
 /// their pads just over the Tub's bottom) walk it the way the house faces. Two Lattice Booms are welded end to end up from the spine's front at
-/// <see cref="BoomDegrees"/>, a Sheave on the tip. The hoist drum faces up the boom to the sheave; the drag drum faces forward through a Fairlead on the front cross
-/// beam. A Militia Dragline Bucket (<see cref="DraglineBucket"/>) spawns with it under the sheave, its hoist eye on the hoist rope and its drag eye on the drag rope.
+/// <see cref="BoomDegrees"/>, a Sheave on the tip. The hoist drum faces up the boom to the sheave; the drag drum faces forward through a Fairlead hung low
+/// under the right front cross beam. A Militia Dragline Bucket (<see cref="DraglineBucket"/>) spawns with it under the sheave, its hoist eye on the hoist rope and its drag eye on the drag rope.
 /// A Small Genset feeds the drums and shoes. Four Analog Levers beside the seat, each centred to stop: hoist, drag, slew, walk (forward: reel in, reel in, right, forward).
 /// </summary>
 public sealed class Dragline(FactionStyle style) : VehicleShape(style)
@@ -32,7 +32,7 @@ public sealed class Dragline(FactionStyle style) : VehicleShape(style)
     {
         v.Description = "A walking dragline. From the seat, the four levers beside it (centred: stopped) work the hoist rope, the drag rope, the slew and the walk. "
                         + "Pay out the hoist to set the bucket down out in front, reel in the drag to pull it through the ground towards you, "
-                        + "then hoist it up, slew round and pay out the drag to tip it. Set the bucket down before you walk.";
+                        + "stop short of the Tub, then hoist it up while paying the drag out slowly, slew round and pay out the drag to tip it.";
         IVehicleGenerator bucket = new DraglineBucket(v.Style);
         v.Tow = VehicleRegistry.BlueprintName(bucket, bucket.Seeds[0]); // (its bucket: coupled to the drums' ropes as it spawns, ConstructBuild.SpawnTow)
         var d = v.Dice.Fork("shape");
@@ -73,7 +73,12 @@ public sealed class Dragline(FactionStyle style) : VehicleShape(style)
         // ---- The hoist drum on the spine's back, facing up the boom; the drag drum on the right back beam facing forward through the fairlead.
         var hoist = v.Put("Hoist Drum", new Vector3(0.25f, v.SocketPoint(spine, "+y6").Y + 0.375f, v.SocketPoint(spine, "+y6").Z), new Orient(Vector3.UnitZ, up, Vector3.UnitX, Vector3.UnitX), 0.3f, spine);
         var drag = v.Put("Hoist Drum", new Vector3(1.25f, armY + 0.25f + 0.35f, backZ), new Orient(Vector3.UnitZ, -Vector3.UnitZ, Vector3.UnitY, up), 0.3f, backR);
-        var lead = v.Put("Fairlead", new Vector3(1.25f, armY + 0.25f + 0.12f, midZ), new Orient(Vector3.UnitZ, -Vector3.UnitZ, Vector3.UnitY, up), 0.3f, frontR);
+        // The fairlead hangs low under the right front beam on a short post, just clear of the Tub: the lower the drag rope leads, the flatter it pulls the
+        // bucket along the ground (from the beam's height the pull reared the bucket up on its lip before it could fill).
+        var hangAt = Enumerable.Range(0, 8).Select(k => $"-y{k}").MinBy(sk => MathF.Abs(v.SocketPoint(frontR, sk).X - 1.25f))!;
+        var hanger = v.Onto(frontR, hangAt, "Square Beam 0.25 m", "+z", 0);
+        var hangLow = v.SocketPoint(hanger, "-z");
+        var lead = v.Put("Fairlead", new Vector3(hangLow.X, hangLow.Y - 0.24f, midZ), new Orient(Vector3.UnitZ, -Vector3.UnitZ, Vector3.UnitY, -up), 0.3f, hanger);
         // ---- Power: a Small Genset on the left back beam, its tank on top, a battery beside.
         var genset = v.Put("Small Genset", new Vector3(-1.25f, armY + 0.25f + 0.375f, backZ), Orient.Forward, 0.3f, backL);
         var tank = v.Onto(genset, "+y", "Fuel Tank", "-y", 0);
@@ -100,13 +105,13 @@ public sealed class Dragline(FactionStyle style) : VehicleShape(style)
 
         // ---- Paint.
         var paint = d.Fork("paint");
-        v.PaintAll([spine, post, frontR, frontL, outR, outL, backR, backL, boom1, boom2], "body", paint);
+        v.PaintAll([spine, post, frontR, frontL, outR, outL, backR, backL, boom1, boom2, hanger], "body", paint);
         v.PaintAll([table, foot, tub, sheave, hoist, drag, lead, genset, battery, .. shoes], "frame", paint);
         v.PaintAll([tank, .. ballast], "body", paint);
     }
 }
 
-/// <summary>The Dragline's bucket, its own body: a Dragline Bucket with a Tow Eye on its hoist socket and one on its left drag socket (the ropes' eyes).</summary>
+/// <summary>The Dragline's bucket, its own body: a Dragline Bucket with a Tow Eye on its hoist socket and one on its right drag socket (the ropes' eyes).</summary>
 public sealed class DraglineBucket(FactionStyle style) : VehicleShape(style)
 {
     public override string Shape => "Dragline Bucket";
@@ -115,10 +120,10 @@ public sealed class DraglineBucket(FactionStyle style) : VehicleShape(style)
 
     public override void Build(Vehicle v)
     {
-        v.Description = "A dragline's bucket: its hoist eye on top, its drag eye on the left chain. A Militia Dragline's drums couple to it.";
+        v.Description = "A dragline's bucket: its hoist eye on top, its drag eye on the right chain. A Militia Dragline's drums couple to it.";
         var bucket = v.Root("Dragline Bucket", new Vector3(0, 1, 0), Orient.Forward);
         var hoistEye = v.Onto(bucket, "hoist", "Tow Eye", "bottom", 1); // (across the lug: the two are as wide)
-        var dragEye = v.Onto(bucket, "dragL", "Tow Eye", "+x", 0);
+        var dragEye = v.Onto(bucket, "dragR", "Tow Eye", "-x", 0); // (the fairlead's side: a rope across the bucket yaws it as it pulls)
         v.PaintAll([bucket], "frame", v.Dice.Fork("paint"));
         _ = (hoistEye, dragEye);
     }

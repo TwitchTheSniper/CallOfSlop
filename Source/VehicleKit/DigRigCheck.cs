@@ -16,6 +16,12 @@ public static class DigRigCheck
     /// <summary>The spots this run's rigs stood on (each next one stands apart).</summary>
     private static readonly List<Vector3> Used = new();
 
+    /// <summary>How far round a rig's spot no tree may stand (m: its drives and slews stay clear of Tangle's solid trunks).</summary>
+    private const float TreeClear = 12;
+
+    /// <summary>What a tree there counts for against a spot, in metres of rise (a slope of a metre is worth ten trees).</summary>
+    private const float TreeCost = 0.1f;
+
     public static int Cli(string[] args)
     {
         string? Flag(string f) => args.SkipWhile(a => !a.Equals(f, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
@@ -113,12 +119,13 @@ public static class DigRigCheck
             spot = Level(spot); // (each rig on level ground of its own: one rig's dug ground stays for the next, and a slope tips a narrow one)
             Vector3 Level(Vector3 from)
             {
+                var trunks = new List<ContactShape>();
                 var u = UpAt(from);
                 var t1 = Vector3.Normalize(Vector3.Cross(u, MathF.Abs(u.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ));
                 var t2 = Vector3.Cross(u, t1);
                 var best = from;
                 var bestRise = float.MaxValue;
-                for (var ring = 0; ring <= 8; ring++)
+                for (var ring = 0; ring <= 24; ring++)
                 for (var dir = 0; dir < (ring == 0 ? 1 : 8); dir++)
                 {
                     var a = dir * MathF.PI / 4;
@@ -129,9 +136,16 @@ public static class DigRigCheck
                     var rise = 0f;
                     foreach (var o in new[] { t1 * 6, -t1 * 6, t2 * 6, -t2 * 6, (t1 + t2) * 4, (t1 - t2) * 4, (t2 - t1) * 4, -(t1 + t2) * 4 })
                         rise = MathF.Max(rise, MathF.Abs(Vector3.Dot(Ground(at + o) - at, ua)));
+                    if ((World.Query as PhysicsWorld)?.Planet?.Flora is { } flora)
+                    {
+                        trunks.Clear();
+                        flora.GatherTrunks(at - new Vector3(TreeClear), at + new Vector3(TreeClear), trunks);
+                    }
+                    var flat = rise < 0.25f;
+                    rise += trunks.Count * TreeCost; // (level ground with the fewest trees: a trunk is as solid as a wall to a rig, and stopped the hub-motor rigs dead)
                     if (rise < bestRise)
                         (best, bestRise) = (at, rise);
-                    if (rise < 0.25f)
+                    if (flat && trunks.Count == 0)
                         break;
                 }
                 Used.Add(best);
@@ -334,16 +348,6 @@ public static class DigRigCheck
                         return r;
                     }
                     Console.WriteLine($"  as built: bucket {Reach():0.0} m out, {Height():0.0} m up; ropes{Ropes()}");
-                    void Run(string what, int lever, float value, float seconds)
-                    {
-                        Lever(lever, value);
-                        Tick(seconds);
-                        Lever(lever, 0.5f);
-                        Tick(1);
-                        c.WorldFrame(c.Parts[Part(Generators.Dragline.Tub)].Seg, out var tq, out _);
-                        var tubTilt = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Transform(Vector3.UnitY, tq), UpAt(c.WorldCom)), -1, 1)) * 180 / MathF.PI;
-                        Console.WriteLine($"  {what}: bucket {Reach():0.0} m out, {Height():0.0} m up, {What(bucket, scoop)}; ropes{Ropes()}; tilt {Tilt():0.0} deg (the Tub {tubTilt:0.0}), house {House():0} deg");
-                    }
                     var p0 = c.WorldCom;
                     var f = Fwd();
                     float House() // (the house's turn on the Tub, from the two frames: the joint's own angle lags a swing)
@@ -362,13 +366,13 @@ public static class DigRigCheck
                         var pad = t + Vector3.Transform(c.Parts[i].Pos + Rot24.Apply(c.Parts[i].Rot, new Vector3(0, c.DefOf(i).BoundsMin.Y, 0)), q);
                         return Vector3.Dot(pad - Ground(pad), UpAt(pad));
                     }
-                    void Hold(string what, int lever, float value, int seconds)
+                    void Hold(string what, int lever, float value, int seconds, Func<bool>? until = null)
                     {
                         Lever(lever, value);
-                        for (var k = 0; k < seconds; k++)
+                        for (var k = 0; k < seconds && until?.Invoke() != true; k++)
                         {
                             Tick(1);
-                            Console.WriteLine($"    {what} {k + 1} s: house {House():0} deg, bucket {Reach():0.0} m out, {Height():0.0} m up, tilt {Tilt():0.0} deg; walked {Vector3.Dot(c.WorldCom - p0, f):0.00} m (step {c.ShoeClock:0.00}), pads {string.Join(" ", All(d => d.Rig?.Kind == RigKind.Shoe).Select(PadUp).Select(h => h.ToString("0.00")))} m up");
+                            Console.WriteLine($"    {what} {k + 1} s: house {House():0} deg, bucket {Reach():0.0} m out, {Height():0.0} m up, tilt {Tilt():0.0} deg; walked {Vector3.Dot(c.WorldCom - p0, f):0.00} m (step {c.ShoeClock:0.00}), pads {string.Join(" ", All(d => d.Rig?.Kind == RigKind.Shoe).Select(PadUp).Select(h => h.ToString("0.00")))} m up; bucket {(bucket.ScoopCount > 0 && bucket.Scoops![0].Engaged ? "in the ground" : "clear")}, its edge {Vector3.Dot(Vector3.Transform(Vector3.UnitZ, bucket.Rot), UpAt(bucket.WorldCom)):0.00} up");
                         }
                         Lever(lever, 0.5f);
                         Tick(1);
@@ -379,32 +383,35 @@ public static class DigRigCheck
                     var slewed = House() - s0;
                     Hold("slew left", 2, 0, 4);
                     Say(MathF.Abs(slewed) > 10, $"the slew lever turns the house ({slewed:0} deg in 4 s, back to {House() - s0:0})");
-                    // A dragline walks with its bucket on the ground: a hung one's weight on the boom's point presses the Tub's rim down as the shoes lift it.
-                    Lever(0, 0);
-                    Lever(1, 0);
-                    Tick(4);
-                    Lever(0, 0.5f);
-                    Lever(1, 0.5f);
-                    Tick(2);
-                    Console.WriteLine($"  the bucket set down (hoist and drag paid out 4 s): bucket {Reach():0.0} m out, {Height():0.0} m up; ropes{Ropes()}");
+                    // A step cycle and a little more with the bucket hung as built: the shoes' pads hold the house level against it as they lift the Tub.
                     p0 = c.WorldCom;
                     f = Fwd();
                     Console.WriteLine($"    the ground under it falls {Vector3.Dot(Ground(c.WorldCom - f * 3) - Ground(c.WorldCom + f * 3), UpAt(c.WorldCom)):0.00} m over 6 m forward");
-                    Hold("walk", 3, 1, 14);
+                    var leaned = 0f;
+                    Hold("walk, the bucket hung", 3, 1, 14, () => (leaned = MathF.Max(leaned, Tilt())) > 30);
                     var walked = Vector3.Dot(c.WorldCom - p0, f);
-                    Say(walked > 0.4f, $"the walk lever walks it forward ({walked:0.0} m in 14 s)");
+                    Say(walked > 0.4f && leaned < 12, $"the walk lever walks it forward with its bucket hung ({walked:0.0} m in 14 s, tilting at most {leaned:0.0} deg)");
+                    // The bucket set down out under the sheave: both ropes paid out, then the hoist slacked.
+                    Lever(1, 0);
+                    Hold("hoist and drag paid out", 0, 0, 4);
+                    Lever(1, 0.5f);
+                    Tick(2);
+                    Lever(0, 0.5f);
+                    Tick(2);
+                    Console.WriteLine($"  the bucket set down (hoist and drag paid out 4 s): bucket {Reach():0.0} m out, {Height():0.0} m up; ropes{Ropes()}");
                     // A cast: the bucket (on the ground out under the sheave since the walk) dragged in through the ground, then hoisted.
                     var r0 = Reach();
                     var dig0 = server.DigOps;
-                    Hold("drag in", 1, 1, 8);
+                    Hold("drag in", 1, 1, 10, () => Reach() < 4.5f); // (stopped short of the Tub, as a driver does: dragged hard against the house, the hoist only pulls it along the rim)
                     var dragged = r0 - Reach();
-                    Say(dragged > 1, $"the drag lever pulls the bucket in ({dragged:0.0} m; {server.DigOps - dig0} dig ops)");
+                    var bit = server.DigOps - dig0;
+                    Say(dragged > 1 && bit > 0, $"the drag lever pulls the bucket in through the ground ({dragged:0.0} m; {bit} dig ops)");
                     var h1 = Height();
-                    Lever(1, 0); // (the drag eased as the hoist lifts, as a driver does)
-                    Run("hoist reeled in 4 s, the drag eased", 0, 1, 4);
+                    Lever(1, 0.4f); // (the drag paid out slowly as the hoist lifts, as a driver does: a free drag lets the bucket swing out under the boom and rock the house)
+                    Hold("hoist reeled in, the drag paid out slowly", 0, 1, 6);
                     Lever(1, 0.5f);
                     Say(Height() > h1 + 0.5f, $"the hoist lever lifts the bucket ({h1:0.0} to {Height():0.0} m up)");
-                    Console.WriteLine($"  the bucket holds {What(bucket, scoop)}");
+                    Say(What(bucket, scoop) != "empty", $"it came up with a load: {What(bucket, scoop)}");
                     break;
                 }
                 default:

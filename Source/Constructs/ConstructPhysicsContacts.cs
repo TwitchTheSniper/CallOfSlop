@@ -391,6 +391,13 @@ public static partial class ConstructPhysics
                 _contacts[_contactCount - 1].Cap = s.Cap * dt;
                 _contacts[_contactCount - 1].Drag = s.Drag * dt;
             }
+            if (!float.IsNaN(s.HeelGap)) // (a drag scoop's heel: the ground under the back of its floor, as its boxes' contacts would be)
+            {
+                u0 = _chainCount;
+                un = _jact[index] && seg != 0 ? Chain(c, index, seg, s.Heel, out _) : 0;
+                if (un >= 0 && Add(index, -1, s.Heel, GravityFrames.UpAt(s.Heel), s.HeelGap, WorldFriction, u0, un))
+                    _chainCount += un;
+            }
         }
         for (var k = 0; k < c.CutterCount; k++) // (a trencher's chain in the ground: one row as a scoop's, ConstructCutters.cs)
         {
