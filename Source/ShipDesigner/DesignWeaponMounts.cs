@@ -13,7 +13,7 @@ namespace CallOfSlop.ShipDesigner;
 /// Retired (Sean, 2026-12-02), converted on load (<see cref="Migrate(Piece, string)"/>): a PDC socket is a Module socket S; a gun sponson,
 /// hull mount or turret ring with a fitted gun is a module socket of its class with the shipped turret of that size; the hull railgun socket
 /// a Hardpoint socket M with twin cannons; the spinal railgun socket the Spinal socket with the shipped spinal gun; a torpedo sponson a
-/// Missile cells socket with the shipped missile cells.
+/// Missile box socket with the shipped missile box (2.25 m deep: the cells' 4.5 m run through the rooms behind a side).
 /// </para>
 /// </summary>
 public static class PieceWeapons
@@ -62,7 +62,7 @@ public static class PieceWeapons
     };
 
     public const double SpinalDepth = 2.5, BoxDepth = BoxDepthM, CellsDepth = CellsDepthM;
-    private const double BoxDepthM = 0.75, CellsDepthM = 2.0; // (measured: --weapon-check "Module Missile Box 2x3,Module Missile Cells 3x3", rounded up to the socket's depth step)
+    private const double BoxDepthM = 2.25, CellsDepthM = 4.5; // (measured 2026-12-03: --weapon-check "Module Missile Box 2x3,Module Missile Cells 3x3" sets its stand 2.25 and 4.5 m deep)
 
     /// <summary>Whether a piece is a module socket (it takes a Weapon Designer module).</summary>
     public static bool IsModuleSocket(string kind) => MountOf(kind) is { Module: > 0 };
@@ -79,13 +79,13 @@ public static class PieceWeapons
     {
         "turret" => k.Module >= 3 ? ["Module Turret M", "Module Turret M Assembled"] : ["Module Turret S", "Module Turret S Assembled"],
         "hardpoint" => k.Module >= 2 ? [HardpointM] : ["Module Hardpoint S Assembled"],
-        "launcher" => k.Module >= 3 ? [Cells] : ["Module Missile Box 2x3"],
+        "launcher" => k.Module >= 3 ? [Cells] : [Box],
         "spinal" => [SpinalS],
         _ => [],
     };
 
     /// <summary>The shipped modules the retired weapons convert to.</summary>
-    public const string TurretS = "Module Turret S", TurretM = "Module Turret M", SpinalS = "Module Spinal S", Cells = "Module Missile Cells 3x3", HardpointM = "Module Hardpoint M Cannons";
+    public const string TurretS = "Module Turret S", TurretM = "Module Turret M", SpinalS = "Module Spinal S", Box = "Module Missile Box 2x3", Cells = "Module Missile Cells 3x3", HardpointM = "Module Hardpoint M Cannons";
 
     /// <summary>The internal pieces that feed a mount (the ammo socket, the shell magazine and the ammo hoist).</summary>
     public static readonly string[] Feeders = ["Ammo socket", "Shell magazine", "Ammo hoist"];
@@ -109,7 +109,8 @@ public static class PieceWeapons
     /// <summary>
     /// A piece as saved before the old weapons were retired (Sean, 2026-12-02; <paramref name="fit"/>: the weapon its mount carried, the
     /// saved "fit"), as the piece it is now: a PDC socket an empty Module socket S; a gun sponson an empty Module socket M; a torpedo sponson
-    /// (or a mount carrying one) a Missile cells socket with the shipped cells; the railgun sockets a Hardpoint socket M with twin cannons and
+    /// (or a mount carrying one) a Missile box socket with the shipped box (the class of the sponson; the 3x3 cells' works reach 4.5 m in,
+    /// through the rooms behind a ship's side); the railgun sockets a Hardpoint socket M with twin cannons and
     /// the Spinal socket with the shipped spinal gun; a hull mount or turret ring carrying a gun the module socket of its class (S, else M)
     /// with the shipped turret of that size. Its place, side, mirror and pair stay. Logged, once a piece.
     /// </summary>
@@ -121,8 +122,8 @@ public static class PieceWeapons
             "PDC socket" => ("Module socket S", ""),
             "Railgun socket" => ("Hardpoint socket M", HardpointM),
             "Spinal railgun socket" => ("Spinal socket", SpinalS),
-            "Torpedo sponson" => ("Missile cells socket", Cells),
-            _ when fit == "Torpedo sponson" => ("Missile cells socket", Cells),
+            "Torpedo sponson" => ("Missile box socket", Box),
+            _ when fit == "Torpedo sponson" => ("Missile box socket", Box),
             "Gun sponson" => OldClass(fit) == 1 ? ("Module socket S", TurretS) : ("Module socket M", fit.Length > 0 ? TurretM : ""),
             _ when MountOf(p.Kind) is { Module: 0 } && OldClass(fit) > 0 => OldClass(fit) == 1 ? ("Module socket S", TurretS) : ("Module socket M", TurretM),
             _ => null,
