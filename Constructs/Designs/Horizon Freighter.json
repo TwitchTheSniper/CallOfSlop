@@ -1005,9 +1005,9 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "module": "Module Hardpoint M Cannons",
       "hull": 0,
-      "id": 26,
-      "module": "Module Hardpoint M Cannons"
+      "id": 26
     },
     {
       "kind": "Sensor mast",
@@ -1056,9 +1056,9 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "module": "Module Missile Box 2x3",
       "hull": 0,
-      "id": 28,
-      "module": "Module Missile Box 2x3"
+      "id": 28
     },
     {
       "kind": "Module socket S",

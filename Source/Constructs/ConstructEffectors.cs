@@ -266,8 +266,10 @@ public sealed class ThrusterEffectors : IEffectorSource
             var byHand = WiredByHand(c, t.Part, stab, 0);
             t.GimbalScanned = false;
             var mix = t.Mixer >= 0 ? ConstructPhysics.MixOf(c, t.Mixer).Push : 1f; // (a Mixture Controller's dial as it is at the rebuild: a wire that moves it is made up by feedback)
+            // An RCS Thruster is an attitude jet on a design alone (brief E, 2026-12-03): a blueprint ship's (the Zero Day's Heavy RCS) turned on
+            // them alone and its nose stayed 69 deg down after a look (--flight-check), so blueprints keep the mix they were tuned on.
             // Scanned only once it is on the list: one past the cap marked Scanned would wait for a command that never comes (Neon, 2026-11-29)
-            t.Scanned = !byHand && found.Room(1) && found.Add(source, d.ThrustKind == ThrustKind.Repulsor ? EffectorKind.Repulsor : EffectorKind.Thruster, t.Part, 0, 0, 1, t.Dir * (d.ThrustForce * t.Cap * mix), t.At, default, k, d.ThrustRcs);
+            t.Scanned = !byHand && found.Room(1) && found.Add(source, d.ThrustKind == ThrustKind.Repulsor ? EffectorKind.Repulsor : EffectorKind.Thruster, t.Part, 0, 0, 1, t.Dir * (d.ThrustForce * t.Cap * mix), t.At, default, k, d.ThrustRcs && c.HasDesign);
             var gp = ConstructBoost.GimbalOf(c, t);
             if (gp < 0 || d.ThrustGimbal > 0 && (WiredByHand(c, t.Part, stab, 1) || WiredByHand(c, t.Part, stab, 2)) || !found.Room(2))
                 continue; // (the pitch and yaw wires are the bell's: a Gimbal Ring takes none)
