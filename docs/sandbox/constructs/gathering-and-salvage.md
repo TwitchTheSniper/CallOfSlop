@@ -383,7 +383,7 @@ The ore extraction kit's brief G (Sean 2026-12-01; design page "Big scoops"). A 
 
 **The check.** `--rig-check` (headless, the Proving Ground, nothing saved): a Hoist Drum and a Sheave on a mast lift a Grab Head by a Switch, the rope measured from the sheave, the grab changing over at each set-down; a Tub on two Walking Shoes walks three cycles and stops.
 
-**A winch stalls on a taut rope** (`ConstructWorld.WinchTaut`, 2026-12-03): a drum reeling in a rope already stretched a quarter of a metre past its length (what it holds held back: a dragline's bucket on its drag rope) stops reeling, where it used to reel on until the coupling tore.
+**A winch stalls on a taut rope** (`ConstructWorld.WinchTaut`, 2026-12-03): a drum reeling in a rope already stretched past its length by a quarter of a metre plus 0.15 m for each m/s of its reel (`WinchTautPerSpeed`: a hanging load on a fast winch stretches its rope a little as it reels) (what it holds held back: a dragline's bucket on its drag rope) stops reeling, where it used to reel on until the coupling tore.
 
 Not yet: a rig's designer panel (Sean: the pieces first); a rope over two leads; ropes and drums on a joined client are drawn from the coupling as the host's but have not been watched there.
 
