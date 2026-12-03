@@ -1,0 +1,187 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Segment Erector",
+  "description": "A boring machine's erector: weld it to the back of a Shield's bulkhead. Each segment's length the machine goes, it sets a ring of Lining Segments (the Panel Former's Lining segment preset) behind the shield's tail, taking as many as go round its bore from any store on the machine. Without lining a machine bores only where the roof stands by depth, under the top 6 m. Pressed at any size on the Bracket die.",
+  "group": "Gathering",
+  "section": "Boring machines",
+  "role": "frame",
+  "tool": "welder",
+  "sizeClass": "medium",
+  "mass": 2500.0,
+  "health": 5000,
+  "armour": 12,
+  "material": "steel",
+  "color": "#7a6236",
+  "attachSeconds": 6.0,
+  "trencher": {
+    "kind": "erector"
+  },
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.35,
+        -0.35,
+        -0.5
+      ],
+      "max": [
+        0.35,
+        0.35,
+        0.497
+      ],
+      "color": "#22262b"
+    },
+    {
+      "min": [
+        -0.45,
+        -0.45,
+        0.4
+      ],
+      "max": [
+        0.45,
+        0.45,
+        0.5
+      ],
+      "color": "#98a1a9"
+    },
+    {
+      "min": [
+        -1.0,
+        -0.05,
+        -0.2
+      ],
+      "max": [
+        1.0,
+        0.05,
+        0.1
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -1.0,
+        -1.0,
+        -0.2
+      ],
+      "max": [
+        1.0,
+        1.0,
+        0.1
+      ],
+      "color": "#7a6236",
+      "detail": true,
+      "shape": "tube",
+      "segments": 36,
+      "front": "+z",
+      "inner": 0.84,
+      "work": "spin",
+      "axis": "+z"
+    },
+    {
+      "min": [
+        -0.95,
+        -0.08,
+        -0.15
+      ],
+      "max": [
+        0.95,
+        0.08,
+        0.05
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+z"
+    },
+    {
+      "min": [
+        -0.08,
+        -0.95,
+        -0.15
+      ],
+      "max": [
+        0.08,
+        0.95,
+        0.05
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+z"
+    },
+    {
+      "min": [
+        -0.12,
+        0.35,
+        -0.5
+      ],
+      "max": [
+        0.12,
+        0.9,
+        -0.2
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+z"
+    },
+    {
+      "min": [
+        -0.35,
+        0.88,
+        -0.498
+      ],
+      "max": [
+        0.35,
+        0.98,
+        -0.25
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+z"
+    },
+    {
+      "min": [
+        -0.04,
+        0.8,
+        -0.502
+      ],
+      "max": [
+        0.04,
+        0.86,
+        -0.47
+      ],
+      "color": "#3a3328",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+z"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "+z",
+      "at": [
+        0.0,
+        0.0,
+        0.5
+      ],
+      "dir": "+z"
+    },
+    {
+      "name": "-z",
+      "at": [
+        0.0,
+        0.0,
+        -0.5
+      ],
+      "dir": "-z"
+    }
+  ]
+}

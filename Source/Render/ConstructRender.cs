@@ -1077,10 +1077,11 @@ public static partial class ConstructRender
             return;
         switch (box.Work)
         {
-            case BoxWork.Spin when p.D.Trench is TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler:
+            case BoxWork.Spin when p.D.Trench is TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler or TrenchPiece.FaceWheel or TrenchPiece.Erector:
             {
                 // A bucket wheel's rim, spokes and buckets, its hub's flange, a ladder's tumbler: about the part's own axle (its origin), the
-                // wheel at its rim speed, a tumbler at the chain's (ConstructCutters.WheelRimSpeed, ChainSpeed).
+                // wheel at its rim speed, a tumbler at the chain's (ConstructCutters.WheelRimSpeed, ChainSpeed); a boring machine's Face Wheel and
+                // Segment Erector slowly (0.6 rad/s).
                 var turn = (float)(Now * BucketTurn(c, in p) % Math.Tau);
                 model = model * Matrix4x4.CreateTranslation(-p.Pos) * Matrix4x4.CreateFromAxisAngle(axis, turn) * Matrix4x4.CreateTranslation(p.Pos);
                 break;

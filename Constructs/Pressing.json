@@ -870,6 +870,20 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "erector",
+     "like": "Segment Erector",
+     "label": "segment erector",
+     "preset": "solid 200x200x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -5837,6 +5851,19 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "shield",
+     "like": "Shield",
+     "label": "shield",
+     "preset": "hollow 290x290x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "hollow"
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -8770,11 +8797,11 @@
    ],
    "across": [
     10,
-    180
+    1200
    ],
    "length": [
     5,
-    100
+    400
    ],
    "aspect": [
     0.1,
@@ -8827,6 +8854,20 @@
      ],
      "uniform": "z",
      "dieFeatures": false
+    },
+    {
+     "id": "facewheel",
+     "like": "Face Wheel",
+     "label": "face wheel",
+     "preset": "round 300x300x60 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "round"
+     ],
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -13282,6 +13323,24 @@
    "die": "housing",
    "pattern": "caplamp",
    "blank": "hollow 20x15x20 metal"
+  },
+  {
+   "part": "Face Wheel",
+   "die": "ring",
+   "pattern": "facewheel",
+   "blank": "round 300x300x60 steel"
+  },
+  {
+   "part": "Shield",
+   "die": "tank",
+   "pattern": "shield",
+   "blank": "hollow 290x290x400 steel"
+  },
+  {
+   "part": "Segment Erector",
+   "die": "bracket",
+   "pattern": "erector",
+   "blank": "solid 200x200x100 steel"
   }
  ]
 }
