@@ -971,7 +971,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 561: core logs (underground brief K6, 2026-12-02): Msg.CoreLogs takes RemovedTalkChoices' slot, the world's core holes and what each met.
     // 562: ship heat (Ship Designer brief D, 2026-12-02; ConstructShipHeat.cs): a design body's pose carries its heat loop's fill and share
     //      (bit 32 of the asleep byte), and the Hull Radiator part.
-    public const ushort ProtocolVersion = 562;
+    // 563: the road header (underground brief K3, 2026-12-02; gathering-and-salvage.md "Road headers"): the Cutter Drum and Gathering Apron part
+    //      files came in (Constructs/Parts/RoadHeader) and the Ring Chute gained an In port, so part ids after them move; the Pressing table gained
+    //      the drum and apron patterns. No message changed.
+    public const ushort ProtocolVersion = 563;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

@@ -8,7 +8,7 @@ namespace CallOfSlop.VehicleKit.Generators;
 /// on a pressed motor hinge carrying a Cutter Drum at its tip, a Gathering Apron at the undercarriage's nose and a bulk belt from the
 /// apron's Out back over the machine to a Ring Chute at its tail, which drops the spoil into a hauler backed under it (or heaps it there).
 /// The boom is a short post on the hinge's leaf with the arm forward from its top, built level. From the seat: the tracks drive it; Q and E
-/// slew the house, sweeping the drum across the face; the lever right of the seat luffs the boom from 40 degrees up (a 6 m roof) to 35
+/// slew the house, sweeping the drum across the face; the lever right of the seat (middle: level) luffs the boom from 40 degrees up (a 6 m roof) to 35
 /// down (the floor ahead of the apron); the switch beside it runs the drum. A road header is these pieces on a carrier: nothing here is a rig generator (the K briefs' rule), only the shipped machine.
 /// </summary>
 public sealed class RoadHeader(FactionStyle style) : VehicleShape(style)
@@ -81,7 +81,7 @@ public sealed class RoadHeader(FactionStyle style) : VehicleShape(style)
         v.Wire(module, v.Engine!);
         v.Link("data", module, table, "roll", null); // (Q and E slew the house, sweeping the drum across the face)
         var lever = v.Stand("Analog Lever", new Vector3(-0.25f, deckY + 2 * Vehicle.Half, seatZ), Orient.Forward, seatSill, "-y");
-        v.Config(lever, ("low", 0.0), ("high", 1.0), ("value", 0.0));
+        v.Config(lever, ("low", -1.0), ("high", 1.0), ("value", 0.0));
         v.Config(boomHinge, ("min", (double)BoomUp), ("max", (double)BoomDown));
         v.Wire(lever, boomHinge);
         var run = v.Stand("Switch", new Vector3(0f, deckY + 2 * Vehicle.Half, seatZ), Orient.Forward, seatSill, "-y");

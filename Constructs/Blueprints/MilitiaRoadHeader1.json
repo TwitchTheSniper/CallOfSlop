@@ -42,7 +42,7 @@
     {"part": "Square Beam 2 m", "on": 28, "socket": "+x4", "by": "-x4", "spin": 1, "paint": "#26282a"},
     {"part": "Seat", "on": 35, "socket": "+x1", "by": "bottom"},
     {"part": "Driving Module", "on": 36, "socket": "back", "by": "-z"},
-    {"part": "Analog Lever", "on": 35, "socket": "+x3", "by": "-y", "config": {"low": 0, "high": 1, "value": 0}},
+    {"part": "Analog Lever", "on": 35, "socket": "+x3", "by": "-y", "config": {"low": -1, "high": 1, "value": 0}},
     {"part": "Switch", "on": 35, "socket": "+x4", "by": "-y"},
     {"part": "Small Genset", "on": 28, "socket": "+z", "by": "-z", "paint": "#26282a"},
     {"part": "Fuel Tank", "on": 40, "socket": "+y", "by": "-y", "paint": "#4f5a3a"},
