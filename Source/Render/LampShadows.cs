@@ -105,6 +105,7 @@ public static unsafe class LampShadows
     private static int _wants, _frame, _size, _layers;
     private static bool _ready, _broken;
     private static GlProgram _prog, _groundProg;
+    private static bool _groundSaid;
     private static int _lModel, _lFace, _lSelf, _lInv, _lRev, _lClear, _gTurn, _gOff, _gFace, _gInv, _gRev;
     private static GlFramebuffer _fbo;
     private static uint _tex;
@@ -373,6 +374,11 @@ public static unsafe class LampShadows
                 Native.glUniform1f(_gRev, RenderCaps.ReversedDepth ? 1f : 0f);
                 LastGround += ground.DrawDugNear(at, sl.Store, _gOff);
                 _prog.Use();
+                if (!_groundSaid && LastGround > 0)
+                {
+                    _groundSaid = true;
+                    Console.WriteLine($"[shadows] a lamp's maps take the dug ground near it ({LastGround} blocks)");
+                }
             }
         }
     }
