@@ -159,11 +159,13 @@ public static partial class DesignParts
         var socketed = DesignEngines.Socketed(p.Kind);
         if (socketed)
             plugAt = -2; // (none made yet)
-        // A socketed engine's reach behind the socket's face (the plug's face on it): its bell and train, so the socket is set deep enough.
+        // A socketed engine's reach behind the socket's face (the plug's face on it, the plate's back on the skin): its bell and train, so
+        // the socket is set deep enough.
         var reach = 0f;
+        var face = socketed ? (float)layout[0].At : 0;
         foreach (var (part, along, role) in layout)
             if (role is "head" or "train" && ConstructParts.Find(part.Name) is { } rt)
-                reach = MathF.Max(reach, -(float)along - rt.BoundsMin.Z);
+                reach = MathF.Max(reach, face - (float)along - rt.BoundsMin.Z);
         var plateRot = Facing(-ay, az); // (a socket's and a plug's own +y out of the skin, their +z along the engine's -y: DesignEngines.PlateFrame)
         var plateQ = Rot24.Quat(plateRot);
         for (var n = 0; n < layout.Count; n++)
@@ -186,7 +188,7 @@ public static partial class DesignParts
                     Console.WriteLine($"[design] REFUSED the {p.Kind} {e.Id}: \"{part.Name}\" has no module face; the engine is made as structure");
                     return;
                 }
-                at = a.O - Vector3.Transform(t.Sockets[t.ModSocket].At, plateQ);
+                at = a.O + az * (float)along - Vector3.Transform(t.Sockets[t.ModSocket].At, plateQ); // (its face at along: the plate's back on the skin, the plug on the plate)
             }
             var bmid = at + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, xq);
             var bhalf = Rot24.ApplyHalf(xr, (t.BoundsMax - t.BoundsMin) * 0.5f);
