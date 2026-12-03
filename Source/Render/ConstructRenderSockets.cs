@@ -79,6 +79,9 @@ public static partial class ConstructRender
                 var lc = s.InTheWay >= 0 ? LampRed : locked ? LampGreen : LampAmber;
                 var la = ModuleSockets.LampAt(d) + new Vector3(0, 0.007f, 0); // (over the unlit lens, which stands 10 mm over the face)
                 gfx.Draw(Matrix4x4.CreateScale(0.034f, 0.008f, 0.034f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(la, pq)), lc, 1f, mode: 2);
+                // (and on the side past the lock's track, as the knob stands: a proud socket's plug covers the face's lens)
+                var side = ModuleSockets.ControlAt(d, ModuleSockets.LockZ1 + 0.06f) + new Vector3(0.008f, 0, 0);
+                gfx.Draw(Matrix4x4.CreateScale(0.012f, 0.03f, 0.03f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(side, pq)), lc, 1f, mode: 2);
             }
         }
         float hw = s.Wm * 0.5f, hl = s.Lm * 0.5f;

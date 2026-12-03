@@ -92,7 +92,7 @@ key, not new code.
   keyed (-x -z) corner (one per size class on a mount or ring; on a module socket one per whole metre, W along the -z edge, L along
   the -x edge when it differs, a longer bar for each five; none under 1 m); and one status lamp at the +x end, -z side, by the side
   controls. A module socket's lamp is an unlit lens that `ConstructRender.Sockets` lights by state, within `SocketRange`, beside the
-  lock knob (`ModuleSockets.LampAt`): off empty, amber fitted and free, green locked, red with something in its room. It is drawn
+  lock knob (`ModuleSockets.LampAt`), and again on the side past the lock's track, since a proud socket's plug covers the face's lens: off empty, amber fitted and free, green locked, red with something in its room. It is drawn
   there, not as a lit part box, so the plate stays in the static batch. A mount's and a ring's lamp is a plain amber glow.
 
 ### 2.2 Kinds
