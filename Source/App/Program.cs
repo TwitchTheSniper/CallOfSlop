@@ -362,6 +362,8 @@ public static unsafe partial class Program
             return ArmKitMigrate.Find(args); // the nearest place each blocked fixed arm's kit preset fits and keeps its jobs (ArmKit.cs)
         if (args.Any(a => a.Equals("--arm-swap-check", StringComparison.OrdinalIgnoreCase)))
             return ArmKitMigrate.Cli(args); // does each fixed arm's kit preset fit where the fixed arm stands (ArmKit.cs)
+        if (args.Any(a => a.Equals("--reactor-design", StringComparison.OrdinalIgnoreCase)))
+            return ReactorDesignCli.Cli(args); // the Reactor Designer's stacks headless: each start's numbers against the stack built from its blueprint, a blueprint's and a body's round trip (ReactorDesign.cs)
         if (args.Any(a => a.Equals("--reactor-check", StringComparison.OrdinalIgnoreCase)))
             return ReactorCheck.Cli(args); // modular reactor stacks headless: each kind of stack built, fuelled and run against its rating (ConstructReactor.cs)
         if (args.Any(a => a.Equals("--belt-check", StringComparison.OrdinalIgnoreCase)))
@@ -1061,7 +1063,7 @@ public static unsafe partial class Program
                 DesignThumbs.Pump(Gfx); // the Ship Designer palette's piece pictures: a few per frame once its Pieces panel wants them (Source/Render/DesignThumbs.cs)
                 StartThumbs.Pump(Gfx); // the Ship Designer's "New from..." pictures: one a frame while its drop-down is open (Source/Render/StartThumbs.cs)
             }
-            if (Ui.WeaponDesignerOpen)
+            if (Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen)
                 WeaponPreview.Pump(Gfx); // the Weapon Designer's 3D picture: drawn again only when the design or the view changes (Source/Render/WeaponPreview.cs)
             CrewPortraits.Pump(Gfx, now); // crew faces for the Crew panel, a few a frame while it asks (Source/Render/CrewPortraits.cs)
             SandboxTiles.Pump(Gfx); // the Sandbox inventory's tile atlas: made over a few frames once the window wants it, then kept (Source/Render/SandboxTiles.cs)
@@ -1420,7 +1422,7 @@ public static unsafe partial class Program
     // Input
     // =====================================================================
 
-    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ServicesMapOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
+    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ServicesMapOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
 
     /// <summary>The menus that dim the scene behind them (Ui.SceneDim): a Zombies workbench too; the lobby room; the Audio mixer, weapon tweak, perf and prop editor windows.</summary>
     private static bool DimmingMenusOpen => Ui.MenuOpen || Ui.PauseOpen || Ui.BenchRun != null || Ui.InventoryOpen || InLobbyRoom || Ui.AudioMixerOpen || Ui.WeaponTweaksOpen || Ui.PerfWindowOpen || Ui.PropEditorOpen;
@@ -1507,6 +1509,11 @@ public static unsafe partial class Program
         if (key == GlfwKey.Escape && Ui.WeaponDesignerOpen)
         {
             CloseWeaponDesigner(); // Esc closes the Weapon Designer (Program.SandboxWeaponDesigner.cs)
+            return;
+        }
+        if (key == GlfwKey.Escape && Ui.ReactorDesignerOpen)
+        {
+            CloseReactorDesigner(); // Esc closes the Reactor Designer (Program.SandboxReactorDesigner.cs)
             return;
         }
         if (key == GlfwKey.Escape && Ui.PlannerOpen)

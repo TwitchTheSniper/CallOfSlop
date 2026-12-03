@@ -863,6 +863,7 @@ public sealed partial class ConstructPartDef
     public Vector3 ShipDockPad; // ...the pad's middle, on its top (part frame)
     public bool IsShipDesignerConsole; // a Ship Designer Console ("shipDesigner": true): the use key opens the Ship Designer on the player's own design (Program.SandboxDock.cs)
     public bool IsWeaponDesignerConsole; // a Weapon Designer Console ("weaponDesigner": true): the use key opens the Weapon Designer (Program.SandboxWeaponDesigner.cs)
+    public bool IsReactorDesignerConsole; // a Reactor Designer Console ("reactorDesigner": true): the use key opens the Reactor Designer (Program.SandboxReactorDesigner.cs)
     public byte StationDock; // a Dock Expansion ("stationDock": small 1, medium 2, large 3): a dock pad holding one arm rover of that class (ConstructStationRovers.cs)
     public float StationLiftKg; // a Building Station ("storage.pieces.lift"): the heaviest piece its crane picks off a pick pad of its own (0: none; ConstructStation.PadPick)
     public bool IsCargoHold; // a Heavy Container's piece hold (storage.pieces.cargo): what a hauler carries for a store, physics-only pieces and new empty stores alike (GameStationHaulers.HaulParts)
@@ -1548,7 +1549,7 @@ public static partial class ConstructParts
         "format", "name", "description", "role", "tool", "attachSeconds", "mass", "health", "armour", "material", "finish", "friction", "collider",
         "onBreak", "color", "boxes", "sockets", "engine", "wheel", "suspension", "fuelTank", "fluidTank", "seat", "hinge", "joint", "logic",
         "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "creativeOnly", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
-        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "reactorPiece", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
+        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "reactorPiece", "shipDock", "shipDesigner", "weaponDesigner", "reactorDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
     ];
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, a contoured shape with its settings (index 8 up to the last), and the glass flag (last).</summary>
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, and a contoured shape with its settings.</summary>
@@ -1624,6 +1625,7 @@ public static partial class ConstructParts
             d.StationDock = Str(sdk, file, "stationDock") switch { "small" => 1, "medium" => 2, "large" => 3, var x => throw new ConstructPartException($"{file}: stationDock is small, medium or large, not \"{x}\"") };
         d.IsShipDesignerConsole = Opt(root, "shipDesigner") is { ValueKind: JsonValueKind.True };
         d.IsWeaponDesignerConsole = Opt(root, "weaponDesigner") is { ValueKind: JsonValueKind.True };
+        d.IsReactorDesignerConsole = Opt(root, "reactorDesigner") is { ValueKind: JsonValueKind.True };
         if (Opt(root, "shipDock") is { } shd)
         {
             Known(shd, ["pad", "range"], file);

@@ -975,9 +975,11 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      the ids of the parts loaded after them, and a body with a stack carries the plants' block in its pose (bit PosePlant).
     // 564: reactor damage (brief D, 2026-12-02; ConstructReactor.cs "damage rule"): a body's plants' block carries a count of its reactor
     //      stacks and each one's state and timer, and the Scram Valve and Control Collar part files (S, M, L) move the ids after them.
-    // 565: reactor steam pipes and layouts (brief D, 2026-12-03; ConstructReactor.Plants): 3 new part files (Coolant Pump S/M/L) move
+    // 565: the Reactor Designer Console (Reactor Designer, 2026-12-03; ShipDockParts.cs): a new part file moves the part ids after it, and its
+    //      console sends a stack's blueprint up as the Weapon Designer Console does (GameSandboxPlanBlueprint.cs).
+    // 566: reactor steam pipes and layouts (brief D, 2026-12-03; ConstructReactor.Plants): 3 new part files (Coolant Pump S/M/L) move
     //      later part ids, and the kit's cores, turners, domes and exchangers gain ports and sockets.
-    public const ushort ProtocolVersion = 565;
+    public const ushort ProtocolVersion = 566;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

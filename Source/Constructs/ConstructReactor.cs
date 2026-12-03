@@ -573,9 +573,13 @@ public static class ConstructReactor
     /// <summary>The stack a part is in, or -1.</summary>
     public static int StackOfPart(Construct c, int part) => c.StackOf is { } of && part < c.PartCount && part < of.Length ? of[part] : -1;
 
-    /// <summary>A reactor piece's look line: its stack's three sums and what it gives, or why it can't light.</summary>
-    public static string Look(Construct c, int part)
+    /// <summary>
+    /// A reactor piece's look line: its stack's three sums and what it gives, or why it can't light; with <paramref name="use"/> (the
+    /// player near it), the use key that opens its stack in the Reactor Designer (Program.SandboxReactorDesigner.cs).
+    /// </summary>
+    public static string Look(Construct c, int part, string? use = null)
     {
+        var open = use != null ? SandboxKeys.Do(use, "open in the Reactor Designer") : null;
         var d = c.DefOf(part);
         var k = StackOfPart(c, part);
         if (k < 0)
@@ -583,13 +587,13 @@ public static class ConstructReactor
         ref var s = ref c.Stacks[c.Stacks[k].Head];
         var state = c.Parts[part].Broken ? "disabled" : null;
         if (s.Why != 0)
-            return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, Whys[s.Why]));
+            return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, Whys[s.Why]), null, open);
         var sums = $"{(PlantOf(c, k) is var plant and > 1 ? $"{plant} stacks on steam pipes: " : "")}makes {s.Make:0.##}, turns {s.Turn:0.##}, {(s.OnLoop ? "carries" : "no exchanger: holds at")} {s.Carry:0.##} MW";
         Read(c, k, out var health, out _, out var forced);
         var run = StateLine(s, forced) ?? (!s.Fed ? "no fuel reaches its injector" : $"gives up to {s.Rated:0.##} MW, {c.PlantShow * 100:0}% of the ship's plants");
         if (health < 1)
             run = $"cores {health * 100:0}% - {run}";
-        return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, sums), run);
+        return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, sums), run, open);
     }
 
     /// <summary>Stacks in the plant stack <paramref name="k"/> is in.</summary>

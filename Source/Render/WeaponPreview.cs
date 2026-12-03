@@ -48,7 +48,13 @@ public static unsafe class WeaponPreview
     /// <paramref name="why"/> says why when it can't. <paramref name="key"/> changes whenever the design does (the designer's check
     /// result): only then is the design built again. Call from the ImGui pass: no GL work here.
     /// </summary>
-    public static uint Show(WeaponDesign design, object key, out string? why, bool trial = false)
+    public static uint Show(WeaponDesign design, object key, out string? why, bool trial = false) => Show((IPreviewDesign)design, key, out why, trial);
+
+    /// <summary>
+    /// The picture of any designer's design (a Reactor Designer stack: ReactorDesign), as <see cref="Show(WeaponDesign, object, out string?, bool)"/>
+    /// does for a weapon; a design that isn't a weapon has no piece places (<see cref="SlotOn"/> all false).
+    /// </summary>
+    public static uint Show(IPreviewDesign design, object key, out string? why, bool trial = false)
     {
         if (!ReferenceEquals(key, _builtFor))
         {
@@ -127,7 +133,7 @@ public static unsafe class WeaponPreview
         _drawn = false;
     }
 
-    private static void Build(WeaponDesign d, bool real)
+    private static void Build(IPreviewDesign d, bool real)
     {
         Boxes.Clear();
         _why = null;
@@ -140,7 +146,7 @@ public static unsafe class WeaponPreview
                 _why = $"no picture: {refused}";
                 return;
             }
-            var bp = ConstructBuild.ParseBlueprint(d.Text(0), $"{d.Name}.json");
+            var bp = ConstructBuild.ParseBlueprint(d.PreviewText(), $"{d.Name}.json");
             var world = new ConstructWorld { CreativeRecycling = true };
             var c = ConstructBuild.Build(world, bp, Vector3.Zero, Quaternion.Identity, out var whyNot);
             if (c == null)
@@ -151,8 +157,8 @@ public static unsafe class WeaponPreview
             SandboxTiles.CollectBuilt(c, Boxes);
             if (Boxes.Count > 0 && (real || _radius <= 0))
                 FrameBoxes(); // (a trial piece on the gun is drawn in the real design's frame, so the view and the places don't jump)
-            if (real)
-                FindSlots(d, c);
+            if (real && d is WeaponDesign wd)
+                FindSlots(wd, c);
             world.Remove(c);
         }
         catch (Exception ex)
