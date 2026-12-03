@@ -151,18 +151,78 @@ public sealed partial class Ui
             case "corners" when DesignWindowCorners.Is(p):
             {
                 var c = DesignWindowCorners.Corners(p);
-                var proud = y * (float)(0.14 * p.Size);
+                var proud = 0.14 * p.Size;
                 for (var i = 0; i < c.Count; i++)
-                    _pt.Add(new PtHandle("c", i, o + x * (float)c[i].X + z * (float)c[i].Z + proud, y, PtCornerCol));
+                    _pt.Add(new PtHandle("c", i, PtOnGlass(p, w, c[i].X, c[i].Z, proud, out var n), n, PtCornerCol));
                 for (var i = 0; i < c.Count; i++)
                 {
                     var (a, b) = (c[i], c[(i + 1) % c.Count]);
                     var m = BendPoint(a, b, DesignWindowCorners.Bend(p, i));
-                    _pt.Add(new PtHandle("b", i, o + x * (float)m.X + z * (float)m.Z + proud, y, PtBendCol));
+                    _pt.Add(new PtHandle("b", i, PtOnGlass(p, w, m.X, m.Z, proud, out var n), n, PtBendCol));
                 }
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// A point of a window's flat place (metres along its X and Z) <paramref name="proud"/> metres out over its glass, and the way out there:
+    /// on the skin when the window is wrapped round its bends (DesignWindowWrap.cs), in its flat place otherwise.
+    /// </summary>
+    private Vector3 PtOnGlass(Piece p, DesignScene.Place w, double lx, double lz, double proud, out Vector3 normal)
+    {
+        if (PtWrap(p) is { } map)
+        {
+            var (sp, sn) = map.At(lx, lz);
+            normal = V3d(sn);
+            return V3d(sp) + normal * (float)proud;
+        }
+        normal = V3d(w.Y);
+        return V3d(w.O) + V3d(w.X) * (float)lx + V3d(w.Z) * (float)lz + normal * (float)proud;
+    }
+
+    /// <summary>A window's skin map when it is wrapped round its bends, or null.</summary>
+    private DesignScene.WrapMap? PtWrap(Piece p) =>
+        DesignWindowPieces.Is(p) && _sd is { } sd && DesignScene.Wraps(sd.Design, p) && sd.Design.Hull(p.Hull) is { } h ? DesignScene.WrapMapOf(h, p) : null;
+
+    /// <summary>
+    /// Where the mouse points on a wrapped window's skin, as a point of its flat place (metres): the ray's first way into its body near the
+    /// window, unrolled; off the skin, its flat place's plane under the handles. Null: neither.
+    /// </summary>
+    private (double X, double Z)? PtUnwrapped(float2 m, Piece p, DesignScene.Place w, DesignScene.WrapMap map)
+    {
+        var (ro, rd) = RayAt(m);
+        if (_sd?.Design.Hull(p.Hull) is not { } h)
+            return null;
+        var mid = V3d(map.Mid);
+        var tc = Vector3.Dot(mid - ro, rd);
+        var span = PtReach(p) + 1.5f;
+        bool In(float t)
+        {
+            var q = ro + rd * t;
+            return h.Depth(q.X, q.Y, q.Z) > 0;
+        }
+        var was = In(Math.Max(0, tc - span));
+        for (var t = Math.Max(0, tc - span); t < tc + span; t += 0.02f)
+        {
+            var next = In(t + 0.02f);
+            if (!was && next)
+            {
+                float lo = t, hi = t + 0.02f;
+                for (var it = 0; it < 10; it++)
+                {
+                    var md = (lo + hi) / 2;
+                    if (In(md)) hi = md; else lo = md;
+                }
+                var q = ro + rd * hi;
+                return map.Unwrap([q.X, q.Y, q.Z]);
+            }
+            was = next;
+        }
+        if (PtOnPlane(m, V3d(w.O) + V3d(w.Y) * (float)(0.14 * p.Size), V3d(w.Y)) is not { } f)
+            return null;
+        // (past the skin's edge: the flat place's own point, from the glass's middle)
+        return map.Unwrap([f.X, f.Y, f.Z]);
     }
 
     /// <summary>The middle of an edge's curve: bend x its length out from the straight edge's middle.</summary>
@@ -326,10 +386,23 @@ public sealed partial class Ui
             case "c":
             case "b":
             {
-                if (g.Corners.Count == 0 || PtOnPlane(m, o + y * (float)(0.14 * g.P.Size), y) is not { } q)
+                if (g.Corners.Count == 0)
                     return;
-                var v = q - o;
-                double lx = Vector3.Dot(v, x), lz = Vector3.Dot(v, z);
+                double lx, lz;
+                if (PtWrap(g.P) is { } map)
+                {
+                    // (wrapped round its bends: the corner follows the mouse over the skin, unrolled into its flat place)
+                    if (PtUnwrapped(m, g.P, w, map) is not { } uw)
+                        return;
+                    (lx, lz) = uw;
+                }
+                else
+                {
+                    if (PtOnPlane(m, o + y * (float)(0.14 * g.P.Size), y) is not { } q)
+                        return;
+                    var v = q - o;
+                    (lx, lz) = (Vector3.Dot(v, x), Vector3.Dot(v, z));
+                }
                 var c = new List<(double X, double Z)>(g.Corners);
                 var b = new List<double>(g.Bends);
                 string tip;
@@ -499,7 +572,7 @@ public sealed partial class Ui
             for (var i = 0; i < rim.Count; i++)
             {
                 var (a0, a1) = (rim[i], rim[(i + 1) % rim.Count]);
-                Vector3 pa = o + x * (float)a0.U + z * (float)a0.V + y * (float)(0.14 * p.Size), pb = o + x * (float)a1.U + z * (float)a1.V + y * (float)(0.14 * p.Size);
+                Vector3 pa = PtOnGlass(p, w, a0.U, a0.V, 0.14 * p.Size, out _), pb = PtOnGlass(p, w, a1.U, a1.V, 0.14 * p.Size, out _);
                 var len = Vector3.Distance(pa, pb);
                 if (len < 1e-4f)
                     continue;

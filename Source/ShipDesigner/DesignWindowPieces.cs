@@ -213,6 +213,7 @@ public static class DesignWindowPieces
         o["glassW"] = ShipDesign.R(p.GlassW);
         o["glassH"] = ShipDesign.R(p.GlassH);
         if (p.Shape != "Rect") o["shape"] = p.Shape;
+        if (p.Wrap) o["wrap"] = true;
         DesignWindowCorners.Write(p, o);
         return o;
     }
@@ -232,6 +233,7 @@ public static class DesignWindowPieces
             p.GlassH = Math.Clamp(ShipDesign.F(o["glassH"], DefH), MinSide, MaxH);
         }
         p.Shape = WindowShapes.All.Contains((string?)o["shape"]) ? (string)o["shape"]! : "Rect";
+        p.Wrap = (bool?)o["wrap"] ?? false;
         DesignWindowCorners.Read(o, p);
         return p;
     }
