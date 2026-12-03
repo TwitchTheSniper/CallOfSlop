@@ -195,6 +195,7 @@ public static partial class DesignScene
         var holes = new List<(Place W, double Hx, double Hz, bool Round, List<(double U, double V)>? Poly)>(); // (Poly: a shaped window's outline, in X and Z)
         var holeCut = new List<(double Gap, double Band, bool CladOnly)>();
         var holeBand = new Dictionary<int, (double Lo, double Hi)?>(); // (a merged window's slice along its cut, when it curves past the plain cut's reach)
+        var holeSkin = new Dictionary<int, Func<double, double, double, bool>>(); // (a wrapped window's: which points of its cut are the skin it lies on)
         var trims = new List<int>(); // (the holes a round mount's cladding clearance makes: a trim ring goes over the plates' cut edge, PieceWeapons.TrimRing)
         foreach (var p in Holes ? d.Pieces : [])
         {
@@ -247,13 +248,14 @@ public static partial class DesignScene
                 }
                 if (p.Wrap)
                 {
-                    // Wrapped round its skin's bends (DesignWindowWrap.cs): one cut a near-flat patch, each within its band.
-                    foreach (var (pw, ppoly, pband) in WrapCuts(h, p))
+                    // Wrapped round its skin's bends (DesignWindowWrap.cs): its outline cut down its normal, as it is projected, taking
+                    // only the skin it lies on.
+                    if (WrapCut(h, p) is { } wc)
                     {
-                        holeBand[holes.Count] = pband;
-                        AddCut(pw, ppoly.Max(q => Math.Abs(q.U)), ppoly.Max(q => Math.Abs(q.V)), false, cut, ppoly);
+                        (holeBand[holes.Count], holeSkin[holes.Count]) = (wc.Band, wc.OnSkin);
+                        AddCut(wc.W, wc.Poly.Max(q => Math.Abs(q.U)), wc.Poly.Max(q => Math.Abs(q.V)), false, cut, wc.Poly);
                         if (p.Mirror)
-                            holeBand[holes.Count - 1] = pband;
+                            (holeBand[holes.Count - 1], holeSkin[holes.Count - 1]) = (wc.Band, wc.OnSkin);
                     }
                     continue;
                 }
@@ -277,7 +279,7 @@ public static partial class DesignScene
         for (var i = 0; i < holes.Count; i++)
         {
             var (w, hx, hz, round, poly) = holes[i];
-            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx, trims.Contains(i) ? RoundFoot(hx) : 16) : Rect(hx, hz)), band: holeBand.GetValueOrDefault(i)) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly });
+            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx, trims.Contains(i) ? RoundFoot(hx) : 16) : Rect(hx, hz)), band: holeBand.GetValueOrDefault(i)) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly, OnSkin = holeSkin.GetValueOrDefault(i) });
         }
         var mouthCuts = new List<Cutout>();
         foreach (var m in mouths)
@@ -326,7 +328,12 @@ public static partial class DesignScene
                 var lx = dx * w.X[0] + dy * w.X[1] + dz * w.X[2];
                 var lz = dx * w.Z[0] + dy * w.Z[1] + dz * w.Z[2];
                 if (poly is not null ? DesignWindowPieces.Inside(poly, lx, lz) : round ? lx * lx + lz * lz < hx * hx : Math.Abs(lx) < hx && Math.Abs(lz) < hz)
+                {
+                    // (a wrapped window's flat outline reaches round to skin it doesn't lie on: that keeps its cladding)
+                    if (holeSkin.TryGetValue(hi, out var onSkin) && !onSkin(lx, lz, ly))
+                        continue;
                     return true;
+                }
             }
             return false;
         }
@@ -547,6 +554,10 @@ public static partial class DesignScene
         /// <summary>Cuts only the cladding (a drive's footprint), not the skin.</summary>
         public bool CladOnly;
 
+        /// <summary>A wrapped window's (DesignWindowWrap.WrapCut): whether a point (u, v, n in its frame) is on the skin it lies on. What
+        /// isn't (the keel or the far side under its ends, within its band) is left whole.</summary>
+        public Func<double, double, double, bool>? OnSkin;
+
         /// <summary>A connection's mouth: which way along the normal is into the body (+1, -1; 0 for any other opening) and how far in
         /// the wall it opens can lie (<see cref="HullJoin.Mouth"/>): nothing past that is cut, so a slim body's far wall stays whole.</summary>
         public int In;
@@ -569,6 +580,8 @@ public static partial class DesignScene
             if (l.N < lo - 0.1 || l.N > hi + 0.1 || Past(l.N))
                 return false;
             if (Math.Sqrt(l.U * l.U + l.V * l.V) > _reach + Margin)
+                return false;
+            if (OnSkin is not null && !OnSkin(l.U, l.V, l.N)) // (after the cheap tests: it casts onto the skin)
                 return false;
             double area = 0;
             for (var i = 0; i < poly.Count; i++)
@@ -629,6 +642,8 @@ public static partial class DesignScene
             var (lo, hi) = band ?? (-0.3, 0.3);
             if (l.N < lo - margin || l.N > hi + margin || Past(l.N))
                 return false;
+            if (l.U < _u0 - margin || l.U > _u1 + margin || l.V < _v0 - margin || l.V > _v1 + margin)
+                return false;
             // Convex: inside every edge (grown by the margin), whichever way round the outline runs.
             double area = 0;
             for (var i = 0; i < poly.Count; i++)
@@ -641,7 +656,7 @@ public static partial class DesignScene
                 if (sg * (ex * (l.V - p0.V) - ey * (l.U - p0.U)) / el < -margin)
                     return false;
             }
-            return true;
+            return OnSkin is null || OnSkin(l.U, l.V, l.N); // (last: it casts onto the skin)
         }
 
         /// <summary>A convex polygon less the opening: the parts outside each of its edges in turn (each convex).</summary>
@@ -709,6 +724,17 @@ public static partial class DesignScene
                 if (outside.Count >= 3)
                     outv.Add(outside);
                 rest = Clip(rest, Side);
+            }
+            if (OnSkin is not null && rest.Count >= 3)
+            {
+                double su = 0, sv = 0, sn = 0;
+                foreach (var q in rest)
+                {
+                    var l = Local(q);
+                    (su, sv, sn) = (su + l.U, sv + l.V, sn + l.N);
+                }
+                if (!OnSkin(su / rest.Count, sv / rest.Count, sn / rest.Count))
+                    outv.Add(rest);
             }
             return outv;
         }

@@ -2,38 +2,48 @@ namespace CallOfSlop.ShipDesigner;
 
 /// <summary>
 /// A Hull window wrapped round its hull's bends (Sean, 2026-12-03: "wrap windows around corners. it will maintain the curvature of the hull
-/// underneath, but will be a window"). A plain window is laid along one way out onto the skin from its flat place, so a corner dragged past a
-/// bend (a nose's crease onto the side) fell beyond the cast's reach: its glass went flat and its frame stood off the hull. A wrapped one
-/// (<see cref="Piece.Wrap"/>) is unrolled over the skin instead: each point of its outline is found by walking out from its middle over the
-/// skin in the section through its normal (<see cref="WrapMap"/>), so its glass, frame and reveal follow every bend and keep their sizes
-/// measured along the skin. Its cut through the skin is a set of near-flat patches (<see cref="WrapCuts"/>), and it opens into the rooms
-/// behind it patch by patch (<see cref="WrapOpenings"/>). A wrapped window merged with others is laid as the merged panel (unwrapped).
+/// underneath, but will be a window"). A plain window is laid along one way out onto the skin from its flat place within a short reach, so a
+/// corner dragged past a bend (a nose's crease onto the side) fell beyond it: its glass went flat and its frame stood off the hull. A wrapped
+/// one (<see cref="Piece.Wrap"/>) is its flat outline projected onto the skin (Sean, 2026-12-03: "you'll draw a 2D segment and then it's
+/// projected onto the surface and wrapped around"): each point of its flat place is cast along the window's normal onto the first skin it
+/// meets from outside, however far down the bend that is, through a fine grid of casts (<see cref="WrapMap"/>), so its glass, frame and
+/// reveal lie on the skin and round every crease smoothly. Its cut through the skin is its outline along that same way, taking only the skin it lies on
+/// (<see cref="WrapCut"/>), and it opens into the rooms behind it patch by patch (<see cref="WrapOpenings"/>). The first version walked each
+/// point out over the skin from the middle; its creases came out jagged (Sean's shots, 2026-12-03). A wrapped window merged with others is
+/// laid as the merged panel (unwrapped).
 /// </summary>
 public static partial class DesignScene
 {
-    /// <summary>How far each step of a walk over the skin goes, metres.</summary>
-    private const double WrapStep = 0.04;
+    /// <summary>The cast grid's cell, metres: the skin under a wrapped window is read at its corners and eased between them.</summary>
+    private const double WrapCell = 0.03;
 
-    /// <summary>The most a cut patch's skin turns from its middle's (degrees) and its smallest side (metres): finer is closer to the skin, more cuts.</summary>
-    private const double WrapCutTurn = 5, WrapCutMin = 0.08;
+    /// <summary>How far off the depth a wrapped window is projected to a piece of skin may lie and still be cut as the skin under it, metres.</summary>
+    private const double WrapSkinTol = 0.12;
+    private const int WrapCellCap = 200_000; // (casts kept per map: a 13 m square at 3 cm)
 
-    /// <summary>The same for the patches a wrapped window opens into its rooms by (each a doorway's form in a wall): coarser.</summary>
+    /// <summary>A wrapped window's glass's grid cell, metres (its panes are laid on a square grid over its flat outline).</summary>
+    private const double WrapGlassCell = 0.04;
+
+    /// <summary>The patches a wrapped window opens into its rooms by (each a doorway's form in a wall): the most their skin turns (degrees), their smallest side.</summary>
     private const double WrapOpenTurn = 20, WrapOpenMin = 0.35;
+
+    /// <summary>How far a wrapped window is cast: from this far out over its flat place, down to this far in.</summary>
+    private const double WrapAbove = 0.5, WrapBelow = 4;
 
     /// <summary>Is window piece p laid wrapped round its skin (asked for, and not merged with another window)?</summary>
     public static bool Wraps(ShipDesign d, Piece p) => p.Wrap && WindowGroupOf(d, p) is null;
 
     /// <summary>
-    /// A window's skin unrolled from its middle: <see cref="At"/> takes a point of its flat place (metres along its X and Z) to the skin, the
-    /// distance from the middle kept along the skin in the section through the window's normal and that point, with the skin's outward
-    /// normal there. Spokes walked once and kept.
+    /// A window's flat outline projected onto its skin: <see cref="At"/> takes a point of its flat place (metres along its X and Z) down its
+    /// normal to the skin, with the skin's outward normal there. The casts are made on a grid of <see cref="WrapCell"/> as they are asked for
+    /// and kept; between them the depth and its slope are eased, so a crease is rounded over a few centimetres, never stepped. A point past the
+    /// skin's edge (seen from over the window no skin is under it) takes the last skin on the line in from it to the middle.
     /// </summary>
     public sealed class WrapMap
     {
         private readonly HullBody _h;
-        private readonly double[] _c, _x, _y, _z;
-        private readonly Dictionary<long, Spoke> _spokes = [];
-        private double _reach;
+        private readonly double[] _o, _x, _y, _z, _c;
+        private readonly Dictionary<long, (double T, double S)> _t = [];
 
         /// <summary>False: no skin under the window's middle (nothing is laid then).</summary>
         public readonly bool Ok;
@@ -42,184 +52,130 @@ public static partial class DesignScene
         public double[] Mid => _c;
         public double[] Normal => _y;
 
-        private sealed class Spoke
+        public WrapMap(HullBody h, Place w)
         {
-            public double[] D = [];
-            public double Reach;
-            public readonly List<double> Len = [];
-            public readonly List<(double A, double B)> P = [];
-            public readonly List<(double A, double B)> N = [];
+            (_h, _o, _x, _y, _z) = (h, w.O, w.X, w.Y, w.Z);
+            var t0 = Cast(0, 0);
+            Ok = !double.IsNaN(t0);
+            var b = Ok ? t0 : 0;
+            _c = [_o[0] + _y[0] * b, _o[1] + _y[1] * b, _o[2] + _y[2] * b];
         }
 
-        public WrapMap(HullBody h, Place w, double reach)
+        private bool In(double x, double z, double t) =>
+            _h.Depth(_o[0] + _x[0] * x + _z[0] * z + _y[0] * t, _o[1] + _x[1] * x + _z[1] * z + _y[1] * t, _o[2] + _x[2] * x + _z[2] * z + _y[2] * t) > 0;
+
+        /// <summary>
+        /// Metres along the normal from the flat place to the skin under (x, z): the first way into the body going down from over the window,
+        /// or (the flat place's point already in the body there, under an overhang) the crossing out of it nearest the flat place. NaN: none.
+        /// </summary>
+        private double Cast(double x, double z)
         {
-            (_h, _x, _y, _z, _reach) = (h, w.X, w.Y, w.Z, Math.Max(0.1, reach));
-            // The middle: where the skin crosses the window's normal through its flat place, the crossing nearest it.
-            bool In(double t) => h.Depth(w.O[0] + w.Y[0] * t, w.O[1] + w.Y[1] * t, w.O[2] + w.Y[2] * t) > 0;
-            var best = double.NaN;
-            var was = In(-0.8);
-            for (var t = -0.8; t < 0.8; t += 0.02)
+            const double step = 0.04;
+            if (!In(x, z, WrapAbove))
             {
-                var next = In(t + 0.02);
-                if (was && !next && (double.IsNaN(best) || Math.Abs(t) < Math.Abs(best)))
+                for (var t = WrapAbove; t > -WrapBelow; t -= step)
+                    if (In(x, z, t - step))
+                    {
+                        double hi = t, lo = t - step; // (hi outside, lo inside)
+                        for (var it = 0; it < 10; it++)
+                        {
+                            var mid = (lo + hi) / 2;
+                            if (In(x, z, mid)) lo = mid; else hi = mid;
+                        }
+                        return (lo + hi) / 2;
+                    }
+                return double.NaN;
+            }
+            for (var t = WrapAbove; t < WrapAbove + 1; t += step)
+                if (!In(x, z, t + step))
                 {
-                    double lo = t, hi = t + 0.02;
-                    for (var it = 0; it < 12; it++)
+                    double lo = t, hi = t + step;
+                    for (var it = 0; it < 10; it++)
                     {
                         var mid = (lo + hi) / 2;
-                        if (In(mid)) lo = mid; else hi = mid;
+                        if (In(x, z, mid)) lo = mid; else hi = mid;
                     }
-                    best = (lo + hi) / 2;
+                    return (lo + hi) / 2;
                 }
-                was = next;
-            }
-            Ok = !double.IsNaN(best);
-            var b = Ok ? best : 0;
-            _c = [w.O[0] + w.Y[0] * b, w.O[1] + w.Y[1] * b, w.O[2] + w.Y[2] * b];
+            return double.NaN;
         }
+
+        /// <summary>
+        /// The cast at grid corner (i, j), kept, and how far out along the line from the middle the point it lands under is (1; past the skin's
+        /// edge, the last skin on the line in from it, so the window ends on the edge instead of standing off into the air).
+        /// </summary>
+        private (double T, double S) TS(int i, int j)
+        {
+            var key = ((long)i << 32) ^ (uint)j;
+            lock (_t)
+                if (_t.TryGetValue(key, out var v))
+                    return v;
+            double x = i * WrapCell, z = j * WrapCell, s = 1;
+            var t = Cast(x, z);
+            if (double.IsNaN(t))
+            {
+                // (over the edge: in along the line to the middle until there is skin, then that skin's depth)
+                double lo = 0, hi = 1; // (fractions of the way out: lo has skin, hi none)
+                for (var it = 0; it < 12; it++)
+                {
+                    var mid = (lo + hi) / 2;
+                    if (double.IsNaN(Cast(x * mid, z * mid))) hi = mid; else lo = mid;
+                }
+                (t, s) = (Cast(x * lo, z * lo), lo);
+                if (double.IsNaN(t))
+                    t = 0;
+            }
+            lock (_t)
+            {
+                if (_t.Count >= WrapCellCap) // (capped like every static cache: a long session's edits start it again)
+                    _t.Clear();
+                _t[key] = (t, s);
+            }
+            return (t, s);
+        }
+
+        private double T(int i, int j) => TS(i, j).T;
+
+        /// <summary>The depth's slope at grid corner (i, j) along X and Z, from its neighbours.</summary>
+        private (double Dx, double Dz) Slope(int i, int j) =>
+            ((T(i + 1, j) - T(i - 1, j)) / (2 * WrapCell), (T(i, j + 1) - T(i, j - 1)) / (2 * WrapCell));
 
         /// <summary>The skin point and its outward normal for flat-place point (x along X, z along Z), metres.</summary>
         public (double[] P, double[] N) At(double x, double z)
         {
-            var r = Math.Sqrt(x * x + z * z);
-            if (r < 1e-7 || !Ok)
+            if (!Ok)
                 return (_c, _y);
-            var ang = Math.Atan2(z, x);
-            var key = (long)Math.Round(ang * 1e7);
-            Spoke? s;
-            double reach;
-            lock (_spokes) // (one map is shared by every build that lays the window: the skin cut, the piece's mesh, the openings)
-            {
-                _spokes.TryGetValue(key, out s);
-                if (s is not null && s.Reach < r - 1e-9)
-                    s = null;
-                if (s is null)
-                    _reach = Math.Max(_reach, r + 0.05);
-                reach = _reach;
-            }
-            if (s is null)
-            {
-                s = Walk(Math.Cos(ang), Math.Sin(ang), reach);
-                lock (_spokes)
-                    _spokes[key] = s;
-            }
-            // Along the spoke to arc length r (past its end, on along its last chord).
-            int i = 0, n = s.Len.Count;
-            if (r >= s.Len[n - 1])
-                i = n - 2;
-            else
-                while (i < n - 2 && s.Len[i + 1] < r)
-                    i++;
-            double l0 = s.Len[i], l1 = s.Len[i + 1], f = l1 - l0 < 1e-12 ? 0 : (r - l0) / (l1 - l0);
-            double a = s.P[i].A + (s.P[i + 1].A - s.P[i].A) * f, bb = s.P[i].B + (s.P[i + 1].B - s.P[i].B) * f;
-            var fc = Math.Clamp(f, 0, 1);
-            double na = s.N[i].A + (s.N[i + 1].A - s.N[i].A) * fc, nb = s.N[i].B + (s.N[i + 1].B - s.N[i].B) * fc;
-            var nl = Math.Sqrt(na * na + nb * nb);
-            (na, nb) = nl < 1e-12 ? (0, 1) : (na / nl, nb / nl);
-            var d = s.D;
-            return ([_c[0] + d[0] * a + _y[0] * bb, _c[1] + d[1] * a + _y[1] * bb, _c[2] + d[2] * a + _y[2] * bb],
-                [d[0] * na + _y[0] * nb, d[1] * na + _y[1] * nb, d[2] * na + _y[2] * nb]);
-        }
-
-        /// <summary>
-        /// The flat-place point (metres along X and Z) whose skin point is nearest <paramref name="q"/> (a point on or near the skin): its way
-        /// round the middle from q's place in the window's plane, its distance the spoke's length to where it passes q closest. For the
-        /// corner handles of a wrapped window, dragged over the skin.
-        /// </summary>
-        public (double X, double Z) Unwrap(double[] q)
-        {
-            double dx = q[0] - _c[0], dy = q[1] - _c[1], dz = q[2] - _c[2];
-            double x = dx * _x[0] + dy * _x[1] + dz * _x[2], z = dx * _z[0] + dy * _z[1] + dz * _z[2];
-            var far = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-            if (!Ok || Math.Sqrt(x * x + z * z) < 1e-6)
-                return (x, z);
-            var ang = Math.Atan2(z, x);
-            var s = Walk(Math.Cos(ang), Math.Sin(ang), Math.Min(12, 2 * far + 0.2));
-            double best = double.MaxValue, r = 0;
-            for (var i = 0; i + 1 < s.P.Count; i++)
-            {
-                // (closest point of each chord to q, in the section's plane and out of it alike)
-                double[] p0 = Pt(s, i), p1 = Pt(s, i + 1);
-                double ex = p1[0] - p0[0], ey = p1[1] - p0[1], ez = p1[2] - p0[2], el = ex * ex + ey * ey + ez * ez;
-                var f = el < 1e-12 ? 0 : Math.Clamp(((q[0] - p0[0]) * ex + (q[1] - p0[1]) * ey + (q[2] - p0[2]) * ez) / el, 0, 1);
-                double cx = p0[0] + ex * f - q[0], cy = p0[1] + ey * f - q[1], cz = p0[2] + ez * f - q[2], dd = cx * cx + cy * cy + cz * cz;
-                if (dd < best)
-                    (best, r) = (dd, s.Len[i] + (s.Len[i + 1] - s.Len[i]) * f);
-            }
-            return (r * Math.Cos(ang), r * Math.Sin(ang));
-        }
-
-        private double[] Pt(Spoke s, int i) =>
-            [_c[0] + s.D[0] * s.P[i].A + _y[0] * s.P[i].B, _c[1] + s.D[1] * s.P[i].A + _y[1] * s.P[i].B, _c[2] + s.D[2] * s.P[i].A + _y[2] * s.P[i].B];
-
-        /// <summary>
-        /// One spoke: over the skin from the middle in the section plane through the normal and direction (cos, sin) of the flat place, in
-        /// steps of <see cref="WrapStep"/>, each the point on a circle of that radius round the last where the skin crosses it nearest straight
-        /// on, so it turns over a crease of any angle as well as round a curve.
-        /// </summary>
-        private Spoke Walk(double cs, double sn, double reach)
-        {
-            var d = new double[3];
+            double fx = x / WrapCell, fz = z / WrapCell;
+            int i = (int)Math.Floor(fx), j = (int)Math.Floor(fz);
+            double a = fx - i, b = fz - j;
+            double Lerp(double v00, double v10, double v01, double v11) => (1 - b) * ((1 - a) * v00 + a * v10) + b * ((1 - a) * v01 + a * v11);
+            var (c00, c10, c01, c11) = (TS(i, j), TS(i + 1, j), TS(i, j + 1), TS(i + 1, j + 1));
+            var t = Lerp(c00.T, c10.T, c01.T, c11.T);
+            var sc = Lerp(c00.S, c10.S, c01.S, c11.S);
+            (x, z) = (x * sc, z * sc);
+            var (s00, s10, s01, s11) = (Slope(i, j), Slope(i + 1, j), Slope(i, j + 1), Slope(i + 1, j + 1));
+            double dx = Lerp(s00.Dx, s10.Dx, s01.Dx, s11.Dx), dz = Lerp(s00.Dz, s10.Dz, s01.Dz, s11.Dz);
+            // (the skin's normal: square to its two slopes, X + Y dx and Z + Y dz, out along +Y)
+            var n = new double[3];
             for (var k = 0; k < 3; k++)
-                d[k] = _x[k] * cs + _z[k] * sn;
-            var dl = Math.Sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                n[k] = _y[k] - _x[k] * dx - _z[k] * dz;
+            var nl = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             for (var k = 0; k < 3; k++)
-                d[k] /= dl;
-            var s = new Spoke { D = d, Reach = reach };
-            bool In(double a, double b) => _h.Depth(_c[0] + d[0] * a + _y[0] * b, _c[1] + d[1] * a + _y[1] * b, _c[2] + d[2] * a + _y[2] * b) > 0;
-            double qa = 0, qb = 0, ta = 1, tb = 0, len = 0;
-            s.Len.Add(0);
-            s.P.Add((0, 0));
-            var chords = new List<(double A, double B)>();
-            const double turn = 12 * Math.PI / 180;
-            while (len < reach)
-            {
-                double na = -tb, nb = ta; // (out of the skin: the way along turned a right angle towards its normal)
-                bool Probe(double th) => In(qa + WrapStep * (ta * Math.Cos(th) + na * Math.Sin(th)), qb + WrapStep * (tb * Math.Cos(th) + nb * Math.Sin(th)));
-                var in0 = Probe(0);
-                double lo = double.NaN, hi = double.NaN; // (lo inside, hi outside)
-                for (var j = 1; j * turn <= 2.7; j++)
-                {
-                    var th = in0 ? j * turn : -j * turn; // (in the skin: turn out of it; in the air: turn down into it)
-                    if (Probe(th) != in0)
-                    {
-                        (lo, hi) = in0 ? ((j - 1) * turn, th) : (th, -(j - 1) * turn);
-                        break;
-                    }
-                }
-                if (double.IsNaN(lo))
-                    break; // (off the skin's end, or wholly inside: the spoke runs on straight from here)
-                for (var it = 0; it < 8; it++)
-                {
-                    var mid = (lo + hi) / 2;
-                    if (Probe(mid)) lo = mid; else hi = mid;
-                }
-                var t = (lo + hi) / 2;
-                double ua = ta * Math.Cos(t) + na * Math.Sin(t), ub = tb * Math.Cos(t) + nb * Math.Sin(t);
-                (qa, qb) = (qa + WrapStep * ua, qb + WrapStep * ub);
-                (ta, tb) = (ua, ub);
-                len += WrapStep;
-                s.Len.Add(len);
-                s.P.Add((qa, qb));
-                chords.Add((ta, tb));
-            }
-            if (s.P.Count == 1)
-            {
-                // (no skin past the middle: straight on in the flat place)
-                s.Len.Add(reach);
-                s.P.Add((reach, 0));
-                chords.Add((1, 0));
-            }
-            // Each point's normal: square to the mean of the chords either side of it.
-            for (var i = 0; i < s.P.Count; i++)
-            {
-                var (a0, b0) = i == 0 ? chords[0] : chords[i - 1];
-                var (a1, b1) = i < chords.Count ? chords[i] : chords[^1];
-                double ma = a0 + a1, mb = b0 + b1, ml = Math.Sqrt(ma * ma + mb * mb);
-                s.N.Add(ml < 1e-9 ? (-b1, a1) : (-mb / ml, ma / ml));
-            }
-            return s;
+                n[k] /= nl;
+            return ([_o[0] + _x[0] * x + _z[0] * z + _y[0] * t, _o[1] + _x[1] * x + _z[1] * z + _y[1] * t, _o[2] + _x[2] * x + _z[2] * z + _y[2] * t], n);
         }
+
+        /// <summary>Is flat-place point (x, z) past the skin's edge (seen from over the window, no skin under it)?</summary>
+        public bool Off(double x, double z)
+        {
+            if (!Ok)
+                return true;
+            int i = (int)Math.Round(x / WrapCell), j = (int)Math.Round(z / WrapCell);
+            return TS(i, j).S < 0.999;
+        }
+
+        /// <summary>The cast's depth (metres along the normal from the flat place) at flat-place point (x, z).</summary>
+        public double Depth(double x, double z) => Ok ? (At(x, z).P is var p ? (p[0] - _o[0]) * _y[0] + (p[1] - _o[1]) * _y[1] + (p[2] - _o[2]) * _y[2] : 0) : 0;
     }
 
     /// <summary>A near-flat patch of a wrapped window: its part of the outline in the flat place (metres), and its plane on the skin.</summary>
@@ -351,7 +307,7 @@ public static partial class DesignScene
     private sealed class WrapData
     {
         public required WrapMap Map;
-        public List<WrapPatch>? Cuts, Opens;
+        public List<WrapPatch>? Opens;
     }
 
     private static readonly Dictionary<string, WrapMap> WrapMaps = [];
@@ -369,7 +325,6 @@ public static partial class DesignScene
     private static WrapData WrapOf(HullBody h, Piece p, out Place w)
     {
         w = Where(h, p);
-        var reach = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size).Max(q => Math.Sqrt(q.U * q.U + q.V * q.V)) * p.Size * Math.Max(1, p.Hole) + 0.15;
         var mapKey = h.ShapeKey() + "|" + h.Copies + "|" + string.Join(',', w.O.Concat(w.X).Concat(w.Y).Concat(w.Z).Select(R));
         var key = mapKey + "|" + R(p.Size) + "|" + R(p.Hole) + "|" + p.Shape + "|" + R(p.GlassW) + "|" + R(p.GlassH) + "|" + string.Join(';', p.Pts.Select(R)) + "|" + string.Join(';', p.Bends.Select(R));
         lock (WrapLock)
@@ -382,7 +337,7 @@ public static partial class DesignScene
             {
                 if (WrapMaps.Count >= WrapCacheMax)
                     WrapMaps.Clear();
-                map = new WrapMap(h.Clone(h.Id), w, reach);
+                map = new WrapMap(h.Clone(h.Id), w);
                 WrapMaps[mapKey] = map;
             }
             var data = new WrapData { Map = map };
@@ -398,36 +353,29 @@ public static partial class DesignScene
         return data.Map.Ok ? data.Map : null;
     }
 
-    /// <summary>A wrapped window p's cuts through its skin: each patch's plane, its outline there and the band it cuts within.</summary>
-    internal static List<(Place W, List<(double U, double V)> Poly, (double Lo, double Hi) Band)> WrapCuts(HullBody h, Piece p)
+    /// <summary>
+    /// A wrapped window p's cut through its skin: its outline (its hole's size) in its flat place, cut straight down its normal as it is
+    /// projected, within the band of depths it reaches, and (<c>OnSkin</c>) only where a piece of skin lies at the depth the window is
+    /// projected onto there: a tall window's ends reach past a bend over the keel or the far side within that band, and those stay whole.
+    /// A grid of cuts, one band each, did the same but split the skin into thousands of pieces.
+    /// </summary>
+    internal static (Place W, List<(double U, double V)> Poly, (double Lo, double Hi) Band, Func<double, double, double, bool> OnSkin)? WrapCut(HullBody h, Piece p)
     {
-        var data = WrapOf(h, p, out _);
-        var r = new List<(Place, List<(double U, double V)>, (double, double))>();
+        var data = WrapOf(h, p, out var w);
         if (!data.Map.Ok)
-            return r;
+            return null;
+        var map = data.Map;
         var hs = p.Size * p.Hole;
-        lock (WrapLock)
-            data.Cuts ??= WrapPatches(data.Map, [.. DesignWindowPieces.Outline(p).Select(q => (q.U * hs, q.V * hs))], WrapCutTurn, WrapCutMin);
-        foreach (var c in data.Cuts)
-        {
-            // Grown a little into its neighbours, so no sliver of skin is left between two patches' cuts; never past the window's own outline.
-            double u0 = c.Poly.Min(q => q.U), u1 = c.Poly.Max(q => q.U), v0 = c.Poly.Min(q => q.V), v1 = c.Poly.Max(q => q.V);
-            var grown = ClipBox([.. DesignWindowPieces.Outline(p).Select(q => (q.U * hs, q.V * hs))], u0 - 0.03, u1 + 0.03, v0 - 0.03, v1 + 0.03);
-            var pts = new List<(double U, double V)>(grown.Count);
-            double lo = double.MaxValue, hi = double.MinValue;
-            foreach (var (u, v) in grown)
-            {
-                var q = data.Map.At(u, v).P;
-                double dx = q[0] - c.O[0], dy = q[1] - c.O[1], dz = q[2] - c.O[2];
-                pts.Add((dx * c.X[0] + dy * c.X[1] + dz * c.X[2], dx * c.Z[0] + dy * c.Z[1] + dz * c.Z[2]));
-                var n = dx * c.Y[0] + dy * c.Y[1] + dz * c.Y[2];
-                (lo, hi) = (Math.Min(lo, n), Math.Max(hi, n));
-            }
-            var poly = WrapHull(pts);
-            if (poly.Count >= 3)
-                r.Add((new Place(c.O, c.X, c.Y, c.Z), poly, (lo - 0.25, hi + 0.15)));
-        }
-        return r;
+        var poly = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p).Select(q => (q.U * hs, q.V * hs)).ToList());
+        double lo = map.Depth(0, 0), hi = lo;
+        foreach (var (u, v) in poly)
+            for (var f = 0.25; f <= 1.001; f += 0.25)
+                if (!map.Off(u * f, v * f))
+                {
+                    var t = map.Depth(u * f, v * f);
+                    (lo, hi) = (Math.Min(lo, t), Math.Max(hi, t));
+                }
+        return (w, poly, (lo - 0.25, hi + 0.15), (u, v, n) => !map.Off(u, v) && Math.Abs(n - map.Depth(u, v)) < WrapSkinTol);
     }
 
     /// <summary>
