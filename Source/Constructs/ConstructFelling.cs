@@ -99,6 +99,7 @@ public sealed partial class ConstructWorld
     private int _fellCount;
     private readonly Vector3[] _fellRefused = new Vector3[MaxFellRefused];
     private int _fellRefusedCount, _fellRefusedNext;
+    private bool _fellFullLogged;
 
     /// <summary>Trees felled in this world so far (the checks read it).</summary>
     public int Felled;
@@ -116,13 +117,18 @@ public sealed partial class ConstructWorld
             if (Vector3.DistanceSquared(_fells[i], foot) < 0.01f)
                 return true; // (another group of the body, or another body, met it this tick too)
         if (_fellCount >= MaxFells)
+        {
+            if (!_fellFullLogged)
+                Console.WriteLine($"[fell] more than {MaxFells} trees in one tick: the rest stand this tick");
+            _fellFullLogged = true;
             return false;
+        }
         _fells[_fellCount++] = foot;
         return true;
     }
 
     /// <summary>Server, after the physics: digs out each queued tree's foot (<see cref="FellPit"/>), which fells it everywhere.</summary>
-    private void StepFells()
+    private void StepFells(IWorldQuery query)
     {
         if (_fellCount == 0)
             return;
@@ -130,7 +136,10 @@ public sealed partial class ConstructWorld
         for (var i = 0; i < _fellCount; i++)
         {
             var foot = _fells[i];
-            if (g is { Live: true, LogRoom: true } && g.Dig(new DigOp(DigKind.Crater, foot, FellPit)) > 0)
+            // (felled only if the tree's own column was dug: a crater that changed only the columns beside it leaves it standing,
+            // and without this the rig would be let through it again each tick, a new crater each time)
+            if (g is { Live: true, LogRoom: true } && g.Dig(new DigOp(DigKind.Crater, foot, FellPit)) > 0
+                && (query is not PhysicsWorld { Planet.Flora: { } flora } || flora.IsDug(foot)))
             {
                 Felled++;
                 Console.WriteLine($"[fell] a tree felled at {foot.X:0.0},{foot.Y:0.0},{foot.Z:0.0}");

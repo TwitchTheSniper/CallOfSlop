@@ -2480,7 +2480,7 @@ public sealed partial class ConstructWorld
         ConstructGatherer.Step(this); // (Saw and Drill Modules gather into their bins)
         AllocProfile.Mark("machines: ConstructScoops");
         ConstructScoops.Step(this, query, dt); // (scoops dig where they are really pushed in, and pour when tipped)
-        StepFells(); // (trees heavy bodies drove into this tick: ConstructFelling.cs)
+        StepFells(query); // (trees heavy bodies drove into this tick: ConstructFelling.cs)
         AllocProfile.Mark("machines: ConstructRefining");
         ConstructRefining.Step(this); // (Smelters and Sawmills turn their inputs into their outputs)
         AllocProfile.Mark("machines: ConstructGrowing");
