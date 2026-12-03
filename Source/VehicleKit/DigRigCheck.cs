@@ -47,7 +47,7 @@ public static class DigRigCheck
             Console.WriteLine($"dig rig check: no generator \"{name}\"");
             return 1;
         }
-        var bp = VehicleSpawnKit.Committed(gen, gen.Seeds[0]) ?? ConstructBuild.ParseBlueprint(VehicleRegistry.Make(gen, gen.Seeds[0]).Text(), name + ".json");
+        var bp = ConstructBuild.ParseBlueprint(VehicleRegistry.Make(gen, gen.Seeds[0]).Text(), name + ".json");
         map.RestoreProps();
         var keepWilds = map.Sandbox?.Wilds;
         if (map.Sandbox != null && !wilds)
@@ -195,6 +195,45 @@ public static class DigRigCheck
                     Lever(0, 0);
                     Tick(4);
                     Say(Deg(hinge) < 10, $"the lever raised the boom ({Deg(hinge):0} deg)");
+                    break;
+                }
+                case "Wheel Excavator":
+                {
+                    var luff = Part("Motor Hinge Medium");
+                    var ring = Part(Generators.WheelExcavator.Ring);
+                    var wheel = All(d => d.Trench == TrenchPiece.Wheel).FirstOrDefault(-1);
+                    var chute = Part("Ring Chute");
+                    var rim = wheel >= 0 ? c.DefOf(wheel).Cutter!.Half : 3f;
+                    float Lips() // (the wheel's lowest lip over the ground: negative is under it)
+                    {
+                        c.WorldFrame(c.Parts[wheel].Seg, out var q, out var t);
+                        var mid = t + Vector3.Transform(c.Parts[wheel].Pos, q);
+                        var u = UpAt(mid);
+                        return Vector3.Dot(mid - Ground(mid), u) - rim;
+                    }
+                    string State() => $"luff {Deg(luff):0} deg, house {Deg(ring):0} deg, lips {Lips():0.00} m over the ground, wheel {(c.CutterCount > 0 ? $"{(c.Cutters![0].Running ? "turning" : "stopped")}{(c.Cutters[0].Engaged ? ", in the ground" : "")}, backlog {c.Cutters[0].Backlog:0.00} m3" : "none")}; wheel bin {What(c, wheel)}, chute {What(c, chute)}; {server.DigOps - ops0} dig ops; tilt {Tilt():0.0}";
+                    Console.WriteLine($"  as built: {State()}");
+                    Switch(0, true);
+                    Lever(0, 1);
+                    Tick(8);
+                    Console.WriteLine($"  RUN on, lever forward: {State()}");
+                    Say(c.CutterCount == 1 && c.Cutters![0].Running, "the wheel turns on its genset");
+                    Say(Deg(luff) > 5, $"the lever lowered the boom ({Deg(luff):0} deg)");
+                    var h0 = Deg(ring);
+                    for (var k = 0; k < 8; k++)
+                    {
+                        roll = k < 4 ? 1 : -1;
+                        Tick(3);
+                        Console.WriteLine($"    slew {(roll > 0 ? "E" : "Q")}: {State()}");
+                    }
+                    roll = 0;
+                    Tick(2);
+                    var cut = server.DigOps - ops0;
+                    Say(MathF.Abs(Deg(ring) - h0) > 5 || cut > 0, $"Q and E slewed the house ({Deg(ring) - h0:0} deg from where it started)");
+                    Say(cut > 0, $"the wheel cut the ground: {cut} dig ops; chute {What(c, chute)}");
+                    Lever(0, 0);
+                    Tick(4);
+                    Console.WriteLine($"  lever back: {State()}");
                     break;
                 }
                 default:
