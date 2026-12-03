@@ -154,7 +154,11 @@ public static class ConstructLogic
             var d = p.D;
             float next;
             if (p.Broken || !ConstructPower.On(c, i))
+            {
                 next = 0; // (wrecked, or an electrical part with no power: milestone 3)
+                if (d.Logic == CLogic.Utilities)
+                    LogicInputs.UtilitiesOff(c, i, ref p); // (its other seven outputs too)
+            }
             else if (d.Role == PartRole.Seat)
             {
                 if (c.TurretModCount > 1)
@@ -254,6 +258,9 @@ public static class ConstructLogic
                         break;
                     case CLogic.PlannerConsole:
                         next = PlannerConsoleRows.GapCount(c, i); // (how many gaps the works check found on its network)
+                        break;
+                    case CLogic.Utilities:
+                        next = LogicInputs.Utilities(c, i, ref p, d);
                         break;
                     case CLogic.Cipher:
                         next = p.Mem; // (a data centre terminal's carrier: the server sets it, GameStoryFragments.cs)

@@ -109,7 +109,7 @@ public enum Msg : byte
     Corpse, // server -> all and each joiner: a body the host's ragdolls settled (u8 1, u16 its number, u8 owner, u16 zombie id, u8 look, vec, 14 x 3 i16 mm), or bodies that went (u8 2, u8 n, u16 each) (reliable ordered; GameCorpses.cs, protocol 210)
     Shell, // server -> all and each joiner, Sandbox: a player wakes in a robot shell or is back in their body (u8 player, u8 on, u16 chair, u16 seat: where their body sits, protocol 315; 8 x u8 the shell's works' wear, protocol 337) (reliable ordered; GameRobotShell.cs, protocol 213)
     Stations, // server -> all and each joiner, Sandbox: the stations' markets and the ships moored at their berths, when they change, at most once a second (reliable ordered; GameStationMarket.cs, protocol 361: the enum is full, so this takes the slot of RemovedDepot, the Orbital Depot removed at 348)
-    RemovedTalkChoices, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
+    CoreLogs, // server -> all and each joiner, Sandbox: core logs (u8 dropped, u16 each; u8 n, each CoreLogSet.Write), a grown log at most once a second (reliable ordered; GameSandboxCoreLogs.cs, protocol 561: the enum is full, so this takes the slot of RemovedTalkChoices, removed with the story at 409)
     RemovedFragments, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
     RemovedStoryPaths, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
     RemovedTalkInvite, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it

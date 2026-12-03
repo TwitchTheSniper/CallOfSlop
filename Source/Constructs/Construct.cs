@@ -552,6 +552,7 @@ public sealed partial class Construct
     public float ChargeCapacity; // kJ they hold
     public float Cap, CapCapacity, CapRate; // its Capacitor Banks (ship-works.md 8, Karl 2026-11-17: energy guns fire from these only): kJ in them, kJ the working ones the circuit reaches hold, kW the circuit refills them at
     public byte CapSent; // the capacitors' share last sent (ConstructNet.StateDue)
+    public byte HeatSent, HeatShareSent; // a design's heat store's fill and its share last sent (ConstructNet.StateDue)
     public byte PlantSent; // the power plants' share last sent (ConstructNet.StateDue: a still base's reactor hum follows its load)
     public bool PowerOn = true; // the batteries have charge (or it isn't electrical)
     public bool MainsOff; // every battery is wired and its wire says off: machines get nothing from the circuit, controls stay live (ConstructPower.Mains; on the wire in the gear byte's top bit)
@@ -1492,6 +1493,7 @@ public sealed partial class Construct
         ConstructHydraulics.Build(this);
         ConstructSeal.Build(this);
         BuildSegments();
+        ConstructShipHeat.Build(this); // (a design's heat loop: after HasDesign)
         ConstructPower.Rebuild(this);
         StoreNetKey = ConstructBeacons.KeyOf(this);
         ConstructWeapons.BuildGuns(this);
@@ -2191,11 +2193,12 @@ public sealed partial class Construct
     /// <summary>
     /// Is a working fuel tank of a ship design aboard (DesignParts.Power.cs)? Its plumbing reaches the game's own engines on the design too
     /// (an engine piece's bell and its Fuel Injector, DesignParts.Engines.cs), as it reaches the design's drives, with no pipes laid.
+    /// A real Ship Fuel Tank counts only on a design's body: welded anywhere else it feeds by its Fuel out pipe alone.
     /// </summary>
     internal bool DesignTankWorking()
     {
         foreach (var i in Specials)
-            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && DesignParts.IsDesign(Parts[i].D))
+            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && (DesignParts.IsDesign(Parts[i].D) || HasDesign && DesignParts.IsShipTank(Parts[i].D)))
                 return true;
         return false;
     }

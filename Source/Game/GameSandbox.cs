@@ -488,6 +488,7 @@ public sealed partial class Game
         SlumpTick(); // (loose ground near recent digs slumps to its angle of repose: GameSandboxSlump.cs)
         World.Map.Planetoid?.EditsIfMade?.FloodStep(); // (water in dug ground near a sea, for the zombies: PlanetEditsWater.cs)
         PitPlansTick(now); // (pit plans: their measure and their list to every peer, GameSandboxPitPlans.cs)
+        CoreLogsTick(now); // (core logs that grew, to every peer: GameSandboxCoreLogs.cs)
         DigGroundIfMade?.Upkeep(); // (dug blocks' state kept ready for a save or a join, under half a millisecond: PitBlocks.cs)
         if (Constructs.ShellCount > 0)
             ShellTrails(); // (artillery in the air, as drawn here: GameSandboxShells.cs)
@@ -3125,7 +3126,7 @@ public sealed partial class Game
         }
     }
 
-    private SbText _sbFlight, _sbDrive, _sbWalk, _sbProblem, _sbHand, _sbEdit, _sbHint, _sbKeys, _sbInvLine;
+    private SbText _sbHeat, _sbFlight, _sbDrive, _sbWalk, _sbProblem, _sbHand, _sbEdit, _sbHint, _sbKeys, _sbInvLine;
 
     /// <summary>The objective panel: what is in your hands, what you look at, the drive.</summary>
     /// <summary>The tool or part in this player's hands ("Attach tool", "Attach tool + Steel Beam"), or "" with a gun or nothing. Cached: no string per frame.</summary>
@@ -3200,6 +3201,12 @@ public sealed partial class Game
                                 + (charge >= 0 ? car.PowerOn ? $", charge {charge}%" : ", flat" : "")
                                 + (car.Electrical && car.CanDrive && !car.EngineRunning ? ", engine off" : "");
             dst.Add(new HudLine(_sbDrive.Text, white));
+            if (car.HeatOn && car.HeatShare < 0.995f)
+            {
+                if (_sbHeat.Stale((long)MathF.Round(car.HeatShare * 100) + 1))
+                    _sbHeat.Text = ConstructShipHeat.HotLine(car) ?? "";
+                dst.Add(new HudLine(_sbHeat.Text, orange)); // (a design's heat loop full: its sources cut, ConstructShipHeat.cs)
+            }
             if (car.ThrusterCount > 0 || car.PlantCount > 0 || car.SurfaceCount > 0 || car.RotorCount > 0)
             {
                 if (_sbFlight.Stale(ConstructThrustHud.Key(car)))
