@@ -152,9 +152,8 @@ public sealed class DesignSession
         var j = new HullJoin();
         var h = new HullBody();
         var r = new Room();
-        // Weapon mounts' fittings and the pieces that feed them (Karl, 2026-11-26; DesignWeaponMounts.cs).
+        // The pieces that feed a weapon's socket (Karl, 2026-11-26; DesignWeaponMounts.cs).
         c["roles"] = new JsonArray([.. DesignSeats.Roles.Select(r => (JsonNode)r)]); // a seat's roles (DesignSeats)
-        c["weapons"] = new JsonArray([.. PieceWeapons.Weapons.Select(w => (JsonNode)new JsonObject { ["name"] = w.Name, ["class"] = w.Class, ["desc"] = w.Desc, ["reserve"] = w.Reserve, ["socket"] = PieceWeapons.SocketOf(w.Name) })]);
         c["feeders"] = new JsonArray([.. PieceWeapons.Feeders.Select(f => (JsonNode)f)]);
         c["legacy"] = new JsonArray([.. PieceWeapons.Legacy.Select(f => (JsonNode)f)]);
         c["engineAddOns"] = DesignEngines.CatalogueJson(); // an engine's add-ons (DesignEngines, Karl 2026-12-01)
@@ -175,7 +174,7 @@ public sealed class DesignSession
                 ["material"] = h.Material, ["cladMaterial"] = h.CladMaterial, ["damage"] = h.Damage, ["damageSeed"] = h.DamageSeed, ["cladFrom"] = null,
             },
             ["room"] = new JsonObject { ["wallThick"] = r.WallThick, ["ribSpacing"] = r.RibSpacing, ["wallStyle"] = r.WallStyle, ["wallColour"] = r.WallColour, ["seed"] = r.Seed, ["floor"] = r.Floor },
-            ["piece"] = new JsonObject { ["gap"] = -1, ["hole"] = 1.0, ["depth"] = 0.2, ["double"] = true, ["fit"] = "" },
+            ["piece"] = new JsonObject { ["gap"] = -1, ["hole"] = 1.0, ["depth"] = 0.2, ["double"] = true },
             // A corridor's own defaults (Room.KindDefaults), over the room's.
             ["corridor"] = new JsonObject { ["wallStyle"] = "Corridor", ["floor"] = "Grating" },
             // Each hangar piece's sizes (DesignHangar.Init), by kind.
