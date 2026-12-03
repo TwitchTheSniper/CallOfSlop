@@ -68,7 +68,8 @@
     <EmbeddedResource Include="../../Constructs/Parts/Systems/Weapons/ShellMagazineMedium.json;../../Constructs/Parts/Systems/Weapons/ShellMagazineLarge.json;../../Constructs/Parts/Systems/Weapons/AmmoHoistMedium8m.json;../../Constructs/Parts/Systems/Weapons/AmmoHoistLarge8m.json" LogicalName="parts/Systems/Weapons/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Weapons/AmmoCrate.json" LogicalName="parts/Weapons/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/ShipFittings/*.json" LogicalName="parts/ShipFittings/%(Filename)%(Extension)" />
-    <!-- The module sockets' part (PieceWeapons: a Module socket draws the game's Round Module Socket). -->
+    <!-- The module sockets' parts (PieceWeapons: a module socket draws the game's Round Module Socket or Module Socket WxL). -->
+    <EmbeddedResource Include="../../Constructs/Parts/Modules/ModuleSocket1x3.json;../../Constructs/Parts/Modules/ModuleSocket2x3.json;../../Constructs/Parts/Modules/ModuleSocket3x3.json" LogicalName="parts/Modules/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Modules/Round/RoundModuleSocket*.json" LogicalName="parts/Modules/Round/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

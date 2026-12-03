@@ -10,6 +10,8 @@ namespace CallOfSlop;
 /// <para>A flat-floored bore keeps its floor on a plane along its line <see cref="FloorDrop"/> of its radius under it (across the line
 /// level with the ground's up), or, steeper than the floor can follow, on a level floor that far under its lower end (a shaft's flat
 /// foot). A held bore's roof stands however thin; any other falls in under <see cref="TerrainEdits.MinRoof"/> as a scoop's does.</para>
+/// <para>A bucket wheel's slice (<see cref="DigKind.WheelCut"/>) is the same round cut with flat ends: the wheel's disc swept along its axle,
+/// so the floor it leaves is the rim's arc. Up to <see cref="WheelMaxRadius"/> round.</para>
 /// </summary>
 public readonly struct GroundBore
 {
@@ -22,6 +24,9 @@ public readonly struct GroundBore
     /// <summary>The narrowest bore's radius (metres): a column is half a metre wide.</summary>
     public const float MinRadius = 0.25f;
 
+    /// <summary>The biggest wheel cut's radius (metres): a 40 m wheel. A bigger wheel cuts bench boxes.</summary>
+    public const float WheelMaxRadius = 20f;
+
     /// <summary>A flat floor lies this share of the radius under the line (a 6 m bore's floor is 4.8 m wide).</summary>
     public const float FloorDrop = 0.6f;
 
@@ -31,7 +36,7 @@ public readonly struct GroundBore
     private readonly double _ax, _ay, _az, _bx, _by, _bz, _dx, _dy, _dz, _len, _r2;
     private readonly double _nx, _ny, _nz, _h; // the floor's plane: (p - A).n >= -h (a flat floor along the line)
     private readonly double _ux, _uy, _uz, _foot; // the foot: p.u >= foot (a flat floor under a steep line's lower end)
-    private readonly bool _plane, _flatFoot;
+    private readonly bool _plane, _flatFoot, _flatEnds;
 
     /// <summary>Is it held (its roof stands however thin)?</summary>
     public readonly bool Held;
@@ -51,7 +56,7 @@ public readonly struct GroundBore
 
     /// <summary>Is a bore one this game makes: finite, its radius within <see cref="MinRadius"/>..<see cref="MaxRadius"/>, no longer than <see cref="MaxLength"/>?</summary>
     public static bool Fits(in DigOp op) =>
-        GroundShape.IsBore(op.Kind) && op.Radius >= MinRadius - 0.005f && op.Radius <= MaxRadius + 0.005f
+        GroundShape.IsRound(op.Kind) && op.Radius >= MinRadius - 0.005f && op.Radius <= (op.Kind == DigKind.WheelCut ? WheelMaxRadius : MaxRadius) + 0.005f
         && float.IsFinite(op.At.X + op.At.Y + op.At.Z + op.To.X + op.To.Y + op.To.Z) && Vector3.Distance(op.At, op.To) <= MaxLength + 0.01f;
 
     /// <summary>
@@ -71,6 +76,7 @@ public readonly struct GroundBore
     {
         Radius = op.Radius;
         Held = IsHeld(op.Kind);
+        _flatEnds = op.Kind == DigKind.WheelCut;
         double r = op.Radius;
         _r2 = r * r;
         (_ax, _ay, _az) = ((double)op.At.X - origin.X, (double)op.At.Y - origin.Y, (double)op.At.Z - origin.Z);
@@ -110,10 +116,12 @@ public readonly struct GroundBore
     {
         s0 = double.MaxValue;
         s1 = double.MinValue;
-        Sphere(_ax, _ay, _az, ox, oy, oz, vx, vy, vz, ref s0, ref s1);
+        if (!_flatEnds)
+            Sphere(_ax, _ay, _az, ox, oy, oz, vx, vy, vz, ref s0, ref s1);
         if (_len > 0)
         {
-            Sphere(_bx, _by, _bz, ox, oy, oz, vx, vy, vz, ref s0, ref s1);
+            if (!_flatEnds)
+                Sphere(_bx, _by, _bz, ox, oy, oz, vx, vy, vz, ref s0, ref s1);
             // The round side between the ends: |w + s v|^2 - ((w + s v).d)^2 <= r^2 with 0 <= (w + s v).d <= len.
             double wx = ox - _ax, wy = oy - _ay, wz = oz - _az;
             var wd = wx * _dx + wy * _dy + wz * _dz;
@@ -198,5 +206,5 @@ public readonly struct GroundBore
     public Vector3 Middle => new((float)((_ax + _bx) * 0.5), (float)((_ay + _by) * 0.5), (float)((_az + _bz) * 0.5));
 
     /// <summary>How far from <see cref="Middle"/> any of it reaches (metres).</summary>
-    public float Reach => (float)(_len * 0.5) + Radius;
+    public float Reach => _flatEnds ? (float)Math.Sqrt(_len * _len * 0.25 + _r2) : (float)(_len * 0.5) + Radius;
 }

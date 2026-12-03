@@ -78,14 +78,6 @@ public static class PieceKinds
             m.Box(0.35, 0.22, -0.08, 0.55, 0.38, 0.08, Gun);
             m.Box(-0.55, 0.22, -0.08, -0.35, 0.38, 0.08, Gun);
         }),
-        new("Torpedo sponson", "Weapons", "skin", null, "", "Two torpedo tubes in an armoured sponson, 8 m long.", m =>
-        {
-            m.Box(-1.2, 0, -4.0, 1.2, 1.5, 3.2, Armour);
-            m.Box(-1.0, 0, 3.2, 1.0, 1.2, 4.0, Gun);
-            m.Box(-0.8, 0.25, 3.95, -0.1, 0.95, 4.05, Black);
-            m.Box(0.1, 0.25, 3.95, 0.8, 0.95, 4.05, Black);
-            m.Box(-1.25, 1.5, -3.0, 1.25, 1.56, 2.0, Blue);
-        }),
         new("Sensor mast", "Systems", "skin", null, "", "A mast with a dish and a lamp.", m =>
         {
             m.Frustum(0, 0.3, 0.3, 0.2, 8, Armour);

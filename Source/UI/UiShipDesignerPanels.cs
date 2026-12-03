@@ -1049,18 +1049,23 @@ public sealed partial class Ui
     private static (string, JsonNode?)[] DfltOf2(JsonElement k, params string[] keys) =>
         keys.Select(x => (x, k.TryGetProperty(x, out var e) ? JsonNode.Parse(e.GetRawText()) : null)).ToArray();
 
-    // The turret designs a module socket offers (Sean, 2026-11-30): the player's kept Weapon Designer designs, read again at most every few
-    // seconds (never a folder read a frame).
+    // The weapon designs a module socket offers (Sean, 2026-11-30; every mount since brief F, 2026-12-02): the player's kept Weapon Designer
+    // designs, read again at most every few seconds (never a folder read a frame).
     private static List<WeaponDesign> _keptTurrets = [];
     private static long _keptTurretsAt;
     private static bool _keptTurretsRead; // (a first-read flag, not a MinValue stamp: TickCount64 - long.MinValue wraps negative, render.md 2026-11-24)
     private const long KeptTurretsMs = 3000;
     private const string NoTurret = "(empty)";
 
-    /// <summary>A module socket's turret: none, a shipped turret of its size, or one of the player's own designs of its size (sent with its JSON, so the host makes it).</summary>
-    private void ModuleSocketControls(JsonElement p, int pid, int size)
+    /// <summary>Whether a design fits a module socket piece: its mount the socket's kind, its plug the socket's shape and size.</summary>
+    private static bool FitsSocket(WeaponDesign w, ShipDesigner.PieceWeapons.Mount k) =>
+        WeaponDesign.MountNames[(int)w.Mount] == k.Takes && w.Round == (k.ModL == 0) && w.W == (int)k.Module && (w.Round || w.L == k.ModL);
+
+    /// <summary>A module socket's module: none, a shipped module or starting design of its kind and size (PieceWeapons.Offers), or one of the
+    /// player's own designs that fits it (sent with its JSON, so the host makes it).</summary>
+    private void ModuleSocketControls(JsonElement p, int pid, ShipDesigner.PieceWeapons.Mount k)
     {
-        H3("Turret");
+        H3(k.Takes switch { "launcher" => "Missiles", "hardpoint" => "Guns", "spinal" => "Spinal gun", _ => "Turret" });
         if (!_keptTurretsRead || Environment.TickCount64 - _keptTurretsAt > KeptTurretsMs)
         {
             _keptTurretsRead = true;
@@ -1068,12 +1073,10 @@ public sealed partial class Ui
             _keptTurretsAt = Environment.TickCount64;
         }
         var names = new List<string> { NoTurret };
-        foreach (var s in WeaponDesign.Shipped)
-            if (s.Design.Mount == WeaponMount.Turret && s.Design.D == size) // (turrets only: a socket here is a round Opening on the hull, where fixed mounts and launchers don't go)
-                names.Add(s.Design.Name);
-        foreach (var k in _keptTurrets)
-            if (k.Mount == WeaponMount.Turret && k.D == size && !names.Contains(k.Name))
-                names.Add(k.Name);
+        names.AddRange(ShipDesigner.PieceWeapons.Offers(k));
+        foreach (var kd in _keptTurrets)
+            if (FitsSocket(kd, k) && !names.Contains(kd.Name))
+                names.Add(kd.Name);
         var current = Str(p, "module");
         if (current.Length > 0 && !names.Contains(current))
             names.Add(current); // (a design this PC doesn't keep: it still travels with the ship)
@@ -1081,12 +1084,12 @@ public sealed partial class Ui
         {
             if (v == NoTurret)
                 Cmd(C("setPiece", ("id", pid), ("module", "")));
-            else if (_keptTurrets.Find(k => k.Name == v && k.Mount == WeaponMount.Turret && k.D == size) is { } kept && !WeaponDesign.Shipped.Any(s => s.Design.Name == v))
+            else if (_keptTurrets.Find(kd => kd.Name == v && FitsSocket(kd, k)) is { } kept && !ShipDesigner.PieceWeapons.Offers(k).Contains(v))
                 Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", kept.ToJson())));
             else
                 Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", "")));
         });
-        Note($"A Round Module Socket {size} m in Opening style: the turret named here is fitted when the ship is spawned in Creative (in Survival the socket stays empty for a works to supply). Design turrets of {(size == 3 ? "size M" : "size S")} at a Weapon Designer Console. Its trunk and works hang in through the plate: keep rooms out of the hologram.");
+        Note($"The game's {ShipDesigner.PieceWeapons.SocketName(k)} in {(k.Takes == "hardpoint" ? "Proud" : "Opening")} style: the module named here is fitted when the ship is spawned in Creative (in Survival the socket stays empty for a works to supply). Design more at a Weapon Designer Console.{(ShipDesigner.PieceWeapons.ModuleDepth(k) > 0 ? " Its works hang in through the plate: keep rooms out of the hologram." : " Its guns stand proud and fire towards the bow.")}");
     }
 
     private void MatCombo(string id, string value, IEnumerable<string> names, Action<string> set, float width = 170)
@@ -1442,19 +1445,16 @@ public sealed partial class Ui
                 CatalogueControls(p, pid); // (any game part, pressed sizes too: UiShipDesignerCatalogue.cs)
             if (engine)
                 EngineControls(p, pid); // (its add-ons in a line behind the bell: UiShipDesignerEngines.cs)
-            if (D(p, "moduleSize") > 0)
-                ModuleSocketControls(p, pid, (int)D(p, "moduleSize"));
-            else if (p.TryGetProperty("mountBare", out var bare) && bare.ValueKind == JsonValueKind.True)
+            if (ShipDesigner.PieceWeapons.MountOf(Str(p, "kind")) is { } mount)
             {
-                // A bare weapon socket (Karl, 2026-11-29: the PDC's gun went so players' own guns can go in later).
-                H3("Weapon");
-                Note("An empty socket: no weapon fits it yet. Your own guns will go in here.");
-            }
-            if (Str(p, "fit").Length > 0 && Arr(CAT, "weapons").FirstOrDefault(w => Str(w, "name") == Str(p, "fit")) is var wk && Found(wk))
-            {
-                // A weapon socket's or mount's weapon (Karl, 2026-11-27: the PDC and the railgun go in sockets of their own).
-                H3("Weapon");
-                Note($"{Str(p, "fit")}. {Str(wk, "desc")} It reserves its {Str(wk, "reserve")} (the hologram box){(Arr(p, "reserve").Any(r => r.GetArrayLength() > 12 && r[12].GetDouble() > 0) ? ": a room or the skin clips it" : "")}.");
+                if (mount.Module > 0)
+                    ModuleSocketControls(p, pid, mount);
+                else
+                {
+                    // A Hull mount or Turret ring (brief F, Sean 2026-12-02): the game's own part, empty.
+                    H3("Mount");
+                    Note($"Built as the game's {(mount.Ring ? "Turret Ring" : "Hull Mount")} {mount.Name[^1]}, empty: fit what goes in it by hand. For a weapon, place a module socket and pick its module.");
+                }
             }
             if (Str(p, "kind") == ShipDesigner.DesignRamp.HatchKind)
             {

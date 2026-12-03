@@ -118,6 +118,14 @@ public enum DigKind : byte
 
     /// <summary>Held and flat floored.</summary>
     BoreHeldFlat,
+
+    /// <summary>
+    /// A bucket wheel's slewed slice (protocol 567; <see cref="GroundBore"/>, docs/sandbox/TERRAIN-DIGGING.md "Wheel cuts"): the wheel's disc,
+    /// <see cref="DigOp.Radius"/> round, swept along the straight line <see cref="DigOp.At"/> to <see cref="DigOp.To"/> (its axle's way, the
+    /// slab its buckets cover included), its ends flat. So the floor and the toe of the face it leaves are the rim's arc, not a box's corner.
+    /// A roof thinner than <see cref="TerrainEdits.MinRoof"/> over it falls in. Cuts only. Carries <see cref="DigOp.ToBytes"/> more.
+    /// </summary>
+    WheelCut,
 }
 
 /// <summary>What ground is made of, as digging sees it (<see cref="DigKind.FillDirt"/> + this is the fill of it).</summary>
@@ -485,7 +493,7 @@ public sealed partial class TerrainEdits : IDigGround
             return 0;
         if (op.Kind == DigKind.BenchCut)
             return Logged(ApplyBench(in op), in op);
-        if (GroundShape.IsBore(op.Kind))
+        if (GroundShape.IsRound(op.Kind))
             return Logged(ApplyBore(in op), in op);
         if (GroundShape.IsShape(op.Kind))
             return Logged(ApplyShape(in op), in op);
@@ -627,7 +635,7 @@ public sealed partial class TerrainEdits : IDigGround
             return 0;
         if (op.Kind == DigKind.PitBlock)
             return 0;
-        if (GroundShape.IsBore(op.Kind))
+        if (GroundShape.IsRound(op.Kind))
             return MeasureBore(in op, surfaceGives, stoneDepth, byKind);
         if (GroundShape.IsShape(op.Kind) || op.Kind == DigKind.BenchCut)
             return MeasureShape(in op, surfaceGives, stoneDepth, byKind, out _);
