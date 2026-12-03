@@ -5,11 +5,13 @@ namespace CallOfSlop;
 
 /// <summary>
 /// The Reactor Designer (Sean 2026-12-02: "its own reactor design screen and hand building"; the "Modular Ship Reactors" page): a
-/// reactor stack drawn from the modular kit's pieces (ReactorKitParts.cs), laid out as the Weapon Designer is. On the left the bore and
-/// the seven pieces, dragged onto the stack (or double-clicked onto its front); in the middle the stack in 3D (WeaponPreview, built only
-/// when the design changes) and under it the stack as a strip of pieces from back to front, each as long as the piece, where a piece
-/// is dragged to a new place or taken off with a right click; on the right what it gives, the three sums with the one that holds it
-/// back marked, fuel and heat at full, the Hull Radiators that shed it, length and mass, hints, and the order to weld it by hand.
+/// reactor drawn from the modular kit's pieces (ReactorKitParts.cs), laid out as the Weapon Designer is. On the left the bore and the
+/// pieces, dragged onto a stack (or double-clicked onto its front); in the middle the design in 3D (WeaponPreview, built only when the
+/// design changes), a row of its stacks (one picked to edit, more added for the page's layouts) and the picked stack as a strip of
+/// pieces from back to front, each as long as the piece, where a piece is dragged to a new place or taken off with a right click; on
+/// the right what it gives, the three sums with the one that holds it back marked, fuel and heat at full, the Hull Radiators that shed
+/// it, length and mass, hints, the layout (steam pipes between stacks, upright on the domes' feet, radiators on a stack's exchanger)
+/// and the order to weld it by hand.
 /// Keep puts it in the player's blueprints (a held spawn in Creative); Send to works (at a console) sends it to the nearest Building
 /// Station. Undo and Redo step back through every change. Self-contained: Sean may later make it a Ship Designer tab or a pop-out
 /// opened from a placed piece, which is how it opens from a stack in the world already (Program.SandboxReactorDesigner.cs).
@@ -28,6 +30,11 @@ public sealed partial class Ui
     private bool _rdCanSend;
     private List<ReactorDesign>? _rdKept;
     private string _rdSaid = "";
+    private int _rdAt; // the stack the strip edits
+    private int _rdPipeFrom, _rdPipeTo; // the Add steam pipe pickers' choices (indices into RdPipeEnds)
+
+    /// <summary>The stack the strip edits (kept in range).</summary>
+    private List<ReactorPiece> RdP => _rd.Stacks[_rdAt = Math.Clamp(_rdAt, 0, _rd.Stacks.Count - 1)].Pieces;
 
     private static ReactorDesign RdFresh()
     {
@@ -46,6 +53,7 @@ public sealed partial class Ui
             if (_rdBase != null)
                 _rdUndo.Add(_rdBase);
             _rd = stack;
+            _rdAt = 0;
             _rdBase = _rd.Copy();
         }
         _rdBase ??= _rd.Copy();
@@ -54,7 +62,7 @@ public sealed partial class Ui
         _rdCanSend = canSend;
         _rdKept = null;
         _rdCheck = null;
-        _rdSaid = stack != null ? "This is the stack you looked at, read from its welds. Keep it to build it again." : why != null ? $"That stack can't be drawn here: {why}." : "";
+        _rdSaid = stack != null ? stack.Stacks.Count > 1 ? $"This is the plant you looked at: {stack.Stacks.Count} stacks read from their welds and steam pipes. Keep it to build it again." : "This is the stack you looked at, read from its welds. Keep it to build it again." : why != null ? $"That stack can't be drawn here: {why}." : "";
         _rdName ??= new ImInputString(ReactorDesign.MaxName + 1);
         ImGuiSafe.SetInput(_rdName, _rd.Name);
     }
@@ -83,7 +91,7 @@ public sealed partial class Ui
             ImGui.TextColored(ThText, "REACTOR DESIGNER"u8);
             ImGui.PopFont();
             ImGui.SameLine();
-            ImGui.TextColored(ThDim, "a reactor stack from the modular kit"u8);
+            ImGui.TextColored(ThDim, "reactor stacks from the modular kit, on steam pipes"u8);
             ImGui.Separator();
             RdToolbar();
             var r = _rdCheck ??= ReactorDesignCheck.Run(_rd);
@@ -133,7 +141,7 @@ public sealed partial class Ui
             ImGui.OpenPopup("##rdstart"u8);
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Take up a ready stack or one of your kept ones (Undo goes back to this one)."u8);
+            ImGui.SetTooltip("Take up a ready design (single stacks, then the page's layouts) or one of your kept ones (Undo goes back to this one)."u8);
         if (ImGui.BeginPopup("##rdstart"u8))
         {
             RdStartList();
@@ -142,7 +150,10 @@ public sealed partial class Ui
         ImGui.SameLine();
         if (ImGui.Button("Clear##rd"u8))
         {
-            _rd.Pieces.Clear();
+            _rd.Stacks = [new ReactorStackDesign()];
+            _rd.Pipes.Clear();
+            _rd.Upright = false;
+            _rdAt = 0;
             RdChanged();
             _rdSaid = "Cleared (Undo puts it back).";
         }
@@ -215,6 +226,7 @@ public sealed partial class Ui
     private void RdUse(ReactorDesign d)
     {
         _rd = d;
+        _rdAt = 0;
         RdChanged();
         if (_rdName != null)
             ImGuiSafe.SetInput(_rdName, _rd.Name);
@@ -223,7 +235,7 @@ public sealed partial class Ui
 
     // ---- The pieces --------------------------------------------------------------------------------------------------------------------
 
-    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll"];
+    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll", "Pump"];
 
     /// <summary>Each kind's colour on the strip: what it does (heat made, closed, fed, turned, shed).</summary>
     private static ImColor8 RdColour(ReactorPiece k, byte a = 255) => k switch
@@ -236,6 +248,7 @@ public sealed partial class Ui
         ReactorPiece.Converter => new ImColor8(150, 110, 200, a),
         ReactorPiece.ScramValve => new ImColor8(200, 60, 60, a),
         ReactorPiece.Collar => new ImColor8(170, 150, 110, a),
+        ReactorPiece.Pump => new ImColor8(60, 150, 120, a),
         _ => new ImColor8(70, 190, 170, a),
     };
 
@@ -249,6 +262,7 @@ public sealed partial class Ui
         ReactorPiece.Converter => $"turns {rating:0.##} MW at once, no shaft",
         ReactorPiece.ScramValve => "a hit core relights in 30 s, not from cold; stops a critical one",
         ReactorPiece.Collar => "its Force relight runs a hurt core anyway",
+        ReactorPiece.Pump => $"Hull Radiators over {ConstructShipHeat.PumpReach:0} m from every exchanger shed only with one aboard",
         _ => $"carries {rating:0.##} MW into the heat loop",
     };
 
@@ -271,7 +285,7 @@ public sealed partial class Ui
             ImGui.SetTooltip("Pieces of one stack share a bore: they only weld to pieces of their own size."u8);
         ImGui.Separator();
         ImGui.TextColored(ThAmber, "PIECES"u8);
-        ImGuiSafe.TextColoredWrapped(ThDim, "Drag a piece onto the stack below the picture, or double-click it to add it at the front.");
+        ImGuiSafe.TextColoredWrapped(ThDim, "Drag a piece onto the stack below the picture, or double-click it to add it at the picked stack's front.");
         SandboxTiles.WantFew(); // (the pieces' pictures, made over a few frames if they aren't yet)
         var dl = ImGui.GetWindowDrawList();
         var rowH = 52 * _scale;
@@ -303,28 +317,29 @@ public sealed partial class Ui
     }
 
     /// <summary>Where a piece added "at the front" goes: the end, or before an End Dome that closes the front.</summary>
-    private int RdFrontGap() => _rd.Pieces.Count > 1 && _rd.Pieces[^1] == ReactorPiece.Dome ? _rd.Pieces.Count - 1 : _rd.Pieces.Count;
+    private int RdFrontGap() => RdP.Count > 1 && RdP[^1] == ReactorPiece.Dome ? RdP.Count - 1 : RdP.Count;
 
     private void RdInsert(ReactorPiece k, int at)
     {
-        if (_rd.Pieces.Count >= ConstructReactor.MaxPieces)
+        if (RdP.Count >= ConstructReactor.MaxPieces)
         {
             _rdSaid = $"A stack takes at most {ConstructReactor.MaxPieces} pieces.";
             return;
         }
-        _rd.Pieces.Insert(Math.Clamp(at, 0, _rd.Pieces.Count), k);
+        _rd.Insert(_rdAt, at, k);
         RdChanged();
         _rdSaid = $"Added the {ReactorDesign.KindName(k)}.";
     }
 
     private void RdRemove(int i)
     {
-        if (i < 0 || i >= _rd.Pieces.Count)
+        if (i < 0 || i >= RdP.Count)
             return;
-        var k = _rd.Pieces[i];
-        _rd.Pieces.RemoveAt(i);
+        var k = RdP[i];
+        var pipes = _rd.Pipes.Count;
+        _rd.RemoveAt(_rdAt, i);
         RdChanged();
-        _rdSaid = $"Took off the {ReactorDesign.KindName(k)} (Undo puts it back).";
+        _rdSaid = $"Took off the {ReactorDesign.KindName(k)}{(_rd.Pipes.Count < pipes ? " and its steam pipe" : "")} (Undo puts it back).";
     }
 
     // ---- The picture and the strip ----------------------------------------------------------------------------------------------------
@@ -336,9 +351,61 @@ public sealed partial class Ui
     private void RdCentre(ReactorDesignCheck.Result r)
     {
         var stripH = 104 * _scale;
-        var h = MathF.Max(180 * _scale, ImGui.GetContentRegionAvail().Y - stripH);
+        var rowH = ImGui.GetFrameHeightWithSpacing() + 4 * _scale;
+        var h = MathF.Max(180 * _scale, ImGui.GetContentRegionAvail().Y - stripH - rowH);
         RdPreview(r, h);
+        RdStackRow();
         RdStrip(stripH - 8 * _scale);
+    }
+
+    /// <summary>The design's stacks as buttons (the picked one is the strip's), and Add or Take away a stack.</summary>
+    private void RdStackRow()
+    {
+        ImGui.TextColored(ThAmber, "STACK"u8);
+        for (var s = 0; s < _rd.Stacks.Count; s++)
+        {
+            ImGui.SameLine();
+            ImGui.PushID(s);
+            var on = s == _rdAt;
+            if (on)
+                ImGui.PushStyleColor(ImGuiCol.Button, new ImColor8(43, 112, 138, 255));
+            if (ImGui.Button($"{s + 1}") && !on)
+            {
+                _rdAt = s;
+                RdDragCancel();
+            }
+            if (on)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip($"Stack {s + 1}: {(_rd.Stacks[s].Pieces.Count == 0 ? "empty" : ReactorDesign.PiecesText(_rd.Stacks[s].Pieces))}. Click to edit it on the strip.");
+            ImGui.PopID();
+        }
+        ImGui.SameLine();
+        ImGui.BeginDisabled(_rd.Stacks.Count >= ReactorDesign.MaxStacks);
+        if (ImGui.Button("+ Stack##rd"u8))
+        {
+            _rd.AddStack();
+            _rdAt = _rd.Stacks.Count - 1;
+            RdChanged();
+            _rdSaid = $"Added stack {_rdAt + 1}: drag pieces onto it, then pipe a core's steam to a turner in another stack (Layout, right).";
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGuiSafe.SetTooltip(_rd.Stacks.Count >= ReactorDesign.MaxStacks ? $"A design takes at most {ReactorDesign.MaxStacks} stacks." : "Adds a stack beside the others: two or more stand on a steel deck, joined into one plant by steam pipes (the page's twin loop and cluster).");
+        if (_rd.Stacks.Count > 1)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Take away##rdstack"u8))
+            {
+                var gone = _rdAt;
+                _rd.RemoveStack(gone);
+                _rdAt = Math.Min(gone, _rd.Stacks.Count - 1);
+                RdChanged();
+                _rdSaid = $"Took away stack {gone + 1} and its steam pipes (Undo puts them back).";
+            }
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip($"Takes stack {_rdAt + 1} away, with its steam pipes.");
+        }
     }
 
     private void RdPreview(ReactorDesignCheck.Result key, float h)
@@ -356,7 +423,7 @@ public sealed partial class Ui
         var bg = WeaponPreview.Backdrop;
         dl.AddRectFilled(at, p1, new ImColor8((byte)(bg.X * 255), (byte)(bg.Y * 255), (byte)(bg.Z * 255), 255), 3 * _scale);
         string? why = null;
-        var tex = _rd.Pieces.Count > 0 ? WeaponPreview.Show(_rd, key, out why) : 0;
+        var tex = _rd.PieceCount > 0 ? WeaponPreview.Show(_rd, key, out why) : 0;
         var texAspect = WeaponPreview.Width / (float)WeaponPreview.Height;
         float u = 1, v = 1;
         if (w / h > texAspect)
@@ -370,7 +437,7 @@ public sealed partial class Ui
         {
             dl.PushClipRect(at, p1, true);
             dl.AddText(new float2(at.X + 8 * _scale, at.Y + 8 * _scale), new ImColor8(150, 160, 170, 255),
-                _rd.Pieces.Count == 0 ? "Drag pieces onto the strip below to start a stack." : why ?? "");
+                _rd.PieceCount == 0 ? "Drag pieces onto the strip below to start a stack." : why ?? "");
             dl.PopClipRect();
         }
         if (!_rdDragging && !_rdDragArmed)
@@ -410,14 +477,15 @@ public sealed partial class Ui
         DlText(dl, at + new float2(8 * _scale, 4 * _scale), new ImColor8(142, 158, 169, 255), "BACK");
         var frontLabel = "FRONT";
         DlText(dl, new float2(p1.X - 48 * _scale, at.Y + 4 * _scale), new ImColor8(142, 158, 169, 255), frontLabel);
-        var n = _rd.Pieces.Count;
+        var pieces = RdP;
+        var n = pieces.Count;
         var y0 = at.Y + 24 * _scale;
         var y1 = p1.Y - 22 * _scale;
         var pad = 10 * _scale;
         var gap = 3 * _scale;
         // Lengths to scale, a short piece at least wide enough to name.
         var total = 0f;
-        foreach (var k in _rd.Pieces)
+        foreach (var k in pieces)
             total += (float)ReactorDesign.KindLength(k);
         var room = w - 2 * pad - gap * Math.Max(0, n - 1);
         var perLen = total > 0 ? MathF.Min(room / total, 90 * _scale) : 0;
@@ -426,7 +494,7 @@ public sealed partial class Ui
         var hoverChip = -1;
         for (var i = 0; i < n; i++)
         {
-            var cw = MathF.Max(26 * _scale, (float)ReactorDesign.KindLength(_rd.Pieces[i]) * perLen);
+            var cw = MathF.Max(26 * _scale, (float)ReactorDesign.KindLength(pieces[i]) * perLen);
             _rdChipX0[i] = x;
             _rdChipX1[i] = x + cw;
             x += cw + gap;
@@ -436,7 +504,7 @@ public sealed partial class Ui
         var dropAt = _rdDragging && RdIn(at, p1, mouse) ? RdGapAt(mouse.X) : -1;
         for (var i = 0; i < n; i++)
         {
-            var k = _rd.Pieces[i];
+            var k = pieces[i];
             var moving = _rdDragging && _rdDragFrom == i;
             var a0 = new float2(_rdChipX0[i], y0);
             var a1 = new float2(_rdChipX1[i], y1);
@@ -446,18 +514,20 @@ public sealed partial class Ui
             dl.PushClipRect(a0, a1, true);
             DlText(dl, a0 + new float2(4 * _scale, (y1 - y0) * 0.5f - 8 * _scale), new ImColor8(12, 16, 20, 255), (int)k < RdShort.Length ? RdShort[(int)k] : "");
             dl.PopClipRect();
+            if (RdPiped(i)) // (a steam pipe ends here: a mark on its top, as the Steam out or Steam in stands)
+                dl.AddRectFilled(new float2((a0.X + a1.X) * 0.5f - 4 * _scale, y0 - 5 * _scale), new float2((a0.X + a1.X) * 0.5f + 4 * _scale, y0), new ImColor8(235, 235, 235, 255), 1.5f * _scale);
         }
         if (dropAt >= 0)
         {
             var gx = dropAt == 0 ? at.X + pad - gap : dropAt >= n ? (n > 0 ? _rdChipX1[n - 1] + gap * 0.5f : at.X + pad) : (_rdChipX1[dropAt - 1] + _rdChipX0[dropAt]) * 0.5f;
             dl.AddRectFilled(new float2(gx - 2 * _scale, y0 - 6 * _scale), new float2(gx + 2 * _scale, y1 + 6 * _scale), new ImColor8(96, 225, 120, 255), 2 * _scale);
         }
-        var foot = n == 0 ? "empty: drag pieces here" : $"{n} of {ConstructReactor.MaxPieces} pieces - drag a piece to move it - right-click: take it off";
+        var foot = n == 0 ? "empty: drag pieces here" : $"{(_rd.Stacks.Count > 1 ? $"stack {_rdAt + 1}: " : "")}{n} of {ConstructReactor.MaxPieces} pieces - drag a piece to move it - right-click: take it off";
         DlText(dl, new float2(at.X + 8 * _scale, p1.Y - 19 * _scale), new ImColor8(120, 122, 132, 255), foot);
         if (hoverChip >= 0 && !_rdDragging && !_rdDragArmed)
         {
-            var k = _rd.Pieces[hoverChip];
-            ImGuiSafe.SetTooltip($"{_rd.PartName(k)} ({hoverChip + 1} from the back): {RdJob(k, ConstructParts.Find(_rd.PartName(k))?.ReactorRating ?? 0)}. Drag to move it; right-click or double-click to take it off.");
+            var k = pieces[hoverChip];
+            ImGuiSafe.SetTooltip($"{_rd.PartName(k)} ({hoverChip + 1} from the back): {RdJob(k, ConstructParts.Find(_rd.PartName(k))?.ReactorRating ?? 0)}{(RdPiped(hoverChip) ? "; a steam pipe ends here" : "")}. Drag to move it; right-click or double-click to take it off.");
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Right) || ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 RdRemove(hoverChip);
             else if (ImGui.IsItemActivated())
@@ -465,6 +535,15 @@ public sealed partial class Ui
         }
         if (hot)
             dl.AddRect(at, p1, new ImColor8(90, 110, 125, 255), 3 * _scale);
+    }
+
+    /// <summary>Does a steam pipe end at the picked stack's piece <paramref name="i"/>?</summary>
+    private bool RdPiped(int i)
+    {
+        foreach (var p in _rd.Pipes)
+            if (p.From == _rdAt && p.FromPiece == i || p.To == _rdAt && p.ToPiece == i)
+                return true;
+        return false;
     }
 
     /// <summary>The gap a drop at screen x goes into: before the first piece whose middle is right of x.</summary>
@@ -533,10 +612,9 @@ public sealed partial class Ui
             return;
         if (from >= 0)
         {
-            if (from >= _rd.Pieces.Count || to == from || to == from + 1)
+            if (from >= RdP.Count || to == from || to == from + 1)
                 return;
-            _rd.Pieces.RemoveAt(from);
-            _rd.Pieces.Insert(to > from ? to - 1 : to, kind);
+            _rd.Move(_rdAt, from, to);
             RdChanged();
             _rdSaid = $"Moved the {ReactorDesign.KindName(kind)}.";
         }
@@ -572,16 +650,22 @@ public sealed partial class Ui
             if (r.HeatMw > 0)
                 ImGuiSafe.TextColoredWrapped(ThText, $"Heat: {r.HeatMw:0.##} MW into the loop; {r.Radiators} Hull Radiator{(r.Radiators == 1 ? "" : "s")} shed it in space (twice as much in air)");
             ImGuiSafe.TextColored(ThText, s.Spool >= ConstructReactor.TurbineSpool ? $"Spools to full in about {s.Spool:0} s (a turbine)" : "Follows the load at once (no turbine)");
-            ImGuiSafe.TextColored(ThText, $"Length {r.LengthM:0.0#} m, {ReactorDesign.BoreOf(_rd.Bore):0.0} m across, {r.MassKg:#,0} kg");
+            ImGuiSafe.TextColored(ThText, $"{(_rd.Stacks.Count > 1 ? "Longest stack " : "Length ")}{r.LengthM:0.0#} m, {ReactorDesign.BoreOf(_rd.Bore):0.0} m across, {r.MassKg:#,0} kg");
+            if (r.Wings > 0)
+                ImGuiSafe.TextColoredWrapped(ThText, $"{r.Wings} Hull Radiator{(r.Wings == 1 ? "" : "s")} on its exchangers: {r.Wings * ReactorDesignCheck.RadiatorMw:0.##} MW shed in space");
+            if (r.Deck != null)
+                ImGuiSafe.TextColoredWrapped(ThDim, $"On a {r.Deck} ({r.DeckKg:#,0} kg) as its deck: in a ship, stand the stacks on its own deck instead.");
             foreach (var note in r.Notes)
                 ImGuiSafe.TextColoredWrapped(ThWarn, note);
         }
         else
             ImGuiSafe.TextColored(ThText, $"Length {r.LengthM:0.0#} m, {r.MassKg:#,0} kg");
         ImGui.Separator();
+        RdLayout();
+        ImGui.Separator();
         ImGui.TextColored(ThAmber, "BUILD IT"u8);
-        if (_rd.Pieces.Count > 0)
-            ImGuiSafe.TextColoredWrapped(ThDim, $"By hand: weld the {_rd.Bore} pieces in this order, each one's back to the last one's front: {string.Join(", ", _rd.Pieces.Select(ReactorDesign.KindName))}. Then pipe fuel to the Injector and wire the stack into the ship.");
+        if (_rd.PieceCount > 0)
+            ImGuiSafe.TextColoredWrapped(ThDim, RdByHand());
         var keepWhy = _rd.Refusal();
         ImGui.BeginDisabled(keepWhy != null);
         if (ImGui.Button("Keep in my blueprints##rd"u8))
@@ -611,6 +695,155 @@ public sealed partial class Ui
             ImGuiSafe.TextColoredWrapped(ThDim, "Send to works from a Reactor Designer Console.");
         if (_rdSaid.Length > 0)
             ImGuiSafe.TextColoredWrapped(ThDim, _rdSaid);
+    }
+
+    /// <summary>How to build it by hand, in words: each stack's pieces in order, then its radiators, pipes and fuel.</summary>
+    private string RdByHand()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"By hand: weld the {_rd.Bore} pieces of each stack in order, each one's back to the last one's front");
+        if (_rd.Upright)
+            sb.Append(", standing each on its End Dome's foot");
+        sb.Append(". ");
+        for (var s = 0; s < _rd.Stacks.Count; s++)
+        {
+            var st = _rd.Stacks[s];
+            if (st.Pieces.Count == 0)
+                continue;
+            sb.Append(_rd.Stacks.Count > 1 ? $"Stack {s + 1}: " : "").Append(string.Join(", ", st.Pieces.Select(ReactorDesign.KindName)));
+            if (st.Wings > 0)
+                sb.Append($"; then {(st.Wings == 1 ? "a Hull Radiator" : "two Hull Radiators")} on its exchanger's side mounts");
+            sb.Append(". ");
+        }
+        foreach (var p in _rd.Pipes)
+            sb.Append($"Pipe {RdEndName(p.From, p.FromPiece)}'s Steam out to {RdEndName(p.To, p.ToPiece)}'s Steam in. ");
+        sb.Append(_rd.Stacks.Count > 1 ? "Then pipe fuel to every Injector and wire the plant into the ship." : "Then pipe fuel to the Injector and wire the stack into the ship.");
+        return sb.ToString();
+    }
+
+    /// <summary>A piece named for a pipe: "stack 1's Core Segment (2nd)" when the kind is there more than once.</summary>
+    private string RdEndName(int s, int i)
+    {
+        var pieces = _rd.Stacks[s].Pieces;
+        var k = pieces[i];
+        var nth = 1;
+        for (var j = 0; j < i; j++)
+            nth += pieces[j] == k ? 1 : 0;
+        var many = pieces.Count(x => x == k) > 1;
+        return $"stack {s + 1}'s {ReactorDesign.KindName(k)}{(many ? $" ({nth}{(nth == 1 ? "st" : nth == 2 ? "nd" : nth == 3 ? "rd" : "th")})" : "")}";
+    }
+
+    /// <summary>The pieces a steam pipe may start at (every stack's cores) or end at (every stack's turners).</summary>
+    private List<(int Stack, int Piece)> RdPipeEnds(bool from)
+    {
+        var list = new List<(int, int)>();
+        for (var s = 0; s < _rd.Stacks.Count; s++)
+            for (var i = 0; i < _rd.Stacks[s].Pieces.Count; i++)
+                if (from ? _rd.Stacks[s].Pieces[i] == ReactorPiece.Core : ReactorDesign.Turner(_rd.Stacks[s].Pieces[i]))
+                    list.Add((s, i));
+        return list;
+    }
+
+    /// <summary>
+    /// The page's layouts: upright on the domes' feet (D, tower), Hull Radiators on the picked stack's exchanger (E, outboard pod), and
+    /// the steam pipes that join stacks into one plant (B, twin loop; C, cluster), each listed with an X, and a pair of pickers to add one.
+    /// </summary>
+    private void RdLayout()
+    {
+        ImGui.TextColored(ThAmber, "LAYOUT"u8);
+        var up = _rd.Upright;
+        if (ImGui.Checkbox("Upright on the End Domes' feet##rd"u8, ref up))
+        {
+            _rd.Upright = up;
+            RdChanged();
+            _rdSaid = up ? "Upright: each stack stands on its End Dome's foot on the deck (the page's tower)." : "Lying: each stack on its pieces' feet.";
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The page's tower: a stack stood on its End Dome's foot takes a small deck area. Every stack needs a dome at its back."u8);
+        var st = _rd.Stacks[_rdAt];
+        var hasEx = st.Pieces.Contains(ReactorPiece.Exchanger);
+        ImGui.BeginDisabled(!hasEx);
+        ImGuiSafe.TextColored(ThText, _rd.Stacks.Count > 1 ? $"Radiators on stack {_rdAt + 1}'s exchanger:" : "Radiators on its exchanger:");
+        for (var w = 0; w <= ReactorDesign.MaxWings; w++)
+        {
+            ImGui.SameLine();
+            ImGui.PushID(w + 100);
+            if (ImGui.RadioButton($"{w}", st.Wings == w) && st.Wings != w)
+            {
+                st.Wings = w;
+                RdChanged();
+                _rdSaid = w > 0 ? $"{w} Hull Radiator{(w == 1 ? "" : "s")} on the exchanger's side mounts (the page's outboard pod)." : "No radiators on the exchanger.";
+            }
+            ImGui.PopID();
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGuiSafe.SetTooltip(hasEx ? $"Hull Radiators on the stack's first Reactor Exchanger's side mounts, each shedding {ReactorDesignCheck.RadiatorMw:0.##} MW in space: the page's outboard pod. Radiators further than {ConstructShipHeat.PumpReach:0} m from every exchanger need a Coolant Pump." : "Radiators go on a Reactor Exchanger's side mounts: this stack has none.");
+        if (_rd.Stacks.Count < 2)
+        {
+            ImGuiSafe.TextColoredWrapped(ThDim, "Steam pipes join stacks into one plant: add a stack (+ Stack, under the picture) to pipe a core's spare heat to another stack's turners.");
+            return;
+        }
+        ImGuiSafe.TextColored(ThText, $"Steam pipes ({_rd.Pipes.Count}):");
+        var gone = -1;
+        for (var i = 0; i < _rd.Pipes.Count; i++)
+        {
+            var p = _rd.Pipes[i];
+            ImGui.PushID(i + 200);
+            if (ImGui.SmallButton("X"u8))
+                gone = i;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Takes this steam pipe away."u8);
+            ImGui.SameLine();
+            ImGuiSafe.TextColoredWrapped(ThDim, $"{RdEndName(p.From, p.FromPiece)} to {RdEndName(p.To, p.ToPiece)}");
+            ImGui.PopID();
+        }
+        if (gone >= 0)
+        {
+            _rd.Pipes.RemoveAt(gone);
+            RdChanged();
+            _rdSaid = "Took the steam pipe away (Undo puts it back).";
+        }
+        var froms = RdPipeEnds(true);
+        var tos = RdPipeEnds(false);
+        if (froms.Count == 0 || tos.Count == 0)
+        {
+            ImGuiSafe.TextColoredWrapped(ThDim, "A steam pipe runs from a Core Segment's Steam out to a Turbine Section's or a Direct Converter's Steam in in another stack.");
+            return;
+        }
+        _rdPipeFrom = Math.Clamp(_rdPipeFrom, 0, froms.Count - 1);
+        _rdPipeTo = Math.Clamp(_rdPipeTo, 0, tos.Count - 1);
+        var half = (ImGui.GetContentRegionAvail().X - 70 * _scale) * 0.5f;
+        ImGui.SetNextItemWidth(half);
+        if (ImGui.BeginCombo("##rdpipefrom"u8, RdEndName(froms[_rdPipeFrom].Stack, froms[_rdPipeFrom].Piece)))
+        {
+            for (var i = 0; i < froms.Count; i++)
+                if (ImGui.Selectable(RdEndName(froms[i].Stack, froms[i].Piece), i == _rdPipeFrom))
+                    _rdPipeFrom = i;
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(half);
+        if (ImGui.BeginCombo("##rdpipeto"u8, RdEndName(tos[_rdPipeTo].Stack, tos[_rdPipeTo].Piece)))
+        {
+            for (var i = 0; i < tos.Count; i++)
+                if (ImGui.Selectable(RdEndName(tos[i].Stack, tos[i].Piece), i == _rdPipeTo))
+                    _rdPipeTo = i;
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        var pipe = new ReactorSteamPipe(froms[_rdPipeFrom].Stack, froms[_rdPipeFrom].Piece, tos[_rdPipeTo].Stack, tos[_rdPipeTo].Piece);
+        var pipeWhy = _rd.PipeRefusal(pipe) ?? (_rd.Pipes.Contains(pipe) ? "that pipe is laid already" : null);
+        ImGui.BeginDisabled(pipeWhy != null);
+        if (ImGui.Button("Pipe##rd"u8))
+        {
+            _rd.Pipes.Add(pipe);
+            RdChanged();
+            _rdSaid = $"Piped {RdEndName(pipe.From, pipe.FromPiece)}'s steam to {RdEndName(pipe.To, pipe.ToPiece)}.";
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGuiSafe.SetTooltip(pipeWhy != null ? $"Not this one: {pipeWhy}." : "Lays a steam pipe from the core's Steam out (on its top) to the turner's Steam in: the stacks run as one plant, the piped steam losing a tenth.");
     }
 
     private void RdBar(string label, float v, float top, bool least, string tip)
