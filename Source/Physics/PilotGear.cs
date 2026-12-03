@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// </summary>
 public static class PilotGear
 {
-    public const byte Chute = 1, Glider = 2, Jet = 4, Mmu = 8; // MoveState.Gear's bits (Mmu: a Manned Manoeuvring Unit on a space suit, docs/sandbox/EVA.md; it stands in for the rest)
+    public const byte Chute = 1, Glider = 2, Jet = 4, Mmu = 8, CapLamp = 16; // MoveState.Gear's bits (Mmu: a Manned Manoeuvring Unit on a space suit, docs/sandbox/EVA.md; it stands in for the rest; CapLamp: a Cap Lamp in the backpack, mining brief K2: the light key lights it, GameSandboxFlashlight.cs)
     public const byte OpenChute = 1, OpenGlider = 2, Burning = 3; // MoveState.Canopy
     public const float OpenFall = 5f; // m/s down before a canopy will open: a jump isn't a fall
     public const float ChuteSink = 5.5f, ChuteSteer = 5f;

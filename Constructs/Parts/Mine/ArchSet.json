@@ -1,0 +1,657 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Arch Set",
+  "description": "A steel arch for a tunnel 5.6 m wide and 5 m high (the tunnel along its x): two legs on foot plates and a crown bolted over them. It holds no roof up (the ground's own 6 m rule does); it carries a Mine Lamp on the socket under its crown, and the power circuit runs along it, so weld sets in a row and a tunnel lights itself as it goes. Pressed at any width on the Beam die.",
+  "group": "Production",
+  "section": "Mining",
+  "role": "frame",
+  "tool": "welder",
+  "sizeClass": "medium",
+  "mass": 420.0,
+  "health": 1400,
+  "armour": 10,
+  "material": "steel",
+  "color": "#3f4246",
+  "attachSeconds": 6.0,
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.1,
+        0.05,
+        -2.8
+      ],
+      "max": [
+        0.1,
+        2.2,
+        -2.6
+      ],
+      "color": "#3f4246"
+    },
+    {
+      "min": [
+        -0.112,
+        0.06,
+        -2.76
+      ],
+      "max": [
+        0.112,
+        2.18,
+        -2.64
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.15,
+        0.0,
+        -2.8
+      ],
+      "max": [
+        0.15,
+        0.05,
+        -2.45
+      ],
+      "color": "#26282b"
+    },
+    {
+      "min": [
+        -0.12,
+        0.05,
+        -2.85
+      ],
+      "max": [
+        -0.08,
+        0.08,
+        -2.81
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.08,
+        0.05,
+        -2.85
+      ],
+      "max": [
+        0.12,
+        0.08,
+        -2.81
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.106,
+        1.4,
+        -2.794
+      ],
+      "max": [
+        0.106,
+        1.6,
+        -2.606
+      ],
+      "color": "#d9b23a",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.13,
+        2.02,
+        -2.79
+      ],
+      "max": [
+        0.13,
+        2.38,
+        -2.61
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.142,
+        2.08,
+        -2.72
+      ],
+      "max": [
+        -0.118,
+        2.12,
+        -2.68
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.142,
+        2.28,
+        -2.72
+      ],
+      "max": [
+        -0.118,
+        2.32,
+        -2.68
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.118,
+        2.08,
+        -2.72
+      ],
+      "max": [
+        0.142,
+        2.12,
+        -2.68
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.118,
+        2.28,
+        -2.72
+      ],
+      "max": [
+        0.142,
+        2.32,
+        -2.68
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.15,
+        1.15,
+        -2.75
+      ],
+      "max": [
+        -0.1,
+        1.25,
+        -2.65
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.1,
+        1.15,
+        -2.75
+      ],
+      "max": [
+        0.15,
+        1.25,
+        -2.65
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1,
+        0.05,
+        2.6
+      ],
+      "max": [
+        0.1,
+        2.2,
+        2.8
+      ],
+      "color": "#3f4246"
+    },
+    {
+      "min": [
+        -0.112,
+        0.06,
+        2.64
+      ],
+      "max": [
+        0.112,
+        2.18,
+        2.76
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.15,
+        0.0,
+        2.45
+      ],
+      "max": [
+        0.15,
+        0.05,
+        2.8
+      ],
+      "color": "#26282b"
+    },
+    {
+      "min": [
+        -0.12,
+        0.05,
+        2.81
+      ],
+      "max": [
+        -0.08,
+        0.08,
+        2.85
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.08,
+        0.05,
+        2.81
+      ],
+      "max": [
+        0.12,
+        0.08,
+        2.85
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.106,
+        1.4,
+        2.606
+      ],
+      "max": [
+        0.106,
+        1.6,
+        2.794
+      ],
+      "color": "#d9b23a",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.13,
+        2.02,
+        2.61
+      ],
+      "max": [
+        0.13,
+        2.38,
+        2.79
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.142,
+        2.08,
+        2.68
+      ],
+      "max": [
+        -0.118,
+        2.12,
+        2.72
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.142,
+        2.28,
+        2.68
+      ],
+      "max": [
+        -0.118,
+        2.32,
+        2.72
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.118,
+        2.08,
+        2.68
+      ],
+      "max": [
+        0.142,
+        2.12,
+        2.72
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.118,
+        2.28,
+        2.68
+      ],
+      "max": [
+        0.142,
+        2.32,
+        2.72
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.15,
+        1.15,
+        2.65
+      ],
+      "max": [
+        -0.1,
+        1.25,
+        2.75
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.1,
+        1.15,
+        2.65
+      ],
+      "max": [
+        0.15,
+        1.25,
+        2.75
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1,
+        2.2,
+        -2.8
+      ],
+      "max": [
+        0.1,
+        5.0,
+        2.8
+      ],
+      "color": "#3f4246",
+      "detail": true,
+      "shape": "arc",
+      "angle": 180.0,
+      "dir": 180.0,
+      "inner": 0.9286,
+      "segments": 18
+    },
+    {
+      "min": [
+        -0.07,
+        2.2886,
+        -2.6184
+      ],
+      "max": [
+        0.07,
+        4.82,
+        2.6184
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "shape": "arc",
+      "angle": 176.0,
+      "dir": 180.0,
+      "inner": 0.9695,
+      "segments": 18,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.08,
+        2.9832,
+        -2.7445
+      ],
+      "max": [
+        0.08,
+        3.4832,
+        -2.2445
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.08,
+        4.4445,
+        -1.2832
+      ],
+      "max": [
+        0.08,
+        4.9445,
+        -0.7832
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.08,
+        4.4445,
+        0.7832
+      ],
+      "max": [
+        0.08,
+        4.9445,
+        1.2832
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.08,
+        2.9832,
+        2.2445
+      ],
+      "max": [
+        0.08,
+        3.4832,
+        2.7445
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.08,
+        4.8,
+        -0.3
+      ],
+      "max": [
+        0.08,
+        5.0,
+        0.3
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.08,
+        4.74,
+        -0.08
+      ],
+      "max": [
+        0.08,
+        4.81,
+        0.08
+      ],
+      "color": "#26282b"
+    },
+    {
+      "min": [
+        -0.15,
+        4.85,
+        -0.05
+      ],
+      "max": [
+        -0.1,
+        4.95,
+        0.05
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.1,
+        4.85,
+        -0.05
+      ],
+      "max": [
+        0.15,
+        4.95,
+        0.05
+      ],
+      "color": "#26282b",
+      "detail": true,
+      "paintable": false
+    }
+  ],
+  "sockets": [
+    {
+      "name": "-y.0",
+      "at": [
+        0.0,
+        0.0,
+        -2.7
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "-y.1",
+      "at": [
+        0.0,
+        0.0,
+        2.7
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "+x.0",
+      "at": [
+        0.15,
+        1.2,
+        -2.7
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x.0",
+      "at": [
+        -0.15,
+        1.2,
+        -2.7
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "-z",
+      "at": [
+        0.0,
+        1.2,
+        -2.8
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "+x.1",
+      "at": [
+        0.15,
+        1.2,
+        2.7
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x.1",
+      "at": [
+        -0.15,
+        1.2,
+        2.7
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+z",
+      "at": [
+        0.0,
+        1.2,
+        2.8
+      ],
+      "dir": "+z"
+    },
+    {
+      "name": "+x.top",
+      "at": [
+        0.15,
+        4.9,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x.top",
+      "at": [
+        -0.15,
+        4.9,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+y",
+      "at": [
+        0.0,
+        5.0,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "lamp",
+      "at": [
+        0.0,
+        4.74,
+        0.0
+      ],
+      "dir": "-y",
+      "class": "small"
+    }
+  ]
+}

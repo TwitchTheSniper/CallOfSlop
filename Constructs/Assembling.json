@@ -2174,6 +2174,13 @@
     {"output": "Turbine Section L", "materials": {"steel": 1521, "copper": 138}, "seconds": 84, "techTier": 3},
     {"output": "Alternator Section L", "materials": {"steel": 968, "copper": 968}, "seconds": 84, "techTier": 3},
     {"output": "Direct Converter L", "materials": {"steel": 829, "copper": 829}, "seconds": 96, "techTier": 3},
-    {"output": "Reactor Exchanger L", "materials": {"steel": 968, "copper": 691}, "seconds": 72, "techTier": 3}
+    {"output": "Reactor Exchanger L", "materials": {"steel": 968, "copper": 691}, "seconds": 72, "techTier": 3},
+    {"output": "Scram Valve S", "materials": {"steel": 45, "copper": 10}, "seconds": 25, "techTier": 2},
+    {"output": "Control Collar S", "materials": {"steel": 35, "copper": 15}, "seconds": 20, "techTier": 2},
+    {"output": "Scram Valve M", "materials": {"steel": 152, "copper": 34}, "seconds": 38, "techTier": 2},
+    {"output": "Control Collar M", "materials": {"steel": 118, "copper": 51}, "seconds": 30, "techTier": 2},
+    {"output": "Scram Valve L", "materials": {"steel": 622, "copper": 138}, "seconds": 60, "techTier": 3},
+    {"output": "Control Collar L", "materials": {"steel": 484, "copper": 207}, "seconds": 48, "techTier": 3},
+    {"output": "Reactor Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3}
   ]
 }

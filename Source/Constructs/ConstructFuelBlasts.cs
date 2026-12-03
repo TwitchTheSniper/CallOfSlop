@@ -146,6 +146,23 @@ public sealed partial class ConstructWorld
     }
 
     /// <summary>
+    /// Server: a modular reactor stack bursts (ConstructReactor.Burst): a blast of <paramref name="energyLitres"/> by the fuel blasts' table,
+    /// set off on the next cook-off step. False: too small for one.
+    /// </summary>
+    public bool ReactorBurst(Construct c, Vector3 at, float energyLitres)
+    {
+        if (!FuelBlastTable.Current.BlastOf(energyLitres, out var radius, out var damage, out _))
+            return false;
+        if (CookOffCount >= CookOffs.Length)
+        {
+            Caps.Hit("cook-offs waiting", CookOffs.Length);
+            return false;
+        }
+        CookOffs[CookOffCount++] = new CCookOff { At = at, Radius = radius, Damage = damage, Ticks = 1, Body = c.Id };
+        return true;
+    }
+
+    /// <summary>
     /// Server: a part holding fuel broke (<see cref="CookOff"/>): it goes off, scaled by what it held, as a landed incendiary charge a beat later
     /// (<see cref="StepShells"/> walks the blasts a few a tick within the parts budget, so a chain of tanks spreads over ticks; a big one is a
     /// shock front). Its fuel leaves the pool. False: it held too little.
