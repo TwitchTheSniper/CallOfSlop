@@ -2238,14 +2238,14 @@ public static partial class ConstructPhysics
         }
     }
 
-    /// <summary>
-    /// A joint's load this tick: gravity on what it carries (its segment and everything hanging on it, and the riders),
-    /// about its axis (N m) or along it (N), and the inertia it moves with; its axis and pivot in the world.
-    /// </summary>
     /// <summary>The pull on a body at a point, as its step gives it (the integration above): its frame's in a moving construct, else the world's there.</summary>
     internal static Vector3 BodyPull(Construct c, Vector3 at)
         => c.Framed ? c.FrameG : GravityFrames.Curved || GravityFrames.HookCount > 0 ? ConstructGravity.GravityFor(c, at) : new Vector3(0, -GravityAccel, 0);
 
+    /// <summary>
+    /// A joint's load this tick: gravity on what it carries (its segment and everything hanging on it, and the riders),
+    /// about its axis (N m) or along it (N), and the inertia it moves with; its axis and pivot in the world.
+    /// </summary>
     private static void JointLoad(Construct c, int j, int riders, out float load, out float inertia, out Vector3 axis, out Vector3 pivot, out Vector3 com, out float mass)
     {
         ref var jt = ref c.Joints[j];
