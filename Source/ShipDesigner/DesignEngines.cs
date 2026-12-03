@@ -7,13 +7,20 @@ namespace CallOfSlop.ShipDesigner;
 /// <summary>
 /// The game's ship engines as Ship Designer pieces (Karl, 2026-12-01: "add the thruster components to ship design, including XS variants
 /// ... all the add-on parts, and they should be able to connect to the thruster as designed"). Each piece is one engine: a drive bell
-/// (the Drive Nozzle XS, S, M or L) on its Hull Mount in the skin, with its train of add-ons behind it in the order the player lists them
+/// (the Drive Nozzle XS, S, M or L) on its engine socket in the skin, with its train of add-ons behind it in the order the player lists them
 /// (<see cref="Piece.Train"/>), welded one behind the other on the bell's axis as the game's engines are (docs/sandbox/design/engine-trains.md,
 /// ship-works.md): the bell's front at the skin, its mount through it, then each add-on's front on the back of the one before.
 /// <para>
 /// The game builds every one of them as its real part (DesignParts.Engines.cs), so the game's own rules decide what the engine does: the
 /// works it needs and what they serve, the train's zones (hot, feed, supply), its bores, the function pieces. The checks here say the same
 /// rules ahead (<see cref="Check"/>), so the designer warns of what the game would hold back.
+/// </para>
+/// <para>
+/// The socket (Sean, 2026-12-03: "the sockets on the ship still aren't functional sockets"): a bell through the skin stands on the game's
+/// Round Module Socket of its size (1 m for the XS, 2 m S, 3 m M, 4 m L), set to take engines in the Opening style, and the engine is a
+/// module on it: a Round Module Plug of that size, the bell on the plug's top, its train welded to the bell's back and passing back through
+/// plug and plate into the hull. So in the game the engine ejects, locks and pulls out as any module does, and a player's own welded
+/// engine on a plug of that size goes in its place. A Retro pod keeps its pod.
 /// </para>
 /// <para>
 /// The drawing is each part's own: in the game the very shapes it draws the part with (<see cref="GameMesh"/>), on the web page its part
@@ -39,17 +46,24 @@ public static class DesignEngines
     /// working engine). <paramref name="Pod"/>: the mount is a pod on the skin (the Retro Pod, brief E) whose front plate holds the bell facing
     /// along the skin, towards the bow (the piece's Z), at the pod's "mount" socket; its train goes in behind it, inside the pod.
     /// </summary>
-    private sealed record HeadSpec(string Kind, string Name, string File, string Mount, string MountFile, string[] Starts, bool Pod = false);
+    private sealed record HeadSpec(string Kind, string Name, string File, string Mount, string MountFile, string[] Starts, bool Pod = false, string Plug = "", string PlugFile = "");
+
+    /// <summary>A bell's engine socket by its diameter (m): the game's Round Module Socket and Round Module Plug of that size.</summary>
+    private static HeadSpec Socketed(string kind, string file, int d, string[] starts) =>
+        new(kind, kind, file, SocketName(d), $"Modules/Round/RoundModuleSocket{d}m.json", starts, Plug: PlugName(d), PlugFile: $"Modules/Round/RoundModulePlug{d}m.json");
+
+    public static string SocketName(int d) => $"Round Module Socket {d} m";
+    public static string PlugName(int d) => $"Round Module Plug {d} m";
 
     /// <summary>The Retro pod piece (brief E, Sean 2026-12-02: the stand-in Retro drive retired for the game's Retro Pod and a Drive Nozzle XS).</summary>
     public const string RetroPod = "Retro pod";
 
     private static readonly HeadSpec[] Heads =
     [
-        new("Drive Nozzle XS", "Drive Nozzle XS", "EngineTrain/DriveNozzleXS.json", "Hull Mount S", "ShipWorks/HullMountS.json", ["Reaction Chamber XS", "Fuel Injector XS", "Igniter XS"]),
-        new("Drive Nozzle S", "Drive Nozzle S", "ShipWorks/DriveNozzleS.json", "Hull Mount S", "ShipWorks/HullMountS.json", ["Drive Core S"]),
-        new("Drive Nozzle M", "Drive Nozzle M", "ShipWorks/DriveNozzleM.json", "Hull Mount M", "ShipWorks/HullMountM.json", ["Drive Core M", "Fuel Pump M"]),
-        new("Drive Nozzle L", "Drive Nozzle L", "ShipWorks/DriveNozzleL.json", "Hull Mount L", "ShipWorks/HullMountL.json", ["Drive Core L", "Fuel Pump L", "Coolant Exchanger L"]),
+        Socketed("Drive Nozzle XS", "EngineTrain/DriveNozzleXS.json", 1, ["Reaction Chamber XS", "Fuel Injector XS", "Igniter XS"]),
+        Socketed("Drive Nozzle S", "ShipWorks/DriveNozzleS.json", 2, ["Drive Core S"]),
+        Socketed("Drive Nozzle M", "ShipWorks/DriveNozzleM.json", 3, ["Drive Core M", "Fuel Pump M"]),
+        Socketed("Drive Nozzle L", "ShipWorks/DriveNozzleL.json", 4, ["Drive Core L", "Fuel Pump L", "Coolant Exchanger L"]),
         new(RetroPod, "Drive Nozzle XS", "EngineTrain/DriveNozzleXS.json", "Retro Pod", "ShipFittings/RetroPod.json", ["Reaction Chamber XS", "Fuel Injector XS", "Igniter XS"], Pod: true),
     ];
 
@@ -98,7 +112,7 @@ public static class DesignEngines
 
     private static string HeadDesc(HeadSpec h) => h.Pod
         ? $"The game's {h.Mount} on the skin with a {h.Name} on its front plate, facing the bow: a brake drive. Its add-ons go behind the bell inside the pod, in the order you list them; it comes with {string.Join(" and ", h.Starts)}."
-        : $"The game's {h.Name} on a {h.Mount} through the skin, its exhaust out of the skin. Its add-ons (works and engine-train pieces) go behind it in a line into the hull, in the order you list them; it comes with {string.Join(" and ", h.Starts)}.";
+        : $"The game's {h.Name} as an engine module in a {h.Mount} (Opening style, takes engines) through the skin, its exhaust out of the skin: in the game it ejects and swaps like any module, and your own welded engine on a {h.Plug} fits it. Its add-ons (works and engine-train pieces) go behind the bell in a line through the socket into the hull, in the order you list them; it comes with {string.Join(" and ", h.Starts)}.";
 
     public static bool Is(string kind) => Array.Exists(Heads, h => h.Kind == kind);
     private static HeadSpec? HeadOf(string kind) => Array.Find(Heads, h => h.Kind == kind);
@@ -108,8 +122,14 @@ public static class DesignEngines
     public static bool IsAddOn(string name) => Array.Exists(AddOnFiles, a => a.Name == name);
     public static IEnumerable<string> AddOns => AddOnFiles.Select(a => a.Name);
 
-    /// <summary>The mount a head stands on (the game builds it under the bell).</summary>
+    /// <summary>The mount a head stands on (the game builds it under the bell): its engine socket, or a Retro pod's pod.</summary>
     public static string MountOf(string kind) => HeadOf(kind)?.Mount ?? "";
+
+    /// <summary>The plug a socketed head's engine module stands on ("" for a pod).</summary>
+    public static string PlugOf(string kind) => HeadOf(kind)?.Plug ?? "";
+
+    /// <summary>Whether an engine kind stands in an engine socket (every one but a pod).</summary>
+    public static bool Socketed(string kind) => HeadOf(kind) is { Plug.Length: > 0 };
 
     // ---- the parts, read from their files
 
@@ -147,7 +167,8 @@ public static class DesignEngines
         {
             if (Parts.TryGetValue(name, out var have))
                 return have;
-            var file = Array.Find(Heads, h => h.Name == name)?.File ?? Array.Find(Heads, h => h.Mount == name)?.MountFile ?? Array.Find(AddOnFiles, a => a.Name == name).File;
+            var file = Array.Find(Heads, h => h.Name == name)?.File ?? Array.Find(Heads, h => h.Mount == name)?.MountFile ?? Array.Find(Heads, h => h.Plug == name)?.PlugFile
+                ?? Array.Find(AddOnFiles, a => a.Name == name).File;
             if (file is null)
                 return null;
             var made = Read(name, file);
@@ -184,7 +205,7 @@ public static class DesignEngines
         {
             // (no part files: a 1 m cylinder stands in, a metre long)
             p.Boxes.Add(new(-0.5, -0.5, name.StartsWith("Drive Nozzle", StringComparison.Ordinal) ? 0 : -1, 0.5, 0.5, name.StartsWith("Drive Nozzle", StringComparison.Ordinal) ? 1 : 0, PieceKinds.Gun, 12, 0, 1, 1, false));
-            p.Length = name.StartsWith("Drive Nozzle", StringComparison.Ordinal) || name.StartsWith("Hull Mount", StringComparison.Ordinal) ? 0 : 1;
+            p.Length = name.StartsWith("Drive Nozzle", StringComparison.Ordinal) || name.StartsWith("Hull Mount", StringComparison.Ordinal) || name.StartsWith("Round Module", StringComparison.Ordinal) ? 0 : 1;
             p.MountDepth = 0.3;
             Bounds(p);
             return p;
@@ -304,6 +325,21 @@ public static class DesignEngines
                 }
             return l;
         }
+        if (h.Plug.Length > 0 && PartOf(h.Plug) is { } plug)
+        {
+            // (the socket's face and the plug's on the skin, the bell on the plug's top, its train from the bell's back on through both)
+            l.Add((plug, 0, "plug"));
+            var top = PlugTop(plug);
+            l.Add((bell, top, "head"));
+            var tp = top;
+            foreach (var name in p.Train)
+                if (IsAddOn(name) && PartOf(name) is { } a)
+                {
+                    l.Add((a, tp, "train"));
+                    tp -= a.Length;
+                }
+            return l;
+        }
         l.Add((bell, 0, "head"));
         var at = -mount.MountDepth;
         foreach (var name in p.Train)
@@ -313,6 +349,31 @@ public static class DesignEngines
                 at -= a.Length;
             }
         return l;
+    }
+
+    /// <summary>How far a plug's top (the socket in its top's middle a bell stands on) is over its face, which lies on the skin.</summary>
+    public static double PlugTop(Part plug)
+    {
+        if (!plug.Sockets.TryGetValue("module", out var f))
+            return 0.1;
+        var top = f[1];
+        foreach (var (_, at) in plug.Sockets)
+            if (Math.Abs(at[0] - f[0]) < 1e-3 && Math.Abs(at[2] - f[2]) < 1e-3)
+                top = Math.Max(top, at[1]);
+        return top - f[1];
+    }
+
+    /// <summary>
+    /// A module socket's or plug's frame on an engine's axes (<paramref name="ax"/>, <paramref name="ay"/>, <paramref name="az"/>: the parts'
+    /// x, y and z, z out of the skin): its own +y out of the skin, +x the engine's x, so +z is -<paramref name="ay"/>; and the offset of its
+    /// origin from the point on the axis where its "module" face lies.
+    /// </summary>
+    public static (double[] X, double[] Y, double[] Z, double[] Off) PlateFrame(Part part, double[] ax, double[] ay, double[] az)
+    {
+        double[] z = [-ay[0], -ay[1], -ay[2]];
+        var f = part.Sockets.TryGetValue("module", out var m) ? m : [0, 0, 0];
+        double[] off = [-(ax[0] * f[0] + az[0] * f[1] + z[0] * f[2]), -(ax[1] * f[0] + az[1] * f[1] + z[1] * f[2]), -(ax[2] * f[0] + az[2] * f[1] + z[2] * f[2])];
+        return (ax, az, z, off);
     }
 
     /// <summary>How far over the skin a pod's bell and train stand (its "mount" socket's height; 0 for a bell through the skin).</summary>
@@ -337,10 +398,19 @@ public static class DesignEngines
             return false;
         var (ax, ay, az) = PartAxes(p, w);
         var lift = PodLift(p);
+        var socketed = Socketed(p.Kind);
         foreach (var (part, at, role) in Layout(p))
         {
             var up = role == "mount" ? 0 : lift; // (a pod's bell and train on its front plate's line)
             double ox = w.O[0] - w.Y[0] * p.Recess + az[0] * at + ay[0] * up, oy = w.O[1] - w.Y[1] * p.Recess + az[1] * at + ay[1] * up, oz = w.O[2] - w.Y[2] * p.Recess + az[2] * at + ay[2] * up;
+            if (socketed && role is "mount" or "plug")
+            {
+                // (the engine socket and its plug: their own +y out of the skin, their "module" faces on it, drawn open as an Opening socket is)
+                var (px, py, pz, off) = PlateFrame(part, ax, ay, az);
+                m.Frame(ox + off[0], oy + off[1], oz + off[2], px, py, pz);
+                DrawPart(m, part, open: true);
+                continue;
+            }
             m.Frame(ox, oy, oz, ax, ay, az);
             DrawPart(m, part);
         }
@@ -494,7 +564,9 @@ public static class DesignEngines
 
     /// <summary>What keeps hull cladding clear round a head: its mount's plate.</summary>
     public static (double Hx, double Hz, bool Round)? Footprint(string kind) =>
-        HeadOf(kind) is { } h && PartOf(h.Mount) is { } m ? h.Pod ? (Math.Max(m.Max[0], -m.Min[0]), Math.Max(m.Max[2], -m.Min[2]), false) : (Math.Max(m.Max[0], -m.Min[0]), Math.Max(m.Max[1], -m.Min[1]), false) : null;
+        HeadOf(kind) is { } h && PartOf(h.Mount) is { } m ? h.Pod ? (Math.Max(m.Max[0], -m.Min[0]), Math.Max(m.Max[2], -m.Min[2]), false)
+            : h.Plug.Length > 0 ? ((m.Max[0] - m.Min[0]) * 0.5, (m.Max[2] - m.Min[2]) * 0.5, true) // (an engine socket: its round plate)
+            : (Math.Max(m.Max[0], -m.Min[0]), Math.Max(m.Max[1], -m.Min[1]), false) : null;
 
     // ---- what the engine does, by the game's rules (ConstructWorks): its push, the cap its works give it, and why
 
@@ -587,7 +659,7 @@ public static class DesignEngines
 
     private static string Force(double n) => n >= 1e6 ? $"{n / 1e6:0.##} MN" : $"{n / 1e3:0} kN";
 
-    /// <summary>The engine's mass: its mount, bell and train (kg), as the game weighs its parts.</summary>
+    /// <summary>The engine's mass: its mount (or socket and plug), bell and train (kg), as the game weighs its parts.</summary>
     public static double Kg(Piece p) => Layout(p).Sum(x => x.Part.Kg);
 
     /// <summary>The checks: what holds each engine back in the game, and the fuel it burns.</summary>

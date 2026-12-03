@@ -1014,7 +1014,7 @@ public static partial class DesignParts
         yield return made.Elements.Count; // (the welds and the body's rebuild a step of their own)
         for (var k = 0; k < made.Elements.Count; k++)
             foreach (var n in made.Elements[k].Links)
-                if (n > k && !world.AddLink(c, partOf[k], made.Elements[k].Real.Length > 0 ? RealSocketTo(made.Elements[k], n) : 0, partOf[n], made.Elements[n].Real.Length > 0 ? RealSocketTo(made.Elements[n], k) : 0))
+                if (n > k && !world.AddLink(c, partOf[k], LinkSocketTo(made.Elements[k], n), partOf[n], LinkSocketTo(made.Elements[n], k)))
                 {
                     run.Why = "too many welds";
                     yield break;

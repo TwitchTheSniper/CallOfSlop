@@ -282,8 +282,8 @@ public static class ModuleSockets
                 Tooltip = "Any module of its size, or engines, reactors or turrets only (by the module's primary tag)." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModStyle), Id = CfgKey.ModStyle, Type = CfgType.Choice, Options = ModuleSocketTable.StyleLabels, Label = "Style", Group = "Module socket",
                 Tooltip = "Proud: the module stands on the plate. Flush and Well: the plate is a frame on the hull and digs a well Depth deep into what it is on; the module sits in it, level with the frame (Flush) or standing up out of it (Well). Opening: the plate is a frame with a hole, and punches through whatever it is on, Depth on behind it, so the module can retract into it." });
-            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostDepth(d)), Step = t.StepOf(d.ModCells), Fine = ModuleSocketTable.FineStep, Default = t.StepOf(d.ModCells), Unit = "m",
-                Label = "Depth", Group = "Module socket", Tooltip = "Flush and Well: how deep the well goes, from the frame's face to its floor (a flush module is this tall). Opening: how far the hole goes on behind the plate." });
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostThrough(d)), Step = t.StepOf(d.ModCells), Fine = ModuleSocketTable.FineStep, Default = t.StepOf(d.ModCells), Unit = "m",
+                Label = "Depth", Group = "Module socket", Tooltip = "Flush and Well: how deep the well goes, from the frame's face to its floor (a flush module is this tall; at most twice the socket's width). Opening: how far the hole goes on behind the plate (deeper: a long engine train passes back through it)." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModAbove), Id = CfgKey.ModAbove, Type = CfgType.Number, Min = 0, Max = t.MostAbove(d), Step = d.ModCells ? ModuleSocketTable.CellStep : t.AboveStep, Fine = ModuleSocketTable.FineStep, Default = 0, Unit = "m",
                 Label = "Room above", Group = "Module socket", Tooltip = "How tall a module may stand over the plate (0: twice its short side). Nothing of the ship may be in this room." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModCut), Id = CfgKey.ModCut, Type = CfgType.Number, Hidden = true, Min = 0, Max = 100000, Default = 0, Unit = "s",
@@ -479,7 +479,7 @@ public static class ModuleSockets
             var above = d.ModStand ? d.ModStandAbove : ConstructConfig.Get(p, d, CfgKey.ModAbove, 0); // (a stand: its file's room, if it gives one)
             s.Above = above > 0 ? above : ModuleSocketTable.DefaultAbove(d);
             var depthStep = ModuleSocketTable.Current.StepOf(d.ModCells);
-            s.Depth = s.Style == ModStyle.Proud ? 0 : MathF.Max(depthStep, ConstructConfig.Get(p, d, CfgKey.ModDepth, depthStep));
+            s.Depth = s.Style == ModStyle.Proud ? 0 : MathF.Max(depthStep, MathF.Min(ConstructConfig.Get(p, d, CfgKey.ModDepth, depthStep), ModuleSocketTable.Current.MostDepth(d, s.Style)));
             // Every style but Proud digs into what the plate is welded to (module-sockets.md 2.3, Sean 2026-11-21): the plate stays on the
             // surface as a frame, and the room goes back through it and the well it cut. Flush and Well seat the module at the well's floor,
             // Depth behind the plate's face (the frame's thickness is part of it); an Opening punches Depth on behind the plate's back.
@@ -1073,6 +1073,22 @@ public static class ModuleSockets
         return inside;
     }
 
+    /// <summary>How far module <paramref name="m"/>'s bounds reach on past its plug's face, the way the face looks (into a socket), in metres.</summary>
+    public static float BehindPlug(Construct c, in CModule m)
+    {
+        var d = c.DefOf(m.Plug);
+        if (d.ModSocket < 0 || m.Min.X > m.Max.X)
+            return 0;
+        ref var p = ref c.Parts[m.Plug];
+        var face = p.Pos + Rot24.Apply(p.Rot, d.Sockets[d.ModSocket].At);
+        var dir = ConstructParts.DirVector(Rot24.ApplyDir(p.Rot, d.Sockets[d.ModSocket].Dir));
+        var mid = (m.Min + m.Max) * 0.5f;
+        var half = (m.Max - m.Min) * 0.5f;
+        return Vector3.Dot(mid - face, dir) + Vector3.Dot(half, Vector3.Abs(dir));
+    }
+
+    private const float BehindPlugSlack = 0.02f; // m: a module may reach this far past its plug's face (its plug's own lip) and still seat on a well's floor
+
     /// <summary>A plate's thickness: its module socket's face over the bottom of its boxes (its back).</summary>
     public static float Thickness(ConstructPartDef d) => d.ModSocket >= 0 ? MathF.Max(0.01f, d.Sockets[d.ModSocket].At.Y - d.BoundsMin.Y) : 0.1f;
 
@@ -1223,6 +1239,10 @@ public static class ModuleSockets
             return OffGrid;
         if (!TurnFits(plateDef, plateRot, plugDef, plugRot, s.Keyed))
             return s.Keyed ? "a keyed socket takes its module one way round only: turn it (the notched corners together)" : "turn it: the module's long side goes along the socket's";
+        // A Flush or Well seats the plug on its well's floor, so a module that hangs on behind its plug (an engine's train through the plug's
+        // hole) can't go in one: said plainly, since the room's "past the floor" read as a Depth to raise (Sean, 2026-12-03).
+        if (s.Seat > 0 && s.Style is ModStyle.Flush or ModStyle.Opening && BehindPlug(mover, m) is var back and > BehindPlugSlack)
+            return $"this module reaches {back:0.00} m back behind its plug, and a {(s.Style == ModStyle.Flush ? "Flush" : "Well")} socket seats the plug on its well's floor: set the socket to Opening, whose hole runs on behind the plate";
         // Inside the room: every part of the module, in the ship's frame.
         var rel = Vector3.Transform(moverPos - ship.Pos, inv);
         Vector3 lo = s.RoomMin - new Vector3(0.006f), hi = s.RoomMax + new Vector3(0.006f);

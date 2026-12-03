@@ -353,8 +353,10 @@ draws the part.
 
 ## Engines: thrusters and their add-ons (Karl, 2026-12-01)
 
-`DesignEngines.cs`. The Engines group holds the game's four thrusters as skin pieces: Drive Nozzle XS, S, M and L, each on its Hull Mount
-(S, S, M, L). A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind the mount: the drive cores,
+`DesignEngines.cs`. The Engines group holds the game's four thrusters as skin pieces: Drive Nozzle XS, S, M and L, each an engine module
+in a round engine socket (Sean, 2026-12-03: "the sockets on the ship still aren't functional sockets"): a Round Module Socket of 1, 2, 3 or
+4 m, set to take engines in the Opening style, and on it a Round Module Plug of that size with the bell on its top's middle (a Retro pod
+keeps its pod). A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind it, back through plug and plate: the drive cores,
 fuel pumps and coolant exchanger, and every XS train piece (Reaction Chamber, Fuel Injector, Turbopump Drive, Cooling Jacket and the rest,
 the Train Spacer and the Bore Adapter). A new engine starts with the works its bell needs. The panel (game and page alike) lists the train
 with Up, Down and Remove, and adds an add-on at the back. Parts are drawn as the game draws them (Sean, 2026-12-02): in the game from its
@@ -362,8 +364,10 @@ own box shapes (`DesignEngines.GameMesh`, `DesignParts.Engines.cs`), on the page
 a round box along its "front"), and the push shown and warned about follows `ConstructWorks`' rules: the works
 a bell needs (a quarter push without them), an XS train's zones (hot, then feed, then supply), one bore and its length.
 
-In the game (`DesignParts.Engines.cs`) each part is a real part welded as a built engine's is (mount to the hull band, nozzle on the mount's
-out socket, the train front to back from its in socket), so `ConstructWorks` finds the train and decides the push. A design's fuel tanks
+In the game (`DesignParts.Engines.cs`) the socket is a design module socket (`ModSockFn`, kind Engine, Opening, as deep as the train
+reaches), the plug sits on its face, the nozzle on the plug's top middle socket of its own class and the train front to back from the
+bell's "train" socket, each a real part, so the engine is a module: it ejects, locks and swaps as any module does, a player's own welded
+engine on a plug of that size fits the socket, and `ConstructWorks` finds the train (through the plug and plate) and decides the push. A design's fuel tanks
 feed its engines and their injectors with no pipes. `--design-check` prints a line per engine with what the game made of it. Not yet: a Bore
 Adapter always faces bell-forward, so a train can step its bore one way only.
 

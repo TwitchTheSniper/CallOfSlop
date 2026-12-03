@@ -11,7 +11,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// </summary>
 public sealed partial class ModuleSocketParts
 {
-    private static readonly int[] RoundSizes = [1, 2, 3];
+    private static readonly int[] RoundSizes = [1, 2, 3, 4]; // (4 m: a Drive Nozzle L's engine socket on a ship design, Sean 2026-12-03)
 
     private const string GasketC = "#24282d";
 
@@ -39,21 +39,43 @@ public sealed partial class ModuleSocketParts
     }
 
     /// <summary>
-    /// A ring's solid (a plate's or plug's frame, whose middle an Opening leaves open): four hidden bars round a square hole of half
-    /// <paramref name="hole"/>, inside the footprint's square. The middle is drawn only, so things pass through the hole.
+    /// A ring's solid (a plate's or plug's frame, whose middle an Opening leaves open): hidden strips across the ring, <see cref="RingStrips"/>
+    /// of them, each inside the circle of radius <paramref name="r"/> and outside the round hole of radius <paramref name="hole"/>, so the
+    /// solid (and the look's highlight, which shows it) is round like the frame and nothing pokes out past it at the footprint's corners
+    /// (Sean, 2026-12-03: four bars round a square hole stood out square round a round socket). The middle is drawn only, so things pass
+    /// through the hole.
     /// </summary>
     private static void SolidRing(Part p, double cx, double cz, double hole, double r, double y0, double y1)
     {
-        var s = 0.7 * r;
-        p.Add(Box([cx - s, y0, cz + hole], [cx + s, y1, cz + r], hidden: true));
-        p.Add(Box([cx - s, y0, cz - r], [cx + s, y1, cz - hole], hidden: true));
-        p.Add(Box([cx + hole, y0, cz - hole], [cx + r, y1, cz + hole], hidden: true));
-        p.Add(Box([cx - r, y0, cz - hole], [cx - hole, y1, cz + hole], hidden: true));
+        for (var k = 0; k < RingStrips; k++)
+        {
+            double z0 = -r + 2 * r * k / RingStrips, z1 = -r + 2 * r * (k + 1) / RingStrips;
+            var near = z0 < 0 && z1 > 0 ? 0 : Math.Min(Math.Abs(z0), Math.Abs(z1));
+            var outer = Math.Sqrt(Math.Max(0, r * r - near * near)); // (out to the disc's widest in the strip: a strip stands a little past the rim at its far edge, never short of it)
+            if (outer < MinStrip)
+                continue;
+            if (near >= hole)
+            {
+                p.Add(Box([cx - outer, y0, cz + z0], [cx + outer, y1, cz + z1], hidden: true));
+                continue;
+            }
+            var inner = Math.Sqrt(hole * hole - near * near);
+            if (outer - inner < MinStrip)
+                continue;
+            p.Add(Box([cx - outer, y0, cz + z0], [cx - inner, y1, cz + z1], hidden: true));
+            p.Add(Box([cx + inner, y0, cz + z0], [cx + outer, y1, cz + z1], hidden: true));
+        }
     }
+
+    private const int QuarterSocketsUpTo = 3; // m: a round plug this wide or narrower has a Small socket at each quarter of each cell
+    private const int RingStrips = 24; // strips across a round frame's solid
+    private const double MinStrip = 0.02; // m: a strip thinner than this is left out
 
     /// <summary>A ring round (<paramref name="cx"/>, <paramref name="cz"/>) from radius <paramref name="r0"/> out to <paramref name="r1"/>.</summary>
     private static PyDict? Ring(double cx, double cz, double r0, double r1, double y0, double y1, string colour, int segs, bool detail = false) =>
-        Box([cx - r1, y0, cz - r1], [cx + r1, y1, cz + r1], colour, detail: detail, shape: Tube(segs, r0 / r1));
+        Box([cx - r1, y0, cz - r1], [cx + r1, y1, cz + r1], colour, detail: detail, shape: Tube(segs, Math.Min(MostInner, r0 / r1)));
+
+    private const double MostInner = 0.98; // (a tube's inner share, as a part file takes it: the 4 m gasket ring is thinner than that)
 
     /// <summary>Is a point <paramref name="reach"/> m round (x, z) inside a disc of diameter <paramref name="d"/> (the footprint's middle its centre)?</summary>
     private static bool Inside(int d, double x, double z, double reach)
@@ -70,7 +92,7 @@ public sealed partial class ModuleSocketParts
             {
                 if (Inside(d, i, j, 0.25))
                     p.Sock($"back.{i}.{j}", [i, y, j], dir);
-                for (var a = 0; a < 2; a++)
+                for (var a = 0; a < 2 && d <= QuarterSocketsUpTo; a++) // (a bigger plug keeps its cells' sockets only: a part file holds at most 64)
                     for (var b = 0; b < 2; b++)
                         if (Inside(d, i - 0.25 + a * 0.5, j - 0.25 + b * 0.5, 0.12))
                             p.Sock($"b{i}{a}.{j}{b}", [i - 0.25 + a * 0.5, y, j - 0.25 + b * 0.5], dir, Small);
@@ -218,7 +240,7 @@ public sealed partial class ModuleSocketParts
             {
                 if (Inside(d, i, j, 0.25))
                     p.Sock($"top.{i}.{j}", [i, y1, j], "+y");
-                for (var a = 0; a < 2; a++)
+                for (var a = 0; a < 2 && d <= QuarterSocketsUpTo; a++) // (a bigger plug keeps its cells' sockets only: a part file holds at most 64)
                     for (var b = 0; b < 2; b++)
                         if (Inside(d, i - 0.25 + a * 0.5, j - 0.25 + b * 0.5, 0.12))
                             p.Sock($"t{i}{a}.{j}{b}", [i - 0.25 + a * 0.5, y1, j - 0.25 + b * 0.5], "+y", Small);

@@ -73,7 +73,7 @@ key, not new code.
 | --- | --- | --- | --- | --- | --- | --- |
 | Turns about the normal | 4 if square, else 2 | 4 | 4 | 4 | 4 | 4 |
 | Mass rating | 3 t a m2 | 3 t | 12 t | 27 t | 300 t | 2,700 t |
-| Thrust or recoil rating | 250 kN a m2 | 250 kN | 1 MN | 2.25 MN | 25 MN | 225 MN |
+| Thrust or recoil rating | 750 kN a m2 (250 kN until 2026-12-03, raised so a ship design's drives fit their engine sockets) | 750 kN | 3 MN | 6.75 MN | 75 MN | 675 MN |
 | Bolts | every 0.5 m round the rim (every 2 m from 8 m) | 8 | 16 | 24 | 20 | 60 |
 | Lifting lugs (2.6) | 4 corners (+ every 6 m of edge) | 4 | 4 | 4 | 12 | 20 |
 | Couplings (2.5) | by area, then repeated along the edges | 5 | 10 | 14 | 30 | 60 |
@@ -580,7 +580,7 @@ Saves holding the old ships keep the old bodies (a blueprint change doesn't touc
 {
   "format": "call-of-slop-module-sockets/1",
   "sizes": { "most": 30, "built": ["1x1", "1x2", "1x3", "2x2", "2x3", "3x3"] },   // W x L whole metres, W <= L
-  "rating": { "massPerM2": 3000, "thrustPerM2": 250000 },
+  "rating": { "massPerM2": 3000, "thrustPerM2": 750000 },
   "bolts": { "pitch": 0.5, "pitchFrom8": 2 }, "lugs": { "every": 6 },
   "kinds": ["generic", "engine", "reactor", "turret"],                         // order is the wire's: new ones at the end
   "styles": ["proud", "flush", "opening"],                                     // order is the wire's
