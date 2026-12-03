@@ -178,6 +178,9 @@ public sealed class ShipFittingParts : IPartGenerator
             Look(p, -Hx - 0.012, H - 0.004, z - 0.02, Hx + 0.012, H + 0.012, z + 0.02, Black, "steel"); // a strap over the roof
         p.Sock("bottom", [0, 0, 0], "-y");
         p.Sock("mount", [0, Cy, Z1], "+z");
+        // A works mount (brief E, 2026-12-03): the nozzle on its front plate finds its train through it as a bell on a Hull Mount does
+        // (ConstructWorks.FindMount), so the brake drive's chamber and injector serve it; serviced from outside, as a nacelle's.
+        p.Set(("worksPiece", Kw(("kind", "mount"), ("service", "outside"))));
         return p.Stats(260, 900, 30, 4.0);
     }
 

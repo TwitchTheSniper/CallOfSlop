@@ -60,9 +60,7 @@ public static partial class DesignParts
                 Works(new PieceAt(p, e, at, sets[k].W, els));
                 if (DesignLightBars.IsBar(p.Kind))
                     BarLamps(d, p, w0, sets[k].W, e); // (its lamps along its strip, moved to this copy's place)
-                if (p.Kind == "Landing leg")
-                    Leg(new PieceAt(p, e, at, sets[k].W, els), m); // (its leg is landing gear, not a door F works)
-                else if (p.Kind == DesignRamp.Kind)
+                if (p.Kind == DesignRamp.Kind)
                     RampLeaves(new PieceAt(p, e, at, sets[k].W, els), m, rampFloor); // (its ramp and extension on their joints, F lowers them)
                 else if (p.Kind == DesignArmour.Console)
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)
@@ -115,12 +113,7 @@ public static partial class DesignParts
     /// <summary>This file's kinds: the drives and the RCS quads (by piece kind), and the thrust and flight functions.</summary>
     private static void RegisterPieces(KindTable k)
     {
-        k.Piece("Main drive", Drive);
-        k.Piece("Small drive", Drive);
-        k.Piece("Lift drive", Drive);
-        k.Piece("Retro drive", Retro);
-        k.Piece("RCS quad", Rcs);
-        k.Piece("Heavy RCS", Rcs);
+        // (the drives are the game's engines, DesignParts.Engines.cs; the RCS quads and Landing legs its parts, DesignParts.Real.cs: brief E)
         // (the seat, the Life support unit, its Oxygen tanks and the Suit locker are the game's own parts: DesignRealParts, DesignParts.Real.cs)
         foreach (var f in DesignFurnishings.All)
             if (DesignFurnishings.Oxygen(f.Name) > 0)
@@ -131,69 +124,20 @@ public static partial class DesignParts
             (d.Air, d.AirHolds, d.AirMakes) = (AirPart.Garden, 0, e.Oxygen * ShipAir.PerPersonMinute);
             return d;
         });
-        k.Fn("thrust", ThrustStart, ThrustFinish);
         k.Fn("flight", FlightStart);
-        k.Fn("gear", GearStart);
     }
 
     // ---- Landing legs and the boarding ladder's drop ---------------------------------------------------------------------------
 
-    // The Landing leg's drawing (PieceKinds "Landing leg", its frame's +Y out of the skin): the pod 0 to 0.9, the strut to 3.0, the pad to 3.25, 0.85 across.
-    private const float PodDepth = 0.9f, PadTop = 3.0f, PadSole = 3.25f, PadRadius = 0.85f;
-    public const float LegSeconds = 3.5f; // a leg's way up or down (a leg pod's: LegPodParts)
-    // Its foot's spring (the XL leg pod's, whose keel stands about as high: LegPodParts), the travel by the piece's size.
-    private const float FootTravel = 0.1375f, FootHz = 2.283f, FootDamping = 0.6f;
+    // A Landing leg is the game's leg pod kit (DesignParts.Real.cs, brief E): its gear key, legs and feet are a leg pod's (ConstructDoors).
     // The boarding hatch's ladder as the piece draws it: up to 2.2 m of well, to the floor over it (PieceKinds.BoardingHatch); its drop's rails just outside the well's
     // ladder's (x 0.25-0.3) and its rungs a half step off theirs, so nothing lies on a face of the fixed ladder; its foot this high over the ground;
     // each section's run (s).
     private const float DropFootClear = 0.35f, DropSeconds = 1.5f;
     private const int MaxDropSections = 6; // (past the piece's 1 to 3 when its well is too shallow for them to reach the ground)
 
-    /// <summary>
-    /// A Landing leg's leg (its leaf 0: strut and pad) as landing gear (ConstructDoors "Landing gear"): a held door that slides along the
-    /// piece's +Y, worked by the helm's gear key (<see cref="CDoorDef.Gear"/> 2) with every other leg. It is made as drawn, down, and starts
-    /// settled open (its DoorOpen setting's default, <see cref="GearStart"/>), so a design stands on its legs as the designer shows it; up, it
-    /// draws in until its pad meets the pod. Its one solid box is its pad (its foot box: what stands on the ground, sprung as a leg pod's foot,
-    /// ConstructPhysics.GearFeet, and what GearLift lifts the craft by as the legs come down on the ground); the strut is drawn only. Welded to its pod.
-    /// </summary>
-    private static void Leg(in PieceAt a, DesignMesh m)
-    {
-        if (m.Leaves?.Find(l => l.Leaf == 0) is not { } l || l.To <= l.From)
-            return;
-        var (s, o, x, y, z) = (a.S, a.O, a.X, a.Y, a.Z);
-        var e = new Element { Id = $"{a.E.Id}.leg", Kind = "gear", Name = "Landing leg", Fn = "gear", Mesh = new LookBuilder() };
-        for (var t = l.From; t < l.To; t++)
-            e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN));
-        // The pad's box, in the ship's frame (its part stands square to the ship: a keel's slant is a few degrees).
-        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
-        for (var i = 0; i < 8; i++)
-        {
-            var q = o + s * (x * ((i & 1) != 0 ? PadRadius : -PadRadius) + y * ((i & 2) != 0 ? PadSole : PadTop) + z * ((i & 4) != 0 ? PadRadius : -PadRadius));
-            (lo, hi) = (Vector3.Min(lo, q), Vector3.Max(hi, q));
-        }
-        e.Boxes = [new ElementBox(lo, hi)];
-        (e.BoxMin, e.BoxMax) = (lo, hi);
-        e.Area = e.Mesh.Area;
-        e.Kg = MathF.Max(20f, e.Area * PieceKgPerM2);
-        a.E.Kg = MathF.Max(1f, a.E.Kg - e.Kg);
-        var dir = NearestDir(y);
-        var travel = Math.Clamp((PadSole - PodDepth) * s, 0.05f, 20f); // (up, its sole at the pod's underside)
-        e.Door = new CDoorDef
-        {
-            Slide = true, Held = true, Axis = dir, Travel = travel, Shift = ConstructParts.DirVector(dir) * travel, Seconds = LegSeconds, Hang = 0, Gear = 2,
-            SpringTravel = Math.Clamp(FootTravel * s, 0.02f, 0.9f), SpringHz = Math.Clamp(FootHz / MathF.Sqrt(MathF.Max(0.1f, s)), 0.3f, 10f), SpringDamp = FootDamping,
-        };
-        a.Els.Add(e);
-        Weld(a.Els, a.At, a.Els.Count - 1);
-    }
-
-    /// <summary>A landing leg's part: the door template's, settled open from the start (its legs down, as drawn).</summary>
-    private static ConstructPartDef GearStart(Element e)
-    {
-        var d = DoorTemplate.ShallowCopy();
-        d.Config = [.. d.Config.Select(c => c.Id == CfgKey.DoorOpen ? c.Copy(dflt: 1f) : c)];
-        return d;
-    }
+    /// <summary>A leg pod's legs' way up or down (the part kit's LegPodParts: its strut's and carriage's "seconds").</summary>
+    public const float LegSeconds = 3.5f;
 
     /// <summary>
     /// Where a design's lowest landing pad's sole is (the ship's Y, its legs down: what it stands on), or null with no legs; from the pieces as
@@ -205,8 +149,13 @@ public static partial class DesignParts
         foreach (var p in d.Pieces)
             if (p.Kind == "Landing leg" && d.Hull(p.Hull) is { } h)
             {
+                // (the pod's top on its pad, the pad's top as DesignParts.Real.cs stands it: on a slope a deep pad's under the skin's lowest point;
+                // its foot's sole the kit's standing reach under that: DesignRealParts.LegReach)
                 var w = DesignScene.Where(h, p);
-                var y = (float)(w.O[1] - w.Y[1] * p.Recess + w.Y[1] * PadSole * p.Size);
+                if (DesignRealParts.Of(p.Kind) is not { } r || DesignRealParts.PartOf(p) is not { } part || DesignRealParts.Bounds(part) is not { } b)
+                    continue;
+                var top = DesignRealParts.Stand(r, w, b.Min, b.Max).Lift;
+                var y = (float)(w.O[1] - w.Y[1] * p.Recess + DesignCatalogue.Axes(w).Y[1] * (top + DesignRealParts.LegReach(p)));
                 low = low is { } v ? MathF.Min(v, y) : y;
             }
         return low;
@@ -308,52 +257,6 @@ public static partial class DesignParts
         return false;
     }
 
-    /// <summary>A drive pushes along its bell's axis, away from its exhaust.</summary>
-    private static void Drive(in PieceAt a)
-    {
-        var (p, e, s) = (a.P, a.E, a.S);
-        var (bell, force, mouth) = DesignStats.DriveOf(p.Kind) ?? DesignStats.DriveOf("Small drive")!.Value; // (the designer's stats push the same: DesignStats.cs)
-        e.Fn = "thrust";
-        e.Exhaust = Vector3.Normalize(a.Y);
-        e.ThrustAt = a.O + a.Y * (bell * s);
-        e.Force = force * s * s;
-        e.Mouth = mouth * s; // (the bell's mouth in PieceKinds' drawing)
-    }
-
-    /// <summary>A retro drive pushes astern from its pod's bell, which faces ahead along its frame's Z (PieceKinds' drawing).</summary>
-    private static void Retro(in PieceAt a)
-    {
-        var (e, s) = (a.E, a.S);
-        e.Fn = "thrust";
-        e.Exhaust = Vector3.Normalize(a.Z);
-        e.ThrustAt = a.O + a.Y * (0.45f * s) + a.Z * (RetroDriveBell * s);
-        e.Force = RetroDriveN * s * s;
-        e.Mouth = 0.96f * s;
-    }
-
-    /// <summary>An RCS quad gets an element for each of its four nozzles, welded to it.</summary>
-    private static void Rcs(in PieceAt a)
-    {
-        var (p, e, s, els, o, x, y, z) = (a.P, a.E, a.S, a.Els, a.O, a.X, a.Y, a.Z);
-        var k = DesignStats.RcsScale(p.Kind, p.Size);
-        // The four nozzles as the drawing has them (DesignFittings.Rcs): along its X at 0.55, along its Z at 0.6, 0.3 out.
-        var outs = DesignStats.RcsNozzleOut;
-        Span<(Vector3 Dir, float Out)> nozzles = [(x, outs[0]), (-x, outs[1]), (z, outs[2]), (-z, outs[3])];
-        for (var n = 0; n < nozzles.Length; n++)
-        {
-            var dir = Vector3.Normalize(nozzles[n].Dir);
-            var mid = o + y * (0.3f * k) + dir * (0.2f * k); // (its box inside the quad's block, under its hull)
-            var ne = new Element
-            {
-                Id = $"{e.Id}.n{n}", Kind = "nozzle", Name = $"{p.Kind} nozzle", Fn = "thrust", Exhaust = dir, ThrustAt = o + y * (0.3f * k) + dir * (nozzles[n].Out * k),
-                Force = RcsNozzleN * k * k, Mouth = (n < 2 ? 0.08f : 0.1f) * k, Kg = e.Kg * NozzleShare, BoxMin = mid - new Vector3(0.06f * k), BoxMax = mid + new Vector3(0.06f * k),
-            };
-            e.Kg -= ne.Kg;
-            els.Add(ne);
-            Weld(els, a.At, els.Count - 1);
-        }
-    }
-
     /// <summary>
     /// The flight computer: a design with thrust and a seat gets one Flight Stabilizer of its own (a hidden element inside its helm, else its
     /// first seat), so the helm flies it with nothing wired: it finds the drives and the nozzles as it finds any thrusters.
@@ -362,9 +265,6 @@ public static partial class DesignParts
     {
         if (!els.Any(x => x.Fn == "thrust" || x.RealThrust)) // (a design's drives, or an engine's bell: DesignParts.Engines.cs)
             return;
-        if (els.Any(x => x.Real.Length > 0 && ConstructParts.Find(x.Real) is { Role: PartRole.FuelTank })) // (fuel tanks aboard, the real Ship Fuel Tanks: its drives burn from them; DesignParts.Power.cs)
-            foreach (var x in els)
-                x.Burns |= x.Fn == "thrust";
         var seat = els.FindIndex(x => x.Fn == "seat" && x.Role == "Helm");
         if (seat < 0)
             seat = els.FindIndex(x => x.Fn == "seat");
@@ -373,32 +273,6 @@ public static partial class DesignParts
         var at = ((els[seat].BoxMin + els[seat].BoxMax) * 0.5f) with { Y = els[seat].BoxMin.Y + 0.2f };
         els.Add(new Element { Id = "flight", Kind = "flight", Name = "flight computer", Fn = "flight", Kg = FlightKg, BoxMin = at - new Vector3(0.08f), BoxMax = at + new Vector3(0.08f) });
         Weld(els, seat, els.Count - 1);
-    }
-
-    private static ConstructPartDef ThrustStart(Element e)
-    {
-        var d = ThrustTemplate.ShallowCopy();
-        // A design with fuel tanks burns from them, all plumbed (DesignParts.Power.cs); one with none flies unfed (ConstructPhysics.ThrusterLive).
-        d.ThrustFuel = e.Burns ? EngineFuel.Fuel : EngineFuel.None;
-        d.ThrustBurn = e.Burns ? MathF.Max(0.01f, e.Force / 1e6f * BurnPerMn) : 0;
-        d.ShipPlumbed = e.Burns;
-        d.ThrustPower = 0;
-        return d;
-    }
-
-    private static void ThrustFinish(Element e, ConstructPartDef def)
-    {
-        // Pushes away from its exhaust, exactly (Construct.BuildThrusters reads ThrustExhaust); its flame along the nearest axis.
-        def.ThrustExhaust = Vector3.Normalize(e.Exhaust);
-        def.ThrustDir = NearestDir(def.ThrustExhaust);
-        def.ThrustAt = e.ThrustAt;
-        def.ThrustForce = e.Force;
-        def.ThrustSpool = e.Kind == "nozzle" ? 0.15f : 0.5f;
-        def.ThrustRcs = e.Kind == "nozzle";
-        // Its flame from its mouth, not its force (a part file's sqrt(F) rule made a 5 MN nozzle's jet 4.5 m wide and 29 m long
-        // from a 12 cm nozzle): a drive's a long plume, a nozzle's a short puff.
-        var r = 0.9f * e.Mouth;
-        def.Flames = [new FlameDef { At = e.ThrustAt, Dir = def.ThrustDir, Radius = r, Length = r * (e.Kind == "nozzle" ? 5f : 4f), Kind = FxKind.Rocket, Source = FlameSource.Thrust }];
     }
 
     private static ConstructPartDef FlightStart(Element e)
