@@ -29,7 +29,8 @@ public enum ReactorState : byte
 /// <summary>A reactor stack: its pieces' sums (MW) and how it runs. Built at a rebuild from the parts alone (both peers).</summary>
 public struct CStack
 {
-    public ushort First; // its first piece (the key a rebuild keeps its level by)
+    public ushort First; // its first piece
+    public Vector3 FirstAt; // its first piece's place in the rest frame: the key a rebuild keeps its level and damage state by (a part index moves when a part leaves)
     public byte Pieces; // pieces in it
     public float Make, Turn, Carry; // MW its cores make, its converters turn and its exchangers carry
     public float Rated; // MW it gives at full: the least of the three, 0 when it can't light
@@ -148,7 +149,7 @@ public static class ConstructReactor
             c.Stacks[id] = Sum(c, id, queue[..n], over);
             queue[..n].CopyTo(c.StackPieces.AsSpan(id * MaxPieces, MaxPieces));
             for (var k = 0; k < oldN; k++)
-                if (old[k].First == c.Stacks[id].First)
+                if (old[k].FirstAt == c.Stacks[id].FirstAt)
                 {
                     // (the level, and where the damage rule stood: a rebuild after a hit keeps a scram's timer or a critical core's alarm)
                     c.Stacks[id].Level = old[k].Level;
@@ -161,7 +162,7 @@ public static class ConstructReactor
 
     private static CStack Sum(Construct c, short id, ReadOnlySpan<ushort> pieces, bool over)
     {
-        var s = new CStack { First = pieces[0], Pieces = (byte)pieces.Length };
+        var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Pieces = (byte)pieces.Length };
         float turbine = 0, alternator = 0, converter = 0, exchanger = 0;
         int injectors = 0, cores = 0, turners = 0;
         var open = false;
