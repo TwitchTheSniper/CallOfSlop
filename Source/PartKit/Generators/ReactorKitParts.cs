@@ -216,6 +216,9 @@ public sealed class ReactorKitParts : IPartGenerator
             }
     }
 
+    /// <summary>The kit's part names in its recipes' order (Assembling's AfterCloche: its rows go at the table's end).</summary>
+    public static string[] Names => Recipes().Select(r => r.Name).ToArray();
+
     public void Make(PartOutput o)
     {
         var parts = new List<(string, Part)>();

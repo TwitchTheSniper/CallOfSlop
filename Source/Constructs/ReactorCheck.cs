@@ -114,6 +114,18 @@ public static class ReactorCheck
             var r = new PacketReader(pw.Span[1..]);
             ConstructNet.Read(ref r, client, 0);
             var copy = client.Get(c.Id);
+            if (copy != null)
+            {
+                // ...then a pose: the plants' share comes with it for a body with a stack and no plant part (protocol 563).
+                c.Asleep = false;
+                var cursor = 0;
+                uint last = 0;
+                pw = new PacketWriter(1 << 16);
+                ConstructNet.WritePoses(pw, w, 100, ref cursor);
+                var pr = new PacketReader(pw.Span[1..]);
+                ConstructNet.ReadPoses(ref pr, client, 1.0, ref last);
+                Say(MathF.Abs(copy.PlantShow - c.PlantShow) < 0.01f, string.Create(ci, $"a joined client's share {copy.PlantShow * 100:0}% (host {c.PlantShow * 100:0}%)"));
+            }
             Say(copy is { StackCount: 1 } && MathF.Abs(copy.Stacks[0].Rated - c.Stacks[0].Rated) < 0.001f && copy.Stacks[0].Why == c.Stacks[0].Why, "a joined client's copy has the same stack");
         }
         Console.WriteLine(fails == 0 ? "reactor check: works" : $"reactor check: {fails} failure(s)");

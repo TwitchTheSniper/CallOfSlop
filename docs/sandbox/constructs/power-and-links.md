@@ -158,7 +158,9 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   add 2 MJ each to the loop's store. Too few radiators fill the store and cut it back to what they shed.
 - **The look line** (host and joined client, from the parts alone): "Core Segment M: makes 5.06, turns 5.06, carries 5.06 MW - gives up
   to 5.06 MW, 100% of the ship's plants", or why it can't light.
-- **Nothing new on the wire or in saves**: stacks are rebuilt from the parts on each peer, their level from the circuit after a load.
+- **Network (protocol 563)**: stacks are rebuilt from the parts on each peer; a body with a stack carries the plants' share in its pose
+  (as plants do), so a joined client's look line reads it. Nothing is saved: the level comes back from the circuit after a load. No hum
+  yet (the machine and engine sounds walk plant parts only).
 - **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds six stacks headless (turbine with radiators, the same with none,
   a converter, no exchanger, an open core end, no injector), fuels and runs each against its rating, and checks the fuel burnt and a
   joined client's copy.
