@@ -32,6 +32,18 @@ public static partial class Program
         SetMouseCaptured(false);
     }
 
+    /// <summary>
+    /// Does F on a reactor piece open its stack here? Not on a free (unanchored) body seen from outside it: there F grabs on and climbs
+    /// aboard (Game.SandboxUse's OutsideOf rule, the same test), which a stack on a rover's side must not take.
+    /// </summary>
+    private static bool ReactorPieceOpens(Construct c, Player me)
+    {
+        if (c.Anchored || me.Sim.RideBody == c.Id)
+            return true;
+        var at = c.ToLocal(me.Sim.Position + new Vector3(0, 0.9f, 0));
+        return at.X >= c.LocalMin.X && at.Y >= c.LocalMin.Y && at.Z >= c.LocalMin.Z && at.X <= c.LocalMax.X && at.Y <= c.LocalMax.Y && at.Z <= c.LocalMax.Z;
+    }
+
     private static bool ReactorDeskAway(Game? g)
     {
         var c = g?.Constructs.Get(_reactorDeskAt.Body);

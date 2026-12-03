@@ -329,7 +329,7 @@ public static unsafe partial class Program
                     PartRole.Battery => SandboxKeys.Line(d.Name, part.Broken ? "wrecked" : hit.Body.PowerOn ? $"{charge}%" : "flat"),
                     PartRole.Generator when d.PlantShaft > 0 => ConstructGenset.Look(hit.Body, hit.Part), // (an engine generator set: kW out of what it gives, the draw, rpm, fuel, and why not)
                     PartRole.Transmission when d.HasGears && d.SettingLabels.Length > 0 => SandboxKeys.Line(d.Name, SandboxKeys.Join($"gear {d.SettingLabels[Math.Min(hit.Body.Gear, d.SettingLabels.Length - 1)]}", wrecked)),
-                    _ when d.ReactorKind != ReactorPiece.None && part.Burn <= 0 && !hit.Body.Loose => ConstructReactor.Look(hit.Body, hit.Part, near ? use : null), // (its stack's make, turn and carry, what it gives, or why it can't light; F opens its stack in the Reactor Designer)
+                    _ when d.ReactorKind != ReactorPiece.None && part.Burn <= 0 && !hit.Body.Loose => ConstructReactor.Look(hit.Body, hit.Part, near && ReactorPieceOpens(hit.Body, me) ? use : null), // (its stack's make, turn and carry, what it gives, or why it can't light; F opens its stack in the Reactor Designer)
                     _ when d.Piece != EnginePiece.None => ConstructEngine.Look(hit.Body, hit.Part), // (what the pieces add up to, or what is missing, with any tool in hand)
                     _ when ConstructWorks.Has(d) && d.Role != PartRole.Gun && part.Burn <= 0 && !hit.Body.Loose && !ConstructEdits.WreckedAlone(hit.Body) => ConstructWorks.Look(hit.Body, hit.Part, !fits || aim.Verdict != AimVerdict.Can ? null : $"hold {SandboxKeys.Aim}: {(salvage ? "salvage" : "take off")}"), // (ship works: what a head's works let it do, what a piece serves; a fire falls through to ON FIRE)
                     _ when d.Name == Game.BreakdownPanel && part.Burn <= 0 && !hit.Body.Loose && ConstructWorks.PanelLook(hit.Body) is { Length: > 0 } panel => SandboxKeys.Line(d.Name, SandboxKeys.Join(signal, panel), unpowered), // (the engineer's report on every drive, after its own reading)
@@ -546,7 +546,7 @@ public static unsafe partial class Program
                 OpenShipDesignerConsole(hit.Body, hit.Part); // (a Ship Designer Console: the player's own design in the Ship Designer, Program.SandboxDock.cs)
             else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsWeaponDesignerConsole && !hit.Body.Loose)
                 OpenWeaponDesigner(hit.Body, hit.Part); // (a Weapon Designer Console: Program.SandboxWeaponDesigner.cs)
-            else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && (hit.Body.DefOf(hit.Part).IsReactorDesignerConsole || hit.Body.DefOf(hit.Part).ReactorKind != ReactorPiece.None) && !hit.Body.Loose)
+            else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && (hit.Body.DefOf(hit.Part).IsReactorDesignerConsole || hit.Body.DefOf(hit.Part).ReactorKind != ReactorPiece.None && ReactorPieceOpens(hit.Body, me)) && !hit.Body.Loose)
                 OpenReactorDesigner(hit.Body, hit.Part); // (a Reactor Designer Console, or a piece of a reactor stack: its stack in the designer; Program.SandboxReactorDesigner.cs)
             else if (aimed && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsOrdnanceBench && hit.SlotPlus1 == 0)
             {
