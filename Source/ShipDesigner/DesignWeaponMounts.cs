@@ -301,10 +301,18 @@ public static class PieceWeapons
     /// <summary>Draws a mount in the piece's frame (Y out of the skin, Z towards the bow).</summary>
     public static void Draw(DesignMesh m, Mount k) => DrawMount(m, k);
 
-    /// <summary>A module's reserved volume in its socket's frame: centre and half sizes (X across, Y out, Z towards the bow). Null: none (an
-    /// empty socket, a hardpoint's proud guns, a mount).</summary>
+    /// <summary>A module's reserved volume in its socket's frame: centre and half sizes (X across, Y out, Z towards the bow); a hull mount's
+    /// or a turret ring's own part under the skin (its base, a ring's trunk, coupling and feed stub: the game builds the whole part, which
+    /// a room under it would have hanging from its ceiling; brief F's review, 2026-12-03). Null: none (an empty socket, a hardpoint's proud
+    /// guns).</summary>
     public static (double[] C, double[] H)? Reserve(Piece p)
     {
+        if (MountOf(p.Kind) is { Module: 0 } part)
+        {
+            // (a ring reaches its trunk's depth and about 30 cm more for the coupling and the feed stub; a hull mount its base plate)
+            double pt = -0.02, pb = part.Base - (part.Ring ? 0.3 : 0.02), pr = part.Ring ? part.Half * 0.6 : part.Half * 0.9;
+            return ([0, (pt + pb) / 2, 0], [pr, (pt - pb) / 2, pr]);
+        }
         if (MountOf(p.Kind) is not { Module: > 0 } mk || p.Module.Length == 0 || ModuleDepth(mk) <= 0)
             return null;
         // Its works down the plate's opening, its plug's width across (a round one's 0.8 of it), from the plate's back in.
@@ -375,20 +383,22 @@ public static class PieceWeapons
                     if (h.Depth(x, y, z) < -0.02)
                         skin = true;
                 }
-        return skin ? "the skin" : null;
+        // (a mount's or a ring's own part sits under a curved skin by design: only a room clips it)
+        return skin && MountOf(p.Kind) is not { Module: 0 } ? "the skin" : null;
     }
 
-    /// <summary>The checks: a module's reserved volume clipped by a room or the skin.</summary>
+    /// <summary>The checks: a module's reserved volume clipped by a room or the skin, a mount's or a ring's part under the skin by a room.</summary>
     public static void Check(ShipDesign d, DesignScene.Check c)
     {
         foreach (var p in d.Pieces)
         {
-            if (MountOf(p.Kind) is not { Module: > 0 } || p.Module.Length == 0)
+            if (MountOf(p.Kind) is not { } mk || mk.Module > 0 && p.Module.Length == 0)
                 continue;
             foreach (var b in Boxes(d, p))
                 if (Clipped(d, p, b) is { } what)
                 {
-                    c.Issues.Add(new("warn", $"The {p.Module}'s works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room", $"piece:{p.Id}"));
+                    c.Issues.Add(new("warn", mk.Module > 0 ? $"The {p.Module}'s works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room"
+                        : $"The {p.Kind}'s part under the skin (its {(mk.Ring ? "trunk" : "base")}, the hologram) is clipped by {what}: the game builds it whole, into the room; move it or the room", $"piece:{p.Id}"));
                     break;
                 }
         }
