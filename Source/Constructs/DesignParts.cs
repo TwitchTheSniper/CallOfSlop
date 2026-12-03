@@ -50,9 +50,6 @@ public static partial class DesignParts
     // ---- Mass and flight: the plain figures are the Ship Designer's own (DesignStats.cs), so its stats view weighs a ship as this does ----
     public const float SkinKgPerM2 = DesignStats.SkinKgPerM2, DeckKgPerM2 = DesignStats.DeckKgPerM2, PieceKgPerM2 = DesignStats.PieceKgPerM2, GlassKgPerM2 = DesignStats.GlassKgPerM2;
     public const float HpPerKg = 0.5f; // the part's health from its mass
-    public const float MainDriveN = DesignStats.MainDriveN, SmallDriveN = DesignStats.SmallDriveN, RetroDriveN = DesignStats.RetroDriveN, LiftDriveN = DesignStats.LiftDriveN, RcsNozzleN = DesignStats.RcsNozzleN;
-    public const float MainDriveBell = DesignStats.MainDriveBell, SmallDriveBell = DesignStats.SmallDriveBell, LiftDriveBell = DesignStats.LiftDriveBell, RetroDriveBell = DesignStats.RetroDriveBell;
-    public const float NozzleShare = 0.04f; // of an RCS quad's mass, each nozzle's part
     public const float SeatKg = DesignStats.SeatKg, FlightKg = DesignStats.FlightKg;
 
     /// <summary>A design's look: one merged mesh in the part's frame, flat normals and a colour a vertex (drawn by Renderer.Design.cs).</summary>
@@ -221,10 +218,9 @@ public static partial class DesignParts
         public ConvexHull[] Hulls = [];
         public Look Look = new();
         public readonly List<int> Links = []; // the elements it is welded to (by index)
-        /// <summary>What its part does in the game: "" structure, "thrust" (a drive, an RCS nozzle), "seat", "flight" (the flight computer); each a <see cref="KindTable.Fn"/>.</summary>
+        /// <summary>What its part does in the game: "" structure, "seat", "flight" (the flight computer), "lamp"...; each a <see cref="KindTable.Fn"/>.</summary>
         public string Fn = "";
         public string Role = ""; // a seat's (DesignSeats.Roles)
-        public bool Burns; // a drive or nozzle of a design with a fuel tank: it burns fuel (a design with none flies unfed, as all did before 2026-11-30)
         public float PlantKw, PlantBurn; // a reactor's: kW it makes, litres of fuel a second at full
         public float Oxygen; // a garden's: the oxygen its plants make, as a share of one person's breath (DesignFurnishings.Oxygen)
         /// <summary>The room whose light switch works its lamps and glow (an index into the design's rooms; -1: none, always on), and that switch's glow group (1..<see cref="MaxLightGroups"/>; 0: none). DesignParts.Switches.cs.</summary>
@@ -1022,6 +1018,17 @@ public static partial class DesignParts
                     yield break;
                 }
         c.Rebuild();
+        // Its leg pods down (brief E): their doors built shut, as a blueprint builds a pod, and settled open, which puts each part where it is
+        // open (a door's place moves as it settles: ConstructDoors.Settle).
+        if (made.Elements.Any(e => e.GearDown) && c.EnsureDoors())
+        {
+            var gear = new bool[c.PartCount];
+            for (var e = 0; e < made.Elements.Count; e++)
+                gear[partOf[e]] = made.Elements[e].GearDown;
+            for (var k = 0; k < c.DoorCount; k++)
+                if (gear[c.Doors[k].Part])
+                    c.GearOut |= ConstructDoors.Settle(c, k, true);
+        }
         if (wires)
         {
             yield return made.Elements.Count;

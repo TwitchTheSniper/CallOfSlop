@@ -50,6 +50,19 @@ public static partial class DesignCheck
             d.Name = "New Horizon";
             File.WriteAllText(Path.Combine(dir, "New Horizon.json"), d.ToJson() + "\n");
             Console.WriteLine($"[design] wrote {Path.Combine(dir, "New Horizon.json")}");
+            // The other shipped designs read and written again, so a piece kind retired since (brief E's drives) is saved as what it loads as.
+            foreach (var file in Directory.GetFiles(dir, "*.json").Order(StringComparer.Ordinal))
+            {
+                if (Path.GetFileName(file) == "New Horizon.json")
+                    continue;
+                var was = File.ReadAllText(file);
+                var now = ShipDesign.FromJson(was).ToJson() + "\n";
+                if (now.TrimEnd() != was.TrimEnd()) // (a file saved without its last line break is left as it is)
+                {
+                    File.WriteAllText(file, now);
+                    Console.WriteLine($"[design] wrote {file} (read and saved again)");
+                }
+            }
             return 0;
         }
         var run = new Run(args);
@@ -155,8 +168,8 @@ public static partial class DesignCheck
             // The designer's stats view weighs and pushes as these parts do (DesignStats.cs): its numbers beside the parts' sums, so a drift shows.
             var fig = DesignScene.Flight(ShipDesign.FromJson(text));
             var kg = els.Sum(e => (double)e.Kg);
-            var up = els.Where(e => e.Fn == "thrust" || e.RealThrust).Select(e => (e.Force, X: System.Numerics.Vector3.Transform(e.Exhaust, Rot24.Quat(e.Rot)))).Sum(e => e.Force * Math.Max(0.0, -(e.X.Y / Math.Max(1e-6, e.X.Length())))); // (an engine's bell is turned: its exhaust back into the ship's frame)
-            Console.WriteLine($"[design] stats view: {fig.Kg / 1000:0.0} t (the parts {kg / 1000:0.0} t, {(kg > 0 ? 100 * (fig.Kg - kg) / kg : 0):+0.0;-0.0}%), lift {fig.Up / 1e6:0.00} MN (the parts' up {up / 1e6:0.00} MN), ahead {fig.Ahead / 1e6:0.00} MN; {DesignStats.Takeoff(fig).Text}");
+            var up = els.Where(e => e.RealThrust).Select(e => (e.Force, X: System.Numerics.Vector3.Transform(e.Exhaust, Rot24.Quat(e.Rot)))).Sum(e => e.Force * Math.Max(0.0, -(e.X.Y / Math.Max(1e-6, e.X.Length())))); // (an engine's bell is turned: its exhaust back into the ship's frame)
+            Console.WriteLine($"[design] stats view: {fig.Kg / 1000:0.0} t (the parts {kg / 1000:0.0} t, {(kg > 0 ? 100 * (fig.Kg - kg) / kg : 0):+0.0;-0.0}%), lift {fig.Up / 1e6:0.00} MN (the parts' up {up / 1e6:0.00} MN), ahead {fig.Ahead / 1e6:0.00} MN, astern {fig.Astern / 1e6:0.00} MN; {DesignStats.Takeoff(fig).Text}");
         }
         foreach (var g in els.GroupBy(e => e.Kind))
             Console.WriteLine($"[design]   {g.Key}: {g.Count()}, {g.Sum(e => e.Kg) / 1000:0.0} t, hulls {g.Sum(e => e.Hulls.Length)} (most corners {g.SelectMany(e => e.Hulls).Select(h => h.V.Length).DefaultIfEmpty(0).Max()}), triangles {g.Sum(e => e.Look.Vertices) / 3}");

@@ -27,7 +27,7 @@ public static class DesignFittings
     public const string DefBeam = "#fff4d0"; // the parts' default colour
     /// <summary>How far off its body's keel, spine or the ship's centreline a tow point may sit before the check warns (m).</summary>
     public const double TowOff = 0.6;
-    /// <summary>The heavy RCS against the RCS quad: the parts' widths, 0.49 m against 0.31 m.</summary>
+    /// <summary>The heavy RCS against the RCS quad: the parts' widths, 0.49 m against 0.31 m (the cladding's clearance; the block is the parts': DesignRealParts.Block).</summary>
     public const double HeavyRcs = 1.6;
 
     public static Flood? FloodOf(string kind) => Array.Find(Floods, f => f.Name == kind);
@@ -42,7 +42,7 @@ public static class DesignFittings
         new("Floodlight M", "Lights", "skin", null, "", "A 1 m floodlight (the Floodlight Medium) on a yoke.", _ => { }),
         new("Floodlight L", "Lights", "skin", null, "", "A 4 m floodlight (the Floodlight Large) for lighting a dock or a landing site.", _ => { }),
         new("Long-range sensor", "Systems", "skin", null, "", "A flat sensor array on a turntable (the Long Range Sensor): a radar of ships out to 100 km.", LongRange),
-        new("Heavy RCS", "Drives", "skin", null, "", "A heavy RCS quad (the Heavy RCS Thruster), 1.6 times the RCS quad. Fed by its pad: no service socket.", m => Rcs(m, HeavyRcs)),
+        new("Heavy RCS", "Drives", "skin", null, "", "Four of the game's Heavy RCS Thrusters (250 kN each) round a block: turning for a big ship. They burn the ship's fuel. Fed by their block: no service socket.", _ => { }), // (the game's parts: DesignRealParts.Kits.cs)
         new("Tow eye", "Systems", "skin", null, "", "A tow eye (the Tow Eye): a tow ball or chain hook couples to it. Put it on the keel or the centreline.", TowEye),
         new("Tow hitch", "Systems", "skin", null, "", "A tow hitch (the Tow Hitch): couples a trailer's eye. Put it on the keel or the centreline.", TowHitch),
     ];
@@ -208,17 +208,6 @@ public static class DesignFittings
                 m.Box(x0, y0, 0.03, x0 + 0.12, y0 + 0.14, 0.034, i % 2 == j % 2 ? PieceKinds.Pale : PieceKinds.Glow);
             }
         m.Box(-0.03, 0.6, -0.03, 0.03, 0.68, 0.03, PieceKinds.Amber);
-    }
-
-    /// <summary>The RCS quad's drawing, scaled by <paramref name="k"/>.</summary>
-    private static void Rcs(DesignMesh m, double k)
-    {
-        m.Box(-0.35 * k, 0, -0.35 * k, 0.35 * k, 0.5 * k, 0.35 * k, PieceKinds.Armour);
-        m.Barrel(0, 0.3 * k, 0.35 * k, 0.6 * k, 0.1 * k, 8, PieceKinds.Gun);
-        m.Barrel(0, 0.3 * k, -0.35 * k, -0.6 * k, 0.1 * k, 8, PieceKinds.Gun);
-        m.Box(0.35 * k, 0.22 * k, -0.08 * k, 0.55 * k, 0.38 * k, 0.08 * k, PieceKinds.Gun);
-        m.Box(-0.55 * k, 0.22 * k, -0.08 * k, -0.35 * k, 0.38 * k, 0.08 * k, PieceKinds.Gun);
-        m.Box(-0.354 * k, 0.4 * k, -0.354 * k, 0.354 * k, 0.45 * k, 0.354 * k, PieceKinds.Amber); // the heavy's band, 4 mm proud of its sides
     }
 
     private static void TowEye(DesignMesh m)

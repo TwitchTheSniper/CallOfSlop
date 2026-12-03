@@ -56,6 +56,7 @@ public struct CStab
     public bool Settling; // Ship keys: let go and still coasting to a stop, so HoldPos follows it until it is still (a push or a hit is flown back from)
     public Vector3 North; // what its headings are measured from: on a round world carried along with it, so a held heading is a great circle and there is no pole
     public bool AltHeld, HeadHeld, PosHeld, ApWas;
+    public bool Rising; // Shift let go and still climbing: where it stops, if over the height held, is held instead (ConstructFlight, "The height")
     public float AltCfg, HeadCfg; // the settings when last read: a change takes over from the pilot's nudges
     public float Landed; // s: asked down and not going down
     public float HomeWas; // the "set home" input last tick
@@ -415,6 +416,15 @@ public static partial class ConstructFlight
                 if (f.Items[k].Kind == EffectorKind.Thruster && most > 0)
                     lean[k] = !rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 30) : f.Items[k].Rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 40) : 1f;
             Shares(f, a, scale, lean, f.Lean);
+            // A weak way's push leans by force whatever the jets are called: by name a design's retros (Drive Nozzle XS, a jet as strong as its
+            // RCS's) took 2% of a stop and the RCS the rest (brief E, 2026-12-03).
+            if (rcs)
+            {
+                for (var k = 0; k < n; k++)
+                    if (f.Items[k].Kind == EffectorKind.Thruster && most > 0)
+                        lean[k] = most / MathF.Max(f.Items[k].Force.Length(), most / 30);
+                Shares(f, a, scale, lean, f.LeanPush);
+            }
             f.Leans = true;
             f.RcsNamed = rcs;
         }
@@ -534,7 +544,7 @@ public static partial class ConstructFlight
             {
                 var add = 0f;
                 for (var r = 0; r < R; r++)
-                    add += (byLean[r] ? f.Lean : f.P)[k * R + r] * left[r];
+                    add += (byLean[r] ? r < 3 && f.RcsNamed ? f.LeanPush : f.Lean : f.P)[k * R + r] * left[r];
                 u[k] = Math.Clamp(u[k] + add, f.Low[k], f.High[k]);
             }
         }
@@ -1234,6 +1244,7 @@ public static partial class ConstructFlight
             climbWant = ask.Lift * (ask.Lift > 0 ? maxClimb : maxDescent);
             s.HoldAlt = height + (climb > 0 ? climb * climb / (2 * stopping) : 0); // (let go, it stops as soon as it can: a craft that hardly weighs can't be pulled down)
             s.AltHeld = true;
+            s.Rising = ask.Lift > 0;
             if (byGap && ask.Lift > 0 && height > 0.7f * s.RepulsorRange)
                 climbWant = 0; // (its field gives out above this)
         }
@@ -1243,6 +1254,13 @@ public static partial class ConstructFlight
             {
                 s.HoldAlt = byGap ? MathF.Max(height, 0.25f * s.RepulsorRange) : height;
                 s.AltHeld = true;
+            }
+            // Let go on the way up, it holds where it stops: drives that take a second or more to spool down (a design's Drive Nozzles) carry it
+            // past the stop the hold was set for, and pulled back down from there, it sank a metre or two as W was pressed (brief E, 2026-12-03).
+            if (s.Rising && climb <= 0.05f)
+            {
+                s.Rising = false;
+                s.HoldAlt = MathF.Max(s.HoldAlt, height);
             }
             var off = s.HoldAlt - height;
             climbWant = Math.Clamp(0.8f * climbResponse * off, -maxDescent, maxClimb);
@@ -1580,6 +1598,7 @@ public static partial class ConstructFlight
             {
                 s.HoldAlt = height + (climb > 0 ? climb * climb / (2 * stopping) : 0);
                 s.AltHeld = true;
+                s.Rising = climb > 0;
             }
             var wantVel = front * (ask.Forward * maxSpeed) + right * (ask.Side * maxSpeed) + a.Up * (ask.Lift * (ask.Lift > 0 ? maxClimb : maxDescent)) + (holdsHeight ? up * climbWant : Vector3.Zero);
             if (letGo && holdPos)

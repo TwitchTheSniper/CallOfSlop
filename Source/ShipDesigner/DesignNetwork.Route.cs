@@ -20,7 +20,7 @@ public static partial class DesignNetwork
     public static readonly bool Shelved = true;
 
     /// <summary>The pieces a shell services (drives, legs, hatches, guns, masts) and the room machines that have a service hatch.</summary>
-    public static bool Serviced(string kind) => kind is "Main drive" or "Small drive" or "Lift drive" or "Retro drive" or "RCS quad" or "Heavy RCS"
+    public static bool Serviced(string kind) => DesignEngines.Is(kind) || kind is "RCS quad" or "Heavy RCS"
         or "Landing leg" or "Cargo hatch" or "Boarding hatch" or "Sensor mast" or "Radiator" or "PDC socket" or "Torpedo sponson"
         or "Life support unit" or "Smart terminal" || kind.StartsWith("Turret ring", StringComparison.Ordinal);
 
