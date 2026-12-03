@@ -11,7 +11,7 @@
   "health": 640,
   "armour": 24,
   "material": "steel",
-  "color": "#c9a21c",
+  "color": "#e0a820",
   "attachSeconds": 6.0,
   "onBreak": "detach",
   "modulePlug": {
@@ -55,7 +55,7 @@
         -0.42,
         -0.38
       ],
-      "color": "#c9a21c"
+      "color": "#e0a820"
     },
     {
       "min": [
@@ -68,7 +68,7 @@
         -0.42,
         2.495
       ],
-      "color": "#c9a21c"
+      "color": "#e0a820"
     },
     {
       "min": [
@@ -81,7 +81,7 @@
         -0.42,
         2.38
       ],
-      "color": "#c9a21c"
+      "color": "#e0a820"
     },
     {
       "min": [
@@ -94,7 +94,7 @@
         -0.42,
         2.38
       ],
-      "color": "#c9a21c"
+      "color": "#e0a820"
     },
     {
       "min": [
@@ -107,7 +107,7 @@
         -0.42,
         2.38
       ],
-      "color": "#c9a21c",
+      "color": "#e0a820",
       "detail": true,
       "middle": true
     },
@@ -215,7 +215,7 @@
         -0.3,
         -0.435
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {
@@ -242,7 +242,7 @@
         -0.3,
         -0.435
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {
@@ -269,7 +269,7 @@
         -0.3,
         2.46
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {
@@ -296,7 +296,7 @@
         -0.3,
         2.46
       ],
-      "color": "#8c939b",
+      "color": "#949ca3",
       "detail": true
     },
     {
