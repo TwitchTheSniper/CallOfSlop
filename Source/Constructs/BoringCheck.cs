@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Numerics;
 
 namespace CallOfSlop;
@@ -127,7 +126,6 @@ public static class BoringCheck
         var rings0 = ConstructCutters.RingsLaid;
         var (ore0, ground0) = (ConstructCutters.CutOre, ConstructCutters.CutGround);
         var start = c.Pos;
-        var clock = new Stopwatch();
         long bytes = 0, allocMost = 0;
         var allocTicks = 0;
         double worst = 0;
@@ -146,10 +144,9 @@ public static class BoringCheck
                 (AllocProfile.On, AllocProfile.SlowTickMs) = (true, 0);
                 AllocProfile.Reset();
             }
-            clock.Restart();
+            var c0 = SelfTest.ThreadCpu.NowMs(); // (the thread's CPU time, less the JIT: performance.md 2026-11-27)
             Tick();
-            clock.Stop();
-            var ms = clock.Elapsed.TotalMilliseconds - (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMilliseconds;
+            var ms = Math.Max(0, SelfTest.ThreadCpu.NowMs() - c0 - (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMilliseconds);
             if (k >= World.TickRate * 5)
             {
                 var tb = GC.GetAllocatedBytesForCurrentThread() - b0;
@@ -201,7 +198,7 @@ public static class BoringCheck
             Say(steps == 0 && w.StoreOf(c, wp)!.Blocked == ConstructCutters.FaceNeedsLining, "with no lining in the top 6 m it waits for segments");
         else
             Say(steps >= 2 && rings == 0, $"with no lining under the top 6 m it bores on unlined ({steps} steps, {rings} rings)");
-        Console.WriteLine($"  step: worst world tick {worst:0.00} ms (JIT left out), {over} ticks over 8 ms; {bytes / (double)Math.Max(1, ticks - World.TickRate * 5):0} B a tick ({allocTicks} ticks allocated, the most {allocMost:N0} B)");
+        Console.WriteLine($"  step: worst world tick {worst:0.00} ms of CPU (JIT left out), {over} ticks over 8 ms; {bytes / (double)Math.Max(1, ticks - World.TickRate * 5):0} B a tick ({allocTicks} ticks allocated, the most {allocMost:N0} B)");
         Say(worst < 8, "no tick over 8 ms");
         Console.WriteLine(fails == 0 ? "boring check: ok" : $"boring check: {fails} failure(s)");
         return fails;
