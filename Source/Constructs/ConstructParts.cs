@@ -229,6 +229,7 @@ public enum CLogic : byte
     StationConsole, // a Building Station's screen at a desk: its watch link names the station, its output is on while that build is done (ConstructStationConsole.cs)
     PlannerConsole, // a works planner's desk: its watch links name its network's members, its output is how many gaps the works check found (PlannerNet.cs, PlannerScreen.cs)
     BlastCharge, // drill and blast: a rising input fires it, down the drill hole at its foot if there is one (ConstructBlastCharges.cs)
+    Utilities, // a utilities console's eight numbered buttons, each its own latched output and the design's armour plates set to its number (LogicInputs.cs)
 }
 
 /// <summary>The tool a part is attached and removed with (decision 2: editing always needs a tool in hand).</summary>
@@ -583,7 +584,7 @@ public sealed partial class ConstructPartDef
     public int DamagedTo = -1; // ...its id, or -1
     public bool Offered => !Legacy && !Retired && !Stage && !ToolOnly; // listed in the parts menu and on racks
     public bool Generated; // made at load from a weapon builder part (ConstructWeaponParts.cs), not from a file here
-    public bool CreativeOnly; // offered only with infinite parts (Constructs/WeaponParts.json "creativeOnly": the Zombies-economy parts)
+    public bool CreativeOnly; // offered only with infinite parts (Constructs/WeaponParts.json "creativeOnly": the Zombies-economy parts; a part file's "creativeOnly": debug parts)
     public bool Retired; // "retired": loads and runs as before (old blueprints, saves, shipped vehicles), but isn't offered and has no recipe (the tier cylinders: sized-parts answer 8)
     public bool Legacy; // replaced by a routed link (the Fuel Line, plain drive shafts): still loads and works, but isn't offered in the parts menu or on a rack
     public float BurnRate; // engine: litres a second at full throttle
@@ -759,6 +760,10 @@ public sealed partial class ConstructPartDef
     public int GunShell = -1; // a heavy gun's ShellKind ("shell"); -1: its rounds are rounds
     public SightKind Sight; // "sight": bolted to a gun, what it adds (ConstructOrdnance.cs)
     public float SightReach, SightCone; // how far it sees (m), and how far off its axis or the look a target can be (degrees)
+    public ReactorPiece ReactorKind; // "reactorPiece": {"kind", "rating", "bore"}: a piece of a modular reactor stack (ConstructReactor.cs)
+    public float ReactorRating; // MW the piece adds to its job's sum: a core makes, a turbine, alternator or converter turns, an exchanger carries
+    public float ReactorBore; // m across its joint rings: pieces of one stack meet only at the same bore
+    public float RadiatorArea; // "radiator": {"area"}: m2 of fin that sheds a design ship's heat (ConstructShipHeat.cs)
     public float RadarRange; // "radar": {"range"}: its craft's seats get the radar scope out to this far (m), and a contact locked on it goes to the craft's missiles (ConstructRadar.cs)
     // Ship works (ConstructWorks.cs, docs/sandbox/design/ship-works.md): a head's needs and a works piece's kind
     public ushort WorksNeeds; // "works": {"needs"}: the kinds of works it must have behind it (bits by WorksKind)
@@ -1049,8 +1054,8 @@ public sealed partial class ConstructPartDef
     /// <summary>A control module: it breaks out the controls of the seat linked into it (ConstructModules.cs).</summary>
     public bool IsSeatModule => Logic is CLogic.DriveModule or CLogic.TurretModule; // (a Remote Transmitter reads a seat too: ConstructModules.LinkWhy)
     public bool Watches => Logic is CLogic.LevelSensor or CLogic.DamageSensor or CLogic.StationConsole or CLogic.PlannerConsole; // has a watch link (ConstructRoutes.WatchPort)
-    public bool HasReading => Logic is >= CLogic.Xor and <= CLogic.BusOut and not (CLogic.KeySwitch or CLogic.Instrument or CLogic.RadioTx or CLogic.BusIn) || Logic == CLogic.Cipher; // (a terminal's: its key and locks, GameStoryFragments.cs) // its number reaches clients exactly (CPart.Reading; LogicDisplays.cs)
-    public bool WidePorts => Logic is CLogic.Mux or CLogic.BusIn or CLogic.BusOut or CLogic.FlightStabilizer || Logic == CLogic.Display && DataIn.Length > 1; // more data ports than the logic step's sums (Construct.PortIn)
+    public bool HasReading => Logic is >= CLogic.Xor and <= CLogic.BusOut and not (CLogic.KeySwitch or CLogic.Instrument or CLogic.RadioTx or CLogic.BusIn) || Logic is CLogic.Cipher or CLogic.Utilities; // (a utilities console's: its buttons' bits) (a terminal's: its key and locks, GameStoryFragments.cs) // its number reaches clients exactly (CPart.Reading; LogicDisplays.cs)
+    public bool WidePorts => Logic is CLogic.Mux or CLogic.BusIn or CLogic.BusOut or CLogic.FlightStabilizer or CLogic.Utilities || Logic == CLogic.Display && DataIn.Length > 1; // more data ports than the logic step's sums (Construct.PortIn)
     public int TextSlots; // messages it holds ("logic.text": CPart.Text and Text2; LogicText.cs)
     public bool Labelled; // a logic part with no messages of its own: its one text slot is a player's label for it, set with the configure tool (LogicText.Name)
     public bool Settable => Configurable || TextSlots > 0; // the configure tool opens a panel on it (settings, or only its text)
@@ -1079,7 +1084,7 @@ public sealed partial class ConstructPartDef
         PartRole.Logic => Logic switch
         {
             CLogic.Button or CLogic.Lever or CLogic.AnalogLever or CLogic.Switch or CLogic.Plate or CLogic.Speed or CLogic.Proximity or CLogic.FuelGauge or CLogic.ChargeGauge => 0,
-            CLogic.Numpad or CLogic.CodeLock or CLogic.KeySwitch or CLogic.Instrument or CLogic.AltitudeSensor or CLogic.TiltSensor or CLogic.HeadingSensor or CLogic.LevelSensor or CLogic.DamageSensor or CLogic.RadioRx or CLogic.StationConsole or CLogic.PlannerConsole => 0,
+            CLogic.Numpad or CLogic.CodeLock or CLogic.KeySwitch or CLogic.Instrument or CLogic.AltitudeSensor or CLogic.TiltSensor or CLogic.HeadingSensor or CLogic.LevelSensor or CLogic.DamageSensor or CLogic.RadioRx or CLogic.StationConsole or CLogic.PlannerConsole or CLogic.Utilities => 0,
             CLogic.Filter or CLogic.RandomPulse or CLogic.OccupancySensor or CLogic.RadioTx or CLogic.BusOut => 1,
             CLogic.Mux or CLogic.BusIn or CLogic.Display or CLogic.FlightStabilizer => 16,
             CLogic.Decoupler or CLogic.AntiGrav or CLogic.Cipher or CLogic.BlastCharge => 1,
@@ -1116,6 +1121,7 @@ public static partial class ConstructParts
     public const float MaxPartReach = 200f; // how far a box goes from a part's origin (a capital hull section, a 128 m keel from its end cell)
     public const float MaxPartMass = 50_000_000f, MaxPartHealth = 16_000_000f; // (kg, hp, which three bytes carry; a capital chassis deck)
     public const float MaxAttachSeconds = 60f, MaxPistonTravel = 64f, MaxHitchReach = 64f;
+    public const float MaxRopeLength = 200f; // a hook's chain or rope ("hitch"."chain"): a mine shaft's Hoist Drum (terrain brief K5); "hitch.at" stays within MaxHitchReach
     public const int MaxName = 32; // a part file's name (a sanity check: the inventory's tiles and lists show it whole)
     public const int MaxRuntimeName = 240; // (128 until protocol 283: a cut panel's key is longer) a part made at run time ("stage": the Ordnance Rack's shapes): its name is its key in saves and blueprints, never a fixed-width field (a save's names are length-prefixed, a packet's text is at most 255 bytes)
 
@@ -1541,8 +1547,8 @@ public static partial class ConstructParts
     [
         "format", "name", "description", "role", "tool", "attachSeconds", "mass", "health", "armour", "material", "finish", "friction", "collider",
         "onBreak", "color", "boxes", "sockets", "engine", "wheel", "suspension", "fuelTank", "fluidTank", "seat", "hinge", "joint", "logic",
-        "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
-        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
+        "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "creativeOnly", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
+        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "reactorPiece", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
     ];
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, a contoured shape with its settings (index 8 up to the last), and the glass flag (last).</summary>
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, and a contoured shape with its settings.</summary>
@@ -1609,6 +1615,7 @@ public static partial class ConstructParts
         Range(d.AttachSeconds, 0.2f, MaxAttachSeconds, file, "attachSeconds");
         d.Legacy = Opt(root, "legacy") is { ValueKind: JsonValueKind.True };
         d.Retired = Opt(root, "retired") is { ValueKind: JsonValueKind.True };
+        d.CreativeOnly = Opt(root, "creativeOnly") is { ValueKind: JsonValueKind.True }; // (a debug part: offered only with infinite parts, the Crew Hiring Bench)
         d.IsRouter = Opt(root, "router") is { ValueKind: JsonValueKind.True };
         if (d.IsRouter && d.TextSlots == 0)
             d.TextSlots = 1; // (its name, set with the configure tool's Text box: the network board and the notes use it; smart logistics phase 4c)
@@ -1707,6 +1714,23 @@ public static partial class ConstructParts
             Range(d.SightCone, 0.5f, 90f, file, "sight.cone");
         }
         ConstructWorks.Parse(d, root, file);
+        if (Opt(root, "reactorPiece") is { } rx)
+        {
+            Known(rx, ["kind", "rating", "bore"], $"{file}: \"reactorPiece\"");
+            var kind = Str(Need(rx, "kind", file), file, "reactorPiece.kind");
+            d.ReactorKind = Enum.TryParse<ReactorPiece>(kind, true, out var rk) && rk != ReactorPiece.None ? rk
+                : throw new ConstructPartException($"{file}: reactorPiece.kind \"{kind}\" is not a reactor piece");
+            d.ReactorRating = Opt(rx, "rating") is { } rr ? Num(rr, file, "reactorPiece.rating") : 0;
+            Range(d.ReactorRating, 0f, 100_000f, file, "reactorPiece.rating");
+            d.ReactorBore = Num(Need(rx, "bore", file), file, "reactorPiece.bore");
+            Range(d.ReactorBore, 0.2f, 20f, file, "reactorPiece.bore");
+        }
+        if (Opt(root, "radiator") is { } rad)
+        {
+            Known(rad, ["area"], $"{file}: \"radiator\"");
+            d.RadiatorArea = Num(Need(rad, "area", file), file, "radiator.area");
+            Range(d.RadiatorArea, 0.5f, 2_000f, file, "radiator.area");
+        }
         if (Opt(root, "radar") is { } rdr)
         {
             Known(rdr, ["range"], $"{file}: \"radar\"");
@@ -2117,11 +2141,11 @@ public static partial class ConstructParts
                 if (MathF.Max(MathF.Abs(d.HitchAt.X), MathF.Max(MathF.Abs(d.HitchAt.Y), MathF.Abs(d.HitchAt.Z))) > MaxHitchReach)
                     throw new ConstructPartException($"{file}: \"hitch.at\" is more than {MaxHitchReach} m from the part's origin");
                 d.HitchChain = Opt(block.Value, "chain") is { } ch ? Num(ch, file, "hitch.chain") : 0f;
-                Range(d.HitchChain, 0, MaxHitchReach, file, "hitch.chain");
+                Range(d.HitchChain, 0, MaxRopeLength, file, "hitch.chain");
                 if (d.HitchChain > 0 && d.Hitch != HitchKind.Hook)
                     throw new ConstructPartException($"{file}: only a hook has a \"chain\"");
                 if (d.Hitch == HitchKind.Hook && d.HitchChain < 0.3f)
-                    throw new ConstructPartException($"{file}: a hook needs a \"chain\" of 0.3 to {MaxHitchReach} m");
+                    throw new ConstructPartException($"{file}: a hook needs a \"chain\" of 0.3 to {MaxRopeLength} m");
                 ParseWinch(d, Opt(block.Value, "winch"), file);
                 break;
             }

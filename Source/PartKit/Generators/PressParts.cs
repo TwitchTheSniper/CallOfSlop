@@ -927,7 +927,7 @@ public sealed partial class PressParts : IPartGenerator
         // (no stand-in rating: every gearbox and differential in the catalogue is unrated, 0 = no limit, and a 900 N m stand-in capped every
         // pressed one there, so a pressed gearbox drove a truck at 11.5 m/s where its catalogue twin gave 17.9: Press phase 5. A rated like part scales.)
         var torque = Py.L(Scale("maxTorque", "across", 3, true));
-        yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 720], [20, 1600], [0.5, 16], 3, 0.02, drive, // (up to 16 times as long as across: a trencher's Cutter Chain, PressParts.Trencher.cs)
+        yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 1200], [20, 1600], [0.5, 16], 3, 0.02, drive, // (up to 16 times as long as across: a trencher's Cutter Chain, PressParts.Trencher.cs)
             DrivePatterns.Concat(MoreDrivePatterns).Select(d => (object?)Pattern(d.Id, d.Like, d.Label, d.Blank, bay2: gears, scale: torque)).ToList().And(Belt("drive")).And(Trench("drive")).And(DrillPatterns("drive")).And(WheelDie("drive")), FaceSockets());
         foreach (var die in WorkingDies3b())
             yield return die;
@@ -1166,7 +1166,7 @@ public sealed partial class PressParts : IPartGenerator
         var copperByLength = Kit("copper", false, 1, 3, "length", 99);
         var rubberByLength = Kit("rubber", false, 1, 3, "length", 99);
         var reach = Py.L(Scale("hoseLength", "length", 1, false));
-        yield return SizedDie("Cable", ["round", "pipe"], ["copper", "steel", "metal"], [10, 180], [10, 1600], [0.5, 64], 1, 0.02, cable, Py.L(
+        yield return SizedDie("Cable", ["round", "pipe"], ["copper", "steel", "metal"], [10, 400], [10, 1600], [0.5, 64], 1, 0.02, cable, Py.L(
             Pattern("loom", "Wiring Loom", "wiring loom", "round 10x10x30 copper", bay2: rubberByLength),
             Pattern("coil", "Copper Coil", "copper coil", "round 25x25x25 copper"),
             Pattern("power", "Power Lead Reel", "power lead reel", "round 45x45x60 steel", bay2: copperByLength, scale: reach, along: "x"),
@@ -1198,7 +1198,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("small", "Small Fuel Tank", "small fuel tank", "hollow 40x40x40 steel", scale: capacity),
             Pattern("drum", "Fuel Drum", "fuel drum", "pipe5 45x45x90 steel", blanks: ["pipe"], scale: capacity),
             Pattern("fluid", "Fluid Tank", "fluid tank", "hollow 45x45x50 steel", scale: capacity),
-            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)).And(Belt("tank")).And(DrillPatterns("tank")).And(BoringDie("tank")), FaceSockets());
+            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)).And(Belt("tank")).And(DrillPatterns("tank")).And(ShaftPatterns("tank")).And(BoringDie("tank")), FaceSockets());
         // Beam: an end flange at each end, 0.05 of its length and 1.15 of its section; a column's base plates, a strut's middle band.
         var beam = Py.L(
             Feature("flange", [-0.075, -0.075, 0, 1.075, 1.075, 0.05], "bare", proud: "xy", clamp: "z", min: 1, max: 50),
@@ -1209,7 +1209,7 @@ public sealed partial class PressParts : IPartGenerator
                 Feature("base", [-0.2, -0.2, -0.03, 1.2, 1.2, 0], "dark", proud: "z", clamp: "z", min: 1, max: 30),
                 Feature("base", [-0.2, -0.2, 1, 1.2, 1.2, 1.03], "dark", proud: "z", clamp: "z", min: 1, max: 30))),
             Pattern("strut", "Frame Beam", "strut", "solid 20x20x100 steel", features: Py.L(
-                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")).And(DrillPatterns("beam")).And(WheelDie("beam")));
+                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")).And(DrillPatterns("beam")).And(WheelDie("beam")).And(ShaftPatterns("beam")));
         // Arm (the arm kit, ArmKitParts): each piece a like body of its catalogue piece, stretched to the order's blank; its rating comes from its size (ArmKit.cs).
         yield return SizedDie("Arm", ["solid", "hollow"], ["steel"], [20, 200], [10, 1600], [0.05, 64], 4, 0.01, Py.L(),
             ArmPatterns.Select(a => (object?)Pattern(a.Id, a.Part, a.Part.ToLowerInvariant(), a.Blank, blanks: [a.Blank.Split(' ')[0]], along: a.Id == "counterweight" ? "x" : "y")).ToList());
