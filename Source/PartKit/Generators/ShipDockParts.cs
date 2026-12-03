@@ -15,7 +15,7 @@ public sealed class ShipDockParts : IPartGenerator
     public string Name => "ship_dock_parts";
 
     private const string Out = "Constructs/Parts/ShipDock";
-    private const string Deck = "#5a636b", Screen = "#10161c", Lamp = "#ffd36a", ScreenGlow = "#3ea8d8", WeaponGlow = "#e0a040";
+    private const string Deck = "#5a636b", Screen = "#10161c", Lamp = "#ffd36a", ScreenGlow = "#3ea8d8", WeaponGlow = "#e0a040", ReactorGlow = "#4fd0b8";
 
     /// <summary>How far (m) a design ship's bounding sphere may be from the pad's middle and still be docked.</summary>
     public const double Range = 30;
@@ -112,11 +112,24 @@ public sealed class ShipDockParts : IPartGenerator
     /// (Program.SandboxWeaponDesigner.cs): a turret drawn from a few choices, checked, kept in the player's weapon designs and sent to a
     /// Building Station to build. Same desk, same sockets, same stats; its own flag.
     /// </summary>
-    private static Part WeaponConsole()
+    private static Part WeaponConsole() => DesignDesk("Weapon Designer Console",
+        "A desk with the Weapon Designer on its screen. The use key opens it: pick a turret's size, gun and works, read its numbers and checks, keep it in your weapon designs and send it to the nearest Building Station to build.",
+        "#5a5248", "Weapons", WeaponGlow, "weaponDesigner");
+
+    /// <summary>
+    /// The Reactor Designer Console (Sean 2026-12-02: the Reactor Designer is its own screen; the "Modular Ship Reactors" page): the same
+    /// desk with the screen in a coolant teal, whose use key opens the Reactor Designer over the match (Program.SandboxReactorDesigner.cs):
+    /// a reactor stack drawn from the kit's pieces, its three sums and heat read as it grows, kept in the player's blueprints and sent to a
+    /// Building Station to build.
+    /// </summary>
+    private static Part ReactorConsole() => DesignDesk("Reactor Designer Console",
+        "A desk with the Reactor Designer on its screen. The use key opens it: drag a reactor stack together from the kit's pieces, read what it makes, turns and carries and the heat it sheds, keep it in your blueprints and send it to the nearest Building Station to build.",
+        "#4a5654", "Ship", ReactorGlow, "reactorDesigner");
+
+    /// <summary>A designer's desk (the Ship Designer Console's): its own name, colour, screen glow and the flag its use key reads.</summary>
+    private static Part DesignDesk(string name, string desc, string color, string group, string glow, string flag)
     {
-        var p = new Part("Weapon Designer Console", Small, "Workbenches",
-            "A desk with the Weapon Designer on its screen. The use key opens it: pick a turret's size, gun and works, read its numbers and checks, keep it in your weapon designs and send it to the nearest Building Station to build.",
-            role: "frame", tool: "welder", color: "#5a5248", group: "Weapons");
+        var p = new Part(name, Small, "Workbenches", desc, role: "frame", tool: "welder", color: color, group: group);
         p.Add(Box([-0.45, 0, -0.25], [0.45, 1.0, 0.25])); // the desk
         p.Add(Box([-0.43, 0.99, -0.24], [0.43, 1.62, -0.1])); // the screen's housing, standing on the desk's back
         MachineLook.Skirt(p, -0.45, 0.45, -0.25, 0.25, 0, 0.1, 0.012);
@@ -128,7 +141,7 @@ public sealed class ShipDockParts : IPartGenerator
             p.Add(MachineLook.D([-0.26 + k * 0.18, 1.03, 0.1], [-0.12 + k * 0.18, 1.05, 0.19], k == 2 ? MachineLook.Stop : MachineLook.Accent)); // keys, the last the red fire test
         // The screen: a dark bezel on the housing's face and the lit panel proud of it, in a gun sight's amber.
         p.Add(MachineLook.D([-0.415, 1.02, -0.103], [0.415, 1.6, -0.097], Screen));
-        p.Add(Box([-0.39, 1.045, -0.099], [0.39, 1.575, -0.09], WeaponGlow, detail: true, shape: Kw(("glow", true), ("paintable", false))));
+        p.Add(Box([-0.39, 1.045, -0.099], [0.39, 1.575, -0.09], glow, detail: true, shape: Kw(("glow", true), ("paintable", false))));
         p.Add(MachineLook.D([-0.47, 1.0, -0.26], [-0.43, 1.66, -0.04], MachineLook.Base)); // the screen's cheeks and hood
         p.Add(MachineLook.D([0.43, 1.0, -0.26], [0.47, 1.66, -0.04], MachineLook.Base));
         p.Add(MachineLook.D([-0.47, 1.62, -0.26], [0.47, 1.67, 0.0], MachineLook.Base));
@@ -138,9 +151,9 @@ public sealed class ShipDockParts : IPartGenerator
         p.Sock("bottom", [0, 0, 0], "-y");
         p.Sock("back", [0, 0.75, -0.25], "-z");
         p.Stats(40, 120, 2, 3.0);
-        p.Set(("weaponDesigner", true));
+        p.Set((flag, true));
         return p;
     }
 
-    public void Make(PartOutput o) => WriteParts(o, Out, [("", Station()), ("", DesignerConsole()), ("", WeaponConsole())]);
+    public void Make(PartOutput o) => WriteParts(o, Out, [("", Station()), ("", DesignerConsole()), ("", WeaponConsole()), ("", ReactorConsole())]);
 }
