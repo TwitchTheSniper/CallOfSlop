@@ -270,6 +270,8 @@ public static unsafe partial class Program
             return CallOfSlop.BoringCheck.Cli(args); // a boring machine bored into the ground headless: held bores, its rams, lining rings (ConstructCutters.Bore.cs)
         if (args.Any(a => a.Equals("--stockpile-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.StockpileCheck.Cli(args); // a Stockpile Pad stacked by a Stacker Head and reclaimed by a bucket wheel, and the Planner Console's Extraction line and ore gap (ConstructStockpiles.cs)
+        if (args.Any(a => a.Equals("--dig-rig-check", StringComparison.OrdinalIgnoreCase)))
+            return VehicleKit.DigRigCheck.Cli(args); // the shipped digging rigs (trencher, wheel excavator, dragline, stacker) driven and worked on a host with a joined client (terrain brief N)
         if (args.Any(a => a.Equals("--excavator-check", StringComparison.OrdinalIgnoreCase)))
             return VehicleKit.ExcavatorCheck.Cli(args); // the Militia Excavator on a host with terrain and a joined client: digs, slews, loads a hauler (docs/vehiclekit/EXCAVATOR-notes.md)
         if (args.Any(a => a.Equals("--economy-sim", StringComparison.OrdinalIgnoreCase)))
