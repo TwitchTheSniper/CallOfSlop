@@ -172,6 +172,27 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   (`ConstructReactor.TapBurn`, `TapSaving`, `TapFrom`), and the plant burns fuel for the tapped heat on the ticks it is drawn, as for
   power (an XS drive at full saves about 0.14 l/s; an S tap costs about 0.02). Found at a rebuild: `CWorksHead.Tap` (`TapInto`, after
   the works' train functions), copied to the thruster's `Tap`. A tap with no pipe, or piped to anything else, takes nothing.
+- **Run add-ons** (brief D, 2026-12-03: the page's "Add-ons that change how it runs"; S, M, L, each one piece welded into a stack like
+  the others, read for the whole plant; first figures in `ConstructReactor`; rows after the Hot Tap's):
+  - **Governor**: a dial (CfgKey.Strength, -100 to 100%, or a wire -1 to 1 into it) from Economy, 80% of the plant's output at 70% of
+    the fuel for it, to Power, 110% at 130% (over its rating: Power is the one way past the three sums).
+  - **Surge Ring**: while its wire is on and the plant is lit, 25% more at twice the fuel, for up to 20 s; spent, the plant is held to
+    90% for 40 s while it recovers (as an engine's Reheat Ring). `CStack.SurgeUsed`, `SurgeSpent` (the server's).
+  - **Confinement Sleeve**: its rating (30% of a core of its bore) more heat in the cores, for the turners to use if they have room;
+    it takes 5% of what the plant gives for each one (`SleeveDraw`).
+  - **Capacitor Tap**: the plant runs up to its rating (half a core) over what the circuit draws and puts it straight into the ship's
+    Capacitor Banks, past their own refill rate, before the batteries' recharge. Fuel and heat as for power.
+  - **Start Cell**: a **cold start** (after a scram with no Scram Valve, or a burst) now takes 200 kJ of the ship's charge for each MW
+    its cores make (`ColdStartKjPerMw`: S 300 kJ, L 4 MJ) when its timer runs out; with too little it waits, "SCRAMMED: a cold start
+    needs X kJ of charge" (an event too; the pose's state byte carries 0x80 for it, protocol 571). A ready Start Cell lights it with
+    none, then recharges over 5 minutes. A Scram Valve's relight is warm and needs nothing; a body with no circuit needs nothing.
+  - **Heat Sink**: 90 s of its rating (a core of its bore) more in the heat loop's store, on a plant with an exchanger.
+  - **Core Fuel Buffer**: a lit plant runs on 15 s after its fuel is cut (a shot line, an empty tank), burning nothing; it fills again
+    while fed. Each one adds. A cold plant never lights on it. (It also keeps a critical core's alarm running 15 s after its fuel is cut.)
+  - **Core Armour**: each one takes 15 off every hit on its plant's Core Segments (`ConstructWorks.ArmourOf`), and with any fitted a
+    burst's blast is halved.
+  - **Reactor Sensor Ring**: four data outputs, the plant's level (%), the ship's heat store (%), its worst core's health (%) and its
+    state (0 runs, 1 scrammed, 2 critical), whole numbers read by the logic tick (`ConstructReactor.SensorPort`).
 - **What it gives** (one stack) is the least of what its cores make, its converters turn and its exchangers carry. It is a power plant on the
   body's circuit (`ConstructPlant.Step`): it follows what the circuit asks (the draw and what the batteries lack), so a body needs a
   battery as with any plant. A piece broken to "disabled" drops out of its sum.
@@ -182,12 +203,14 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
 - **Network (protocol 563)**: stacks are rebuilt from the parts on each peer; a body with a stack carries the plants' share in its pose
   (as plants do), so a joined client's look line reads it. Nothing is saved: the level comes back from the circuit after a load. No hum
   yet (the machine and engine sounds walk plant parts only).
-- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds thirteen cases headless (turbine with radiators, the same with none,
+- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds twenty cases headless (turbine with radiators, the same with none,
   a converter, no exchanger, an open core end, no injector; then a twin loop, a cluster, a tower, a pod with wing radiators, and
-  radiators past the pump's reach without and with a Coolant Pump, and a Hot Tap piped to an XS drive on a Hull Mount), fuels and runs each against its rating, and checks the fuel
+  radiators past the pump's reach without and with a Coolant Pump; the run add-ons: a Confinement Sleeve, a Governor at Economy and at
+  Power, a Surge Ring held on, a Heat Sink, a Core Fuel Buffer with its fuel cut, a Capacitor Tap filling an emptied bank; and a Hot
+  Tap piped to an XS drive on a Hull Mount), fuels and runs each against its rating, and checks the fuel
   burnt and a joined client's copy. `--reactor-check --damage [--size S|M|L]` hurts, mends and destroys a stack's core with and without a Scram
-  Valve and a Control Collar (seven cases: scram and relight, cold start, forced to critical and burst, the valve tripping, the Force
-  taken off, destroyed while lit, destroyed while scrammed) and reads a joined client's copy of a critical stack.
+  Valve and a Control Collar (ten cases: scram and relight, cold start, forced to critical and burst, the valve tripping, the Force
+  taken off, destroyed while lit, destroyed while scrammed; a cold start waiting for charge, a Start Cell lighting it, Core Armour) and reads a joined client's copy of a critical stack.
 - **Damage: scram, relight and burst** (Sean, 2026-12-02: "a combination of scramming and relighting the reactor, and if it's damaged
   sufficiently, it can explode"; the page's bands, first figures in `ConstructReactor`). A stack reads its worst working core's health:
   - **Scram**: lit and under 60%, it shuts down at once (output 0). It relights 30 s later with a **Scram Valve** in the stack, 60 s (a
@@ -202,8 +225,7 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   - The state is the server's (`ConstructReactor.StepDamage` in the power step, `After` for events and bursts). **Network (protocol
     564)**: the plants' block carries a count of stacks and each one's state and timer, so a joined client's look line reads it. Not
     saved: a loaded stack starts lit-ready and scrams again on its first step if its cores are still hurt.
-  - Not yet: a "run" wire on the Control Collar, the white glow and the alarm on panels and in sound, the Armour Collar halving a
-    burst, a cold start drawing battery.
+  - Not yet: a "run" wire on the Control Collar, the white glow and the alarm on panels and in sound.
 - **The Reactor Designer** (Sean, 2026-12-02: "its own reactor design screen and hand building"; 2026-12-03). Code:
   `Source/Constructs/ReactorDesign.cs` (the design, its blueprint, read back from a blueprint or a standing stack, and
   `ReactorDesignCheck`), `Source/UI/UiReactorDesigner.cs`, `Source/App/Program.SandboxReactorDesigner.cs`.
@@ -212,7 +234,7 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
     whole plant (`ReactorDesign.FromBody`: every stack steam pipes join to it, each walked from its welds, the pipes, the Hull Radiators
     on its exchangers and whether it stands upright; a stack that branches says so). It closes on Esc, a reset, death
     and 6 m away. Built self-contained, so it can later become a Ship Designer tab or a pop-out from a placed piece.
-  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and four add-ons (Scram Valve, Control Collar, Coolant Pump, Hot Tap) on the left, dragged onto the stack or double-clicked
+  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and thirteen add-ons (Scram Valve, Control Collar, Coolant Pump, Hot Tap and the run add-ons) on the left, dragged onto the stack or double-clicked
     onto its front (before an End Dome that closes it); the stack in 3D in the middle (`WeaponPreview`, through `IPreviewDesign`) and
     under it a row of its stacks (up to `ReactorDesign.MaxStacks`, 4: one picked, "+ Stack", "Take away") and a strip of the picked
     stack's pieces from back to front, each as long as the piece, dragged to move, right-clicked to take off, a white mark where a steam
@@ -240,7 +262,9 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
     bad stacks and layouts; `--write DIR` also writes each ready design's blueprint there, to spawn one in a window run.
 - **On a Ship Designer ship**: the Ship reactor piece takes any of these designs, ready or kept, and is built as its stacks on the
   room's floor (SHIP-DESIGNER.md "Ship reactor").
-- Still to come (brief D's later parts): the other add-ons.
+- Still to come (brief D's later parts): the Shaft Take-off (a stack's shaft to drills or a Generator Head) and the Baffle. The
+  engine train's Fuel Filter, Fuel Selector and Bore Adapter have no reactor version: stacks have no breakdowns to filter, take fuel
+  from every tank the pipe reaches, and are one bore throughout.
 
 ### Joint reactions
 

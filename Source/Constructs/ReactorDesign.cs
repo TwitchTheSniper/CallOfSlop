@@ -71,9 +71,9 @@ public sealed class ReactorDesign : IPreviewDesign
     /// <summary>The kit's bores, smallest first (ReactorKitParts.Sizes).</summary>
     public static readonly char[] Bores = [.. ReactorKitParts.Sizes.Select(s => s.Size[0])];
 
-    /// <summary>The kit's pieces, its add-ons (Scram Valve, Control Collar), its layout add-ons (Coolant Pump) and its drive add-on (Hot Tap), as one table.</summary>
+    /// <summary>The kit's pieces, its add-ons (Scram Valve, Control Collar), its layout add-ons (Coolant Pump), its drive add-on (Hot Tap) and its run add-ons (Governor on), as one table.</summary>
     private static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] Kit =
-        [.. ReactorKitParts.Pieces, .. ReactorKitParts.AddOns, .. ReactorKitParts.LayoutAddOns, .. ReactorKitParts.DriveAddOns];
+        [.. ReactorKitParts.Pieces, .. ReactorKitParts.AddOns, .. ReactorKitParts.LayoutAddOns, .. ReactorKitParts.DriveAddOns, .. ReactorKitParts.RunAddOns];
 
     /// <summary>The kinds in the order the designer lists them (the kit's order, the add-ons last).</summary>
     public static readonly ReactorPiece[] Kinds = [.. Kit.Select(p => Enum.Parse<ReactorPiece>(p.Kind))];
@@ -893,6 +893,15 @@ public static class ReactorDesignCheck
             var tapMw = MathF.Min(taps * (float)(ReactorKitParts.DriveAddOns[0].Rating * Math.Pow(ReactorDesign.BoreOf(d.Bore), 3)), s.Make);
             r.Notes.Add($"Pipe a Hot Tap's Steam out to a drive's Steam in (a Drive Core or Reaction Chamber): it burns {ConstructReactor.TapSaving * 100:0}% less above half thrust while this runs. Piped, {(taps == 1 ? "it takes" : $"its {taps} taps take")} up to {tapMw:0.##} MW of heat out of what it gives here.");
         }
+        bool Has(ReactorPiece k) => d.Stacks.Any(st => st.Pieces.Contains(k));
+        if (Has(ReactorPiece.HeatSink))
+            r.Notes.Add(s.OnLoop ? $"Its Heat Sinks hold {s.Sink * ConstructReactor.HeatSinkSeconds:0} MJ more in the ship's heat loop." : "A Heat Sink holds heat only on the loop: add a Reactor Exchanger.");
+        if (Has(ReactorPiece.Surge))
+            r.Notes.Add($"Wire a button or a lever into the Surge Ring: on, it gives {s.Rated * (1 + ConstructReactor.SurgeBoost):0.##} MW for {ConstructReactor.SurgeSeconds:0} s.");
+        if (Has(ReactorPiece.CapTap))
+            r.Notes.Add($"Its Capacitor Taps fill the ship's Capacitor Banks with up to {s.CapTap:0.##} MW of what the circuit doesn't take.");
+        if (!Has(ReactorPiece.ScramValve) && !Has(ReactorPiece.StartCell))
+            r.Notes.Add($"With no Scram Valve a scram is a cold start: it takes {ConstructReactor.ColdStartKjPerMw * s.Make:0} kJ of the ship's charge, or a Start Cell's.");
         if (d.Stacks.Any(st => st.Pieces.Contains(ReactorPiece.Pump)) && r.Wings >= r.Radiators && r.Radiators > 0)
             r.Notes.Add($"Its radiators are on its exchangers: a Coolant Pump is only needed for Hull Radiators over {ConstructShipHeat.PumpReach:0} m from every exchanger.");
     }

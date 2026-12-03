@@ -17,6 +17,16 @@ public enum ReactorPiece : byte
     Collar, // the Control Collar: its Force relight setting (CfgKey.Latched) runs a hurt core anyway
     Pump, // a Coolant Pump: radiators further than ConstructShipHeat.PumpReach from every exchanger count only with a working one aboard
     Tap, // a Hot Tap: its Steam out piped to a drive's chamber takes its rating of the plant's heat (no power) and saves that drive fuel
+    // The run add-ons (brief D, 2026-12-03: the page's "Add-ons that change how it runs"; ConstructReactor's Step and StepDamage).
+    Governor, // a dial (CfgKey.Strength, or a wire): Economy 80% output at 70% fuel to Power 110% at 130%
+    Surge, // a Surge Ring: on its wire, +25% output at twice the fuel for 20 s, then 40 s held to 90% while it recovers
+    Sleeve, // a Confinement Sleeve: its rating more heat in the cores, for a share of the plant's output
+    CapTap, // a Capacitor Tap: the plant's spare output goes straight into the ship's Capacitor Banks, up to its rating
+    StartCell, // a Start Cell: a cold start with no ship charge, once in StartCellRecharge
+    HeatSink, // a Heat Sink: its rating for HeatSinkSeconds more in the heat loop's store
+    Buffer, // a Core Fuel Buffer: a lit plant runs on for BufferSeconds after its fuel is cut
+    Armour, // a Core Armour band: CoreArmour off every hit on its plant's cores, and its burst halved
+    Sensor, // a Reactor Sensor Ring: level, heat, health and state on four data outputs (SensorPort)
 }
 
 /// <summary>Where a stack stands in the damage rule (ConstructReactor.StepDamage). Its byte goes on the wire (protocol 564).</summary>
@@ -49,6 +59,18 @@ public struct CStack
     public float Timer; // s: a scram's relight, a critical core's alarm (the server's; whole seconds on a client)
     public float Health; // 0..1: its worst working core's (the server's, each step)
     public bool BurstDue; // a burst waits for the power step (ConstructReactor.After)
+    // The run add-ons' (a head: its plant's; a rebuild's from the parts, save the server's run state, which a rebuild keeps):
+    public short Governor, SurgeRing; // its first working Governor and Surge Ring (-1: none)
+    public byte Sleeves, Cells, Armours; // working Confinement Sleeves, Start Cells and Core Armour bands
+    public float CapTap; // MW its Capacitor Taps put into the ship's banks at most
+    public float Sink; // MW of Heat Sinks (each holds HeatSinkSeconds of its rating in the loop's store)
+    public float BufferCap; // s a lit plant runs on with its fuel cut (its Core Fuel Buffers)
+    public float Buffer; // s of that left (the server's; -1 at a rebuild until the plant's is known)
+    public float SurgeUsed; // s a Surge Ring has boosted (the server's): spent at SurgeSeconds, then it recovers
+    public bool SurgeSpent, SurgeOn; // spent and recovering; boosting this step
+    public bool Cold; // a scram with no valve, or a burst: its relight is a cold start, which takes charge (or a Start Cell)
+    public bool NoCharge; // a cold start waits for charge: the ship's batteries hold too little and no Start Cell is ready
+    public float CellWait; // s until its Start Cells are ready again (the server's)
 }
 
 public sealed partial class Construct
@@ -166,6 +188,8 @@ public static class ConstructReactor
                     c.Stacks[id].State = old[k].State;
                     c.Stacks[id].Timer = old[k].Timer;
                     c.Stacks[id].BurstDue = old[k].BurstDue;
+                    (c.Stacks[id].Buffer, c.Stacks[id].SurgeUsed, c.Stacks[id].SurgeSpent) = (old[k].Buffer, old[k].SurgeUsed, old[k].SurgeSpent);
+                    (c.Stacks[id].Cold, c.Stacks[id].NoCharge, c.Stacks[id].CellWait) = (old[k].Cold, old[k].NoCharge, old[k].CellWait);
                 }
         }
         Plants(c, local[..c.StackCount]); // (after the levels: a stack steam pipes join to another's plant gives nothing of its own, its level 0)
@@ -208,6 +232,8 @@ public static class ConstructReactor
             if (c.Stacks[h].Head != h)
                 continue;
             float used = 0, spareHeat = 0, spareTurn = 0, make = 0, turn = 0, exchanger = 0, tap = 0, spool = ConverterSpool;
+            float sleeves = 0, cells = 0, armours = 0, capTap = 0, sink = 0, bufferCap = 0;
+            short governor = -1, surge = -1;
             int pieces = 0;
             var l = new Local();
             var fed = false;
@@ -230,6 +256,10 @@ public static class ConstructReactor
                 l.Core |= local[k].Core;
                 l.Open |= local[k].Open;
                 l.Over |= local[k].Over;
+                (sleeves, cells, armours) = (sleeves + s.Sleeves, cells + s.Cells, armours + s.Armours);
+                (capTap, sink, bufferCap) = (capTap + s.CapTap, sink + s.Sink, bufferCap + s.BufferCap);
+                governor = governor >= 0 ? governor : s.Governor;
+                surge = surge >= 0 ? surge : s.SurgeRing;
             }
             ref var p = ref c.Stacks[h];
             p.Make = make;
@@ -242,6 +272,11 @@ public static class ConstructReactor
             p.Why = (byte)(l.Over ? 5 : !l.Injector ? 1 : !l.Core ? 2 : l.Open ? 3 : turn <= 0 ? 4 : 0);
             p.Tapped = p.Why != 0 ? 0 : MathF.Min(tap, make);
             p.Rated = p.Why != 0 ? 0 : MathF.Max(0, MathF.Min(MathF.Min(used + MathF.Min(SteamCarry * spareHeat, spareTurn), make - p.Tapped), p.Carry)); // (a Hot Tap's heat goes to its drive, not the turners)
+            p.Sleeves = (byte)Math.Min(255, sleeves);
+            p.Rated *= MathF.Max(0, 1 - SleeveDraw * p.Sleeves); // (a Confinement Sleeve's field takes its share of what the plant gives)
+            (p.Cells, p.Armours) = ((byte)Math.Min(255, cells), (byte)Math.Min(255, armours));
+            (p.CapTap, p.Sink, p.BufferCap, p.Governor, p.SurgeRing) = (capTap, sink, bufferCap, governor, surge);
+            p.Buffer = p.Buffer < 0 ? p.BufferCap : MathF.Min(p.Buffer, p.BufferCap); // (a new plant's buffers come full)
         }
         for (var k = 0; k < n; k++)
             if (c.Stacks[k].Head != k)
@@ -270,8 +305,8 @@ public static class ConstructReactor
 
     private static CStack Sum(Construct c, short id, ReadOnlySpan<ushort> pieces, bool over, out Local l)
     {
-        var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Head = id, Pieces = (byte)pieces.Length };
-        float turbine = 0, alternator = 0, converter = 0, exchanger = 0, tap = 0;
+        var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Head = id, Pieces = (byte)pieces.Length, Governor = -1, SurgeRing = -1, Buffer = -1 };
+        float turbine = 0, alternator = 0, converter = 0, exchanger = 0, tap = 0, sleeve = 0;
         int injectors = 0, cores = 0, turners = 0;
         var open = false;
         foreach (var i in pieces)
@@ -302,19 +337,31 @@ public static class ConstructReactor
                 case ReactorPiece.Converter: converter += d.ReactorRating; turners++; break;
                 case ReactorPiece.Exchanger: exchanger += d.ReactorRating; break;
                 case ReactorPiece.Tap when TapsDrive(c, i) >= 0: tap += d.ReactorRating; break;
+                case ReactorPiece.Governor when s.Governor < 0: s.Governor = (short)i; break;
+                case ReactorPiece.Surge when s.SurgeRing < 0: s.SurgeRing = (short)i; break;
+                case ReactorPiece.Sleeve: sleeve += d.ReactorRating; s.Sleeves++; break;
+                case ReactorPiece.CapTap: s.CapTap += d.ReactorRating; break;
+                case ReactorPiece.StartCell: s.Cells++; break;
+                case ReactorPiece.HeatSink: s.Sink += d.ReactorRating; break;
+                case ReactorPiece.Buffer: s.BufferCap += BufferSeconds; break;
+                case ReactorPiece.Armour: s.Armours++; break;
             }
         }
+        s.Make += s.Make > 0 ? sleeve : 0; // (a Confinement Sleeve drives its cores harder: more heat, with a core to drive)
         s.Turn = MathF.Min(turbine, alternator) + converter;
         s.OnLoop = exchanger > 0;
         s.Carry = s.OnLoop ? exchanger : BareShare * s.Make;
         s.Spool = turbine > 0 ? TurbineSpool : ConverterSpool;
         s.Why = (byte)(over ? 5 : injectors == 0 ? 1 : cores == 0 ? 2 : open ? 3 : turners == 0 || s.Turn <= 0 ? 4 : 0);
-        s.Rated = s.Why != 0 ? 0 : MathF.Min(s.Make, MathF.Min(s.Turn, s.Carry));
+        s.Rated = s.Why != 0 ? 0 : MathF.Min(s.Make, MathF.Min(s.Turn, s.Carry)) * MathF.Max(0, 1 - SleeveDraw * s.Sleeves);
         l = new Local { Exchanger = exchanger, Tap = tap, Injector = injectors > 0, Core = cores > 0, Open = open, Over = over };
         return s;
     }
 
-    /// <summary>One power step (server, in ConstructPlant.Step): each stack follows what the circuit still wants, burns for it, and heats the loop.</summary>
+    /// <summary>
+    /// One power step (server, in ConstructPlant.Step): each plant follows what the circuit still wants (and its Capacitor Taps' banks),
+    /// at its Governor's and Surge Ring's share, burns for it (or runs on its Core Fuel Buffers with the fuel cut), and heats the loop.
+    /// </summary>
     public static void Step(Construct c, ref float need, ref float rated, float dt)
     {
         for (var k = 0; k < c.StackCount; k++)
@@ -322,11 +369,22 @@ public static class ConstructReactor
             ref var s = ref c.Stacks[k];
             if (s.Head != k)
                 continue; // (a stack steam pipes join to another: its plant's head runs it)
-            var kw = s.Rated * 1000f;
-            rated += kw;
             StepDamage(c, k, dt);
-            var on = kw > 0 && s.Fed && c.FuelLeft > 0 && s.State != ReactorState.Scrammed && !s.BurstDue;
-            var want = on ? Math.Clamp(need / kw, 0, 1) : 0f;
+            var fuelOk = s.Fed && c.FuelLeft > 0;
+            if (fuelOk)
+                s.Buffer = MathF.Min(s.BufferCap, s.Buffer + dt); // (its buffers fill again while it is fed)
+            var buffered = !fuelOk && s.Level > 0 && s.Buffer > 0; // (a lit plant runs on its buffers; a cold one never lights on them)
+            if (buffered)
+                s.Buffer = MathF.Max(0, s.Buffer - dt);
+            var (gOut, gBurn) = GovernorOf(c, s.Governor);
+            var (uOut, uBurn) = SurgeStep(c, ref s, dt);
+            var share = gOut * uOut;
+            var kw = s.Rated * 1000f * share;
+            rated += kw;
+            var on = kw > 0 && (fuelOk || buffered) && s.State != ReactorState.Scrammed && !s.BurstDue;
+            // A Capacitor Tap: the banks' room this step, up to its rating, is asked of the plant as the circuit's need is.
+            var tapKw = on && s.CapTap > 0 && c.CapCapacity > c.Cap ? MathF.Min(s.CapTap * 1000f, (c.CapCapacity - c.Cap) / dt) : 0f;
+            var want = on ? Math.Clamp((MathF.Max(0, need) + tapKw) / kw, 0, 1) : 0f;
             if (s.OnLoop)
                 want = ConstructShipHeat.PlantWant(c, kw, want, dt);
             var rate = dt / s.Spool;
@@ -334,18 +392,111 @@ public static class ConstructReactor
             if (s.TapDrawn)
             {
                 s.TapDrawn = false; // (the heat a drive drew through a Hot Tap is burnt for as power is: the tap saves the drive more than it costs)
-                if (s.Fed && c.FuelLeft > 0 && s.State != ReactorState.Scrammed && !s.BurstDue)
+                if (fuelOk && s.State != ReactorState.Scrammed && !s.BurstDue)
                     c.UseFuel(FuelPerMw * s.Tapped * dt); // (not `on`: a plant whose taps take all it makes gives no power but still heats)
             }
             if (s.Level <= 0)
                 continue;
             var output = s.Level * kw;
-            c.PlantOut += output;
-            need -= output;
-            c.UseFuel(FuelPerMw * output / 1000f * dt);
+            var toCap = Math.Clamp(output - MathF.Max(0, need - (c.ChargeCapacity - c.Charge) / dt), 0, tapKw); // (the banks before the batteries' recharge: the circuit's draw first)
+            if (toCap > 0)
+                c.Cap = MathF.Min(c.CapCapacity, c.Cap + toCap * dt); // (kW for a step: kJ)
+            c.PlantOut += output - toCap;
+            need -= output - toCap;
+            if (fuelOk)
+                c.UseFuel(FuelPerMw * output / 1000f / share * gBurn * uBurn * dt); // (its burn for the output it would give at 100%, at the dial's and the surge's burn)
             if (s.OnLoop)
                 ConstructShipHeat.PlantMade(c, output, dt);
         }
+    }
+
+    // The run add-ons' figures (brief D, 2026-12-03; first figures, as the page's). A Governor's dial runs from Economy (-100%) to Power
+    // (+100%), as a Mixture Controller's; a Surge Ring as a Reheat Ring.
+
+    /// <summary>A Governor at Economy gives this share less, at Power this share more; its burn moves by GovernorBurn either way.</summary>
+    public const float GovernorEconomy = 0.2f, GovernorPower = 0.1f, GovernorBurn = 0.3f;
+
+    /// <summary>A Surge Ring: its share more, its burn's multiple, how long it boosts, how long it takes to recover, and its share while it does.</summary>
+    public const float SurgeBoost = 0.25f, SurgeBurn = 2f, SurgeSeconds = 20f, SurgeRecover = 40f, SurgeSulk = 0.9f;
+
+    /// <summary>A Confinement Sleeve's draw: this share of what its plant gives, for each one.</summary>
+    public const float SleeveDraw = 0.05f;
+
+    /// <summary>Seconds of its rating a Heat Sink holds in the loop's store.</summary>
+    public const float HeatSinkSeconds = 90f;
+
+    /// <summary>Seconds a Core Fuel Buffer keeps a lit plant running with its fuel cut.</summary>
+    public const float BufferSeconds = 15f;
+
+    /// <summary>Flat damage a Core Armour band takes off every hit on its plant's cores (as an engine's Armour Collar).</summary>
+    public const float CoreArmourEach = 15f;
+
+    /// <summary>A cold start's charge from the ship's batteries, kJ for each MW its cores make; a Start Cell's recharge (s).</summary>
+    public const float ColdStartKjPerMw = 200f, StartCellRecharge = 300f;
+
+    /// <summary>A Governor's (output, burn) shares: its wire's value when wired, else its dial (-1 Economy .. 1 Power); (1, 1) with none.</summary>
+    public static (float Out, float Burn) GovernorOf(Construct c, int part)
+    {
+        if (part < 0 || part >= c.PartCount || !c.Parts[part].Working)
+            return (1, 1);
+        ref var g = ref c.Parts[part];
+        var x = Math.Clamp(g.InCount > 0 ? g.In : ConstructConfig.Get(g, g.D, CfgKey.Strength, 0) / 100f, -1, 1);
+        return (1 + (x < 0 ? GovernorEconomy : GovernorPower) * x, 1 + GovernorBurn * x);
+    }
+
+    /// <summary>
+    /// A Surge Ring's step (server): while its wire is on and the plant is lit it boosts, for up to <see cref="SurgeSeconds"/>; spent, it
+    /// holds the plant to <see cref="SurgeSulk"/> until it has all recovered over <see cref="SurgeRecover"/>; off, what it used comes back
+    /// at that pace. Its (output, burn) shares this step.
+    /// </summary>
+    private static (float Out, float Burn) SurgeStep(Construct c, ref CStack s, float dt)
+    {
+        s.SurgeOn = false;
+        if (s.SurgeRing < 0 && s.SurgeUsed <= 0)
+            return (1, 1);
+        var on = s.SurgeRing >= 0 && s.SurgeRing < c.PartCount && c.Parts[s.SurgeRing] is { Working: true, InCount: > 0, In: >= 0.5f } && s.Level > 0 && !s.SurgeSpent;
+        if (on)
+        {
+            s.SurgeOn = true;
+            s.SurgeUsed += dt;
+            if (s.SurgeUsed >= SurgeSeconds)
+                s.SurgeSpent = true;
+            return (1 + SurgeBoost, SurgeBurn);
+        }
+        s.SurgeUsed = MathF.Max(0, s.SurgeUsed - dt * SurgeSeconds / SurgeRecover);
+        if (s.SurgeUsed <= 0)
+            s.SurgeSpent = false;
+        return s.SurgeSpent ? (SurgeSulk, 1) : (1, 1);
+    }
+
+    /// <summary>Flat damage a plant's Core Armour bands take off a hit on part <paramref name="part"/> (0 unless it is a Core Segment in a stack with them).</summary>
+    public static float CoreArmour(Construct c, int part)
+    {
+        if (c.StackOf == null || c.Parts[part].D.ReactorKind != ReactorPiece.Core || StackOfPart(c, part) is not (var k and >= 0) || k >= c.StackCount)
+            return 0;
+        return c.Stacks[c.Stacks[k].Head].Armours * CoreArmourEach;
+    }
+
+    public static readonly string[] SensorPorts = ["level", "heat", "health", "state"]; // (a Reactor Sensor Ring's data outputs, by index: add at the end)
+
+    /// <summary>
+    /// A Reactor Sensor Ring's output <paramref name="port"/> (<see cref="SensorPorts"/>), read by the logic tick (server): its plant's level
+    /// (% of what it could give), the ship's heat store (%), its worst core's health (%) and its state (0 runs, 1 scrammed, 2 critical),
+    /// each a whole number so a wire's value changes only as the plant does. 0 in no stack.
+    /// </summary>
+    public static float SensorPort(Construct c, int part, int port)
+    {
+        if (StackOfPart(c, part) is not (var k and >= 0) || k >= c.StackCount)
+            return 0;
+        ref var s = ref c.Stacks[c.Stacks[k].Head];
+        return port switch
+        {
+            0 => MathF.Round(s.Level * 100),
+            1 => MathF.Round(ConstructShipHeat.Fill(c) * 100),
+            2 => MathF.Round(s.Health * 100),
+            3 => (float)s.State,
+            _ => 0,
+        };
     }
 
     // The damage rule (Sean, 2026-12-02: "a combination of scramming and relighting the reactor, and if it's damaged sufficiently, it
@@ -415,6 +566,7 @@ public static class ConstructReactor
             return;
         Read(c, k, out var health, out var valve, out var force);
         s.Health = health;
+        s.CellWait = MathF.Max(0, s.CellWait - dt);
         var lit = s.Level > 0;
         switch (s.State)
         {
@@ -438,7 +590,7 @@ public static class ConstructReactor
             case ReactorState.Scrammed:
                 if (health >= ScramBelow || force)
                     s.Timer = MathF.Max(0, s.Timer - dt);
-                if (s.Timer <= 0)
+                if (s.Timer <= 0 && Starts(c, ref s))
                 {
                     s.State = ReactorState.Run; // (relit: it spools up from nothing as the load asks)
                     c.ReactorNews = true;
@@ -472,9 +624,36 @@ public static class ConstructReactor
     {
         ref var s = ref c.Stacks[k];
         s.State = ReactorState.Scrammed;
+        s.Cold = !valve;
         s.Timer = valve ? RelightValve : ColdStart;
         s.Level = 0;
         c.ReactorNews = true;
+    }
+
+    /// <summary>
+    /// A relight's start: a warm one (a Scram Valve's) needs nothing; a cold one (no valve, or after a burst) takes
+    /// <see cref="ColdStartKjPerMw"/> of its cores' MW from the ship's batteries, or a ready Start Cell's charge. False: it waits for charge.
+    /// </summary>
+    private static bool Starts(Construct c, ref CStack s)
+    {
+        if (!s.Cold)
+            return true;
+        if (s.Cells > 0 && s.CellWait <= 0)
+            s.CellWait = StartCellRecharge; // (the cell lights it, and recharges)
+        else if (c.Electrical) // (a body with no circuit keeps no charge to ask)
+        {
+            var kj = ColdStartKjPerMw * s.Make;
+            if (c.Charge < kj)
+            {
+                if (!s.NoCharge)
+                    c.ReactorNews = true;
+                s.NoCharge = true;
+                return false;
+            }
+            c.UseCharge(kj);
+        }
+        (s.Cold, s.NoCharge) = (false, false);
+        return true;
     }
 
     /// <summary>Server (ConstructWorld.DamagePart): a Core Segment was destroyed. Lit, its stack bursts at once (on the next power step).</summary>
@@ -497,7 +676,7 @@ public static class ConstructReactor
         for (var k = 0; k < c.StackCount; k++)
         {
             ref var s = ref c.Stacks[k];
-            var said = (byte)((byte)s.State | (s.BurstDue ? 8 : 0));
+            var said = (byte)((byte)s.State | (s.BurstDue ? 8 : 0) | (s.NoCharge ? 16 : 0));
             if (s.BurstDue)
             {
                 Burst(world, c, k);
@@ -508,6 +687,7 @@ public static class ConstructReactor
             Say(c, k, said);
             world.Events.Add(s.State switch
             {
+                ReactorState.Scrammed when s.NoCharge => $"construct {c.Id}: reactor stack {k + 1} waits for charge to start cold",
                 ReactorState.Scrammed => $"construct {c.Id}: reactor stack {k + 1} scrams (relights in {s.Timer:0} s)",
                 ReactorState.Critical => $"construct {c.Id}: reactor stack {k + 1} is CRITICAL (bursts in {s.Timer:0} s)",
                 _ => $"construct {c.Id}: reactor stack {k + 1} may light again",
@@ -532,6 +712,7 @@ public static class ConstructReactor
         s.Level = 0;
         s.State = ReactorState.Scrammed;
         s.Timer = ColdStart;
+        s.Cold = true;
         Say(c, k, (byte)ReactorState.Scrammed);
         float mw = 0;
         var at = Vector3.Zero;
@@ -548,7 +729,7 @@ public static class ConstructReactor
         if (cores == 0)
             return;
         at /= cores;
-        world.ReactorBurst(c, at, mw * BurstLitresPerMw);
+        world.ReactorBurst(c, at, mw * BurstLitresPerMw * (s.Armours > 0 ? 0.5f : 1f)); // (Core Armour halves the blast)
         world.Events.Add($"construct {c.Id}: reactor stack {k + 1} BURSTS ({mw:0.#} MW)");
         // It breaks the stack: every piece disabled where it stands (no part leaves, so no index moves).
         Span<ushort> pieces = stackalloc ushort[MaxPieces * Construct.MaxStacks];
@@ -567,6 +748,7 @@ public static class ConstructReactor
     /// <summary>A stack's state line: scrammed or critical with its timer, or null when it runs.</summary>
     public static string? StateLine(in CStack s, bool forced) => s.State switch
     {
+        ReactorState.Scrammed when s.NoCharge => $"SCRAMMED: a cold start needs {ColdStartKjPerMw * s.Make:0} kJ of charge - charge the batteries or fit a Start Cell",
         ReactorState.Scrammed when s.Timer > 0 => $"SCRAMMED: relights in {MathF.Ceiling(s.Timer):0} s once its cores are over {ScramBelow * 100:0}%{(forced ? " (forced)" : "")}",
         ReactorState.Scrammed => $"SCRAMMED: mend its cores over {ScramBelow * 100:0}% to relight, or force it at a Control Collar",
         ReactorState.Critical => $"CRITICAL: bursts in {MathF.Ceiling(s.Timer):0} s - cut its fuel, take the Force off or fit a Scram Valve",
@@ -578,7 +760,7 @@ public static class ConstructReactor
     {
         var h = 0;
         for (var k = 0; k < c.StackCount; k++)
-            h = h * 31 + (int)c.Stacks[k].State * 257 + (int)MathF.Ceiling(c.Stacks[k].Timer);
+            h = h * 31 + (int)c.Stacks[k].State * 257 + (int)MathF.Ceiling(c.Stacks[k].Timer) + (c.Stacks[k].NoCharge ? 100_003 : 0);
         return h;
     }
 
@@ -679,7 +861,7 @@ public static class ConstructReactor
     /// <summary>What a piece's look line reads, for its cache key.</summary>
     public static long LookKey(Construct c, int part) =>
         StackOfPart(c, part) is var k and >= 0 && c.Stacks[k].Head is var h ? (long)(c.Stacks[h].Rated * 10) * 31 + c.Stacks[h].Why * 7 + (c.Stacks[h].Fed ? 1 : 0) + (long)(c.PlantShow * 100) * 1009
-            + ((long)c.Stacks[h].State * 1000 + (long)MathF.Ceiling(c.Stacks[h].Timer)) * 1_000_003 + (long)(HealthOf(c, k) * 100) * 7_919 + PlantOf(c, k) * 100_003L : 0;
+            + ((long)c.Stacks[h].State * 1000 + (long)MathF.Ceiling(c.Stacks[h].Timer) + (c.Stacks[h].NoCharge ? 500 : 0)) * 1_000_003 + (long)(HealthOf(c, k) * 100) * 7_919 + PlantOf(c, k) * 100_003L : 0;
 
     private static float HealthOf(Construct c, int k)
     {
