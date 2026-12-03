@@ -1471,6 +1471,8 @@ public sealed partial class Ui
                     Checkbox("Cladding from the hull##sdpch" + pid, B(p, "cladHull", true), v => Cmd(C("setPiece", ("id", pid), ("cladHull", v))));
             }
             if (glazed)
+                Checkbox("Wrap round the hull's bends##sdpwr" + pid, B(p, "wrap", false), v => Cmd(C("setPiece", ("id", pid), ("wrap", v))));
+            if (glazed)
                 Checkbox("Line the inner reveal (wall panel)##sdprv" + pid, B(p, "revealClad", false), v => Cmd(C("setPiece", ("id", pid), ("revealClad", v))));
             CutControls(p, kv => Cmd(C("setPiece", [("id", pid), .. kv])), "piece", glazed);
             if (Str(p, "kind") == ShipDesigner.DesignSeats.Kind)

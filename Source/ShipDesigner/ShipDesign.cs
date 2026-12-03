@@ -408,6 +408,7 @@ public sealed class Piece
     public bool Double = true; // a window's: double glazed (an outer and an inner pane, a reveal between)
     public double GlassW = DesignWindowPieces.DefW, GlassH = DesignWindowPieces.DefH; // a window's opening, metres (DesignWindowPieces, Karl 2026-11-29)
     public string Shape = "Rect"; // a window's outline (WindowShapes)
+    public bool Wrap; // a window's: wrapped round its skin's bends, following its curve (DesignWindowWrap, Sean 2026-12-03)
     public List<double> Pts = [], Bends = []; // a Custom window's corners (X, Z as shares of its half height and width) and its edges' bends (DesignWindowCorners, Sean 2026-12-02)
     public int Feed; // an ammo socket's gun (a piece id; 0: the nearest weapon)
     // Hangar pieces' own (DesignHangar, Karl 2026-11-26): a bay's door size and type; a lift's or ramp deck's size and travel; a fitting's bay and spot in it.

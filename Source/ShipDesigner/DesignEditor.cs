@@ -685,6 +685,7 @@ public sealed class DesignEditor
                 if (o["hole"] is not null) p.Hole = Math.Clamp(Snap(D(o, "hole"), 0.05), 0.5, 2.5);
                 if (o["depth"] is not null) p.Depth = Math.Clamp(Snap(D(o, "depth"), 0.01), 0.05, 1);
                 if (o["double"] is not null) p.Double = (bool)o["double"]!;
+                if (o["wrap"] is not null) p.Wrap = DesignWindowPieces.Is(p) && (bool)o["wrap"]!;
                 if (DesignReactors.Set(p, o) is { Length: > 0 } xerr)
                     return xerr;
                 if ((string?)o["module"] is { } module && !DesignReactors.Is(p.Kind))

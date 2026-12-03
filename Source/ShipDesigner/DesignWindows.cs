@@ -52,11 +52,13 @@ public static partial class DesignScene
                 continue;
             if (groups.Any(g => g.Any(m => m.P == p)))
                 continue;
-            var sets = new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
+            // (wrapped round its skin's bends: a doorway's form in the wall behind each near-flat patch of it, DesignWindowWrap.cs)
+            var sets = p.Wrap ? [.. WrapOpenings(h, p).Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             if (p.Mirror)
             {
                 var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-                sets.Add(Mirrored(sets[0], cx));
+                for (int k = 0, m = sets.Count; k < m; k++)
+                    sets.Add(Mirrored(sets[k], cx));
             }
             if (p.Pair && h.Copies == 2)
                 for (int k = 0, m = sets.Count; k < m; k++)
@@ -191,6 +193,24 @@ public static partial class DesignScene
         var across = kind.Footprint is not null ? p.Hole : 1;
         var (gx, gz) = DesignWindowPieces.Extent(p); // (the box round its glass as shaped: a Round one's circle, not its width and height)
         var (skin, inward) = PieceGlass(h, p, kind);
+        if (p.Wrap)
+        {
+            // Wrapped round its skin's bends (Sean, 2026-12-03: DesignWindowWrap.cs): unrolled over the skin from its middle, and opened
+            // into the rooms behind it patch by patch.
+            if (WrapMapOf(h, p) is not { } map)
+                return false;
+            var patches = WrapOpenings(h, p);
+            var wl = new WindowLay
+            {
+                Hull = h, W = w, S = p.Size * across, Ray = w.Y, Wrap = map,
+                Recess = p.Recess, Depth = Math.Max(0.05, p.Depth), Proud = 0.12 * p.Size, Double = p.Double, Boxy = p.Shape == "Rect", RevealClad = p.RevealClad,
+                Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size),
+                U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
+                Patches = [.. patches.Select(o => (o.C, o.U0, o.U1, o.V0, o.V1, o.N, PieceWindow(d, o.C, o.In, true)))],
+            };
+            wl.Opens = wl.Patches.Select(q => q.Opens).FirstOrDefault(q => q.Q is not null && q.Room is { ToHull: true }, wl.Patches.Select(q => q.Opens).FirstOrDefault(q => q.Q is not null));
+            return LayWindow(d, wl, m);
+        }
         var lay = new WindowLay
         {
             Hull = h, W = w, S = p.Size * across, Ray = PieceRay(d, h, p, kind).Out, // (straight out of the room's wall, so the glass sits square in the wall's opening)
@@ -224,6 +244,8 @@ public static partial class DesignScene
         public (double[]? Q, double T, Room? Room) Opens;
         public List<double[]> Inner = [], Corners = []; // (its well's inner end and (a merged one) its glass's box at the skin: -x -z, +x -z, +x +z, -x +z)
         public Func<double, double, bool>? Mine; // (null: all of it)
+        public WrapMap? Wrap; // (wrapped round its skin's bends: DesignWindowWrap.cs; its Ray and Laid's distances then unused)
+        public List<(List<double[]> C, double U0, double U1, double V0, double V1, double[] N, (double[]? Q, double T, Room? Room) Opens)>? Patches; // (a wrapped one's patches, metres in its flat place)
         public bool Owns(double u, double v) => Mine is null || Mine(u, v);
     }
 
@@ -302,7 +324,8 @@ public static partial class DesignScene
         double S = l.S;
         var rim = l.Rim;
         var outer = l.Outer;
-        double Skin(double lu, double lv) => LaySkin(h, l, lu, lv);
+        var wrap = l.Wrap;
+        double Skin(double lu, double lv) => wrap is not null ? 0 : LaySkin(h, l, lu, lv);
         // The glass as rings from its middle out to its rim (ring 0 the middle), each point laid on the skin.
         var rings = Math.Clamp((int)Math.Ceiling(l.Ext / 0.1) + 1, 2, 30);
         double Lu(int j, int k) => rim[k].U * j / (rings - 1);
@@ -331,11 +354,34 @@ public static partial class DesignScene
         var grid = laid.Grid;
         (double, double, double) At(double lu, double lv, double t)
         {
+            if (wrap is not null)
+            {
+                // (on the skin unrolled from its middle, t out along the skin's own normal there)
+                var (sp, sn) = wrap.At(lu * S, lv * S);
+                var o = t - l.Recess;
+                return (sp[0] + sn[0] * o, sp[1] + sn[1] * o, sp[2] + sn[2] * o);
+            }
             var v = new double[3];
             for (var k = 0; k < 3; k++)
                 v[k] = w.O[k] + w.X[k] * lu * S + w.Z[k] * lv * S + ray[k] * t - w.Y[k] * l.Recess;
             return (v[0], v[1], v[2]);
         }
+        // A wrapped window's patch over a point of its flat place (frame units): the one whose box holds it, else the nearest.
+        int PatchAt(double lu, double lv)
+        {
+            var ps = l.Patches!;
+            double mu = lu * S, mv = lv * S, bestD = double.MaxValue;
+            var best = 0;
+            for (var i = 0; i < ps.Count; i++)
+            {
+                var dd = Math.Max(Math.Max(ps[i].U0 - mu, mu - ps[i].U1), Math.Max(ps[i].V0 - mv, mv - ps[i].V1));
+                if (dd < bestD)
+                    (bestD, best) = (dd, i);
+            }
+            return best;
+        }
+        // Closed at its well's inner end there: no room behind (a wrapped one: none behind that patch).
+        bool Shut(double lu, double lv) => l.Patches is { Count: > 0 } pp ? pp[PatchAt(lu, lv)].Opens.Q is null : l.Opens.Q is null;
         (double, double, double) G(int j, int k, double back) => At(Lu(j, k), Lv(j, k), grid[j * rim.Count + k] - back);
         bool Seg(int k, int k1) => l.Owns((rim[k].U + rim[k1].U) / 2, (rim[k].V + rim[k1].V) / 2);
         var glass = DesignMesh.Hex(PieceKinds.Glow);
@@ -371,16 +417,18 @@ public static partial class DesignScene
         }
         // No room behind it: a plate closes the reveal's inner end, so the glass is seen against it, not as a black well onto the hull's
         // unlit insides (Karl's game shot, 2026-11-30: no glass to be seen, only a dark hole).
-        if (l.Opens.Q is null)
+        if (l.Opens.Q is null || l.Patches is { Count: > 0 })
         {
             var plate = DesignMesh.Hex(DesignRecess.RevealColour(null));
             for (var k = 0; k < rim.Count; k++)
             {
                 var k1 = (k + 1) % rim.Count;
-                if (l.Owns((rim[k].U + rim[k1].U) / (3 * (rings - 1)), (rim[k].V + rim[k1].V) / (3 * (rings - 1))))
+                double cu = (rim[k].U + rim[k1].U) / (3 * (rings - 1)), cv = (rim[k].V + rim[k1].V) / (3 * (rings - 1));
+                if (l.Owns(cu, cv) && Shut(cu, cv))
                     m.Tri(G(0, 0, well), G(1, k, well), G(1, k1, well), plate, false);
                 for (var j = 1; j < rings - 1; j++)
-                    if (l.Owns((rim[k].U + rim[k1].U) * (j + 0.5) / (2 * (rings - 1)), (rim[k].V + rim[k1].V) * (j + 0.5) / (2 * (rings - 1))))
+                    if (l.Owns((rim[k].U + rim[k1].U) * (j + 0.5) / (2 * (rings - 1)), (rim[k].V + rim[k1].V) * (j + 0.5) / (2 * (rings - 1)))
+                        && Shut((rim[k].U + rim[k1].U) * (j + 0.5) / (2 * (rings - 1)), (rim[k].V + rim[k1].V) * (j + 0.5) / (2 * (rings - 1))))
                         m.Quad(G(j, k, well), G(j + 1, k, well), G(j + 1, k1, well), G(j, k1, well), plate, false);
             }
         }
@@ -423,7 +471,40 @@ public static partial class DesignScene
                 m.Quad(At(rim[k].U, rim[k].V, rimT[k] - well), At(o0.Item1, o0.Item2, rimT[k] - well), At(o1.Item1, o1.Item2, rimT[k1] - well), At(rim[k1].U, rim[k1].V, rimT[k1] - well), col, false);
             }
         }
-        if (opens is { Q: { } q, Room.ToHull: false } pw)
+        if (l.Patches is { Count: > 0 } wps)
+        {
+            // Wrapped: each rim segment lined in to the opening of the patch it lies over (each patch's corners carried in along its normal
+            // to its well's inner end, then onto its wall as a flat window's are).
+            var walls = new double[wps.Count][][];
+            for (var i = 0; i < wps.Count; i++)
+            {
+                if (wps[i].Opens is not { Q: { } pq, Room.ToHull: false })
+                    continue;
+                var inner = wps[i].C.Select(c => new[] { c[0] - wps[i].N[0] * well, c[1] - wps[i].N[1] * well, c[2] - wps[i].N[2] * well }).ToList();
+                walls[i] = OpeningCorners(d, pq, inner);
+            }
+            for (var k = 0; k < rim.Count; k++)
+            {
+                var k1 = (k + 1) % rim.Count;
+                if (!Seg(k, k1))
+                    continue;
+                var i = PatchAt((rim[k].U + rim[k1].U) / 2, (rim[k].V + rim[k1].V) / 2);
+                if (walls[i] is not { } wall)
+                    continue;
+                var pt = wps[i];
+                (double, double, double) OnPatch(double u, double v)
+                {
+                    double a = Math.Clamp((u * S - pt.U0) / Math.Max(1e-6, pt.U1 - pt.U0), 0, 1), b = Math.Clamp((v * S - pt.V0) / Math.Max(1e-6, pt.V1 - pt.V0), 0, 1);
+                    var o = new double[3];
+                    for (var c = 0; c < 3; c++)
+                        o[c] = (1 - b) * ((1 - a) * wall[0][c] + a * wall[1][c]) + b * ((1 - a) * wall[3][c] + a * wall[2][c]);
+                    return (o[0], o[1], o[2]);
+                }
+                var col = DesignMesh.Hex(l.RevealClad ? DesignRecess.RevealColour(pt.Opens.Room) : PieceKinds.Gun);
+                m.Quad(At(rim[k].U, rim[k].V, rimT[k] - well), At(rim[k1].U, rim[k1].V, rimT[k1] - well), OnPatch(rim[k1].U, rim[k1].V), OnPatch(rim[k].U, rim[k].V), col, false);
+            }
+        }
+        else if (opens is { Q: { } q, Room.ToHull: false } pw)
         {
             var wall = OpeningCorners(d, q, l.Inner);
             (double, double, double) OnWall(double u, double v)

@@ -245,6 +245,18 @@ public static partial class DesignScene
                     }
                     continue;
                 }
+                if (p.Wrap)
+                {
+                    // Wrapped round its skin's bends (DesignWindowWrap.cs): one cut a near-flat patch, each within its band.
+                    foreach (var (pw, ppoly, pband) in WrapCuts(h, p))
+                    {
+                        holeBand[holes.Count] = pband;
+                        AddCut(pw, ppoly.Max(q => Math.Abs(q.U)), ppoly.Max(q => Math.Abs(q.V)), false, cut, ppoly);
+                        if (p.Mirror)
+                            holeBand[holes.Count - 1] = pband;
+                    }
+                    continue;
+                }
                 var (cw, chx, chz, cpoly) = PieceCut(d, h, p, pk, w, hs);
                 AddCut(cw, chx, chz, false, cut, cpoly);
             }
@@ -2150,7 +2162,7 @@ public static partial class DesignScene
               .Append(",\"cut\":").Append(kind.Footprint is not null ? "true" : "false")
               .Append(",\"gapAuto\":").Append(ShipDesign.S(AutoGap(d, h, kind.Opening is null ? 0 : 0.15 * p.Size * p.Hole + p.Clad)))
               .Append(",\"onPair\":").Append(h.Copies == 2 ? "true" : "false").Append(",\"turn\":").Append(ShipDesign.S(p.Turn))
-              .Append(",\"glassW\":").Append(ShipDesign.S(p.GlassW)).Append(",\"glassH\":").Append(ShipDesign.S(p.GlassH)).Append(",\"shape\":").Append(Q(p.Shape))
+              .Append(",\"glassW\":").Append(ShipDesign.S(p.GlassW)).Append(",\"glassH\":").Append(ShipDesign.S(p.GlassH)).Append(",\"shape\":").Append(Q(p.Shape)).Append(",\"wrap\":").Append(p.Wrap ? "true" : "false")
               .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignSwitchPieces.SceneJson(d, p)).Append(DesignArmour.SceneJson(p)).Append(DesignCatalogue.SceneJson(p)).Append(DesignRealParts.SceneJson(p)).Append(DesignEngines.SceneJson(p))
               .Append(",\"room\":").Append(p.Room).Append(",\"socket\":").Append(kind.Socket is null ? "null" : Q(kind.Socket)).Append(",\"ok\":").Append(c.PieceOk.GetValueOrDefault(p.Id, true) ? "true" : "false")
               .Append(",\"at\":[").Append(ShipDesign.S(w.O[0])).Append(',').Append(ShipDesign.S(w.O[1])).Append(',').Append(ShipDesign.S(w.O[2])).Append("],\"mesh\":");
