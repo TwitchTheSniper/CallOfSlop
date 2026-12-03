@@ -963,8 +963,8 @@ public sealed class ShipWorksParts : IPartGenerator
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
         Solid(p, -hw, -hw, -Plate, hw, hw, 0, Steel, "painted plating");
         // The face (socket look kit, brief S1): a plate standing 5 mm proud of the hull it is let into, with a bevelled edge (a step at
-        // 3.5 mm) and a 1 cm dark seam round it at 2 mm, so it reads as an armoured insert and never shares the skin's plane.
-        const double seam = 0.01, bevel = 0.015, deep = 0.016;
+        // 3.5 mm) and a 14 mm dark seam round it at 2 mm, so it reads as an armoured insert and never shares the skin's plane.
+        const double seam = 0.014, bevel = 0.015, deep = 0.016;
         Look(p, -hw, -hw, 0.002 - deep, hw, -hw + seam, 0.002, SocketLook.Flange, SocketLook.FlangeFinish);
         Look(p, -hw, hw - seam, 0.002 - deep, hw, hw, 0.002, SocketLook.Flange, SocketLook.FlangeFinish);
         Look(p, -hw, -hw + seam, 0.002 - deep, -hw + seam, hw - seam, 0.002, SocketLook.Flange, SocketLook.FlangeFinish);

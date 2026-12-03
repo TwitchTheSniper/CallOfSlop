@@ -82,7 +82,8 @@ public static class SocketLook
     /// <summary>The hazard line as a ring round (cu, cv), its middle at radius <paramref name="r"/>, the face being +y (a round plate's).</summary>
     public static void LineRing(Part p, Face f, double cu, double cv, double r, int segments)
     {
-        double ro = r + Line * 0.5, ri = r - Line * 0.5;
+        var w = Math.Max(Line, (r + Line * 0.5) * 0.021); // (2 cm, a little wider on a ring over 2.5 m across: a tube's inner share is at most 0.98)
+        double ro = r + w * 0.5, ri = r - w * 0.5;
         p.Add(f.Box(cu - ro, cv - ro, LineTop - Deep, cu + ro, cv + ro, LineTop, Hazard,
             Kw(("shape", "tube"), ("segments", segments), ("inner", Py.Round(ri / ro, 4)), ("front", f.Front), ("finish", HazardFinish))));
     }

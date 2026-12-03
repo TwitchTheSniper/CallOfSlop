@@ -86,6 +86,14 @@ key, not new code.
 - A socket may be **keyed** (a setting): one turn only, marked by a notched corner on the plate and the plug. Engine sockets
   come keyed, so a nozzle can only face aft.
 - **Bolts** are detail boxes: the look that says "standard socket", the same on every faction's ship.
+- **The socket look kit** (`Source/PartKit/SocketLook.cs`, socket visuals brief S1, Sean 2026-12-02/03) is one look every socket
+  generator calls: Module Sockets square, round and sized, Hull Mounts and Turret Rings. A dark flange metal; one hazard yellow, only
+  as a thin 2 cm line round the face and four index ticks across it; round 8-sided bolts sized by the socket's span; size pips at the
+  keyed (-x -z) corner (one per size class on a mount or ring; on a module socket one per whole metre, W along the -z edge, L along
+  the -x edge when it differs, a longer bar for each five; none under 1 m); and one status lamp at the +x end, -z side, by the side
+  controls. A module socket's lamp is an unlit lens that `ConstructRender.Sockets` lights by state, within `SocketRange`, beside the
+  lock knob (`ModuleSockets.LampAt`): off empty, amber fitted and free, green locked, red with something in its room. It is drawn
+  there, not as a lit part box, so the plate stays in the static batch. A mount's and a ring's lamp is a plain amber glow.
 
 ### 2.2 Kinds
 
@@ -205,7 +213,7 @@ room above, keyed, Hide connector), the same pass-through ports at the square ta
 from the middle, and the same names for the back and top sockets, kept only where the cell lies inside the disc. A round plate takes
 only a round plug of its diameter (`ModuleSockets.Matches`, `SizeRefusal`: "sizes and shapes match exactly"), at any turn unless
 keyed; a round module's blueprint block says `"round": true`, and faction choice fits only round designs to round sockets
-(`ModuleSlot.Round`, `ModuleCandidate.Round`). Look: a dark base flange, the hazard ring with four index ticks and a bolt circle,
+(`ModuleSlot.Round`, `ModuleCandidate.Round`). Look: a dark base flange, the socket kit's hazard line with four index ticks, size pips and lamp, and a bolt circle,
 a seal gasket and centre boss under the plug, the keying notch on the -x -z side; the plug a disc with a bolted ledge carrying the
 four lifting lugs outside its top, so a part as wide as the top stands between them; the stand a plate on a pedestal with four ribs.
 Collision is three hidden boxes per disc (a square and a cross inside the circle). Rating, room and the flush, Well or Opening cut still go
