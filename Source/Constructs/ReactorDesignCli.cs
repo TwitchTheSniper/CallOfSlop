@@ -104,6 +104,9 @@ public static class ReactorDesignCli
             ("four L stacks with wings", new ReactorDesign { Name = "Bad", Bore = 'L', Stacks = [.. Enumerable.Range(0, 4).Select(_ => new ReactorStackDesign { Pieces = [.. plain], Wings = 2 })] },
                 (d, r) => r.Refused != null, "refused: no deck holds it"),
             ("a piece taken out under a pipe", Cut(), (d, r) => d.Pipes.Count == 0, "the pipe goes with it"),
+            ("two stacks, one with a radiator", new ReactorDesign { Name = "Bad", Bore = 'S', Stacks = [new() { Pieces = [.. plain], Wings = 1 }, new() { Pieces = [.. plain] }] },
+                (d, r) => r.Refused == null && r.Wings == 1, "builds: the fin clear of the next stack"),
+            ("the exchanger taken off a pod", Pod(), (d, r) => d.Stacks[0].Wings == 0 && r.Refused == null, "its radiators go with it"),
         ];
         foreach (var (name, d, ok, want) in layouts)
         {
@@ -127,6 +130,14 @@ public static class ReactorDesignCli
     {
         var d = ReactorDesign.Starts.First(s => s.Name.StartsWith("Twin Loop", StringComparison.Ordinal)).Copy();
         d.RemoveAt(0, 3);
+        return d;
+    }
+
+    /// <summary>The outboard pod with its exchanger taken off: its radiators go with it, so it isn't refused for them.</summary>
+    private static ReactorDesign Pod()
+    {
+        var d = ReactorDesign.Starts.First(s => s.Name.StartsWith("Outboard Pod", StringComparison.Ordinal)).Copy();
+        d.RemoveAt(0, d.Pieces.IndexOf(ReactorPiece.Exchanger));
         return d;
     }
 

@@ -140,6 +140,7 @@ public sealed class ReactorDesign : IPreviewDesign
     {
         Stacks[s].Pieces.Clear();
         Pipes.RemoveAll(p => p.From == s || p.To == s);
+        Tidy();
     }
 
     public void AddStack() => Stacks.Add(new ReactorStackDesign());
@@ -175,9 +176,14 @@ public sealed class ReactorDesign : IPreviewDesign
         Tidy();
     }
 
-    /// <summary>Drops the pipes that don't run from a core to a turner in another stack, and any twice over.</summary>
+    /// <summary>
+    /// Drops the pipes that don't run from a core to a turner in another stack, and any twice over; a stack with no exchanger left
+    /// keeps no radiators, and none keeps more than its mounts take.
+    /// </summary>
     public void Tidy()
     {
+        foreach (var st in Stacks)
+            st.Wings = st.Pieces.Contains(ReactorPiece.Exchanger) ? Math.Clamp(st.Wings, 0, MaxWings) : 0;
         var seen = new HashSet<ReactorSteamPipe>();
         Pipes.RemoveAll(p => PipeRefusal(p) != null || !seen.Add(p));
     }
@@ -522,10 +528,23 @@ public sealed class ReactorDesign : IPreviewDesign
             why = "it is in no stack";
             return null;
         }
-        var head = c.Stacks[k].Head;
+        // The stacks steam pipes join to it, read from the pipes themselves (not the plants' heads: a pipe from a hurt core doesn't join
+        // a plant while it is out, but it is still part of the layout).
+        var group = new int[c.StackCount];
+        for (var i = 0; i < group.Length; i++)
+            group[i] = i;
+        int Root(int i)
+        {
+            while (group[i] != i)
+                i = group[i];
+            return i;
+        }
+        for (var r = 0; r < c.RouteCount; r++)
+            if (Steam(c, of, ref c.Routes[r]) && Root(of[c.Routes[r].Source]) is var ga && Root(of[c.Routes[r].To]) is var gb && ga != gb)
+                group[Math.Max(ga, gb)] = Math.Min(ga, gb);
         var stacks = new List<int>();
         for (var i = 0; i < c.StackCount; i++)
-            if (c.Stacks[i].Head == head)
+            if (Root(i) == Root(k))
                 stacks.Add(i);
         if (stacks.Count > MaxStacks)
         {
@@ -553,7 +572,7 @@ public sealed class ReactorDesign : IPreviewDesign
                 bore = b;
                 where[i] = (d.Stacks.Count, st.Pieces.Count);
                 st.Pieces.Add(kind);
-                if (kind == ReactorPiece.Exchanger)
+                if (kind == ReactorPiece.Exchanger && !st.Pieces[..^1].Contains(ReactorPiece.Exchanger)) // (its first exchanger's, as Text puts them)
                     for (var e = c.FirstLink(i); e >= 0; e = c.NextLink(e))
                         if (c.DefOf(c.OtherEnd(e)).Name == Radiator)
                             st.Wings = Math.Min(MaxWings, st.Wings + 1);
@@ -564,9 +583,7 @@ public sealed class ReactorDesign : IPreviewDesign
         for (var r = 0; r < c.RouteCount; r++)
         {
             ref var route = ref c.Routes[r];
-            if (route.Type != RouteType.Pipe || route.Source >= c.PartCount || route.To >= c.PartCount
-                || !where.TryGetValue(route.Source, out var a) || !where.TryGetValue(route.To, out var b)
-                || ConstructRoutes.PortOf(c.DefOf(route.To), RouteType.Pipe, route.ToPort) is not { Fluid: "steam", In: true })
+            if (!Steam(c, of, ref route) || !where.TryGetValue(route.Source, out var a) || !where.TryGetValue(route.To, out var b))
                 continue;
             d.Pipes.Add(new ReactorSteamPipe(a.Stack, a.Piece, b.Stack, b.Piece));
         }
@@ -584,6 +601,12 @@ public sealed class ReactorDesign : IPreviewDesign
         why = "";
         return d;
     }
+
+    /// <summary>A pipe from a Core Segment in one stack to a Steam in in another, whole or not (ConstructReactor.SteamPipe asks more to run it).</summary>
+    private static bool Steam(Construct c, short[] of, ref CRoute r) =>
+        r.Type == RouteType.Pipe && r.Source < c.PartCount && r.To < c.PartCount && r.Source < of.Length && r.To < of.Length
+        && of[r.Source] >= 0 && of[r.To] >= 0 && of[r.Source] != of[r.To] && c.DefOf(r.Source).ReactorKind == ReactorPiece.Core
+        && ConstructRoutes.PortOf(c.DefOf(r.To), RouteType.Pipe, r.ToPort) is { Fluid: "steam", In: true };
 
     /// <summary>Stack <paramref name="k"/>'s pieces from one end (a dome's when one closes an end): null and why when it branches or closes on itself.</summary>
     private static List<int>? Walk(Construct c, short[] of, int k, out string why)
