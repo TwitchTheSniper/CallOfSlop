@@ -454,7 +454,7 @@ public static class Pressed
             case "thrustBurn": d.ThrustBurn = v; break;
             case "worksServes": d.WorksServes = v; break;
             case "winchRating": d.WinchRating = v; break; // (a Hoist Drum's pull: its across squared, ConstructRigs)
-            case "hitchChain": d.HitchChain = Math.Clamp(v, 0.3f, ConstructParts.MaxHitchReach); break; // (a Wire Rope's length, a Hoist Drum's rope)
+            case "hitchChain": d.HitchChain = Math.Clamp(v, 0.3f, ConstructParts.MaxRopeLength); break; // (a Wire Rope's length, a Hoist Drum's rope: by its drum's volume, up to a mine shaft's 200 m)
             case "gatherRate": d.GatherRate = v; break; // (a drill kit's Rotary Head: its rate at its rated bit, ConstructDrillRig.cs)
             case "gatherTorque": d.GatherTorque = v; break;
             case "power": d.PowerDraw = v; break;
@@ -1040,6 +1040,11 @@ public static class Pressed
             d.HitchAt = Map(like.HitchAt); // (a hitch's coupling point goes with its body: a Hoist Drum's, a Grab Head's eye)
         if (like.Rig != null) // (a rig piece's points and rope radius go with its body: ConstructRigs.cs)
             d.Rig = like.Rig.Sized(Map, MathF.Cbrt(MathF.Max(1e-6f, s.X * s.Y * s.Z)));
+        if (like.LadderTop > 0) // (a ladder's landing and foot go with its body: a Shaft Guide's rungs, ConstructShaft.cs)
+        {
+            d.LadderTop = Map(new Vector3(0, like.LadderTop, 0)).Y;
+            d.LadderFoot = Map(new Vector3(0, like.LadderFoot, 0)).Y;
+        }
         if (like.IsWinch && d.WinchMin > d.HitchChain)
             d.WinchMin = MathF.Max(0.3f, d.HitchChain * 0.5f); // (its shortest within its rope)
         if (like.Stockpile != StockpilePiece.None)

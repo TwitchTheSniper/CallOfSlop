@@ -29,6 +29,7 @@ public sealed partial class PressParts
         ("clamshell", "clamshell half", ["Clamshell Half"], 0.05),
         ("wheel", "wheel bucket", ["Wheel Bucket"], 0.05),
         ("ladder", "ladder bucket", ["Ladder Bucket"], 0.05),
+        ("skip", "skip", ["Skip"], 0.04), // (a mine shaft's Skip, terrain brief K5: ShaftParts)
     ];
 
     /// <summary>The die (after every older one).</summary>
