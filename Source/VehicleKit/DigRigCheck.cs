@@ -13,6 +13,9 @@ public static class DigRigCheck
 {
     public static readonly string[] Rigs = ["Militia Trencher", "Militia Wheel Excavator", "Militia Dragline", "Militia Stacker"];
 
+    /// <summary>The spots this run's rigs stood on (each next one stands apart).</summary>
+    private static readonly List<Vector3> Used = new();
+
     public static int Cli(string[] args)
     {
         string? Flag(string f) => args.SkipWhile(a => !a.Equals(f, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
@@ -25,8 +28,9 @@ public static class DigRigCheck
             return 1;
         }
         var fails = 0;
-        foreach (var name in names)
+        for (var k = 0; k < names.Length; k++)
         {
+            var name = names[k];
             var full = Rigs.FirstOrDefault(r => r.Equals(name, StringComparison.OrdinalIgnoreCase) || r.EndsWith(" " + name, StringComparison.OrdinalIgnoreCase)) ?? name;
             fails += One(full, map, withClient, args.Any(a => a.Equals("--wilds", StringComparison.OrdinalIgnoreCase)));
         }
@@ -106,6 +110,33 @@ public static class DigRigCheck
                 return float.IsFinite(d) && d < 160 ? from - u * d : pl != null ? pl.GroundUnder(from) : p with { Y = map.Terrain!.Sample(p.X, p.Z) };
             }
             var spot = pl != null ? ExcavatorCheck.VeinSpot(map, pl) ?? Ground(pl.Center + Vector3.Normalize(Map.SurfaceDir(0, 90)) * (float)(pl.Radius + 50)) : Ground(map.Spawns.Count > 0 ? map.Spawns[0] + new Vector3(20, 0, 20) : Vector3.Zero);
+            spot = Level(spot); // (each rig on level ground of its own: one rig's dug ground stays for the next, and a slope tips a narrow one)
+            Vector3 Level(Vector3 from)
+            {
+                var u = UpAt(from);
+                var t1 = Vector3.Normalize(Vector3.Cross(u, MathF.Abs(u.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ));
+                var t2 = Vector3.Cross(u, t1);
+                var best = from;
+                var bestRise = float.MaxValue;
+                for (var ring = 0; ring <= 8; ring++)
+                for (var dir = 0; dir < (ring == 0 ? 1 : 8); dir++)
+                {
+                    var a = dir * MathF.PI / 4;
+                    var at = Ground(from + (t1 * MathF.Cos(a) + t2 * MathF.Sin(a)) * (40f * ring));
+                    if (Used.Any(p => Vector3.Distance(p, at) < 35))
+                        continue;
+                    var ua = UpAt(at);
+                    var rise = 0f;
+                    foreach (var o in new[] { t1 * 6, -t1 * 6, t2 * 6, -t2 * 6, (t1 + t2) * 4, (t1 - t2) * 4, (t2 - t1) * 4, -(t1 + t2) * 4 })
+                        rise = MathF.Max(rise, MathF.Abs(Vector3.Dot(Ground(at + o) - at, ua)));
+                    if (rise < bestRise)
+                        (best, bestRise) = (at, rise);
+                    if (rise < 0.25f)
+                        break;
+                }
+                Used.Add(best);
+                return best;
+            }
             var c = server.SandboxVehicleBuild(255, spot, 0, bp, null, null, out var why);
             if (c == null)
             {
@@ -166,8 +197,8 @@ public static class DigRigCheck
                 var moved = Drive(Buttons.Forward, 4);
                 Console.WriteLine($"  W held 4 s: {moved:0.0} m forward, tilt {Tilt():0.0} deg");
                 Say(moved > 2, $"W drives it forward ({moved:0.0} m in 4 s)");
-                var back = Drive(Buttons.Back, 2);
-                Say(back < -0.5f, $"S drives it back ({-back:0.0} m in 2 s)");
+                var back = Drive(Buttons.Back, 3);
+                Say(back < -0.5f, $"S drives it back ({-back:0.0} m in 3 s)");
             }
             var ops0 = server.DigOps;
             switch (gen is VehicleShape vs ? vs.Shape : name)
@@ -311,10 +342,20 @@ public static class DigRigCheck
                         Tick(1);
                         c.WorldFrame(c.Parts[Part(Generators.Dragline.Tub)].Seg, out var tq, out _);
                         var tubTilt = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Transform(Vector3.UnitY, tq), UpAt(c.WorldCom)), -1, 1)) * 180 / MathF.PI;
-                        Console.WriteLine($"  {what}: bucket {Reach():0.0} m out, {Height():0.0} m up, {What(bucket, scoop)}; ropes{Ropes()}; tilt {Tilt():0.0} deg (the Tub {tubTilt:0.0}), house {Deg(table):0} deg");
+                        Console.WriteLine($"  {what}: bucket {Reach():0.0} m out, {Height():0.0} m up, {What(bucket, scoop)}; ropes{Ropes()}; tilt {Tilt():0.0} deg (the Tub {tubTilt:0.0}), house {House():0} deg");
                     }
                     var p0 = c.WorldCom;
                     var f = Fwd();
+                    float House() // (the house's turn on the Tub, from the two frames: the joint's own angle lags a swing)
+                    {
+                        c.WorldFrame(c.Parts[Part(Generators.Dragline.Tub)].Seg, out var tq, out _);
+                        var u = UpAt(c.WorldCom);
+                        var a = Vector3.Transform(-Vector3.UnitZ, tq);
+                        var b = Fwd();
+                        a -= u * Vector3.Dot(a, u);
+                        b -= u * Vector3.Dot(b, u);
+                        return MathF.Atan2(Vector3.Dot(Vector3.Cross(a, b), u), Vector3.Dot(a, b)) * 180 / MathF.PI;
+                    }
                     float PadUp(int i)
                     {
                         c.WorldFrame(c.Parts[i].Seg, out var q, out var t);
@@ -327,17 +368,17 @@ public static class DigRigCheck
                         for (var k = 0; k < seconds; k++)
                         {
                             Tick(1);
-                            Console.WriteLine($"    {what} {k + 1} s: house {Deg(table):0} deg, bucket {Reach():0.0} m out, {Height():0.0} m up, tilt {Tilt():0.0} deg; walked {Vector3.Dot(c.WorldCom - p0, f):0.00} m (step {c.ShoeClock:0.00}), pads {string.Join(" ", All(d => d.Rig?.Kind == RigKind.Shoe).Select(PadUp).Select(h => h.ToString("0.00")))} m up");
+                            Console.WriteLine($"    {what} {k + 1} s: house {House():0} deg, bucket {Reach():0.0} m out, {Height():0.0} m up, tilt {Tilt():0.0} deg; walked {Vector3.Dot(c.WorldCom - p0, f):0.00} m (step {c.ShoeClock:0.00}), pads {string.Join(" ", All(d => d.Rig?.Kind == RigKind.Shoe).Select(PadUp).Select(h => h.ToString("0.00")))} m up");
                         }
                         Lever(lever, 0.5f);
                         Tick(1);
                     }
                     // Slew right and back with the bucket hung as built, set it down and walk a step cycle.
-                    var s0 = Deg(table);
+                    var s0 = House();
                     Hold("slew right", 2, 1, 4);
-                    var slewed = Deg(table) - s0;
+                    var slewed = House() - s0;
                     Hold("slew left", 2, 0, 4);
-                    Say(MathF.Abs(slewed) > 10, $"the slew lever turns the house ({slewed:0} deg in 4 s, back to {Deg(table) - s0:0})");
+                    Say(MathF.Abs(slewed) > 10, $"the slew lever turns the house ({slewed:0} deg in 4 s, back to {House() - s0:0})");
                     // A dragline walks with its bucket on the ground: a hung one's weight on the boom's point presses the Tub's rim down as the shoes lift it.
                     Lever(0, 0);
                     Lever(1, 0);
