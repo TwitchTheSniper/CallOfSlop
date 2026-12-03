@@ -4,7 +4,7 @@ namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>
 /// The modular reactor kit (Sean, 2026-12-02: the "Modular Ship Reactors" page, brief D): a ship's reactor built the way an engine train
-/// is, round pieces welded bore to bore, each with one job (ConstructReactor.cs). Seven pieces in three bores, S (1.0 m across), M (1.5 m)
+/// is, round pieces welded bore to bore, each with one job (ConstructReactor.cs). Seven pieces and two safety add-ons (the Scram Valve and the Control Collar) in three bores, S (1.0 m across), M (1.5 m)
 /// and L (2.4 m):
 /// <list type="bullet">
 /// <item>Core Segment: the burn, 1.5 MW for each metre of length times diameter squared; both its ends must be closed.</item>
@@ -50,6 +50,18 @@ public sealed class ReactorKitParts : IPartGenerator
             "Turns {0} MW of a reactor stack's heat straight into power, with no shaft: less for its size than a turbine, but it follows the load at once."),
         ("Reactor Exchanger", "Exchanger", 0.8, CoreMw, 1_200, 70, 50, 30,
             "Carries {0} MW of a reactor stack's waste heat into the ship's heat loop, for its radiators to shed. A stack with none holds at a tenth of what its cores make."),
+    ];
+
+    /// <summary>
+    /// The safety add-ons (Sean, 2026-12-02: "scram and relight, and if it's damaged sufficiently it can explode"; ConstructReactor's
+    /// damage rule). Written after <see cref="Pieces"/> in every size, and their Assembling rows after all of the pieces' rows.
+    /// </summary>
+    public static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] AddOns =
+    [
+        ("Scram Valve", "ScramValve", 0.4, 0, 800, 45, 10, 25,
+            "Weld it into a reactor stack: when a core is hurt it dumps the burn safely, so the stack relights in 30 s and not from cold, and it stops a critical core by itself."),
+        ("Control Collar", "Collar", 0.4, 0, 600, 35, 15, 20,
+            "Weld it into a reactor stack. Its Force relight setting runs a hurt core anyway: power over safety, and a core under a quarter of its health goes critical. Turn it off to shut a forced core down."),
     ];
 
     private static double[] P(double x, double y, double z) => [x, y, z];
@@ -192,7 +204,22 @@ public sealed class ReactorKitParts : IPartGenerator
                     Cyl(p, R(0.05 * d), R(z0 - 0.004), R(z1 + 0.004), Pipe, "painted steel", segments: 10, x: x, y: y);
                 }
                 break;
+            case "ScramValve":
+                Cyl(p, R(body), R(z0), R(z1), Steel, "dirty steel");
+                Cyl(p, R(body + 0.012 * d), R(-len * 0.3), R(-len * 0.7), Hazard, "hazard paint", inner: 0.94);
+                p.Add(Box(P(R(-0.1 * d), R(0.3 * d), R(-len * 0.75)), P(R(0.1 * d), R(body + 0.1 * d), R(-len * 0.25)), Hazard, shape: Kw(("finish", "hazard paint")))); // (the dump valve's body)
+                Cyl(p, R(0.04 * d), R(-len * 0.45), R(-len * 0.55), Pale, "painted steel", segments: 10, y: R(body + 0.13 * d)); // (its vent nozzle, a short stub)
+                break;
+            case "Collar":
+                Cyl(p, R(body), R(z0), R(z1), Dark, "painted steel");
+                Cyl(p, R(body + 0.01 * d), R(-len * 0.4), R(-len * 0.6), Pale, "painted steel", inner: 0.95);
+                Look(p, R(-0.12 * d), R(0.28 * d), R(-len * 0.7), R(0.12 * d), R(body + 0.06 * d), R(-len * 0.3), Steel, "dirty steel"); // (the control box)
+                Look(p, R(-0.06 * d), R(body + 0.064 * d), R(-len * 0.6), R(0.06 * d), R(body + 0.078 * d), R(-len * 0.4), Lamp, "", glow: true); // (its status lamp)
+                break;
         }
+        if (k.Kind == "Collar")
+            p.Set(("config", Py.L(Kw(("key", "latched"), ("type", "toggle"), ("default", false), ("label", "Force relight"), ("group", "Reactor"),
+                ("tooltip", "Runs a hurt core anyway, past the scram. A core under a quarter of its health then goes critical: a 20 s alarm, then it bursts. Turn it off to shut the stack down.")))));
         if (k.Kind == "Injector")
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Fuel in", "in", [0, R(body + 0.08 * d), R(-len / 2)], "+y", "fuel"))));
         var rx = Kw(("kind", k.Kind), ("bore", d));
@@ -205,8 +232,7 @@ public sealed class ReactorKitParts : IPartGenerator
     /// <summary>The kit's Assembling rows, S then M then L, piece by piece (amounts by D cubed, capped at the table's limit).</summary>
     public static IEnumerable<(string Name, int Seconds, int Tier, (string, int)[] M)> Recipes()
     {
-        foreach (var s in Sizes)
-            foreach (var k in Pieces)
+        foreach (var (s, k) in All())
             {
                 var d3 = s.D * s.D * s.D;
                 var m = new List<(string, int)> { ("steel", Math.Min(2000, (int)Math.Round(k.Steel * d3))) };
@@ -216,15 +242,25 @@ public sealed class ReactorKitParts : IPartGenerator
             }
     }
 
+    /// <summary>Every part the kit writes, in its rows' order: the pieces size by size, then the add-ons size by size (new rows only ever go at the end).</summary>
+    private static IEnumerable<((string Size, double D, Cls Cls) S, (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc) K)> All()
+    {
+        foreach (var s in Sizes)
+            foreach (var k in Pieces)
+                yield return (s, k);
+        foreach (var s in Sizes)
+            foreach (var k in AddOns)
+                yield return (s, k);
+    }
+
     /// <summary>The kit's part names in its recipes' order (Assembling's AfterCloche: its rows go at the table's end).</summary>
     public static string[] Names => Recipes().Select(r => r.Name).ToArray();
 
     public void Make(PartOutput o)
     {
         var parts = new List<(string, Part)>();
-        foreach (var s in Sizes)
-            foreach (var k in Pieces)
-                parts.Add(("", Piece(s, k)));
+        foreach (var (s, k) in All())
+            parts.Add(("", Piece(s, k)));
         WriteParts(o, Out, parts);
     }
 }
