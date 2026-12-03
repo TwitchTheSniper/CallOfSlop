@@ -652,7 +652,7 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
 
   | Word | What | Range |
   | --- | --- | --- |
-  | `KIND` | the preset: `curve`, `sbend`, `hood`, `fender`, `door`, `roofbow`, `cowl` (and `bend`, `loft`, whose keys differ: [Panel Designer](#panel-designer)) | |
+  | `KIND` | the preset: `curve`, `sbend`, `hood`, `fender`, `door`, `roofbow`, `cowl`, `lining` (and `bend`, `loft`, whose keys differ: [Panel Designer](#panel-designer)) | |
   | `LxW` | length and width, cm | 20 to 600, 5 cm steps |
   | `c` | crown: how far the middle stands proud across the width, cm | 0 to 80, at most half the width |
   | `r` | rake, the kind's second number, cm: a curve's or a roof bow's arch along its length, an S-bend's step, a hood's nose drop, a fender's arch height, a door's turn-in at the top, a cowl's rise | -200 to 200, within its length |
@@ -667,7 +667,7 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
   box's face at the surface's height (whole centimetres), and `back` under its middle, at most 25. A welder part, never in the menus
   (`"stage"`). Mass is area by thickness at the material's `unitsPerM3` and weight; health and armour from its row.
 - **Presets** (`HullLoft.PanelPresets`, defaults in cm): Curved panel 150x100 c10; S-bend 200x100 r30; Hood 160x150 c14 r18 (narrower at
-  the nose); Fender 140x45 c6 r45; Door skin 110x120 c6 r8; Roof bow 200x180 c22 r6; Cowl 60x150 c30 r12.
+  the nose); Fender 140x45 c6 r45; Door skin 110x120 c6 r8; Roof bow 200x180 c22 r6; Cowl 60x150 c30 r12. Lining segment 150x240 c40 t20 (a boring machine's lining: a ring of them each 1.5 m, gathering-and-salvage.md "Boring machines").
   `--form-panel PRESET [length=cm] [width=cm] [crown=cm] [rake=cm] [thick=mm] [material=NAME]` (or a whole name in quotes; `list` for the
   presets) prints the key, facets, boxes, sockets, mass, cost, the former that takes it, a hash of its geometry and the time its first
   make took, and makes it a second time as a running game does (a first part, then its facets in slices), which must give the same part;
