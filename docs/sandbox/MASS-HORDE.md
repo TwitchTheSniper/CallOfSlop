@@ -485,6 +485,12 @@ on the frame's up.
   A window move is a new keyframe, and the drawn agents start afresh in the new frame (a visible pop at the far crowd).
 - **Drawing.** `CrowdView.Prepare` takes the camera and the frustum into the frame; the crowd's shader takes each
   instance out through `uFrame` (identity on flat maps).
+- **Dug ground** (terrain brief J, WILDS.md "Earthworks"). A dig or a fill under the window is patched in place from
+  `Game.DugNotes` (`HordeCrowd.PatchWindow`, 1,500 flow cells a tick): its height points, each flow cell's own ground
+  (`CellGround`, probed under the cell's middle), whether it is walkable and its open neighbours, so a ditch or a bank's
+  face is a wall as a steep hill is. The mass steps from cell to cell only where every flow cell between is open
+  (`MassStepOpen`, once the planet has dug ground). A window more than 1,024 notes behind is laid again. A client's drawn window patches its heights the
+  same way (`CrowdPicture`).
 - **Not yet.** Constructs aren't walls (as on every map); the crowd surface and roar are the Zombies mode's only.
 - **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix] [--fill]` (`--fill`: the promote range widened to 70 m and the individuals filled to the cap before the measure, so a cap is timed full; at 22 m only about 100 fit round one person)
   (SelfTestCrowdWorld.cs, writes `crowdworld.log`; `--mix` queues the group as every biome row's cast, as a surge does,

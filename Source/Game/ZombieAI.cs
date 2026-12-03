@@ -412,7 +412,7 @@ public sealed partial class Game
             _zFlowFeet[n] = p.Position;
             n++;
         }
-        ZFlow.Tick(planet, _zFlowIds, _zFlowFeet, n);
+        ZFlow.Tick(planet, _zFlowIds, _zFlowFeet, n, DugNotes);
     }
 
     private float SpeedOf(Zombie z) => z.Slug ? SlugSpeedOf(z) : (z.Speed switch
@@ -712,7 +712,10 @@ public sealed partial class Game
             return;
         }
         var jump = false;
-        var p = ZFlowOn ? ZFlow.Steer(z.Position, goal) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
+        var flowStep = FlowStep.Walk;
+        var p = ZFlowOn ? ZFlow.Steer(z.Position, goal, ZMoveOf(z), out flowStep) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
+        if (ZFlowOn && flowStep != FlowStep.Walk && ZEarthworksStep(z, flowStep, p, now))
+            return; // (a drop or a wall its type can't pass: it waits at the edge; a pouncer's leap over a trench: GameZombieEarthworks.cs)
         if (ZFlowOn && !ZWaterWay(z, ref p, now))
         {
             MoveZombie(z, HordeFrame.Yaw(p - z.Position), false, false); // deep water ahead: it stands at the edge, facing the way it is sent (ZombiesWater.cs)
