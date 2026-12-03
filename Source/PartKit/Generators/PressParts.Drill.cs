@@ -26,7 +26,7 @@ public sealed partial class PressParts
 
     /// <summary>The die (after every older one).</summary>
     private static PyDict BitDie() =>
-        SizedDie("Bit", ["round", "pipe"], ["steel", "metal"], [10, 300], [10, 1200], [0.5, 4], 3, 0.01, Py.L(),
+        SizedDie("Bit", ["round", "pipe"], ["steel", "metal"], [10, 600], [10, 1200], [0.5, 4], 3, 0.01, Py.L(),
             BitPatterns.Select(b =>
             {
                 var p = Pattern(b.Id, b.Like, b.Label, b.Blank, bay2: b.Id is "pick" or "drum" ? null : Kit("bronze", false, 1, 0.02, "mass", 99), along: "y", auto: b.Id != "drum"); // (the drum is never Auto's: appended after the die shipped) // (bronze for the carbide and the cones' bearings)

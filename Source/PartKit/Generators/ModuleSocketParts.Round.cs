@@ -118,21 +118,37 @@ public sealed partial class ModuleSocketParts
         p.Add(Mid(Disc(c, c, hole, y0, y0 + 0.035, LugC, segs, detail: true)));
         p.Add(Ring(c, c, hole, r - 0.02, y0 + 0.035, face - 0.016, PlateC, segs, detail: true));
         p.Add(Mid(Disc(c, c, hole, y0 + 0.035, face - 0.016, PlateC, segs, detail: true)));
-        // The face: the hazard ring round a plain middle, one slab high (the same segments, so their shared edge meets).
+        // The face: the dark flange ring round a plain middle, one slab high (the same segments, so their shared edge meets), with the
+        // socket kit's hazard line and four index ticks on it (brief S1).
         p.Add(Ring(c, c, r - 0.13, r - 0.024, face - 0.016, face, RimC, segs, detail: true));
         p.Add(Mid(Disc(c, c, r - 0.13, face - 0.016, face, PlateC, segs, detail: true)));
-        // The index ticks across the ring at its four quarters, standing on its face (detail).
-        foreach (var (x, z) in Circle(c, c, r - 0.077, 4))
+        var f = FaceOf(face);
+        var lineR = r - LineIn - 0.015; // (inside the bolt circle at r - 0.077)
+        SocketLook.LineRing(p, f, c, c, lineR, segs);
+        var clear = new List<(double U, double V)>();
+        foreach (var (x, z) in Circle(c, c, lineR, 4))
         {
-            var alongX = Math.Abs(x - c) > 0.01;
-            p.Add(alongX
-                ? Box([x - 0.05, face - 0.01, z - 0.018], [x + 0.05, face + 0.004, z + 0.018], LugC, detail: true)
-                : Box([x - 0.018, face - 0.01, z - 0.05], [x + 0.018, face + 0.004, z + 0.05], LugC, detail: true));
+            SocketLook.Tick(p, f, x, z, x - c, z - c, 0.012, d);
+            clear.Add((c + (x - c) * (r - 0.077) / lineR, c + (z - c) * (r - 0.077) / lineR));
         }
-        // The bolt circle on the ring, between the ticks (6 mm over the face: under the plug, 15 mm over it).
+        // The size pips on the bolt circle from the keyed side (-x -z), one a whole metre, stepping towards -z.
+        var (fives, ones) = SocketLook.Tally(d);
+        var step = SocketLook.PipPitch / (r - 0.077) * 180 / Math.PI;
+        for (var j = 0; j < fives + ones; j++)
+        {
+            var a2 = (225 + step * (j + 1.2)) * Math.PI / 180;
+            double px = c + (r - 0.077) * Math.Cos(a2), pz = c + (r - 0.077) * Math.Sin(a2);
+            var bar = j < fives;
+            clear.AddRange(SocketLook.Pips(p, f, px - (bar ? SocketLook.BarL : SocketLook.PipW) * 0.5, pz, 1, 0, bar ? 1 : 0, bar ? 0 : 1));
+        }
+        var lamp = ModuleSockets.LampAt(true, d, d);
+        clear.Add((lamp.X, lamp.Z));
+        // The bolt circle on the ring, between the ticks (6 mm over the face: under the plug, 15 mm over it), none where a tick, a pip or the lamp is.
         var bolts = Math.Max(8, (int)Math.Round(2 * Math.PI * (r - 0.077) / 0.35 / 4) * 4);
+        var br = SocketLook.BoltR(d);
         foreach (var (x, z) in Circle(c, c, r - 0.077, bolts, 180.0 / bolts))
-            p.Add(Disc(x, z, 0.02, face - 0.01, face + 0.006, BoltC, 8, detail: true));
+            if (!SocketLook.Near(x, z, clear, br + 0.035))
+                SocketLook.BoltAt(p, f, x, z, br);
         // The seal gasket the plug's rim lands on, and the centre's locating boss (both under the plug).
         p.Add(Mid(Ring(c, c, r - 0.2, r - 0.165, face - 0.01, face + 0.004, GasketC, segs, detail: true)));
         p.Add(Mid(Ring(c, c, 0.06, 0.1, face - 0.01, face + 0.004, BoltC, 16, detail: true)));
@@ -150,9 +166,9 @@ public sealed partial class ModuleSocketParts
             role: "frame", color: PlateC, group: Group);
         RoundPlate(p, d, Back, PlateTop);
         double c = (d - 1) * 0.5, r = d * 0.5;
-        var l = c + (r - 0.27) * Math.Sqrt(0.5);
         Controls(p, (double z, out double x) => x = c + Math.Sqrt(Math.Max(0, r * r - (z - c) * (z - c))) - 0.004); // (on the side's circle, a little in)
-        p.Add(Mid(Box([l - 0.03, PlateTop - Drawn - 0.01, c - (l - c) - 0.03], [l + 0.03, PlateTop + 0.003, c - (l - c) + 0.03], LampC, detail: true))); // the lamp (+x -z): the last box
+        var lamp = ModuleSockets.LampAt(true, d, d);
+        SocketLook.Lamp(p, FaceOf(PlateTop - Drawn), lamp.X, lamp.Z, glow: false); // (on the bolt circle at +x -z, by the side controls: lit by its state, ConstructRender.Sockets)
         RoundBackSockets(p, d, Back, "-y");
         p.Sock("bc", [c, Back, c], "-y", Small); // (the back's middle, so a plate goes centred on a Small mount)
         var area = Math.PI / 4 * d * d;

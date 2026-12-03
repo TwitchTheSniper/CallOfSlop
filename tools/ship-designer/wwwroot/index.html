@@ -2016,7 +2016,7 @@ function dockControls(p) {
   if ((CAT.feeders || ["Ammo socket"]).includes(p.kind)) {
     const guns = S.pieces.filter(q => q.id !== p.id && !(CAT.feeders || ["Ammo socket"]).includes(q.kind) && CAT.pieces.find(k => k.name === q.kind)?.group === "Weapons");
     const sel = el("select", { "aria-label": "Gun it feeds", onchange: e => send({ feed: +e.target.value }) }, el("option", { value: "0" }, "Nearest weapon"),
-      ...guns.map(q => el("option", { value: q.id, ...(p.feed === q.id ? { selected: "" } : {}) }, `${q.kind}${q.fit ? " (" + q.fit + ")" : ""} #${q.id}`)));
+      ...guns.map(q => el("option", { value: q.id, ...(p.feed === q.id ? { selected: "" } : {}) }, `${q.kind}${q.module ? " (" + q.module + ")" : ""} #${q.id}`)));
     const to = S.pieces.find(q => q.id === p.feeds);
     return [el("h3", {}, "Feed"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Feeds"), sel),
       el("p", { class: "hint note" }, to ? `Feeds the ${to.kind} #${to.id} (the orange line).` : "Feeds nothing: there is no weapon on the ship.")];
@@ -2077,24 +2077,20 @@ function hangarControls(p) {
   }
   return [];
 }
-// A weapon mount's weapon (Karl, 2026-11-26): the dropdown lists the weapons of its size class or smaller. A weapon socket (the PDC's,
-// the railgun's on the hull or spinal, 2026-11-27) holds its own weapon: no dropdown. A bare socket (the PDC's, 2026-11-29) takes none yet.
+// A weapon mount or module socket (Sean, 2026-12-02, Ship Designer brief F: the old fitted weapons are retired). A Hull mount or Turret ring
+// is the game's own part, empty; a module socket takes a Weapon Designer module, picked here from the game's own (the player's designs are
+// picked in the game's Ship Designer, where they are kept).
 function mountControls(p) {
   if (!p.mountClass) return [];
-  if (p.moduleSize) return [el("h3", {}, "Turret"), el("p", { class: "hint note" }, `A Round Module Socket ${p.moduleSize} m: ${p.module ? `it takes the ${p.module}` : "empty"}. Its turret (a Weapon Designer design) is picked in the game's Ship Designer.`)];
-  if (p.mountBare) return [el("h3", {}, "Weapon"), el("p", { class: "hint note" }, "An empty socket: no weapon fits it yet. Your own guns will go in here.")];
-  const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); }, D = CAT.defaults.piece, cls = "SML";
-  if (p.mountOnly) {
-    const w = (CAT.weapons || []).find(w => w.name === p.mountOnly), bad = p.reserve?.some(r => r[12]);
-    return [el("h3", {}, "Weapon"), el("p", { class: "hint note" }, `${p.mountOnly}. ${w ? `${w.desc} It reserves its ${w.reserve} (the hologram box)${bad ? ": a room or the skin clips it" : ""}.` : ""}`)];
-  }
-  const ws = (CAT.weapons || []).filter(w => w.class <= p.mountClass && !w.socket);
-  const s = el("select", { "aria-label": "Weapon fitted", onchange: e => send({ fit: e.target.value }) }, el("option", { value: "" }, "Empty mount"),
-    ...ws.map(w => el("option", { value: w.name, title: w.desc, ...(p.fit === w.name ? { selected: "" } : {}) }, `${w.name} (${cls[w.class - 1]})`)));
-  const w = (CAT.weapons || []).find(w => w.name === p.fit), bad = p.reserve?.some(r => r[12]);
-  return [el("h3", {}, "Weapon"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Fitted"), s,
-      el("button", { class: "reset", title: "Back to an empty mount", onclick: () => send({ fit: D.fit }) }, "\u21ba")),
-    el("p", { class: "hint note" }, w ? `${w.desc} It reserves its ${w.reserve} behind the mount (the hologram box)${bad ? ": a room or the skin clips it" : ""}.` : `A size ${cls[p.mountClass - 1]} mount: fit a weapon of that size or smaller.`)];
+  if (!p.moduleSocket) return [el("h3", {}, "Mount"), el("p", { class: "hint note" }, "Built as the game's own part, empty: fit what goes in it by hand in the game. For a weapon, place a module socket and pick its module.")];
+  const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); };
+  const names = [...(p.moduleOffers || [])];
+  if (p.module && !names.includes(p.module)) names.push(p.module);
+  const s = el("select", { "aria-label": "Module", onchange: e => send({ module: e.target.value, moduleDesign: "" }) }, el("option", { value: "" }, "(empty)"),
+    ...names.map(n => el("option", { value: n, ...(p.module === n ? { selected: "" } : {}) }, n)));
+  const bad = p.reserve?.some(r => r[12]);
+  return [el("h3", {}, "Module"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Fitted"), s),
+    el("p", { class: "hint note" }, `The game's ${p.moduleSocket}, for a ${p.moduleTakes} module: fitted when the ship is spawned in Creative. Your own Weapon Designer designs are picked in the game's Ship Designer.${bad ? " A room or the skin clips its works (the hologram box)." : ""}`)];
 }
 // A piece built as a game part (Sean, 2026-12-02; Source/ShipDesigner/DesignRealParts.cs): its size is a pick of the game's, never scaled.
 function realControls(p) {

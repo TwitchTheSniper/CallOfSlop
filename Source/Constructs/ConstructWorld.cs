@@ -1089,6 +1089,8 @@ public sealed partial class ConstructWorld
         if (d.Logic == CLogic.BombRack && d.OnBreak != PartBreak.Disable && RackGoes(c, part))
             return true; // (a rack blown off with damaged ordnance on it: they go with it)
         Disable(c); // (disabled: anyone may salvage it now; ConstructEdits.BeginRemove)
+        if (d.ReactorKind == ReactorPiece.Core)
+            ConstructReactor.CoreBroke(c, part); // (a lit reactor core destroyed outright bursts: ConstructReactor.cs)
         if (MayCookOff(d))
             CookOff(c, part, ConstructRender.PartCentre(c, part)); // (a holed box, a tank with fuel in it: a beat later)
         if (d.Explosive is { } bomb)

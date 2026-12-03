@@ -189,7 +189,7 @@ public static class ConstructScoops
     private static readonly List<Construct> _near = new(32);
 
     /// <summary>What <see cref="CStore.Blocked"/> says on a scoop (the look line; on the wire with the store).</summary>
-    public const byte BlockNone = 0, BlockOtherGround = 1, BlockHasOre = 2, BlockLogFull = 3, PourInto = 4, PourGround = 5, PourBundles = 6, PourNowhere = 7;
+    public const byte BlockNone = 0, BlockOtherGround = 1, BlockHasOre = 2, BlockLogFull = 3, PourInto = 4, PourGround = 5, PourBundles = 6, PourNowhere = 7, TipWaits = 8; // (8: a Skip at the top with no bin beside its door that takes its load, ConstructShaft.cs)
 
     // ---- The file --------------------------------------------------------------------------------------------------
 
@@ -607,6 +607,30 @@ public static class ConstructScoops
         var gravity = ConstructGravity.GravityFor(c, rimMid);
         var pull = gravity.Length();
         var cos = pull > 0.01f ? Vector3.Dot(mouth, -gravity / pull) : 1f; // (no gravity: nothing falls out)
+        if (d.Rig is { Kind: RigKind.Skip } && !p.Broken && ConstructShaft.AtTip(world, c, s.Part))
+        {
+            // A Skip wound up to its headframe's sheave tips: its door opens and its load goes into the bin or hopper beside it (ConstructShaft.cs).
+            var door = At(p, q, t, sd.DoorAt);
+            if (!ConstructShaft.TipInto(world, c, door, out var into, out var store))
+            {
+                SetBlocked(world, st, TipWaits);
+                return;
+            }
+            s.Pour = MathF.Min(s.Pour + sd.PourRate * RecyclingTable.Current.BinShare(st.Material) * Every / World.TickRate, d.BulkCapacity);
+            var tipped = Math.Min((int)s.Pour, st.Amount);
+            if (tipped <= 0)
+                return;
+            var put = Give(world, into!, store, tipped, st.Material);
+            if (put > 0)
+            {
+                world.Withdraw(c, s.Part, put);
+                s.Pour -= put;
+                SetBlocked(world, st, PourInto);
+            }
+            else
+                SetBlocked(world, st, TipWaits); // (the store beside it is full, or holds another material: it waits)
+            return;
+        }
         if (sd.Door && p.InCount > 0 && p.In >= 0.5f && pull > 0.01f && !p.Broken && !s.Engaged)
         {
             // A Dipper's door tripped open: it empties straight down from its door, however it is held (over a hopper or a truck).
@@ -689,6 +713,8 @@ public static class ConstructScoops
                     SetBlocked(world, st, PourInto);
                 return;
             }
+            if (hitWorld && body!.PartCount == 1 && body.DefOf(0).Name == ConstructStorage.MaterialBundle)
+                hitConstruct = false; // (a loose bundle lying under the lip takes nothing: the heap goes on the ground round it, or every later lump spills as another bundle)
         }
         if (!hitConstruct && hitWorld && rh.Shape.Kind == ShapeKind.Terrain && KindOf(mat) >= 0 && world.ScoopGround is { Live: true, LogRoom: true } g)
         {
@@ -737,13 +763,47 @@ public static class ConstructScoops
 
     /// <summary>
     /// A lump of a pour goes on the ground as a fill, on the lowest spot within reach of where it lands, so what is poured in one
-    /// place spreads into a heap. Returns the units it took out of the scoop, or -1 when there is no room for it there.
+    /// place spreads into a heap. When the spot is taken (the fill would bury the rig pouring it, a bundle lying there or a person:
+    /// <see cref="IScoopGround.MayFill"/>), the heap goes beside it, on two rings of spots further out each way, a few tried a lump in turn. Returns the units it took
+    /// out of the scoop, or -1 when there is no room for it.
     /// </summary>
     private static int Fill(ConstructWorld world, IScoopGround g, Construct c, int part, IWorldQuery query, Vector3 at, Vector3 down, int kind, int units, bool last)
     {
+        var took = FillAt(world, g, c, part, query, at, down, kind, units, last, out var refused, out var r);
+        if (!refused)
+            return took;
+        Span<Vector2> ring = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
+        var side = Vector3.Normalize(Vector3.Cross(down, MathF.Abs(down.Y) > 0.5f ? Vector3.UnitX : Vector3.UnitY));
+        var side2 = Vector3.Cross(down, side);
+        for (var t = 0; t < SpreadTries; t++)
+            {
+                // (a few of the rings' spots a try, taken in turn from call to call: a rig pouring over itself pays at most this many body scans a lump)
+                var k = _spread++ % (SpreadRings * 4);
+                var far = 1 + k / 4;
+                var w = ring[k % 4];
+                var spot = at + (side * w.X + side2 * w.Y) * (MathF.Max(r, MinFill) * (1 + 1.5f * far));
+                var dip = Depth(query, spot);
+                if (!float.IsFinite(dip) || MathF.Abs(dip) > 4 * far * MathF.Max(r, MinFill))
+                    continue; // (no ground near that height there: a drop or a wall)
+                took = FillAt(world, g, c, part, query, spot + down * -dip, down, kind, units, last, out refused, out _);
+                if (!refused)
+                    return took;
+            }
+        return -1;
+    }
+
+    /// <summary>Rings of spots a refused fill tries beside its own (<see cref="Fill"/>), and how many of them one refused lump tries.</summary>
+    private const int SpreadRings = 2, SpreadTries = 2;
+
+    private static int _spread; // (the next ring spot a refused fill tries: the server's tick only)
+
+    /// <summary><see cref="Fill"/> at one spot; <paramref name="refused"/>: something there may not be buried (its spot is taken).</summary>
+    private static int FillAt(ConstructWorld world, IScoopGround g, Construct c, int part, IWorldQuery query, Vector3 at, Vector3 down, int kind, int units, bool last, out bool refused, out float r)
+    {
+        refused = false;
         var table = DiggingTable.Current;
         var volume = units / table.Units[kind];
-        var r = Math.Clamp(MathF.Cbrt(volume / 1.2f), MinFill, 20f); // (a ball sunk 3/10 of its radius in leaves about 1.2 r^3 above flat ground)
+        r = Math.Clamp(MathF.Cbrt(volume / 1.2f), MinFill, 20f); // (a ball sunk 3/10 of its radius in leaves about 1.2 r^3 above flat ground)
         var low = at;
         Span<Vector2> ring = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
         var side = Vector3.Normalize(Vector3.Cross(down, MathF.Abs(down.Y) > 0.5f ? Vector3.UnitX : Vector3.UnitY));
@@ -766,10 +826,20 @@ public static class ConstructScoops
             total = g.Measure(in op, vol);
         }
         if (total > volume || total <= 0 && !last)
-            return last && g.MayFill(in op) ? Dust(world, c, part, units) : -1;
+        {
+            if (!last)
+                return -1;
+            refused = !g.MayFill(in op);
+            return refused ? -1 : Dust(world, c, part, units);
+        }
         if (total <= 0)
             return Dust(world, c, part, units);
-        if (!g.MayFill(in op) || g.Dig(op) == 0)
+        if (!g.MayFill(in op))
+        {
+            refused = true;
+            return -1;
+        }
+        if (g.Dig(op) == 0)
             return -1;
         var cost = Math.Clamp((int)MathF.Ceiling(total * table.Units[kind]), 1, units);
         world.Withdraw(c, part, cost);
@@ -863,6 +933,7 @@ public static class ConstructScoops
             BlockHasOre => $"it holds {tbl.NameOf(st.Material)}: tip it out first",
             BlockLogFull => "the ground has taken all the changes it can this match",
             PourNowhere => "nowhere for it to go: the world is full",
+            TipWaits => "at the top: no bin or hopper by its door with room for it",
             _ => BulkLoads.Used(d, st) >= d.BulkCapacity - 1 ? "full: tip it out" : null,
         };
         return SandboxKeys.Line(d.Name, SandboxKeys.Join(fill, state), problem, action);

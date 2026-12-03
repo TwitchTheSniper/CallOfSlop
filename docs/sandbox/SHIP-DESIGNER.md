@@ -288,7 +288,8 @@ MN it pushes (smaller bells and nozzles none). Radiators shed 0.25 MW a square m
 a tenth of the reactors' rated heat and a quarter of the drives'. The rest fills a store of 2 MJ a piece on the loop; past 90% full
 every source is cut towards what is shed (all the way at full): the seat line says "HOT: output 86%", the vitals a SHIP HEAT row. The
 pose carries the fill and the share (protocol 562). Bodies with no design element (the Zero Day frigate, hand-built ships) have no
-heat. Cooling Jackets, Coolant Exchangers and separate loops come with the modular reactor kit.
+heat, except a modular reactor stack with a Reactor Exchanger, which heats the loop on any body (power-and-links.md "Modular
+reactor stacks"). Cooling Jackets and separate loops come later with the kit.
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
@@ -409,12 +410,21 @@ is in `DesignParts.cs` (the bill of materials):
   facing the bow (turned by Turn). Its role is Helm, Captain, Gunner, Engineer, Navigation, Sensors, Comms or Passenger; in the
   game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one
   matches. The design checks warn when a ship with drives has no Helm. F on the hull sits you at the free helm.
-- **Module sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; `DesignWeaponMounts.cs`,
-  `DesignParts.Turrets.cs`): Module socket S and M (Weapons) are the game's Round Module Socket 2 m and 3 m, set to take a turret in
-  Opening style, their plate's face on the skin, square to the ship's nearest way (logged past 15 degrees), drawn as that part, its
-  face just proud of the skin (`PieceWeapons.GamePartOf`; Sean, 2026-12-02: "the real in-game sockets"). Hull mount S, M and L draw
-  the game's Hull Mount S, M and L and Turret ring S, M and L its Turret Ring S, M and L (the trunk under it stays the designer's,
-  short of a room); the gun sponson, the PDC and the railgun sockets have no game part and keep their drawing. The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
+- **Weapon sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; brief F, Sean 2026-12-02: the old
+  fitted guns, the PDC socket, the gun sponson, the railgun sockets and the torpedo sponson are retired; `DesignWeaponMounts.cs`,
+  `DesignParts.Turrets.cs`): every weapon piece is a game part. Module socket S and M are the game's Round Module Socket 2 m and
+  3 m, taking a turret in Opening style; Hardpoint socket S and M the square Module Socket 1x3 and 2x3, taking a fixed gun in Proud
+  style (its guns fire along the socket's -z, laid towards the piece's +Z); Missile box socket the Module Socket 2x3 and Missile
+  cells socket the 3x3, taking a launcher (Box or Cells) in Opening style; Spinal socket a Round Module Socket 2 m on the bow face
+  taking the Spinal Cradle module. Each plate's face lies on the skin, square to the ship's nearest way (logged past 15 degrees),
+  drawn as that part, its face just proud of the skin (`PieceWeapons.GamePartOf`). Hull mount S, M and L and Turret ring S, M and L
+  are the game's Hull Mount and Turret Ring parts themselves (`Element.Real`), with no gun and no designer trunk: a turret is a
+  module on a socket now. Old designs convert on load (`PieceWeapons.Migrate`, logged per piece): a PDC socket becomes an empty
+  Module socket S; a gun sponson, or a mount with a fitted gun, a Module socket S or M with the Module Turret of its size; a railgun
+  socket a Hardpoint socket M with the Module Hardpoint M Cannons; the spinal railgun socket a Spinal socket with the Spinal Cradle;
+  a torpedo sponson (or a fitted torpedo) a Missile box socket with the Missile Box. The text keeps `"fit": ""` so a design's hash
+  doesn't move. The shipped New Horizon and Horizon Freighter carry the converted pieces (their torpedo rooms shrank by 1 m to
+  take the box's 2.25 m; the 4.5 m Cells would need a room moved). The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
   size and the player's own Weapon Designer designs of its size (`WeaponDesignStore`); a player's design also carries its JSON
   (`Piece.ModuleDesign`, written only when set), so it travels with the ship's text to the host, which makes the turret's blueprint
   again from it (never a client's text). The designer reserves its trunk and works as a hologram (the shipped turret's depth for its

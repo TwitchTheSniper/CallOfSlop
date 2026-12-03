@@ -40,13 +40,49 @@ public static class ConstructShipHeat
     /// <summary>The store's fill from which the sources are cut (all the way to the shed at full).</summary>
     public const float CutFrom = 0.9f;
 
+    /// <summary>m from the nearest Reactor Exchanger a Hull Radiator sheds without a Coolant Pump aboard (the page: 20 m of pipe).</summary>
+    public const float PumpReach = 20f;
+
+    /// <summary>Exchangers the pump rule measures from at most: every piece of every stack a body may hold, so none is ever left out.</summary>
+    private const int MaxExchangers = Construct.MaxStacks * ConstructReactor.MaxPieces;
+
+    private static bool Within(Vector3 at, ReadOnlySpan<Vector3> near)
+    {
+        foreach (var e in near)
+            if (Vector3.DistanceSquared(at, e) <= PumpReach * PumpReach)
+                return true;
+        return false;
+    }
+
+    /// <summary>Is a Hull Radiator too far from every exchanger to shed (and no Coolant Pump aboard)? For its look line.</summary>
+    public static bool Unpumped(Construct c, int part)
+    {
+        if (c.StackCount == 0 || part >= c.PartCount || c.Parts[part].D.RadiatorArea <= 0)
+            return false;
+        var at = c.ToRest(c.Parts[part].Seg, c.Parts[part].Pos);
+        var any = false;
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            ref var p = ref c.Parts[i];
+            if (p.D.ReactorKind == ReactorPiece.Pump && p.Working)
+                return false;
+            if (p.D.ReactorKind == ReactorPiece.Exchanger && p.Working)
+            {
+                any = true;
+                if (Vector3.DistanceSquared(at, c.ToRest(p.Seg, p.Pos)) <= PumpReach * PumpReach)
+                    return false;
+            }
+        }
+        return any;
+    }
+
     /// <summary>At a rebuild (after HasDesign): its radiators, its rated heat and its store.</summary>
     public static void Build(Construct c)
     {
         c.HeatOn = false;
         c.RadiatorArea = 0;
         c.HeatRated = 0;
-        if (!c.HasDesign)
+        if (!c.HasDesign && c.StackCount == 0)
         {
             c.HeatStore = 0;
             c.HeatShare = 1;
@@ -58,15 +94,38 @@ public static class ConstructShipHeat
         var oldArea = 0f;
         var reactors = 0f;
         var drives = 0f;
+        for (var k = 0; k < c.StackCount; k++)
+            if (c.Stacks[k].OnLoop)
+            {
+                // A reactor stack with an exchanger is on the loop on any body: 1 MW of heat per MW it gives (ConstructReactor.cs).
+                pieces += c.Stacks[k].PlantPieces; // (a plant's head: every stack steam pipes join to it)
+                reactors += c.Stacks[k].Rated;
+            }
+        // A reactor's exchangers pump its loop only so far (the page's outboard pod): a radiator further than PumpReach from every one
+        // of them sheds only with a working Coolant Pump in a stack aboard.
+        Span<Vector3> near = stackalloc Vector3[MaxExchangers];
+        var exchangers = 0;
+        var pumped = false;
+        if (c.StackCount > 0)
+            for (var i = 0; i < c.PartCount; i++)
+            {
+                ref var p = ref c.Parts[i];
+                if (p.D.ReactorKind == ReactorPiece.Pump && p.Working)
+                    pumped = true;
+                else if (p.D.ReactorKind == ReactorPiece.Exchanger && p.Working && exchangers < MaxExchangers)
+                    near[exchangers++] = c.ToRest(p.Seg, p.Pos);
+            }
         for (var i = 0; i < c.PartCount; i++)
         {
             ref var p = ref c.Parts[i];
             var d = p.D;
+            if (!c.HasDesign && d.RadiatorArea <= 0)
+                continue; // (a body with no design element: its stacks and radiators only; its plants and bells make no heat)
             if (d.RadiatorArea > 0)
             {
                 pieces++;
                 real++;
-                if (p.Working)
+                if (p.Working && (pumped || exchangers == 0 || Within(c.ToRest(p.Seg, p.Pos), near[..exchangers])))
                     c.RadiatorArea += d.RadiatorArea;
             }
             else if (DesignParts.IsOldRadiator(d))
@@ -115,12 +174,15 @@ public static class ConstructShipHeat
     }
 
     /// <summary>A reactor asked for <paramref name="want"/> of its rate this step: its heat is counted and the share it may run at returned.</summary>
-    public static float PlantWant(Construct c, ConstructPartDef d, float want, float dt)
+    public static float PlantWant(Construct c, ConstructPartDef d, float want, float dt) => PlantWant(c, d.PlantRate, want, dt);
+
+    /// <summary>As the reactor's, for a plant of <paramref name="rateKw"/> (a reactor stack's rating).</summary>
+    public static float PlantWant(Construct c, float rateKw, float want, float dt)
     {
         if (!c.HeatOn || want <= 0)
             return want;
         if (c.HeatWantMj < 1e6f)
-            c.HeatWantMj += want * d.PlantRate / 1000f * dt;
+            c.HeatWantMj += want * rateKw / 1000f * dt;
         return MathF.Min(want, c.HeatShare);
     }
 

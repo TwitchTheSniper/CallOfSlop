@@ -283,6 +283,8 @@ public static unsafe partial class Program
                       ^ (d.Role is PartRole.Engine or PartRole.Transmission or PartRole.EnginePiece ? (long)(hit.Body.Rpm / 50) << 8 ^ (long)hit.Body.Gear << 3 : 0) // (an engine's rpm, a gearbox's gear)
                       ^ (d.Piece != EnginePiece.None ? ConstructEngine.LookKey(hit.Body, hit.Part) << 20 : 0) // (a modular engine's readout)
                       ^ (d.PlantShaft > 0 ? ConstructGenset.LookKey(hit.Body) * 31L : 0) // (a generator head's readout)
+                      ^ (d.ReactorKind != ReactorPiece.None ? ConstructReactor.LookKey(hit.Body, hit.Part) * 131L : 0) // (a reactor stack's sums)
+                      ^ (d.RadiatorArea > 0 ? (long)hit.Body.RebuildStamp * 7919L : 0) // (a radiator out of its exchangers' reach: the Coolant Pump rule)
                       ^ (ConstructWorks.Has(d) ? ConstructWorks.LookKey(hit.Body, hit.Part) << 8 : d.Name == Game.BreakdownPanel ? ConstructWorks.PanelKey(hit.Body) << 8 : 0) // (ship works: a head's cap, a piece's load, the panel's report)
                       ^ (ConstructCargo.IsVolume(d) ? (long)CarriedBy(g.Constructs, hit.Body) << 44 : 0) ^ (hit.Body.CarriedBy != 0 ? 1L << 63 : 0) // (a cargo volume's load; carried)
                       ^ (d.Role == PartRole.Seat || d.IsSeatModule ? (long)hit.Body.RebuildStamp * 1000003L ^ (me.InShell ? me.ShellFrame + 1L : 0) * 15485863L : 0) // (a seat's or a module's links; the shell frame worn: a Half Shell can't sit)
@@ -328,6 +330,8 @@ public static unsafe partial class Program
                     PartRole.Battery => SandboxKeys.Line(d.Name, part.Broken ? "wrecked" : hit.Body.PowerOn ? $"{charge}%" : "flat"),
                     PartRole.Generator when d.PlantShaft > 0 => ConstructGenset.Look(hit.Body, hit.Part), // (an engine generator set: kW out of what it gives, the draw, rpm, fuel, and why not)
                     PartRole.Transmission when d.HasGears && d.SettingLabels.Length > 0 => SandboxKeys.Line(d.Name, SandboxKeys.Join($"gear {d.SettingLabels[Math.Min(hit.Body.Gear, d.SettingLabels.Length - 1)]}", wrecked)),
+                    _ when d.RadiatorArea > 0 && part.Burn <= 0 && ConstructShipHeat.Unpumped(hit.Body, hit.Part) => SandboxKeys.Line(d.Name, $"sheds nothing: over {ConstructShipHeat.PumpReach:0} m from every Reactor Exchanger, and no Coolant Pump aboard"), // (the page's outboard pod)
+                    _ when d.ReactorKind != ReactorPiece.None && part.Burn <= 0 && !hit.Body.Loose => ConstructReactor.Look(hit.Body, hit.Part, near && ReactorPieceOpens(hit.Body, me) ? use : null), // (its stack's make, turn and carry, what it gives, or why it can't light; F opens its stack in the Reactor Designer)
                     _ when d.Piece != EnginePiece.None => ConstructEngine.Look(hit.Body, hit.Part), // (what the pieces add up to, or what is missing, with any tool in hand)
                     _ when ConstructWorks.Has(d) && d.Role != PartRole.Gun && part.Burn <= 0 && !hit.Body.Loose && !ConstructEdits.WreckedAlone(hit.Body) => ConstructWorks.Look(hit.Body, hit.Part, !fits || aim.Verdict != AimVerdict.Can ? null : $"hold {SandboxKeys.Aim}: {(salvage ? "salvage" : "take off")}"), // (ship works: what a head's works let it do, what a piece serves; a fire falls through to ON FIRE)
                     _ when d.Name == Game.BreakdownPanel && part.Burn <= 0 && !hit.Body.Loose && ConstructWorks.PanelLook(hit.Body) is { Length: > 0 } panel => SandboxKeys.Line(d.Name, SandboxKeys.Join(signal, panel), unpowered), // (the engineer's report on every drive, after its own reading)
@@ -362,6 +366,7 @@ public static unsafe partial class Program
                     _ when d.ShipDockRange > 0 && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "edit the docked ship")), // (a Ship Docking Station: Program.SandboxDock.cs)
                     _ when d.IsShipDesignerConsole && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "open the Ship Designer")), // (a Ship Designer Console: Program.SandboxDock.cs)
                     _ when d.IsWeaponDesignerConsole && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "open the Weapon Designer")), // (a Weapon Designer Console: Program.SandboxWeaponDesigner.cs)
+                    _ when d.IsReactorDesignerConsole && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "open the Reactor Designer")), // (a Reactor Designer Console: Program.SandboxReactorDesigner.cs)
                     _ when part.Burn > 0 => SandboxKeys.Line(d.Name, hp, "ON FIRE"),
                     _ when hit.Body.Loose && near && h.Tool != ConstructTool.Hands && ToolUpgrades.Current.ModuleOf(d.Id) is { } up => UpgradeLook(g, me, hit.Body, d, up.Stat, up.Level),
                     _ when hit.Body.Loose && d.PhysicsOnly => SandboxKeys.Line(d.Name, carriedIn, "physics gun only"),
@@ -543,6 +548,8 @@ public static unsafe partial class Program
                 OpenShipDesignerConsole(hit.Body, hit.Part); // (a Ship Designer Console: the player's own design in the Ship Designer, Program.SandboxDock.cs)
             else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsWeaponDesignerConsole && !hit.Body.Loose)
                 OpenWeaponDesigner(hit.Body, hit.Part); // (a Weapon Designer Console: Program.SandboxWeaponDesigner.cs)
+            else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && (hit.Body.DefOf(hit.Part).IsReactorDesignerConsole || hit.Body.DefOf(hit.Part).ReactorKind != ReactorPiece.None && ReactorPieceOpens(hit.Body, me)) && !hit.Body.Loose)
+                OpenReactorDesigner(hit.Body, hit.Part); // (a Reactor Designer Console, or a piece of a reactor stack: its stack in the designer; Program.SandboxReactorDesigner.cs)
             else if (aimed && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsOrdnanceBench && hit.SlotPlus1 == 0)
             {
                 Ui.OpenOrdnanceBench(g); // (the Ordnance Bench: UiOrdnanceBench.cs)
@@ -1253,7 +1260,7 @@ public static unsafe partial class Program
         if (cd.IsExtruder)
             return _sbStoreText = ConstructExtruder.Look(hit.Body, hit.Part, st, near, inv);
         if (ConstructCutters.HasBin(cd.Trench))
-            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st); // (a trencher's chain or spoil auger, a bucket wheel or ladder chain, a ring chute, a cutter drum or gathering apron: ConstructCutters.cs)
+            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st, _game?.Constructs); // (a trencher's chain or spoil auger, a bucket wheel or ladder chain, a ring chute, a boring machine's face wheel, a cutter drum or gathering apron: ConstructCutters.cs)
         if (cd.Stockpile != StockpilePiece.None)
             return _sbStoreText = ConstructStockpiles.Look(hit.Body, hit.Part, cd, st, near && st.Amount > 0 ? SandboxKeys.Do(SandboxKeys.Use, $"take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {RecyclingTable.Current.NameOf(st.Material)}") : null); // (a Stockpile Pad's heap, a Stacker Head: ConstructStockpiles.cs)
         if (cd.IsScoop)

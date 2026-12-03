@@ -1,0 +1,218 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Mine Lamp",
+  "description": "A caged lamp for a tunnel: it lights while the power circuit reaches it and has charge (no wire needed; a wire into it switches it), a wide cone down 16 m. Fits an Arch Set's or a Mine Prop's lamp socket. Pressed on the Housing die.",
+  "group": "Production",
+  "section": "Mining",
+  "role": "logic",
+  "tool": "wrench",
+  "mass": 6.0,
+  "health": 40,
+  "armour": 1,
+  "material": "steel",
+  "color": "#26282b",
+  "attachSeconds": 1.0,
+  "light": {
+    "range": 16,
+    "strength": 1.1,
+    "cone": 75,
+    "dir": [
+      0,
+      -1,
+      0
+    ],
+    "at": [
+      0,
+      -0.2,
+      0
+    ]
+  },
+  "logic": {
+    "kind": "lamp",
+    "mains": true
+  },
+  "power": 40,
+  "config": [
+    {
+      "key": "colour",
+      "type": "colour",
+      "label": "Colour",
+      "group": "Light",
+      "default": "#ffe7b0",
+      "tooltip": "The colour it glows when lit."
+    },
+    {
+      "key": "brightness",
+      "label": "Brightness",
+      "group": "Light",
+      "unit": "%",
+      "min": 10,
+      "max": 200,
+      "step": 1,
+      "default": 100,
+      "tooltip": "How bright it glows."
+    },
+    {
+      "key": "blink",
+      "label": "Blink",
+      "group": "Light",
+      "unit": "Hz",
+      "min": 0,
+      "max": 10,
+      "step": 0.1,
+      "default": 0,
+      "tooltip": "Flashes this many times a second while lit (0: steady)."
+    }
+  ],
+  "boxes": [
+    {
+      "min": [
+        -0.08,
+        -0.03,
+        -0.08
+      ],
+      "max": [
+        0.08,
+        0.0,
+        0.08
+      ],
+      "color": "#26282b"
+    },
+    {
+      "min": [
+        -0.12,
+        -0.15,
+        -0.12
+      ],
+      "max": [
+        0.12,
+        -0.03,
+        0.12
+      ],
+      "color": "#3f4246",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 14,
+      "front": "-y"
+    },
+    {
+      "min": [
+        -0.1,
+        -0.17,
+        -0.1
+      ],
+      "max": [
+        0.1,
+        -0.15,
+        0.1
+      ],
+      "color": "#fff3b0",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 14,
+      "front": "-y",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.15,
+        -0.2,
+        -0.012
+      ],
+      "max": [
+        0.148,
+        -0.185,
+        0.012
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.012,
+        -0.196,
+        -0.15
+      ],
+      "max": [
+        0.012,
+        -0.181,
+        0.148
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.148,
+        -0.202,
+        -0.01
+      ],
+      "max": [
+        -0.13,
+        -0.06,
+        0.01
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.13,
+        -0.202,
+        -0.01
+      ],
+      "max": [
+        0.15,
+        -0.06,
+        0.01
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.01,
+        -0.2,
+        -0.148
+      ],
+      "max": [
+        0.01,
+        -0.06,
+        -0.13
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.01,
+        -0.2,
+        0.13
+      ],
+      "max": [
+        0.01,
+        -0.06,
+        0.15
+      ],
+      "color": "#8a8f98",
+      "detail": true,
+      "paintable": false
+    }
+  ],
+  "sockets": [
+    {
+      "name": "+y",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "+y"
+    }
+  ]
+}

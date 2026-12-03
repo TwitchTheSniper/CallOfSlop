@@ -273,7 +273,7 @@ public sealed partial class PlanetEdits : IDigGround
             return 0;
         if (op.Kind == DigKind.BenchCut)
             return Logged(ApplyBench(in op), in op);
-        if (GroundShape.IsBore(op.Kind))
+        if (GroundShape.IsRound(op.Kind))
             return Logged(ApplyBore(in op), in op);
         if (GroundShape.IsShape(op.Kind))
             return Logged(ApplyShape(in op), in op);
@@ -413,7 +413,7 @@ public sealed partial class PlanetEdits : IDigGround
         byKind.Clear();
         if (!(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z) || op.Kind == DigKind.PitBlock)
             return 0;
-        if (GroundShape.IsBore(op.Kind))
+        if (GroundShape.IsRound(op.Kind))
             return MeasureBore(in op, surfaceGives, stoneDepth, byKind);
         if (GroundShape.IsShape(op.Kind) || op.Kind == DigKind.BenchCut)
             return MeasureShape(in op, surfaceGives, stoneDepth, byKind, out _);
@@ -602,8 +602,12 @@ public sealed partial class PlanetEdits : IDigGround
         Version++;
     }
 
+    /// <summary>The thread that last changed the chunks (0: none yet): only it may read <see cref="ChunkVersion"/> (a Dictionary, not safe across threads).</summary>
+    public int ChunkThread { get; private set; }
+
     private void BumpChunk(int key)
     {
+        ChunkThread = Environment.CurrentManagedThreadId;
         if (_chunkVersion.TryGetValue(key, out var v))
             _chunkVersion[key] = v + 1;
         else

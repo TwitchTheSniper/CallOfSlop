@@ -169,6 +169,7 @@ public static class WheelCheck
         }
         var ops0 = server.DigOps;
         var (ore0, ground0) = (ConstructCutters.CutOre, ConstructCutters.CutGround);
+        var round0 = ConstructCutters.WheelCuts;
         var plungeTicks = World.TickRate * 8;
         for (var k = 0; k < plungeTicks; k++)
         {
@@ -213,6 +214,40 @@ public static class WheelCheck
         var advance = speed * seconds;
         Console.WriteLine($"  run: {advance:0.0} m in {seconds:0} s: {runOps} bench cuts; engaged {engagedTicks * 100 / Math.Max(1, runTicks)}% of ticks, hold mean {(engagedTicks > 0 ? holdSum / engagedTicks / 1000f : 0):0.#} kN, backlog peak {backlogMax:0.00} m3");
         Say(runOps >= 1, $"it laid bench cuts as it went ({runOps} for {advance:0.0} m)");
+        if (!ladder)
+        {
+            // A whole wheel slewed along its axle cuts round slices (DigKind.WheelCut): across the slice (in the wheel's plane, level) its
+            // floor is the rim's arc, lowest under the centre and r - sqrt(r^2 - x^2) higher x either side. Read near the front of the last
+            // slice (its line's far end, at its floor), past the bench boxes the plunge cut.
+            var rounds = ConstructCutters.WheelCuts - round0;
+            var whole = !arcs || arcCount == 4;
+            var fits = cd.Half <= GroundBore.WheelMaxRadius;
+            Console.WriteLine($"  slices: {rounds} round (of {runOps} cuts)");
+            Say(whole && fits ? rounds > 0 : rounds == 0, whole && fits ? "the slewed wheel cut round slices" : "a wheel short of a whole (or too big) cut bench boxes only");
+            if (whole && fits && rounds > 0)
+            {
+                var r = cd.Half;
+                var across = Vector3.Normalize(Vector3.Cross(up, travel));
+                ref readonly var last = ref c.Cutters![0];
+                var low = last.BenchB - Vector3.Normalize(last.BenchB - last.BenchA) * 0.75f; // (a column a cut takes has its middle inside it: off the flat end by more than a column)
+                float FloorAt(float x)
+                {
+                    var p = low + across * x + up * (r + 1f);
+                    return Vector3.Dot(p - low, up) + ConstructCutters.Depth(World.Query, p); // (the ground's height over the rim's lowest)
+                }
+                var x = 0.6f * MathF.Min(r, MathF.Sqrt(MathF.Max(0, 2 * r * depth - depth * depth))); // (inside the chord the bite leaves)
+                var want = r - MathF.Sqrt(r * r - x * x);
+                var (f0, fl, fr) = (FloorAt(0), FloorAt(-x), FloorAt(x));
+                Console.WriteLine($"  floor across the cut: {fl:0.00} m at -{x:0.0} m, {f0:0.00} m under the centre, {fr:0.00} m at +{x:0.0} m (the rim's arc: {want:0.00} m up at {x:0.0} m)");
+                var slice = new DigOp(DigKind.WheelCut, last.BenchA + up * r, r, To: last.BenchB + up * r).Quantised; // (the last slice, as a joiner gets it)
+                var pw = new PacketWriter();
+                pw.Begin(Msg.TerrainDig);
+                Game.WriteDigOp(pw, slice);
+                var pr = new PacketReader(pw.Span[1..]);
+                Say(Game.ReadDigOp(ref pr, out var back) && back == slice, $"a wheel's slice goes over the wire and back as it went ({back.Kind}, {back.Radius} m)");
+                Say(MathF.Abs(f0) < 0.3f && MathF.Abs(fl - want) < 0.3f && MathF.Abs(fr - want) < 0.3f && fl > f0 + 0.1f && fr > f0 + 0.1f, "the floor across the slice is the rim's arc");
+            }
+        }
         if (di >= 0)
             Console.WriteLine($"  ore: the {field!.KindOf(di).Name} body went from {oreLeft0:N0} to {field.LeftOf(di):N0}");
         var cut = ConstructCutters.CutGround - ground0 + ConstructCutters.CutOre - ore0;

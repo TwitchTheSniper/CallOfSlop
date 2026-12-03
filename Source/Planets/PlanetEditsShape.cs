@@ -148,7 +148,7 @@ public sealed partial class PlanetEdits
         fill = 0;
         if (op.Kind == DigKind.BenchCut)
             return MeasureBench(in op, surfaceGives, stoneDepth, cutByKind);
-        if (GroundShape.IsBore(op.Kind))
+        if (GroundShape.IsRound(op.Kind))
             return MeasureBore(in op, surfaceGives, stoneDepth, cutByKind);
         if (!GroundShape.IsShape(op.Kind))
             return 0;

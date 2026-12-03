@@ -751,6 +751,7 @@ public sealed partial class PressParts : IPartGenerator
         bracketPatterns.AddRange(More("bracket")); // (Assembler parts to the press, PressParts.ToPress.cs: at the end of the list, as every die's new patterns)
         bracketPatterns.AddRange(Late("bracket"));
         bracketPatterns.AddRange(RigPatterns("bracket")); // (the ore extraction kit's rig pieces, PressParts.Rigs.cs: last)
+        bracketPatterns.AddRange(BoringDie("bracket")); // (the boring machine's erector, PressParts.Boring.cs: after them)
         // Housing: a flange round each open end, a lid seam at 0.9 of its height on its sides, four bosses on its long edges.
         var housing = new List<object?>();
         foreach (var (z0, z1) in new[] { (0.0, 0.06), (0.94, 1.0) })
@@ -764,7 +765,7 @@ public sealed partial class PressParts : IPartGenerator
         housing.Add(Feature("seam", [0.97, 0.89, 0.1, 1.01, 0.91, 0.9], "dark", proud: "x", clamp: "y", min: 1, max: 4));
         foreach (var (x0, y0) in new[] { (-0.03, -0.03), (0.94, -0.03), (-0.03, 0.94), (0.94, 0.94) })
             housing.Add(Feature("boss", [x0, y0, 0.44, x0 + 0.09, y0 + 0.09, 0.56], "dark", proud: "xy"));
-        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing")).And(Late("housing")).And(Belt("housing")).And(StockpileDie("housing"));
+        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing")).And(Late("housing")).And(Belt("housing")).And(StockpileDie("housing")).And(MineDie("housing"));
         // Plate: a rolled lip round the rim (proud of both faces); per pattern a field of treads, rivets or ribs on its top face.
         var plate = Py.L(
             Feature("lip", [0, 0.3, 0, 0.04, 0.7, 1], "bare", proud: "y", clamp: "x", min: 1, max: 10),
@@ -926,7 +927,7 @@ public sealed partial class PressParts : IPartGenerator
         // (no stand-in rating: every gearbox and differential in the catalogue is unrated, 0 = no limit, and a 900 N m stand-in capped every
         // pressed one there, so a pressed gearbox drove a truck at 11.5 m/s where its catalogue twin gave 17.9: Press phase 5. A rated like part scales.)
         var torque = Py.L(Scale("maxTorque", "across", 3, true));
-        yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 720], [20, 1600], [0.5, 16], 3, 0.02, drive, // (up to 16 times as long as across: a trencher's Cutter Chain, PressParts.Trencher.cs)
+        yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 1200], [20, 1600], [0.5, 16], 3, 0.02, drive, // (up to 16 times as long as across: a trencher's Cutter Chain, PressParts.Trencher.cs)
             DrivePatterns.Concat(MoreDrivePatterns).Select(d => (object?)Pattern(d.Id, d.Like, d.Label, d.Blank, bay2: gears, scale: torque)).ToList().And(Belt("drive")).And(Trench("drive")).And(DrillPatterns("drive")).And(WheelDie("drive")), FaceSockets());
         foreach (var die in WorkingDies3b())
             yield return die;
@@ -1132,7 +1133,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("ujoint", "U Joint", "U joint", "round 15x15x25 steel", bay2: bearings, scale: shaftTorque, along: "x"),
             Pattern("cv", "CV Joint", "CV joint", "round 25x25x25 steel", bay2: bearings, scale: shaftTorque, along: "x"),
             Pattern("stub", "Stub Axle", "stub axle", "round 30x30x35 steel", bay2: bearings, along: "z"),
-            Pattern("hub", "Wheel Hub", "wheel hub", "round 30x30x35 steel", bay2: bearings, scale: shaftTorque, along: "z")).And(Belt("shaft")).And(Trench("shaft")).And(DrillPatterns("shaft")));
+            Pattern("hub", "Wheel Hub", "wheel hub", "round 30x30x35 steel", bay2: bearings, scale: shaftTorque, along: "z")).And(Belt("shaft")).And(Trench("shaft")).And(DrillPatterns("shaft")).And(MineDie("shaft")));
         // Actuator: a gland collar on the barrel and an eye under its base; Servo Motors by mass (powered) or Bearings by size (free).
         var actuator = Py.L(
             Feature("gland", [-0.05, -0.05, 0.3, 1.05, 1.05, 0.34], "dark", proud: "xy", clamp: "z", min: 0.5, max: 20),
@@ -1165,7 +1166,7 @@ public sealed partial class PressParts : IPartGenerator
         var copperByLength = Kit("copper", false, 1, 3, "length", 99);
         var rubberByLength = Kit("rubber", false, 1, 3, "length", 99);
         var reach = Py.L(Scale("hoseLength", "length", 1, false));
-        yield return SizedDie("Cable", ["round", "pipe"], ["copper", "steel", "metal"], [10, 180], [10, 1600], [0.5, 64], 1, 0.02, cable, Py.L(
+        yield return SizedDie("Cable", ["round", "pipe"], ["copper", "steel", "metal"], [10, 400], [10, 1600], [0.5, 64], 1, 0.02, cable, Py.L(
             Pattern("loom", "Wiring Loom", "wiring loom", "round 10x10x30 copper", bay2: rubberByLength),
             Pattern("coil", "Copper Coil", "copper coil", "round 25x25x25 copper"),
             Pattern("power", "Power Lead Reel", "power lead reel", "round 45x45x60 steel", bay2: copperByLength, scale: reach, along: "x"),
@@ -1197,7 +1198,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("small", "Small Fuel Tank", "small fuel tank", "hollow 40x40x40 steel", scale: capacity),
             Pattern("drum", "Fuel Drum", "fuel drum", "pipe5 45x45x90 steel", blanks: ["pipe"], scale: capacity),
             Pattern("fluid", "Fluid Tank", "fluid tank", "hollow 45x45x50 steel", scale: capacity),
-            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)).And(Belt("tank")).And(DrillPatterns("tank")), FaceSockets());
+            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)).And(Belt("tank")).And(DrillPatterns("tank")).And(ShaftPatterns("tank")).And(BoringDie("tank")), FaceSockets());
         // Beam: an end flange at each end, 0.05 of its length and 1.15 of its section; a column's base plates, a strut's middle band.
         var beam = Py.L(
             Feature("flange", [-0.075, -0.075, 0, 1.075, 1.075, 0.05], "bare", proud: "xy", clamp: "z", min: 1, max: 50),
@@ -1208,7 +1209,7 @@ public sealed partial class PressParts : IPartGenerator
                 Feature("base", [-0.2, -0.2, -0.03, 1.2, 1.2, 0], "dark", proud: "z", clamp: "z", min: 1, max: 30),
                 Feature("base", [-0.2, -0.2, 1, 1.2, 1.2, 1.03], "dark", proud: "z", clamp: "z", min: 1, max: 30))),
             Pattern("strut", "Frame Beam", "strut", "solid 20x20x100 steel", features: Py.L(
-                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")).And(DrillPatterns("beam")).And(WheelDie("beam")));
+                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")).And(DrillPatterns("beam")).And(WheelDie("beam")).And(ShaftPatterns("beam")).And(MineDie("beam")));
         // Arm (the arm kit, ArmKitParts): each piece a like body of its catalogue piece, stretched to the order's blank; its rating comes from its size (ArmKit.cs).
         yield return SizedDie("Arm", ["solid", "hollow"], ["steel"], [20, 200], [10, 1600], [0.05, 64], 4, 0.01, Py.L(),
             ArmPatterns.Select(a => (object?)Pattern(a.Id, a.Part, a.Part.ToLowerInvariant(), a.Blank, blanks: [a.Blank.Split(' ')[0]], along: a.Id == "counterweight" ? "x" : "y")).ToList());
@@ -1319,7 +1320,13 @@ public sealed partial class PressParts : IPartGenerator
         // The stockpile's pieces (PressParts.Stockpile.cs): after the bucket wheel's.
         foreach (var (part, die, pattern, blank) in StockpilePresets())
             Add(part, die, pattern, blank);
-        // The road header's pieces (PressParts.Buckets.cs): after the stockpile's.
+        // The mine's supports and lights (PressParts.Mine.cs): after the stockpile's.
+        foreach (var (part, die, pattern, blank) in MinePresets())
+            Add(part, die, pattern, blank);
+        // The boring machine's pieces (PressParts.Boring.cs): after the mine's.
+        foreach (var (part, die, pattern, blank) in BoringPresets())
+            Add(part, die, pattern, blank);
+        // The road header's pieces (PressParts.Buckets.cs): after the boring machine's.
         foreach (var (part, die, pattern, blank) in RoadHeaderPresets())
             Add(part, die, pattern, blank);
         return r;

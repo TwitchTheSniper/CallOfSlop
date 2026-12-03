@@ -154,6 +154,18 @@ public sealed partial class Game
             Row(SandboxKeys.Sprint, SandboxKeys.KCrouch, "raise, lower");
         }
 
+        // RIG: keys this seat's Driving Module sends on by wire to what it doesn't drive itself (an excavator's house slewed on Q and E, a hoist on Shift and Ctrl).
+        var roll = DriveModPortWired(c, seat, ConstructModules.DrivePortRoll);
+        var lift = DriveModPortWired(c, seat, ConstructModules.DrivePortLift);
+        if (roll || lift)
+        {
+            Head("RIG", "");
+            if (roll)
+                Row(SandboxKeys.KRollLeft, SandboxKeys.KRollRight, "slew (its roll wire)");
+            if (lift)
+                Row(SandboxKeys.Sprint, SandboxKeys.KCrouch, "raise, lower (its lift wire)");
+        }
+
         // POWER AND THRUST: the pilot shuts the reactor (every power plant aboard) and the thrusters down or starts them (ConstructShutdown.cs).
         if (driver)
         {
@@ -502,6 +514,21 @@ public sealed partial class Game
         if (b > 0)
             name = name[..b];
         return name.Length > 30 ? name[..29] + "." : name;
+    }
+
+    /// <summary>Does a Driving Module this seat is wired to send its <paramref name="port"/> (<see cref="ConstructModules.DrivePorts"/>) on by a data wire?</summary>
+    private static bool DriveModPortWired(Construct c, int seat, int port)
+    {
+        for (var k = 0; k < c.WireCount; k++)
+        {
+            ref var w = ref c.Wires[k];
+            if (w.From != seat || w.To >= c.PartCount || c.Parts[w.To].D.Logic != CLogic.DriveModule)
+                continue;
+            for (var j = 0; j < c.WireCount; j++)
+                if (c.Wires[j].From == w.To && c.Wires[j].FromPort == port && c.Wires[j].To < c.PartCount)
+                    return true;
+        }
+        return false;
     }
 
     private void Head(string text, string state)

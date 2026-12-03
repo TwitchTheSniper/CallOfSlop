@@ -50,8 +50,18 @@ public sealed class DiggingTable
     /// </summary>
     public float DrumRate = 0.25f, DrumWatts = 350_000f, DrumStep = 0.6f, DrumStepMin = 0.15f;
 
+    /// <summary>
+    /// Shafts (terrain brief K5; gathering-and-salvage.md "Shafts and hoists"): a drill rig whose bit it works at <see cref="ShaftMinBit"/> m or
+    /// more digs a real hole as it bores, a bore op each <see cref="ShaftStep"/> m down its string, held (lined) through the top
+    /// <see cref="ShaftHeldDepth"/> m, its spoil lifted into the Collar Hopper.
+    /// </summary>
+    public float ShaftMinBit = 1f, ShaftStep = 1f, ShaftHeldDepth = 6f;
+
     /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world.</summary>
     public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
+
+    /// <summary>Boring machines (ConstructCutters.Bore.cs): a Face Wheel's advance in dirt (m/s; harder ground slower), the length of each bore it lays (m), the most its Shield's rams push it at (m/s).</summary>
+    public float BoreAdvance = 0.1f, BoreStep = 1f, BoreRamSpeed = 0.5f;
     public int ScoopOpsPerStep = 4;
 
     /// <summary>Loose ground slumps (GameSandboxSlump.cs; docs/sandbox/TERRAIN-DIGGING.md "Slumping"): the angles of repose in degrees (dug dirt,
@@ -164,6 +174,17 @@ public sealed class DiggingTable
                         if (t.SlumpMinRadius > t.SlumpMaxRadius)
                             throw new FormatException("\"slump.minRadius\" is more than \"slump.maxRadius\"");
                         break;
+                    case "boring":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "about": break;
+                                case "advance": t.BoreAdvance = Num(q.Value, "boring.advance", 0.001f, 10); break;
+                                case "step": t.BoreStep = Num(q.Value, "boring.step", 0.25f, 8); break;
+                                case "ramSpeed": t.BoreRamSpeed = Num(q.Value, "boring.ramSpeed", 0.05f, 5); break;
+                                default: throw new FormatException($"unknown key \"boring.{q.Name}\"");
+                            }
+                        break;
                     case "plans":
                         foreach (var q in p.Value.EnumerateObject())
                             switch (q.Name)
@@ -204,6 +225,17 @@ public sealed class DiggingTable
                                 case "holeReach": t.HoleReach = Num(q.Value, "blasting.holeReach", 0.2f, 5); break;
                                 case "burden": t.ChargeBurden = Num(q.Value, "blasting.burden", 0.1f, 2); break;
                                 default: throw new FormatException($"unknown key \"blasting.{q.Name}\"");
+                            }
+                        break;
+                    case "shaft":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "about": break;
+                                case "minBit": t.ShaftMinBit = Num(q.Value, "shaft.minBit", 0.5f, 12); break;
+                                case "step": t.ShaftStep = Num(q.Value, "shaft.step", 0.25f, GroundBore.MaxLength); break;
+                                case "heldDepth": t.ShaftHeldDepth = Num(q.Value, "shaft.heldDepth", 0, 40); break;
+                                default: throw new FormatException($"unknown key \"shaft.{q.Name}\"");
                             }
                         break;
                     case "units":

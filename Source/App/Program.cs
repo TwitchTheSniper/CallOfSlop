@@ -143,6 +143,8 @@ public static unsafe partial class Program
             return PlanetGen.Cli(args); // the planet generator (Source/Planets/PlanetGen.cs, Worlds/): writes Maps/Planetoids/NAME.json; --check compares only
         if (args.Any(a => a.Equals("--rig-check", StringComparison.OrdinalIgnoreCase)))
             return RigCheck.Run(args); // headless: a drum's rope over a sheave to a grab, and walking shoes (Source/Constructs/RigCheck.cs)
+        if (args.Any(a => a.Equals("--shaft-check", StringComparison.OrdinalIgnoreCase)))
+            return ShaftCheck.Run(args); // headless: a shaft sunk beside a levite pipe, a Skip wound up and tipped, a Cage down and up (Source/Constructs/ShaftCheck.cs)
         if (args.Any(a => a.Equals("--ore-check", StringComparison.OrdinalIgnoreCase)))
             return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
         if (args.Any(a => a.Equals("--flood-check", StringComparison.OrdinalIgnoreCase)))
@@ -264,6 +266,8 @@ public static unsafe partial class Program
             return CallOfSlop.TrenchCheck.Cli(args); // a trencher rig dragged through the ground headless: bench cuts, ore, spoil, the hold, its cost (ConstructCutters.cs)
         if (args.Any(a => a.Equals("--wheel-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.WheelCheck.Cli(args); // a bucket wheel, Rim Arcs or a bucket ladder slewed or dragged through the ground headless (ConstructCutters.cs)
+        if (args.Any(a => a.Equals("--boring-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.BoringCheck.Cli(args); // a boring machine bored into the ground headless: held bores, its rams, lining rings (ConstructCutters.Bore.cs)
         if (args.Any(a => a.Equals("--header-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.HeaderCheck.Cli(args); // a road header's drum driving a decline, a bay and a drift on Tangle, the shipped Road Header and an Ore Hauler, a joined client (ConstructCutters.Drum.cs)
         if (args.Any(a => a.Equals("--stockpile-check", StringComparison.OrdinalIgnoreCase)))
@@ -362,6 +366,10 @@ public static unsafe partial class Program
             return ArmKitMigrate.Find(args); // the nearest place each blocked fixed arm's kit preset fits and keeps its jobs (ArmKit.cs)
         if (args.Any(a => a.Equals("--arm-swap-check", StringComparison.OrdinalIgnoreCase)))
             return ArmKitMigrate.Cli(args); // does each fixed arm's kit preset fit where the fixed arm stands (ArmKit.cs)
+        if (args.Any(a => a.Equals("--reactor-design", StringComparison.OrdinalIgnoreCase)))
+            return ReactorDesignCli.Cli(args); // the Reactor Designer's stacks headless: each start's numbers against the stack built from its blueprint, a blueprint's and a body's round trip (ReactorDesign.cs)
+        if (args.Any(a => a.Equals("--reactor-check", StringComparison.OrdinalIgnoreCase)))
+            return ReactorCheck.Cli(args); // modular reactor stacks headless: each kind of stack built, fuelled and run against its rating (ConstructReactor.cs)
         if (args.Any(a => a.Equals("--belt-check", StringComparison.OrdinalIgnoreCase)))
             return BeltCheck.Cli(args); // bulk belts headless: a hopper, a climbing belt, a sorter and two bins; the step's cost and the wire (BulkBelts.cs)
         if (args.Any(a => a.Equals("--pack-check", StringComparison.OrdinalIgnoreCase)))
@@ -566,6 +574,8 @@ public static unsafe partial class Program
             PlanetRenderer.FarDugOff = true; // coarse planet pages as built over dug ground, as before (a before picture, a cost check)
         if (args.Any(a => a.Equals("--no-dug-strata", StringComparison.OrdinalIgnoreCase)))
             PlanetRenderer.DugStrataOff = true; // dug walls on a planet take no rock layers or bedding, as before (a before picture)
+        if (args.Any(a => a.Equals("--no-dug-dark", StringComparison.OrdinalIgnoreCase)))
+            PlanetRenderer.DugSkyOff = true; // dug ground on a planet takes the open sky everywhere, as before mining brief K2 (a before picture, a bench)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-eye-adjust", StringComparison.OrdinalIgnoreCase)))
@@ -1057,7 +1067,7 @@ public static unsafe partial class Program
                 DesignThumbs.Pump(Gfx); // the Ship Designer palette's piece pictures: a few per frame once its Pieces panel wants them (Source/Render/DesignThumbs.cs)
                 StartThumbs.Pump(Gfx); // the Ship Designer's "New from..." pictures: one a frame while its drop-down is open (Source/Render/StartThumbs.cs)
             }
-            if (Ui.WeaponDesignerOpen)
+            if (Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen)
                 WeaponPreview.Pump(Gfx); // the Weapon Designer's 3D picture: drawn again only when the design or the view changes (Source/Render/WeaponPreview.cs)
             CrewPortraits.Pump(Gfx, now); // crew faces for the Crew panel, a few a frame while it asks (Source/Render/CrewPortraits.cs)
             SandboxTiles.Pump(Gfx); // the Sandbox inventory's tile atlas: made over a few frames once the window wants it, then kept (Source/Render/SandboxTiles.cs)
@@ -1416,7 +1426,7 @@ public static unsafe partial class Program
     // Input
     // =====================================================================
 
-    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ServicesMapOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
+    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ServicesMapOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
 
     /// <summary>The menus that dim the scene behind them (Ui.SceneDim): a Zombies workbench too; the lobby room; the Audio mixer, weapon tweak, perf and prop editor windows.</summary>
     private static bool DimmingMenusOpen => Ui.MenuOpen || Ui.PauseOpen || Ui.BenchRun != null || Ui.InventoryOpen || InLobbyRoom || Ui.AudioMixerOpen || Ui.WeaponTweaksOpen || Ui.PerfWindowOpen || Ui.PropEditorOpen;
@@ -1503,6 +1513,11 @@ public static unsafe partial class Program
         if (key == GlfwKey.Escape && Ui.WeaponDesignerOpen)
         {
             CloseWeaponDesigner(); // Esc closes the Weapon Designer (Program.SandboxWeaponDesigner.cs)
+            return;
+        }
+        if (key == GlfwKey.Escape && Ui.ReactorDesignerOpen)
+        {
+            CloseReactorDesigner(); // Esc closes the Reactor Designer (Program.SandboxReactorDesigner.cs)
             return;
         }
         if (key == GlfwKey.Escape && Ui.PlannerOpen)
@@ -2003,7 +2018,7 @@ public static unsafe partial class Program
         if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.MagBoots))
             _game.MagBootsToggle(); // (magnet boots: GameSandboxMagBoots.cs)
         if (_game.FlashlightOn && (!_game.SandboxOn || _game.SandboxSeatedHere || !(_game.Players.TryGetValue(_game.LocalId, out var flashMe) && flashMe.Alive)))
-            _game.FlashlightToggle(); // (off, and told to the server, when you sit, die or leave Sandbox: others would still see the beam)
+            _game.FlashlightToggle(); // (off, and told to the server, when you sit, die or leave Sandbox: others would still see the beam; a Cap Lamp put away just stops lighting, Program.Lighting.cs and the snapshot gate it)
         if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.Flashlight))
             _game.FlashlightToggle(); // (the character's flashlight: GameSandboxFlashlight.cs)
         var tpOrbit = ThirdPersonInput(); // Sandbox third person: the toggle, and whether the mouse orbits the seat camera (Program.ThirdPerson.cs)

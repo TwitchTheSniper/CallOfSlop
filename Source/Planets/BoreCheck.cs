@@ -210,8 +210,61 @@ public static class BoreCheck
         n2 = e.Apply(new DigOp(DigKind.BoreFlat, mid + across * 14f, 3f, To: mid + across * 15f).Quantised);
         Line($"  a machine's 1 m advance, 6 m round: {timed.Elapsed.TotalMilliseconds:0.000} ms, {n2} columns");
 
+        Sky(e, pl, top, up, east, north, mid, sUp);
         StateAndWire(e, top);
         map.RestoreProps();
+    }
+
+    /// <summary>Mining brief K2: how much sky reaches the dug ground (PlanetEdits.SkyAt), and what working it out costs.</summary>
+    private static void Sky(PlanetEdits e, Planetoid pl, Vector3 top, Vector3 up, Vector3 east, Vector3 north, Vector3 mid, Vector3 sUp)
+    {
+        e.SkyForget();
+        var open = e.SkyAt(top + north * 15f + east * 15f, up);
+        Check(open > 0.99f, $"sky: open ground beside the digs sees it all ({open:0.00})");
+        var shaft30 = e.SkyAt(top - up * 29f + east * 0.5f, up);
+        var shaft95 = e.SkyAt(top - up * 99f + east * 0.5f, up);
+        Check(shaft30 > 0.02f && shaft30 < 0.4f && shaft95 < 0.01f, $"sky: in the shaft, 29 m down {shaft30:0.00}, at its foot {shaft95:0.00}");
+        var tunnel = e.SkyAt(mid - sUp * 2.2f, sUp);
+        Check(tunnel < 0.01f, $"sky: the shut tunnel 20 m down is dark ({tunnel:0.00})");
+        // The held decline's portal and on along it.
+        var c = pl.Center;
+        var start = pl.GroundUnder(c + Vector3.Normalize(top + north * 30f - c) * (float)(pl.Radius + pl.MaxHeight + 50));
+        var su = Vector3.Normalize(start - c);
+        var d = Vector3.Normalize(Vector3.Normalize(east - su * Vector3.Dot(east, su)) * 7f - su);
+        var line = "sky: down the decline,";
+        var first = -1f;
+        var last = 2f;
+        foreach (var m in new[] { 4f, 20f, 26f, 30f, 34f, 40f, 50f })
+        {
+            var p = start + d * m;
+            var pu = Vector3.Normalize(p - c);
+            // On its floor: the top of the column's highest span under the line.
+            var alt = (p - c).Length() - (float)pl.Radius;
+            var v = e.TryColumn(pu.X, pu.Y, pu.Z, out var cs) ? e.SkyAt(c + pu * ((float)pl.Radius + TopUnder(cs, alt) + 0.1f), pu) : -1f;
+            line += $" {m:0} m {v:0.00}";
+            if (first < 0)
+                first = v;
+            last = v;
+        }
+        Check(first > 0.5f && last < 0.01f, line + " (open cut, the portal, then dark under its roof)");
+        // The cost, as a block's mesh pays it: points over the seam tunnel's wall, one answer per metre kept.
+        var across = Vector3.Normalize(Vector3.Cross(sUp, north));
+        var side = Vector3.Normalize(Vector3.Cross(sUp, across));
+        var clock = Stopwatch.StartNew();
+        var n = 0;
+        for (var round = 0; round < 4; round++)
+        {
+            e.SkyForget();
+            for (var k = -12f; k <= 12f; k += 0.25f)
+            for (var a = 0; a < 16; a++)
+            {
+                var ang = a * MathF.PI / 8;
+                var off = (MathF.Cos(ang) * sUp + MathF.Sin(ang) * side) * 2.4f;
+                e.SkyAt(mid + across * k + off, -Vector3.Normalize(off));
+                n++;
+            }
+        }
+        Line($"  sky: {n} wall vertices of the tunnel in {clock.Elapsed.TotalMilliseconds:0.0} ms ({clock.Elapsed.TotalMilliseconds * 1000 / n:0.0} us each, a block's answers kept)");
     }
 
     // ---- Flat ground --------------------------------------------------------------------------------------------------

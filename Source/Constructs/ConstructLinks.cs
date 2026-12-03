@@ -129,7 +129,7 @@ public sealed partial class ConstructWorld
             return "a construct can't be coupled to itself";
         var da = ca.DefOf(a);
         var db = cb.DefOf(b);
-        if (da.Role != PartRole.Hitch || db.Role != PartRole.Hitch)
+        if (!da.Couples || !db.Couples) // (a Skip's or a Cage's eye couples too: ConstructRigs)
             return "couple a hitch to a hitch";
         if (ca.Parts[a].Broken || cb.Parts[b].Broken)
             return "that hitch is wrecked";
@@ -190,7 +190,7 @@ public sealed partial class ConstructWorld
                 continue;
             for (var i = 0; i < b.PartCount; i++)
             {
-                if (b.DefOf(i).Role != PartRole.Hitch || CanCouple(c, part, b, i) != null)
+                if (!b.DefOf(i).Couples || CanCouple(c, part, b, i) != null)
                     continue;
                 var d = Vector3.Distance(HitchPoint(b, i), at);
                 if (d < bestD)

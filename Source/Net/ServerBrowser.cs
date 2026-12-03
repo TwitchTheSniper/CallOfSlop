@@ -971,10 +971,20 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 561: core logs (underground brief K6, 2026-12-02): Msg.CoreLogs takes RemovedTalkChoices' slot, the world's core holes and what each met.
     // 562: ship heat (Ship Designer brief D, 2026-12-02; ConstructShipHeat.cs): a design body's pose carries its heat loop's fill and share
     //      (bit 32 of the asleep byte), and the Hull Radiator part.
-    // 563: the road header (underground brief K3, 2026-12-02; gathering-and-salvage.md "Road headers"): the Cutter Drum and Gathering Apron part
+    // 563: modular reactor stacks (Ship Designer brief D, 2026-12-02; ConstructReactor.cs): 21 new part files (Constructs/Parts/ReactorKit) move
+    //      the ids of the parts loaded after them, and a body with a stack carries the plants' block in its pose (bit PosePlant).
+    // 564: reactor damage (brief D, 2026-12-02; ConstructReactor.cs "damage rule"): a body's plants' block carries a count of its reactor
+    //      stacks and each one's state and timer, and the Scram Valve and Control Collar part files (S, M, L) move the ids after them.
+    // 565: the Reactor Designer Console (Reactor Designer, 2026-12-03; ShipDockParts.cs): a new part file moves the part ids after it, and its
+    //      console sends a stack's blueprint up as the Weapon Designer Console does (GameSandboxPlanBlueprint.cs).
+    // 566: reactor steam pipes and layouts (brief D, 2026-12-03; ConstructReactor.Plants): 3 new part files (Coolant Pump S/M/L) move
+    //      later part ids, and the kit's cores, turners, domes and exchangers gain ports and sockets.
+    // 567: curved wheel cuts (terrain brief M, 2026-12-03; TERRAIN-DIGGING.md "Wheel cuts"): DigKind.WheelCut after BoreHeldFlat, a bucket
+    //      wheel's slewed slice (its disc swept along its axle) carrying its far end as a bore does (Msg.TerrainDig, the world save's GNDS).
+    // 568: the road header (underground brief K3, 2026-12-03; gathering-and-salvage.md "Road headers"): the Cutter Drum and Gathering Apron part
     //      files came in (Constructs/Parts/RoadHeader) and the Ring Chute gained an In port, so part ids after them move; the Pressing table gained
     //      the drum and apron patterns. No message changed.
-    public const ushort ProtocolVersion = 563;
+    public const ushort ProtocolVersion = 568;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
