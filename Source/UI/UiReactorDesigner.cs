@@ -268,6 +268,7 @@ public sealed partial class Ui
         ImGui.Separator();
         ImGui.TextColored(ThAmber, "PIECES"u8);
         ImGuiSafe.TextColoredWrapped(ThDim, "Drag a piece onto the stack below the picture, or double-click it to add it at the front.");
+        SandboxTiles.WantFew(); // (the pieces' pictures, made over a few frames if they aren't yet)
         var dl = ImGui.GetWindowDrawList();
         var rowH = 52 * _scale;
         var bore = ReactorDesign.BoreOf(_rd.Bore);
