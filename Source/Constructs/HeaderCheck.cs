@@ -379,6 +379,28 @@ public static class HeaderCheck
                     floorText += $"{s:0} m: floor {dev:+0.00;-0.00}, across {across:0.0}, roof {(float.IsNaN(roof) ? "open" : $"{roof + 1.5f:0.0}")}; ";
             }
             Console.WriteLine($"  the bore: {floorText.TrimEnd(' ', ';')}");
+            // Steps in the floor along the decline: every 0.5 m in three lanes, the rise from the last sample off the line's own (one sample
+            // every 4 m read a staircase of level cuts, 0.15-0.27 m a slice, as flat; a loaded hauler stalled climbing it).
+            var (worstStep, stepAt, bayLip) = (0f, 0f, 0f);
+            for (var lane = -1; lane <= 1; lane++)
+            {
+                var last = float.NaN;
+                for (var s = 0f; s < lineLen + Curve; s += 0.5f)
+                {
+                    var floorAt = (s < lineLen ? portal + slope * s : foot + fwd * (s - lineLen)) + right * (lane * MathF.Min(1.3f, width * 0.5f - 0.6f));
+                    var mid = floorAt + up * 1.5f;
+                    var coverAt = Vector3.Distance(pl.GroundUnder(mid + UpAt(mid) * 200), pl.Center) - Vector3.Distance(floorAt + UpAt(floorAt) * height, pl.Center);
+                    var f = coverAt < TerrainEdits.MinRoof ? float.NaN : Floor(mid);
+                    var rise = float.IsNaN(f) || float.IsNaN(last) ? 0 : MathF.Abs(f - last);
+                    if (s > lineLen + Curve * 0.5f - 2)
+                        bayLip = MathF.Max(bayLip, rise); // (into the bay: the check's own wide rows sit about 0.2 m under the curve's end)
+                    else if (rise > worstStep)
+                        (worstStep, stepAt) = (rise, s);
+                    last = f;
+                }
+            }
+            Console.WriteLine($"  floor steps down the decline: worst {worstStep:0.00} m between samples 0.5 m apart (at {stepAt:0.0} m); into the bay {bayLip:0.00} m");
+            Say(worstStep < 0.1f, $"the decline's floor has no steps (worst {worstStep:0.00} m in 0.5 m)");
             Console.WriteLine($"  floor within {worstFloor:0.00} m of its line under a roof ({samples - thin} of {samples} points, the rest under less than {TerrainEdits.MinRoof} m of cover); across {narrow:0.0} (at {narrowAt:0} m) to {wide:0.0} m (decline and drift); {roofless} open to the sky (a roof under 6 m falls in)");
             Say(worstFloor < 0.35f, $"the floor is flat along its line (worst {worstFloor:0.00} m off)");
             Say(narrow > width - 0.6f && narrow < 999, $"the bore is its width all along ({narrow:0.0} m at its narrowest, {width} asked)");
