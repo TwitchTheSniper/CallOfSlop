@@ -145,10 +145,10 @@ public sealed unsafe partial class PlanetRenderer
                 (b, d) = (d, b);
             var col = new Vector4(0.1f, 0.25f, 0.3f, -1f - depth); // (the shader draws the water from its depth: the rgb is unused)
             var b0 = (uint)_dugVerts.Count;
-            _dugVerts.Add(new DugVertex { Pos = a, Normal = n, Color = col });
-            _dugVerts.Add(new DugVertex { Pos = b, Normal = n, Color = col });
-            _dugVerts.Add(new DugVertex { Pos = cc, Normal = n, Color = col });
-            _dugVerts.Add(new DugVertex { Pos = d, Normal = n, Color = col });
+            _dugVerts.Add(new DugVertex { Pos = a, Normal = n, Color = col, Sky = 1 });
+            _dugVerts.Add(new DugVertex { Pos = b, Normal = n, Color = col, Sky = 1 });
+            _dugVerts.Add(new DugVertex { Pos = cc, Normal = n, Color = col, Sky = 1 });
+            _dugVerts.Add(new DugVertex { Pos = d, Normal = n, Color = col, Sky = 1 });
             _dugIdx.Add(b0);
             _dugIdx.Add(b0 + 1);
             _dugIdx.Add(b0 + 2);
@@ -182,7 +182,9 @@ public sealed unsafe partial class PlanetRenderer
         Native.glVertexAttribPointer(0, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)0);
         Native.glVertexAttribPointer(1, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)12);
         Native.glVertexAttribPointer(2, 4, GL_FLOAT, false, sizeof(DugVertex), (void*)24);
-        for (uint a = 0; a < 3; a++)
+        Native.glVertexAttribPointer(3, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)40);
+        Native.glVertexAttribPointer(4, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)44); // (its sky: 1, the water drawn as it was; mining brief K2)
+        for (uint a = 0; a < 5; a++)
             EnableVertexAttribArray(a);
         _vao.Bind();
     }

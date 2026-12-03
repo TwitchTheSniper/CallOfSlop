@@ -9,8 +9,8 @@ namespace CallOfSlop;
 /// the local "up", each marched through the columns in growing steps until it meets solid ground (blocked), rises out of
 /// the dug ground above the surface as built (sky), or has gone <see cref="SkyReach"/> metres (blocked). The share of
 /// the weighted rays that reach the sky is the answer: 1 on open ground and in a wide pit, a little at a portal or the foot
-/// of a shaft, 0 a few metres into a tunnel. Samples are kept per metre of column and of height while a block is made, so
-/// a face's many vertices cost one answer.
+/// of a shaft, 0 a few metres into a tunnel. Samples are kept per metre of column and of height until the ground changes, so a face's many
+/// vertices, and the blocks made in one frame, cost one answer; a point open straight up within 2.5 m of the top takes the sky at once.
 /// <para>
 /// A dig only redoes the blocks it changed: opening a shaft over an old tunnel lights that tunnel's blocks when their own
 /// ground next changes, not at once (a known limit).
@@ -54,8 +54,23 @@ public sealed partial class PlanetEdits
         return s;
     }
 
-    /// <summary>A dug block's mesh is about to be made: the samples of the last one are dropped (its ground may have changed).</summary>
-    public void SkyBegin() => _sky.Clear();
+    private int _skyVersion = -1;
+
+    /// <summary>Drops every sample kept (a check that times them).</summary>
+    internal void SkyForget()
+    {
+        _sky.Clear();
+        _skyVersion = -1;
+    }
+
+    /// <summary>A dug block's mesh is about to be made: the samples kept are dropped if the ground changed since (blocks made at one version share them).</summary>
+    public void SkyBegin()
+    {
+        if (_skyVersion == Version)
+            return;
+        _skyVersion = Version;
+        _sky.Clear();
+    }
 
     /// <summary>The share of the sky (0-1) that reaches dug ground at world point <paramref name="p"/> facing <paramref name="n"/>.</summary>
     public float SkyAt(Vector3 p, Vector3 n)
@@ -71,8 +86,8 @@ public sealed partial class PlanetEdits
         if (_sky.TryGetValue(key, out var known))
             return known;
         float sky;
-        if (Probe(x, y, z) == 2)
-            sky = 1f; // (the start is already out of the dug ground: open ground beside a dig)
+        if (Probe(x, y, z) == 2 || OpenAbove(f, ci, cj, (float)alt, 2.5f))
+            sky = 1f; // (the start is already out of the dug ground, or open to the sky over a shallow dig: a crater's floor)
         else
         {
             // The local frame: up, and two sideways directions square to it.
@@ -110,6 +125,23 @@ public sealed partial class PlanetEdits
             }
         }
         return false;
+    }
+
+    /// <summary>Is column (face, ci, cj) open straight up from altitude <paramref name="alt"/>, its top under <paramref name="within"/> m over it?</summary>
+    private bool OpenAbove(int face, int ci, int cj, float alt, float within)
+    {
+        var c = Col(face, ci, cj);
+        if (c < 0)
+            return false;
+        var s = _spans[c];
+        var m = _count[c];
+        var top = m > 0 ? MathF.Max(_orig[c], s[m * 2 - 1]) : _orig[c];
+        if (top - alt > within)
+            return false;
+        for (var k = 0; k < m; k++)
+            if (s[k * 2 + 1] > alt && s[k * 2] < top)
+                return false; // (a span over the point: a roof)
+        return true;
     }
 
     /// <summary>A point relative to the middle: 0 in a dug hollow, 1 in solid ground, 2 out in the open (above its column's dug ground and the surface as built).</summary>

@@ -94,6 +94,7 @@ public sealed unsafe partial class PlanetRenderer
     private readonly Dictionary<int, int> _dugSeen = new();
     private int _dugVersion = -1, _dugGeneration = -1, _maskVersion = -1, _maskMade = -1;
     private bool _dugLeft;
+    private int _dugNext; // (the block list's place the next frame's making starts at: UpdateDug)
     private readonly List<DugVertex> _dugVerts = new();
     private readonly List<uint> _dugIdx = new();
 
@@ -151,8 +152,13 @@ public sealed unsafe partial class PlanetRenderer
         var built = 0;
         _dugLeft = false;
         var keys = e.Blocks.Keys;
-        for (var k = 0; k < keys.Count; k++)
+        // From where the last frame stopped, round the list: a block that changes every tick (a slumping wall, a flood's edge) can't take
+        // every frame's time and leave the blocks after it unmade (their cells already cut out of the ground: holes to the sky).
+        var count = keys.Count;
+        var from = count > 0 ? _dugNext % count : 0;
+        for (var n = 0; n < count; n++)
         {
+            var k = (from + n) % count;
             var key = keys[k];
             var v = e.Blocks.Version(key);
             if (_dugSeen.TryGetValue(key, out var seen) && seen == v)
@@ -160,6 +166,7 @@ public sealed unsafe partial class PlanetRenderer
             if (built > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= DugRebuildMs)
             {
                 _dugLeft = true;
+                _dugNext = k;
                 break;
             }
             RebuildDugBlock(pl, e, key);

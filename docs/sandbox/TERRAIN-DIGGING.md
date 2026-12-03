@@ -380,6 +380,35 @@ them changes nothing on every peer.
   world that is far under every ore body's foot (levite pipes included): the least room is 78 m on Mille (a hollow world: its bedrock is
   the cavity's roof), 88 m on Crumb, 393 m on Redrock and over 1.5 km on the big worlds. `BedrockDepth` is unchanged.
 
+## Dark underground
+
+Mining brief K2 (Sean, 2026-12-02): a mine is dark until the player lights it. There is no free light under ground: past a portal's
+daylight only the 3% floor every unlit place keeps (`RoomShade.Floor`) is left, so an unlit tunnel is faint, not black.
+
+- **Sky on dug ground** (planetoids; `PlanetEditsSky.cs`). Each vertex of a dug block's mesh gets the share of the sky that reaches it,
+  worked out once as the block is made (`PlanetRendererDug`), never per frame: thirteen rays from 0.3 m off the face (straight up, six at
+  55 degrees and six at 20 degrees round the local up, weighted by the sine of their rise) marched in growing steps until each meets solid
+  ground (blocked), rises out of the dug ground above its column's surface as built (sky) or has gone `SkyReach` (48 m: blocked). Answers
+  are kept per metre of column and of height while a block is made. Open ground and wide pits read 1, a shaft 29 m down about 0.13, its
+  foot 100 m down and a tunnel a few metres past its portal 0.
+- **The shader** (`Lighting.cs`): the dug faces set `gUnderSky`; `ApplyLightAt` then takes the sky's ambient down to
+  `mix(0.03, 1, sky)` and the sun with it (`smoothstep(0.05, 0.45, sky)`, whatever the sun's shadow map holds). Lamps are added as before.
+  Brief L2 (constructs, players and fog under ground) sets the same `gUnderSky` for its pixels.
+- **Limits.** A dig redoes only the blocks it changed, so opening a shaft over an old tunnel lights that tunnel's blocks when their own
+  ground next changes. Flat maps' dug ground isn't darkened (their caves are: `TerrainVoids.Light`). `--no-dug-dark` draws dug ground as
+  before (a before picture, a bench).
+- **Cost** (cloud box, `--bore-check`'s "sky" lines): about 1.5-2 us a vertex with a block's answers kept (6,200 tunnel wall vertices in
+  10 ms), paid inside the 2 ms a frame dug blocks are given (`DugRebuildMs`; a block is always made whole).
+- **Lights** (`Constructs/Parts/Mine`, `MineParts.cs`, each pressed at any size: `PressParts.Mine.cs`). The **Arch Set** (Beam die, grown
+  alike by its width) and the **Mine Prop** (Shaft die, stretched to its height) hold nothing up (the roof rule is depth only): they carry
+  a lamp socket each, and the power circuit runs along them as along any frame. The **Mine Lamp** (Housing die) is a mains lamp, a 75 degree
+  cone down 16 m, lit while the circuit reaches it, no wire needed: weld arch sets in a row with a battery on the run and the tunnel lights
+  as it is built. Machines use the Lamp part and its light block.
+- **The Cap Lamp** (Housing die, `"wear": "caplamp"`, `PilotGear.CapLamp`). Carried in the backpack it is worn, and the character's light key
+  (L, `GameSandboxFlashlight.cs`) lights it: in Survival the only light on foot, a weaker, wider beam (16 m, about 42 degrees) than
+  Creative's flashlight, which every Creative player wears (Sean, 2026-12-02). Without one, L says so; put away, the light goes off. The
+  server sends a player's beam only while they wear one.
+
 ## Pit plans
 
 A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends dig to it (protocol 553; `PitPlans.cs`,

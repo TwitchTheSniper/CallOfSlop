@@ -218,7 +218,7 @@ public static class BoreCheck
     /// <summary>Mining brief K2: how much sky reaches the dug ground (PlanetEdits.SkyAt), and what working it out costs.</summary>
     private static void Sky(PlanetEdits e, Planetoid pl, Vector3 top, Vector3 up, Vector3 east, Vector3 north, Vector3 mid, Vector3 sUp)
     {
-        e.SkyBegin();
+        e.SkyForget();
         var open = e.SkyAt(top + north * 15f + east * 15f, up);
         Check(open > 0.99f, $"sky: open ground beside the digs sees it all ({open:0.00})");
         var shaft30 = e.SkyAt(top - up * 29f + east * 0.5f, up);
@@ -254,7 +254,7 @@ public static class BoreCheck
         var n = 0;
         for (var round = 0; round < 4; round++)
         {
-            e.SkyBegin();
+            e.SkyForget();
             for (var k = -12f; k <= 12f; k += 0.25f)
             for (var a = 0; a < 16; a++)
             {
