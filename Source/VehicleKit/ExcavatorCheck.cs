@@ -33,6 +33,8 @@ public static class ExcavatorCheck
         var text = VehicleRegistry.Make(gen, seed).Text();
         var haulerText = VehicleRegistry.Make(VehicleRegistry.Find("Militia Ore Hauler")!, 1).Text();
         map.RestoreProps();
+        if (map.Sandbox != null && !args.Any(a => a.Equals("--wilds", StringComparison.OrdinalIgnoreCase)))
+            map.Sandbox.Wilds = null; // (Tangle's wild zombies came for the digging, wrecked the arm and killed the seated host: the check is of the machine; --wilds keeps them)
         World.SetMap(map);
         const ushort port = 26411; // (outside the self-tests' 26123-26311: SelfTest.cs)
         using var server = new Game(NetPeer.Host(port, 4), new Audio(), "Host", Weapons.DefaultPrimary.Id, Weapons.DefaultSecondary.Id, bots: 0, mapId: map.Id) { MapVoteEnabled = false };
@@ -73,6 +75,7 @@ public static class ExcavatorCheck
             Console.WriteLine("excavator check: the host's player never spawned");
             return fails + 1;
         }
+        me.ImmuneUntil = now + 1e6; // (again once spawned: a spawn resets it, and on Tangle the wilds killed the host in the seat mid-check, so E slewed nothing)
         // Where to stand it: open ground; on a round world, over the nearest vein.
         var pl = map.Planetoid;
         var groundOnly = new QueryFilter(QueryLayers.StaticShapes | QueryLayers.Terrain); // (the ground and the map's solids, never a construct: the arm itself is over it)
@@ -249,7 +252,12 @@ public static class ExcavatorCheck
         Set(2, holdLever);
         Tick(2.5f);
         var ore = RecyclingTable.Current.IdOf("iron ore");
-        w.StoreOf(c, scoop)!.Amount = 0;
+        if (scoop >= c.PartCount || !c.DefOf(scoop).IsScoop || w.StoreOf(c, scoop) is not { } scoopStore)
+        {
+            Say(false, $"the bucket is still on the arm ({c.PartCount} parts left on the body)"); // (on Tangle the arm once broke off here: a failure, not a crash)
+            return fails;
+        }
+        scoopStore.Amount = 0;
         var fed = w.Deposit(c, scoop, 15, ore);
         Tick(6);
         Console.WriteLine($"  {fed} iron ore put in the bucket: {What(c, scoop)}");
