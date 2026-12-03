@@ -418,30 +418,20 @@ public sealed partial class Ui
         _ptPicked = -1;
     }
 
-    /// <summary>The tool buttons at the top of a picked piece's panel, and the Corners tool's own.</summary>
+    // The tools: key, button text, tooltip. Their buttons stand in the yard under the view cube (Sean, 2026-12-03: the panel's row was
+    // cut off): ViewToolsInput, UiShipDesignerCube.cs.
+    private static readonly (string K, string T, string Tip)[] PieceTools =
+    [
+        ("", "Free", "Drag the piece anywhere on the skin."), ("move", "Move (W)", "Arrows: slide it up the hull or along it."),
+        ("rotate", "Rotate (E)", "A ring: turn it on the skin."), ("corners", "Corners (T)", "Drag the window's corners and bend its edges."),
+    ];
+
+    /// <summary>The Corners tool's own buttons in a picked window's panel (the tool buttons themselves are in the yard).</summary>
     private void PieceToolsPanel(Piece? p)
     {
         if (p == null || p.At != null)
             return;
-        Label("Tool");
-        var window = PtWindow(p);
-        foreach (var (k, t, tip) in new[]
-                 {
-                     ("", "Free", "Drag the piece anywhere on the skin."), ("move", "Move (W)", "Arrows: slide it up the hull or along it."),
-                     ("rotate", "Rotate (E)", "A ring: turn it on the skin."), ("corners", "Corners (T)", "Drag the window's corners and bend its edges."),
-                 })
-        {
-            if (k == "corners" && !window)
-                continue;
-            if (k.Length > 0)
-                Row();
-            if (OnButton($"{t}##sdpt{k}", _ptTool == k))
-                SetPieceTool(k.Length == 0 ? _ptTool : k);
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.WrappedTooltip(tip, 360 * _scale);
-        }
-        ImGui.NewLine();
-        if (_ptTool != "corners" || !window || !DesignWindowCorners.Is(p))
+        if (_ptTool != "corners" || !PtWindow(p) || !DesignWindowCorners.Is(p))
             return;
         if (ImGui.Button("Add corner##sdptadd"u8))
             PtAddCorner(_ptPicked >= 0 && _ptPicked < _pt.Count && _pt[_ptPicked].Kind == "b" ? _pt[_ptPicked].I : -1);

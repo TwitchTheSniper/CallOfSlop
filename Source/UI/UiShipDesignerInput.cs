@@ -206,6 +206,7 @@ public sealed partial class Ui
         }
 
         ViewCubeInput(min, max, mouse); // (the view cube's corner: UiShipDesignerCube.cs)
+        ViewToolsInput(min, max); // (a picked piece's Free, Move, Rotate and Corners buttons, under the cube: the same file)
 
         // The mouse in the yard (not over a button, the file dialog or a panel).
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen && !SdHelpOpen;
