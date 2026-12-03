@@ -963,21 +963,6 @@ public static partial class ConstructCutters
         var down = pull > 0.01f ? gravity / pull : -GravityFrames.UpAt(from);
         var pour = (float)lump;
         ConstructScoops.Into(world, query, c, part, ref pour, lump, lump, true, st, from, down, lump);
-        // A forced throw empties the bin: a heap takes a lump an op, so it pours again while that goes on (a few at most a tick), then spills what is left as a bundle.
-        for (var tries = 0; force && st.Amount > 0 && tries < 3; tries++)
-        {
-            var was = st.Amount;
-            pour = st.Amount;
-            ConstructScoops.Into(world, query, c, part, ref pour, st.Amount, st.Amount, true, st, from, down, st.Amount);
-            if (st.Amount >= was)
-                break;
-        }
-        if (force && st.Amount > 0 && world.SpillBundle(st.Material, Math.Min(st.Amount, ushort.MaxValue), from + down * 0.2f, c.PointVel(from)))
-        {
-            if (world.LastSpilled is { } spilt)
-                spilt.Origin = $"thrown from body {c.Id}'s {c.DefOf(part).Name} (part {part}): its spout had nowhere to pour";
-            world.Withdraw(c, part, Math.Min(st.Amount, ushort.MaxValue));
-        }
         if (force && st.Amount > 0)
         {
             Console.WriteLine($"[trench] body {c.Id}'s {c.DefOf(part).Name} (part {part}) dropped {st.Amount} {RecyclingTable.Current.NameOf(st.Material)}: nowhere to throw it");
