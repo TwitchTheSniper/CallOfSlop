@@ -278,6 +278,10 @@ reserve, 1 kW), Sensor mast the Sensor Mast (on the skin; a 20 km radar with the
 Crew Console (F opens the Crew panel: `DesignParts.IsCrewConsole` reads the part) and Crew hiring bench the Crew Hiring Bench (a part
 file's `"creativeOnly": true`: offered only with infinite parts). The Retro Pod (a skin housing whose front plate is a mount for a Drive
 Nozzle XS, its train inside) is a part only: the Retro drive piece converts to it with the drives (brief E).
+Brief D's consoles: Sensor console is the Sensor Console (a seat at a radar desk with its own 10 km set; its operator locks a contact
+for the missiles with no Fire Director: `ConstructRadar.CanLock`), Comms console the Comms Console (a radio sender out to 50 km on its
+channel, `radiotx`), and Utilities console the Utilities Console (logic kind `utilities`: eight keyed buttons, each flipping its own Data
+out, 1 to 8, kept in its Value setting; a press also works the design's armour plates set to that number, `DesignParts.ArmourPlates`).
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
