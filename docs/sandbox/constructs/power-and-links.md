@@ -164,6 +164,13 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   to a second leg) gives 1.9 cores, and a cluster (two core stacks piped into one stack of two turbine pairs) 1.8.
 - **Tower** (layout D): an End Dome's "foot" socket (small, on a pad round its vent boss) stands a stack upright on a deck.
 - **Outboard pod** (layout E): a stack on a pylon, its radiators on the exchanger's side mounts, or further out with a Coolant Pump.
+- **Hot Tap** (layout F; S, M, L, a piece welded into a stack like the others): a pipe from its "Steam out" (the valve box on its top)
+  to a drive's "Steam in" (a boss on top of each Drive Core and the Reaction Chamber XS) gives that drive the tap's rating (half a core
+  of its size) of the plant's heat. That heat is taken out of what the plant turns (`CStack.Tapped`; the look line says "taps X MW to a
+  drive"), whether or not the drive runs. While the plant is lit and running, the drive burns 30% less above half its thrust
+  (`ConstructReactor.TapBurn`, `TapSaving`, `TapFrom`), and the plant burns fuel for the tapped heat on the ticks it is drawn, as for
+  power (an XS drive at full saves about 0.14 l/s; an S tap costs about 0.02). Found at a rebuild: `CWorksHead.Tap` (`TapInto`, after
+  the works' train functions), copied to the thruster's `Tap`. A tap with no pipe, or piped to anything else, takes nothing.
 - **What it gives** (one stack) is the least of what its cores make, its converters turn and its exchangers carry. It is a power plant on the
   body's circuit (`ConstructPlant.Step`): it follows what the circuit asks (the draw and what the batteries lack), so a body needs a
   battery as with any plant. A piece broken to "disabled" drops out of its sum.
@@ -174,9 +181,9 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
 - **Network (protocol 563)**: stacks are rebuilt from the parts on each peer; a body with a stack carries the plants' share in its pose
   (as plants do), so a joined client's look line reads it. Nothing is saved: the level comes back from the circuit after a load. No hum
   yet (the machine and engine sounds walk plant parts only).
-- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds twelve cases headless (turbine with radiators, the same with none,
+- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds thirteen cases headless (turbine with radiators, the same with none,
   a converter, no exchanger, an open core end, no injector; then a twin loop, a cluster, a tower, a pod with wing radiators, and
-  radiators past the pump's reach without and with a Coolant Pump), fuels and runs each against its rating, and checks the fuel
+  radiators past the pump's reach without and with a Coolant Pump, and a Hot Tap piped to an XS drive on a Hull Mount), fuels and runs each against its rating, and checks the fuel
   burnt and a joined client's copy. `--reactor-check --damage [--size S|M|L]` hurts, mends and destroys a stack's core with and without a Scram
   Valve and a Control Collar (seven cases: scram and relight, cold start, forced to critical and burst, the valve tripping, the Force
   taken off, destroyed while lit, destroyed while scrammed) and reads a joined client's copy of a critical stack.
@@ -216,7 +223,7 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
     (`Game.SandboxPlanBlueprintSend`; protocol 565 for the console part).
   - **Check**: `--reactor-design` runs each ready stack's numbers against the rule, reads its blueprint back from its text and from each
     piece of the body it builds, and tries the refusals and hints on a few bad stacks.
-- Still to come (brief D's later parts): layout F (a Hot Tap piping core heat into a drive's chamber), the other add-ons, the
+- Still to come (brief D's later parts): the other add-ons, the
   Reactor Designer's Coolant Pump and steam pipes, and the Ship Designer's Reactor S/M/L built as stacks.
 
 ### Joint reactions

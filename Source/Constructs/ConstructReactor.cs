@@ -16,6 +16,7 @@ public enum ReactorPiece : byte
     ScramValve, // on a hurt core, dumps the burn safely: relight in 30 s, not a cold start; stops a critical core by itself
     Collar, // the Control Collar: its Force relight setting (CfgKey.Latched) runs a hurt core anyway
     Pump, // a Coolant Pump: radiators further than ConstructShipHeat.PumpReach from every exchanger count only with a working one aboard
+    Tap, // a Hot Tap: its Steam out piped to a drive's chamber takes its rating of the plant's heat (no power) and saves that drive fuel
 }
 
 /// <summary>Where a stack stands in the damage rule (ConstructReactor.StepDamage). Its byte goes on the wire (protocol 564).</summary>
@@ -41,6 +42,8 @@ public struct CStack
     public bool Fed; // an injector fed with fuel
     public bool OnLoop; // an exchanger carries its heat into the ship's loop (else it sheds a tenth by itself, and runs at that)
     public byte Why; // why it can't light (ConstructReactor.Whys), 0 when it can
+    public float Tapped; // a head: MW its plant's Hot Taps take to drives' chambers (out of what it could give)
+    public bool TapDrawn; // a head, server: a drive drew on its taps this tick (TapBurn), so this step burns fuel for that heat too
     public float Level; // 0..1 of Rated it runs at (the server's)
     public ReactorState State; // the damage rule's (the server's; a joined client reads it from the pose)
     public float Timer; // s: a scram's relight, a critical core's alarm (the server's; whole seconds on a client)
@@ -171,7 +174,7 @@ public static class ConstructReactor
     /// <summary>What one stack holds by itself, before steam pipes join stacks into plants.</summary>
     private struct Local
     {
-        public float Exchanger;
+        public float Exchanger, Tap;
         public bool Injector, Core, Open, Over;
     }
 
@@ -204,7 +207,7 @@ public static class ConstructReactor
         {
             if (c.Stacks[h].Head != h)
                 continue;
-            float used = 0, spareHeat = 0, spareTurn = 0, make = 0, turn = 0, exchanger = 0, spool = ConverterSpool;
+            float used = 0, spareHeat = 0, spareTurn = 0, make = 0, turn = 0, exchanger = 0, tap = 0, spool = ConverterSpool;
             int pieces = 0;
             var l = new Local();
             var fed = false;
@@ -219,6 +222,7 @@ public static class ConstructReactor
                 make += s.Make;
                 turn += s.Turn;
                 exchanger += local[k].Exchanger;
+                tap += local[k].Tap;
                 pieces += s.Pieces;
                 fed |= s.Fed;
                 spool = MathF.Max(spool, s.Spool);
@@ -236,7 +240,8 @@ public static class ConstructReactor
             p.OnLoop = exchanger > 0;
             p.Carry = p.OnLoop ? exchanger : BareShare * make;
             p.Why = (byte)(l.Over ? 5 : !l.Injector ? 1 : !l.Core ? 2 : l.Open ? 3 : turn <= 0 ? 4 : 0);
-            p.Rated = p.Why != 0 ? 0 : MathF.Min(used + MathF.Min(SteamCarry * spareHeat, spareTurn), p.Carry);
+            p.Tapped = p.Why != 0 ? 0 : MathF.Min(tap, make);
+            p.Rated = p.Why != 0 ? 0 : MathF.Max(0, MathF.Min(MathF.Min(used + MathF.Min(SteamCarry * spareHeat, spareTurn), make - p.Tapped), p.Carry)); // (a Hot Tap's heat goes to its drive, not the turners)
         }
         for (var k = 0; k < n; k++)
             if (c.Stacks[k].Head != k)
@@ -266,7 +271,7 @@ public static class ConstructReactor
     private static CStack Sum(Construct c, short id, ReadOnlySpan<ushort> pieces, bool over, out Local l)
     {
         var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Head = id, Pieces = (byte)pieces.Length };
-        float turbine = 0, alternator = 0, converter = 0, exchanger = 0;
+        float turbine = 0, alternator = 0, converter = 0, exchanger = 0, tap = 0;
         int injectors = 0, cores = 0, turners = 0;
         var open = false;
         foreach (var i in pieces)
@@ -296,6 +301,7 @@ public static class ConstructReactor
                 case ReactorPiece.Alternator: alternator += d.ReactorRating; break;
                 case ReactorPiece.Converter: converter += d.ReactorRating; turners++; break;
                 case ReactorPiece.Exchanger: exchanger += d.ReactorRating; break;
+                case ReactorPiece.Tap when TapsDrive(c, i) >= 0: tap += d.ReactorRating; break;
             }
         }
         s.Turn = MathF.Min(turbine, alternator) + converter;
@@ -304,7 +310,7 @@ public static class ConstructReactor
         s.Spool = turbine > 0 ? TurbineSpool : ConverterSpool;
         s.Why = (byte)(over ? 5 : injectors == 0 ? 1 : cores == 0 ? 2 : open ? 3 : turners == 0 || s.Turn <= 0 ? 4 : 0);
         s.Rated = s.Why != 0 ? 0 : MathF.Min(s.Make, MathF.Min(s.Turn, s.Carry));
-        l = new Local { Exchanger = exchanger, Injector = injectors > 0, Core = cores > 0, Open = open, Over = over };
+        l = new Local { Exchanger = exchanger, Tap = tap, Injector = injectors > 0, Core = cores > 0, Open = open, Over = over };
         return s;
     }
 
@@ -325,6 +331,12 @@ public static class ConstructReactor
                 want = ConstructShipHeat.PlantWant(c, kw, want, dt);
             var rate = dt / s.Spool;
             s.Level = Math.Clamp(s.Level + Math.Clamp(want - s.Level, -2 * rate, rate), 0, 1);
+            if (s.TapDrawn)
+            {
+                s.TapDrawn = false; // (the heat a drive drew through a Hot Tap is burnt for as power is: the tap saves the drive more than it costs)
+                if (on)
+                    c.UseFuel(FuelPerMw * s.Tapped * dt);
+            }
             if (s.Level <= 0)
                 continue;
             var output = s.Level * kw;
@@ -588,12 +600,71 @@ public static class ConstructReactor
         var state = c.Parts[part].Broken ? "disabled" : null;
         if (s.Why != 0)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, Whys[s.Why]), null, open);
-        var sums = $"{(PlantOf(c, k) is var plant and > 1 ? $"{plant} stacks on steam pipes: " : "")}makes {s.Make:0.##}, turns {s.Turn:0.##}, {(s.OnLoop ? "carries" : "no exchanger: holds at")} {s.Carry:0.##} MW";
+        var sums = $"{(PlantOf(c, k) is var plant and > 1 ? $"{plant} stacks on steam pipes: " : "")}makes {s.Make:0.##}, turns {s.Turn:0.##}, {(s.OnLoop ? "carries" : "no exchanger: holds at")} {s.Carry:0.##} MW{(s.Tapped > 0 ? $", taps {s.Tapped:0.##} MW to a drive" : "")}";
         Read(c, k, out var health, out _, out var forced);
         var run = StateLine(s, forced) ?? (!s.Fed ? "no fuel reaches its injector" : $"gives up to {s.Rated:0.##} MW, {c.PlantShow * 100:0}% of the ship's plants");
         if (health < 1)
             run = $"cores {health * 100:0}% - {run}";
         return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, sums), run, open);
+    }
+
+    /// <summary>The share of a drive's burn a lit Hot Tap saves it above half load (the page's layout F: 30% less fuel).</summary>
+    public const float TapSaving = 0.3f, TapFrom = 0.5f;
+
+    /// <summary>The working drive chamber (a works "core" piece: a Drive Core or a Reaction Chamber) a Hot Tap's intact steam pipe reaches, or -1. At a rebuild.</summary>
+    public static int TapsDrive(Construct c, int tap)
+    {
+        for (var r = 0; r < c.RouteCount; r++)
+        {
+            ref var route = ref c.Routes[r];
+            if (route.Type != RouteType.Pipe || !route.FedEnd || route.Source != tap || route.To >= c.PartCount)
+                continue;
+            ref var p = ref c.Parts[route.To];
+            if (p.Working && p.D.WorksKind == WorksKind.Core && ConstructRoutes.PortOf(p.D, RouteType.Pipe, route.ToPort) is { Fluid: "steam", In: true })
+                return route.To;
+        }
+        return -1;
+    }
+
+    /// <summary>A working Hot Tap piped into a working chamber of works assembly <paramref name="asm"/> (-1: none). At a rebuild (ConstructWorks).</summary>
+    public static int TapInto(Construct c, short asm)
+    {
+        if (asm < 0 || c.StackOf == null && !AnyTap(c))
+            return -1; // (the works are built before the stacks at a rebuild: ask the parts)
+        for (var r = 0; r < c.RouteCount; r++)
+        {
+            ref var route = ref c.Routes[r];
+            if (route.Type != RouteType.Pipe || !route.FedEnd || route.Source >= c.PartCount || route.To >= c.PartCount
+                || c.Parts[route.Source].D.ReactorKind != ReactorPiece.Tap || !c.Parts[route.Source].Working || TapsDrive(c, route.Source) != route.To)
+                continue;
+            for (var k = 0; k < c.WorksPieceCount; k++)
+                if (c.WorksPieces[k] == route.To && c.WorksPieceAsm[k] == asm)
+                    return route.Source;
+        }
+        return -1;
+    }
+
+    private static bool AnyTap(Construct c)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].D.ReactorKind == ReactorPiece.Tap)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Server, per tick: a drive's burn share for its Hot Tap (1 with none). A tap whose plant is lit and running feeds the chamber its
+    /// core heat, so above half load the drive burns <see cref="TapSaving"/> less, and the plant burns for the tapped heat as for power.
+    /// </summary>
+    public static float TapBurn(Construct c, int tap, float level)
+    {
+        if (tap < 0 || level <= TapFrom || tap >= c.PartCount || !c.Parts[tap].Working || StackOfPart(c, tap) is not (var k and >= 0))
+            return 1;
+        ref var s = ref c.Stacks[c.Stacks[k].Head];
+        if (s.Level <= 0 || s.State != ReactorState.Run || s.Tapped <= 0)
+            return 1;
+        s.TapDrawn = true; // (the plant's next step burns for the heat)
+        return 1 - TapSaving;
     }
 
     /// <summary>Stacks in the plant stack <paramref name="k"/> is in.</summary>
