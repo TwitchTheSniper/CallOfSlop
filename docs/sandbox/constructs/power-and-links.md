@@ -208,24 +208,37 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   `Source/Constructs/ReactorDesign.cs` (the design, its blueprint, read back from a blueprint or a standing stack, and
   `ReactorDesignCheck`), `Source/UI/UiReactorDesigner.cs`, `Source/App/Program.SandboxReactorDesigner.cs`.
   - **Opened** with the use key at a **Reactor Designer Console** (the Weapon Designer Console's desk with a teal screen, Workbenches;
-    `"reactorDesigner": true`, ShipDockParts.cs) on the design last drawn, or at **any piece of a stack** standing in the world, on that
-    stack read from its welds (`ReactorDesign.FromBody`: straight stacks only, a branched one says so). It closes on Esc, a reset, death
+    `"reactorDesigner": true`, ShipDockParts.cs) on the design last drawn, or at **any piece of a stack** standing in the world, on its
+    whole plant (`ReactorDesign.FromBody`: every stack steam pipes join to it, each walked from its welds, the pipes, the Hull Radiators
+    on its exchangers and whether it stands upright; a stack that branches says so). It closes on Esc, a reset, death
     and 6 m away. Built self-contained, so it can later become a Ship Designer tab or a pop-out from a placed piece.
-  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and two add-ons (Scram Valve, Control Collar) on the left, dragged onto the stack or double-clicked
+  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and three add-ons (Scram Valve, Control Collar, Coolant Pump) on the left, dragged onto the stack or double-clicked
     onto its front (before an End Dome that closes it); the stack in 3D in the middle (`WeaponPreview`, through `IPreviewDesign`) and
-    under it a strip of the pieces from back to front, each as long as the piece, dragged to move, right-clicked to take off; on the
-    right what it gives, the three sums with the one (or the tie) that holds it back in amber, fuel and heat at full, the Hull Radiators
-    to shed that heat in space, length and mass, hints, and the order to weld it by hand. Undo and Redo (Ctrl+Z, Ctrl+Y).
+    under it a row of its stacks (up to `ReactorDesign.MaxStacks`, 4: one picked, "+ Stack", "Take away") and a strip of the picked
+    stack's pieces from back to front, each as long as the piece, dragged to move, right-clicked to take off, a white mark where a steam
+    pipe ends; on the right what it gives, the three sums with the one (or the tie) that holds it back in amber, fuel and heat at full,
+    the Hull Radiators to shed that heat in space, length and mass, hints, the layout, and the order to weld it by hand. Undo and Redo
+    (Ctrl+Z, Ctrl+Y).
+  - **Layouts** (the page's B to E): **steam pipes** listed with an X and added from two pickers (a Core Segment, any stack; a Turbine
+    Section or Direct Converter in another), kept on their pieces when pieces move and dropped with a piece or stack taken away
+    (`ReactorDesign.Insert/RemoveAt/Move/RemoveStack`, `Tidy`); **Upright on the End Domes' feet** (D, every stack needs a dome at its
+    back and takes no wing radiators); **radiators on the picked stack's exchanger**, 0 to 2 Hull Radiators on its first Reactor
+    Exchanger's "right" then "left" mount (E). One lying stack is a blueprint by itself; two or more, or an upright one, stand on the
+    smallest **Steel Floor Panel** (8x8 m, then 16x16 m) they fit on side by side (`ReactorDesign.Place`: each stack on the first top
+    socket clear of the last by its width and wings), since a blueprint is one body and a steam pipe joins parts of one body; in a ship
+    the stacks stand on its own deck instead. Stacks no pipe joins run as plants of their own: the numbers add them up and say so.
   - **The numbers** are the stack's own: the design is built in a scratch world (`ConstructBuild.Build`) and its `CStack` read, so the
     designer and the game never disagree. An End Dome goes only at an end (it has no back): the designer refuses one in the middle.
   - **Keep in my blueprints** writes it as a player blueprint (a held spawn in Creative); its description starts with
-    `ReactorDesign.Marker`, which "Start from" lists beside five ready stacks (Turbine S, Direct S, Turbine M, Twin Core M, Turbine L).
+    `ReactorDesign.Marker`, which "Start from" lists beside nine ready designs (Turbine S, Direct S, Turbine M, Twin Core M, Turbine L;
+    then the layouts Twin Loop M, Cluster S, Tower S, Outboard Pod S).
     **Send to works** (at a console only) sends it to the nearest Building Station with a count, as the Weapon Designer Console does
     (`Game.SandboxPlanBlueprintSend`; protocol 565 for the console part).
-  - **Check**: `--reactor-design` runs each ready stack's numbers against the rule, reads its blueprint back from its text and from each
-    piece of the body it builds, and tries the refusals and hints on a few bad stacks.
-- Still to come (brief D's later parts): the other add-ons, the
-  Reactor Designer's Coolant Pump and steam pipes, and the Ship Designer's Reactor S/M/L built as stacks.
+  - **Check**: `--reactor-design [--write DIR]` runs each ready design's numbers against the rule (a twin loop 1.9 cores, a cluster
+    1.8), reads its blueprint back from its text and from each piece of the body it builds, and tries the refusals and hints on a few
+    bad stacks and layouts; `--write DIR` also writes each ready design's blueprint there, to spawn one in a window run.
+- Still to come (brief D's later parts): the other add-ons, the Hot Tap in the Reactor Designer, and the
+  Ship Designer's Reactor S/M/L built as stacks.
 
 ### Joint reactions
 
