@@ -489,7 +489,7 @@ on the frame's up.
   `Game.DugNotes` (`HordeCrowd.PatchWindow`, 1,500 flow cells a tick): its height points, each flow cell's own ground
   (`CellGround`, probed under the cell's middle), whether it is walkable and its open neighbours, so a ditch or a bank's
   face is a wall as a steep hill is. The mass steps from cell to cell only where every flow cell between is open
-  (`MassStepOpen`). A window more than 1,024 notes behind is laid again. A client's drawn window patches its heights the
+  (`MassStepOpen`, once the planet has dug ground). A window more than 1,024 notes behind is laid again. A client's drawn window patches its heights the
   same way (`CrowdPicture`).
 - **Not yet.** Constructs aren't walls (as on every map); the crowd surface and roar are the Zombies mode's only.
 - **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix] [--fill]` (`--fill`: the promote range widened to 70 m and the individuals filled to the cap before the measure, so a cap is timed full; at 22 m only about 100 fit round one person)

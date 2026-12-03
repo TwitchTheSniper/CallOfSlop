@@ -1886,6 +1886,8 @@ public sealed partial class Planetoid
     {
         start = count = 0;
         var me = Environment.CurrentManagedThreadId;
+        if (dug.ChunkThread != 0 && dug.ChunkThread != me)
+            return false; // (the chunk counts are the editing thread's: another thread takes the plain path)
         if (_dfThread == -1)
             _dfThread = me;
         else if (_dfThread != me)

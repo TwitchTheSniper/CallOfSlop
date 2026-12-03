@@ -468,7 +468,7 @@ public sealed partial class HordeCrowd
                 var k = r * _cols + c;
                 var y = CellGround(planet, Frame, x, z, _gnd[k]);
                 if (MathF.Abs(y - _gnd[k]) > 0.2f)
-                    _walk[k] = float.IsFinite(y) && !wg.DeepAt(x, z); // (a trunk's cell stays as it was unless the ground under it moved: the dig took the tree)
+                    _walk[k] = float.IsFinite(y) && !wg.DeepAt(x, z) && !(k < _wBlock.Length && _wBlock[k]); // (a trunk's or a rock's cell stays blocked: _wBlock is the window in use's until the next is begun, and nothing is patched while one is laid)
                 _gnd[k] = y;
                 n++;
             }

@@ -261,6 +261,9 @@ only; nothing new on the wire, no protocol change.
   - A **pouncer** leaps a trench up to 3 cells (4.5 m) across to ground within 1 m as high on the far side, with ground at
     least 1 m lower between (`CurvedFlow.LeapOk`, `Game.TryLeapGap`: its pounce's arc, landing on the far lip). A pit
     deeper than its drop holds it as it holds a walker.
+  - A barrier nobody dug (a natural ledge or drop) is as before: the zombie walks straight at its prey and the stuck
+    watch side-steps it; it stands at an edge only where the cells are on or beside dug ground. A cell blocked by a trunk
+    or a rock stays blocked when the ground round it is dug, and a pouncer leaps only a dip, never a trunk.
   - A zombie whose next step is a plain walk and whose way is about the straight line walks straight at its prey as
     before, but never when the next step is an edge, a climb or a leap, nor when its way crosses an edge.
 - **Standing at an edge is cheap.** A zombie holding still at an edge skips the mover 7 ticks in 8 (`HoldMoveEvery`):
@@ -268,7 +271,8 @@ only; nothing new on the wire, no protocol change.
   ground costs about twice what it does on ground as built, and a horde waits at a ditch in hundreds.
 - **Fills bury.** A fill (or a grade, a clean) that would put ground on a live zombie (`ZBuryBefore`, by its body from feet
   to head) lifts it onto the new ground when it is buried less than 1.2 m (`Game.BuryLift`), and kills it when deeper
-  (no kill, no points).
+  (no kill, no points; on a flat map, where the ground's top over a tunnel can't tell a roof from a fill, deeper is left
+  alone).
 - **The crowd.** The crowd window reads the patched heights: a step too steep for the crowd is a wall between flow cells,
   and the mass's step from cell to cell checks every flow cell between (`HordeCrowd.MassStepOpen`), so a ditch or a bank's
   face narrower than a mass cell holds the mass too.

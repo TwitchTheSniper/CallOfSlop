@@ -602,8 +602,12 @@ public sealed partial class PlanetEdits : IDigGround
         Version++;
     }
 
+    /// <summary>The thread that last changed the chunks (0: none yet): only it may read <see cref="ChunkVersion"/> (a Dictionary, not safe across threads).</summary>
+    public int ChunkThread { get; private set; }
+
     private void BumpChunk(int key)
     {
+        ChunkThread = Environment.CurrentManagedThreadId;
         if (_chunkVersion.TryGetValue(key, out var v))
             _chunkVersion[key] = v + 1;
         else

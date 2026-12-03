@@ -16,7 +16,7 @@ namespace CallOfSlop;
 /// holds a walker.</item>
 /// </list>
 /// A fill that would bury a zombie lifts it onto the new ground if it is buried less than <see cref="BuryLift"/>, and kills
-/// it (no kill, no points) if deeper. Server only; nothing new on the wire.
+/// it (no kill, no points) if deeper (on a round world; on a flat map deeper is left alone). Server only; nothing new on the wire.
 /// </summary>
 public sealed partial class Game
 {
@@ -148,6 +148,7 @@ public sealed partial class Game
             var feet = z.Position;
             var up = GravityFrames.UpAt(feet);
             Vector3 top;
+            var round = World.Map.Planetoid != null;
             if (World.Map.Planetoid is { } pl)
                 top = pl.GroundUnder(feet + up * 0.05f); // (inside the fill: its top; GroundBelow answers the span a point is in)
             else if (World.Map.Terrain is { } t)
@@ -165,7 +166,7 @@ public sealed partial class Game
                 z.PrevPos = z.Sim.Position;
                 ZFillLifted++;
             }
-            else
+            else if (round) // (a flat map's Sample answers the top over a tunnel: deep there may be a fill on its roof, so it kills only on a round world)
             {
                 if (z.Grabbing)
                     ReleaseGrab(z, now);

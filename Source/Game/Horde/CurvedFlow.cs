@@ -95,6 +95,8 @@ public sealed class CurvedFlow
         public readonly Vector3[] Ground = new Vector3[N * N];
         public readonly float[] Height = new float[N * N]; // ground's distance from the planet's centre
         public readonly bool[] Block = new bool[N * N];
+        public readonly bool[] Solid = new bool[N * N]; // blocked by a trunk or a rock (BlockTile): a dig beside it leaves it blocked
+        public readonly bool[] DugCell = new bool[N * N]; // on or beside dug ground when laid or patched (FaceSide): an edge here is an earthwork's
         public readonly float[] Wade = new float[N * N]; // the pace there (1 dry, less in shallows: WadeMult)
         public readonly float[][] Dist = [new float[N * N], new float[N * N], new float[N * N]]; // by way of moving (ZMove)
         public byte Solved; // the ways whose distances are solved from Target
@@ -177,7 +179,7 @@ public sealed class CurvedFlow
                     budget--;
                     var over = f.Up * (Vector3.Dot(f.Ground[k] - f.O, f.Up) + PatchOver);
                     var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell) + over;
-                    var g = FaceSide(planet, f, p, planet.GroundUnder(p));
+                    var g = FaceSide(planet, f, k, p, planet.GroundUnder(p));
                     var h = (g - centre).Length();
                     if (!float.IsFinite(h) || MathF.Abs(h - f.Height[k]) < 0.05f)
                         continue;
@@ -188,7 +190,7 @@ public sealed class CurvedFlow
                         continue;
                     var u = (g - centre) / h;
                     var depth = planet.WaterDepth(u.X, u.Y, u.Z, h - radius, f.WetSeas, f.WetRivers);
-                    f.Block[k] = depth > DeepWater; // (a trunk's cell whose ground moved: the dig took it)
+                    f.Block[k] = f.Solid[k] || depth > DeepWater; // (deep water as the flood stands now; a trunk or a rock stays)
                     f.Wade[k] = depth > DeepWater ? 1f : WadeMult(depth);
                 }
         }
@@ -207,8 +209,9 @@ public sealed class CurvedFlow
     /// foot of the face, whichever its middle is nearer, and every way over the face meets the whole of it in one step.
     /// Ground nobody dug is left as it is (four more probes: only where a dig could have made a face).
     /// </summary>
-    private static Vector3 FaceSide(Planetoid planet, Field f, Vector3 p, Vector3 g)
+    private static Vector3 FaceSide(Planetoid planet, Field f, int k, Vector3 p, Vector3 g)
     {
+        f.DugCell[k] = false;
         if (planet.EditsIfMade is not { } e)
             return g;
         var u = g - planet.Center;
@@ -218,6 +221,7 @@ public sealed class CurvedFlow
         u /= h;
         if (!e.NearDug(u.X, u.Y, u.Z))
             return g;
+        f.DugCell[k] = true;
         Vector3 lo = g, hi = g;
         float hLo = h, hHi = h;
         for (var s = 0; s < 4; s++)
@@ -428,7 +432,8 @@ public sealed class CurvedFlow
             budget--;
             int i = k % N, j = k / N;
             var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell);
-            var g = FaceSide(planet, f, p, planet.GroundUnder(p));
+            f.Solid[k] = false;
+            var g = FaceSide(planet, f, k, p, planet.GroundUnder(p));
             f.Ground[k] = g;
             f.Height[k] = (g - centre).Length();
             f.Block[k] = !float.IsFinite(f.Height[k]);
@@ -492,7 +497,7 @@ public sealed class CurvedFlow
             var cj = Vector3.Dot(v, f.North) / Cell + N / 2f;
             var rc = (int)MathF.Ceiling(reach / Cell);
             if (s < trunks && c >= 0)
-                f.Block[c] = true; // (a trunk always takes the cell it stands in: thinner than a cell, it could fall between their middles)
+                f.Block[c] = f.Solid[c] = true; // (a trunk always takes the cell it stands in: thinner than a cell, it could fall between their middles)
             for (var j = Math.Max(0, (int)cj - rc); j <= Math.Min(N - 1, (int)cj + rc); j++)
                 for (var i = Math.Max(0, (int)ci - rc); i <= Math.Min(N - 1, (int)ci + rc); i++)
                 {
@@ -503,7 +508,7 @@ public sealed class CurvedFlow
                     var d = body - box.Center;
                     if (MathF.Abs(Vector3.Dot(d, box.AxisX)) < box.Half.X + Clearance && MathF.Abs(Vector3.Dot(d, box.AxisY)) < box.Half.Y + 0.9f
                         && MathF.Abs(Vector3.Dot(d, box.AxisZ)) < box.Half.Z + Clearance)
-                        f.Block[k] = true;
+                        f.Block[k] = f.Solid[k] = true;
                 }
         }
         _shapes.Clear();
@@ -513,16 +518,26 @@ public sealed class CurvedFlow
     /// A body going by <paramref name="way"/> from cell a to its neighbour b (<paramref name="run"/> m apart): false when it
     /// can't at all (b blocked: a trunk, a rock, deep water); otherwise its cost and the kind of step. A walker (and every
     /// way) walks up a step no steeper than <see cref="MaxGrade"/> and down one no deeper than <see cref="DropMax"/> (or
-    /// that grade); a climber goes up or down a wall as high as <see cref="ClimbReach"/>; past those it is a barrier.
+    /// that grade); a climber goes up or down a wall as high as <see cref="ClimbReach"/>; past those it is a barrier. Only
+    /// on or beside dug ground: elsewhere every way takes a step as the walk did before earthworks, or not at all.
     /// </summary>
-    private static bool Move(Field f, int a, int b, float run, ZMove way, out float cost, out Edge edge)
+    private static bool Move(Field f, int a, int b, float run, ZMove way, out float cost, out Edge edge, bool fromOpen = false)
     {
         cost = 0;
         edge = Edge.Walk;
-        if (f.Block[b])
-            return false;
+        if (f.Block[fromOpen ? a : b])
+            return false; // (the solve asks the cell a body starts from, as the field always has: the prey may stand in a blocked cell, on a rock)
         var rise = f.Height[b] - f.Height[a];
         var walk = run * 2f / (f.Wade[a] + f.Wade[b]); // (shallows cost: the way round or a ford is taken when it is not much longer)
+        if (!f.DugCell[a] && !f.DugCell[b])
+        {
+            // Ground nobody dug, for every way: a step steeper than the walk is refused, as before earthworks (a natural
+            // ledge or face: the zombie walks straight at its prey, and the stuck watch and a climber's own climb take it on).
+            if (MathF.Abs(rise) > run * MaxGrade)
+                return false;
+            cost = walk + MathF.Abs(rise) * 1.5f;
+            return true;
+        }
         if (rise > run * MaxGrade)
         {
             if (way == ZMove.Climb && rise <= ClimbReach)
@@ -552,8 +567,8 @@ public sealed class CurvedFlow
     /// </summary>
     private static bool LeapOk(Field f, int a, int b, int e, int cells)
     {
-        if (f.Block[a] || f.Block[b])
-            return false;
+        if (f.Block[a] || f.Block[b] || !f.DugCell[a] && !f.DugCell[b])
+            return false; // (a trench is dug: its rims are on or beside dug ground)
         float ha = f.Height[a], hb = f.Height[b];
         if (MathF.Abs(ha - hb) > LeapRise)
             return false;
@@ -566,8 +581,8 @@ public sealed class CurvedFlow
             var h = f.Height[m];
             if (h > hi + 0.5f)
                 return false; // (something in the way)
-            if (h < lo - LeapDip || f.Block[m] && h < hi)
-                gap = true;
+            if (h < lo - LeapDip)
+                gap = true; // (a dip: a trench, or deep water in one, whose bed is lower; a trunk or a rock is no gap)
         }
         return gap;
     }
@@ -624,7 +639,7 @@ public sealed class CurvedFlow
                 var b = nj * N + ni;
                 if (e >= 4 && (f.Block[j * N + ni] || f.Block[nj * N + i]))
                     continue; // (no diagonal past a blocked corner)
-                if (!Move(f, b, k, e < 4 ? Cell : Cell * 1.4142135f, way, out var cost, out _))
+                if (!Move(f, b, k, e < 4 ? Cell : Cell * 1.4142135f, way, out var cost, out _, fromOpen: true))
                     continue; // (b to k: the zombie walks towards the target)
                 var nd = d + cost;
                 if (nd < dist[b] && n < _heap.Length)
@@ -744,12 +759,16 @@ public sealed class CurvedFlow
         switch (e1)
         {
             case Edge.Barrier:
-                step = FlowStep.Hold; // (its way can't cross here, and nowhere nearer: it waits at the edge)
+                if (!f.DugCell[k] && !f.DugCell[k1])
+                    return goal; // (a natural ledge or drop: straight at its goal as before, the stuck watch's side-steps round it)
+                step = FlowStep.Hold; // (an earthwork its way can't cross here, and nowhere nearer: it waits at the edge)
                 return f.Ground[k1];
             case Edge.Leap:
                 step = FlowStep.Leap;
                 return f.Ground[k1];
             case Edge.Climb:
+                if (!f.DugCell[k] && !f.DugCell[k1])
+                    return goal; // (a rock face: straight at it as before, and its own climb finds the wall when it is held up)
                 step = FlowStep.Climb;
                 return f.Ground[k1];
         }
@@ -775,11 +794,25 @@ public sealed class CurvedFlow
             var b = nj * N + ni;
             if (e >= 4 && (f.Block[j * N + ni] || f.Block[nj * N + i]))
                 continue;
-            if (!float.IsFinite(dist[b]) || !Move(f, k, b, e < 4 ? Cell : Cell * 1.4142135f, way, out var cost, out var kind))
+            if (!float.IsFinite(dist[b]))
                 continue;
-            if (cost + dist[b] < bestD)
+            float key;
+            var kind = Edge.Walk;
+            if (!f.DugCell[k] && !f.DugCell[b])
             {
-                bestD = cost + dist[b];
+                // Ground nobody dug: the open neighbour with the least distance, as before earthworks, whatever the step
+                // (a steep one sends it at a rock face it climbs or the stuck watch takes it round).
+                if (f.Block[b] || dist[b] >= dist[k])
+                    continue;
+                key = dist[b];
+            }
+            else if (Move(f, k, b, e < 4 ? Cell : Cell * 1.4142135f, way, out var cost, out kind))
+                key = cost + dist[b];
+            else
+                continue;
+            if (key < bestD)
+            {
+                bestD = key;
                 best = b;
                 edge = kind;
             }

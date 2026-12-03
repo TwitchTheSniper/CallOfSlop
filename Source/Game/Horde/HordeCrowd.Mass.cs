@@ -547,14 +547,14 @@ public sealed partial class HordeCrowd
 
     /// <summary>
     /// On ground with heights (a terrain map, a round world's window): can the mass walk from cell c's middle to cell u's
-    /// over the flow cells between, none of the steps steeper than the crowd walks (terrain brief J: a ditch or a bank's
+    /// over the flow cells between (on a round world with dug ground), none of the steps steeper than the crowd walks (terrain brief J: a ditch or a bank's
     /// face narrower than a mass cell holds the mass as it holds the particles)? Trunks and water are the cells' own
     /// walkability (<see cref="_mWalk"/>), not this.
     /// </summary>
     private bool MassStepOpen(int c, int u)
     {
-        if (_gnd.Length == 0)
-            return true;
+        if (_gnd.Length == 0 || _wPlanet?.EditsIfMade is not { Any: true })
+            return true; // (only where something was dug: on ground as built the flow cells' own steps hold as before)
         var a = CellOf(MinX + (c % _mCols + 0.5f) * _mCell, MinZ + (c / _mCols + 0.5f) * _mCell);
         var b = CellOf(MinX + (u % _mCols + 0.5f) * _mCell, MinZ + (u / _mCols + 0.5f) * _mCell);
         if (a < 0 || b < 0)

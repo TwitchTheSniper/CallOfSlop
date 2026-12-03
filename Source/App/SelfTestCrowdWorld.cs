@@ -372,7 +372,10 @@ public static partial class SelfTest
                 var x = Vector3.Dot(d, right);
                 var y = Vector3.Dot(d, north);
                 if (x * x + y * y < radius * radius)
+                {
                     a++;
+                    Line($"    inside: {z.Kind.Label} at {MathF.Sqrt(x * x + y * y):F1} m, {Vector3.Dot(d, GravityFrames.UpAt(host)):F1} up, state {z.State}, climb {z.Kind.ClimbHeight}, pounce {z.Kind.PounceRange}");
+                }
             }
         var l = g.Crowd.Frame.ToLocal(host);
         for (var i = 0; i < g.Crowd.Count; i++)
