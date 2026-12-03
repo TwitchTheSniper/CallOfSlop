@@ -97,6 +97,7 @@ public sealed partial class HordeCrowd
         WindowFloodVersion = planet.EditsIfMade?.FloodVersion ?? 0;
         WindowFloodHash = FloodHash(planet, _wb.Frame.O);
         WindowDugSeq = Dug?.Seq ?? 0; // (what is dug from now on is patched in once it is put in: PatchWindow)
+        _wpOn = false;
         _wPhase = 0;
         _wRow = 0;
         _wBuildTicks = 0;
@@ -418,38 +419,56 @@ public sealed partial class HordeCrowd
     /// <summary>Digs patched into the window, flow cells and height points probed again (log, check).</summary>
     public long WindowDugPatches, WindowDugCells;
 
-    /// <summary>The most flow cells a tick probes again for digs (the rest next tick).</summary>
+    /// <summary>The most flow cells and height points a tick probes again for digs (the rest next tick).</summary>
     public const int PatchCellsPerTick = 1500;
+
+    /// <summary>A note's square is patched in strips this deep (m), so a big one (a crater's, a sliced crater's every band) goes over several ticks.</summary>
+    public const float PatchStrip = 8f;
+
+    private bool _wpOn;
+    private float _wpX0, _wpX1, _wpZ, _wpZ1;
 
     /// <summary>
     /// Server, each tick with a window in use: the digs and fills since it last looked (<see cref="Dug"/>), patched into it
-    /// in place, up to <see cref="PatchCellsPerTick"/> cells a tick: the height points (the crowd stands on them, so a fill
-    /// lifts it and a pit lowers it), each flow cell's own ground, whether it is walkable and its open neighbours (a step too
-    /// steep is a wall: a ditch or a bank's face holds the crowd as a hill does). The flow field takes them at its next
-    /// refresh. A window further behind than the notes keep is laid again. True when one was begun again.
+    /// in place, up to <see cref="PatchCellsPerTick"/> probes a tick, a strip of a note's square at a time: the height
+    /// points (the crowd stands on them, so a fill lifts it and a pit lowers it), each flow cell's own ground, whether it is
+    /// walkable and its open neighbours (a step too steep is a wall: a ditch or a bank's face holds the crowd as a hill
+    /// does). The flow field takes them at its next refresh. A window further behind than the notes keep is laid again.
+    /// True when one was begun again.
     /// </summary>
     public bool PatchWindow()
     {
-        if (Dug is not { } dug || !Windowed || _wb != null || _wPlanet is not { } planet || _wGround is not { } wg || WindowDugSeq >= dug.Seq)
+        if (Dug is not { } dug || !Windowed || _wb != null || _wPlanet is not { } planet || _wGround is not { } wg || WindowDugSeq >= dug.Seq && !_wpOn)
             return false;
         if (dug.Seq - WindowDugSeq > DugNotes.Size)
         {
+            _wpOn = false;
             BeginWindow(Frame.O);
             return true;
         }
         var budget = PatchCellsPerTick;
         var f = Frame;
         var half = CrowdWindowGround.Half;
-        while (WindowDugSeq < dug.Seq && budget > 0)
+        while (budget > 0)
         {
-            if (!dug.TryGet(WindowDugSeq++, out var at, out var reach))
-                continue;
-            var l = f.ToLocal(at);
-            if (MathF.Abs(l.X) > half + reach || MathF.Abs(l.Z) > half + reach || MathF.Abs(l.Y) > 200f + reach)
-                continue; // (outside the window)
-            WindowDugPatches++;
-            budget -= wg.Reprobe(l.X - reach, l.Z - reach, l.X + reach, l.Z + reach);
-            budget -= PatchCells(planet, wg, l.X - reach, l.Z - reach, l.X + reach, l.Z + reach);
+            if (!_wpOn)
+            {
+                if (WindowDugSeq >= dug.Seq)
+                    break;
+                if (!dug.TryGet(WindowDugSeq++, out var at, out var reach))
+                    continue;
+                var l = f.ToLocal(at);
+                if (MathF.Abs(l.X) > half + reach || MathF.Abs(l.Z) > half + reach || MathF.Abs(l.Y) > 200f + reach)
+                    continue; // (outside the window)
+                WindowDugPatches++;
+                (_wpX0, _wpX1, _wpZ, _wpZ1) = (l.X - reach, l.X + reach, l.Z - reach, l.Z + reach);
+                _wpOn = true;
+            }
+            var zb = MathF.Min(_wpZ + PatchStrip, _wpZ1);
+            budget -= wg.Reprobe(_wpX0, _wpZ, _wpX1, zb);
+            budget -= PatchCells(planet, wg, _wpX0, _wpZ, _wpX1, zb);
+            _wpZ = zb;
+            _wpOn = zb < _wpZ1;
         }
         return false;
     }

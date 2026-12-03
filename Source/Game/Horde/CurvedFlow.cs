@@ -29,8 +29,21 @@ public sealed class CurvedFlow
     /// <summary>The most fields (players hunted) at once; the rest of the players' zombies walk straight.</summary>
     public const int MaxFields = 8;
 
-    /// <summary>Cells laid a tick, all fields together (each a ground probe; the blocks go by tiles, below).</summary>
+    /// <summary>
+    /// Ground probes a tick for laying, all fields together: a cell on plain ground is one, a cell on or beside dug ground
+    /// <see cref="DugCellProbes"/> (its face probes, <see cref="FaceSide"/>); the blocks go by tiles, below. Counted by
+    /// probes, not cells (terrain brief P): laying a field over a ditch took 33 ms of a tick on the Windows PC.
+    /// </summary>
     public const int CellsPerTick = 768;
+
+    /// <summary>What a cell on or beside dug ground costs of a tick's probes: its own and the four either side of its middle.</summary>
+    public const int DugCellProbes = 5;
+
+    /// <summary>
+    /// A field whose target cell is unchanged but whose ground a dig or a fill patched is solved again at most this often
+    /// (ticks): a slumping ditch notes a change a tick or two for a while, and each solve is a whole Dijkstra.
+    /// </summary>
+    public const int DirtyResolveTicks = 30;
 
     /// <summary>A player this far (m) from their field's middle gets a new field laid round them.</summary>
     public const float Recentre = 24f;
@@ -105,6 +118,8 @@ public sealed class CurvedFlow
         public long DugChecked; // the tick the dug ground was last compared
         public bool DugLeft; // notes left over from the last tick's budget
         public bool Dirty; // ground patched since the distances were solved
+        public byte Pending; // ways whose distances are from the last target or ground, waiting for their turn (one a tick: SolveOne)
+        public int PatchJ = -1, PatchJ1, PatchI0, PatchI1; // a note being patched row by row (PatchDug): the next row, the last, its columns
         public ulong WetSeas, WetRivers; // the waters that may lie on it (Planetoid.WaterNear when laid): its cells read only their depths
         public int Target = -1; // the cell the distances were solved from
         public int Laid; // cells laid so far (building)
@@ -140,61 +155,78 @@ public sealed class CurvedFlow
         return false;
     }
 
-    /// <summary>Cells a tick probed again for digs and fills, all fields together.</summary>
+    /// <summary>Ground probes a tick for patching digs and fills in, all fields together (a cell costs as in <see cref="CellsPerTick"/>).</summary>
     public const int PatchCellsPerTick = 384;
 
     /// <summary>
     /// The digs and fills under a ready field since it last looked (<see cref="DugNotes"/>), patched in place: each cell
     /// within a note's reach probed again (its ground, its water), and the field marked to be solved again. Asked at most
-    /// every <see cref="DugCheckTicks"/> (at once while some are left over from the last tick's budget). True when the
-    /// field is too far behind the notes and must be laid again whole.
+    /// every <see cref="DugCheckTicks"/> (at once while some are left over from the last tick's budget). A note is patched a
+    /// row at a time, so a big one (a crater's) goes over several ticks within the budget. True when the field is too far
+    /// behind the notes and must be laid again whole.
     /// </summary>
     private bool PatchDug(Planetoid planet, DugNotes? dug, Field f, ref int budget)
     {
-        if (dug == null || f.DugSeq >= dug.Seq || budget <= 0 || (_tick - f.DugChecked < DugCheckTicks && !f.DugLeft))
+        if (dug == null || f.DugSeq >= dug.Seq && f.PatchJ < 0 || budget <= 0 || (_tick - f.DugChecked < DugCheckTicks && !f.DugLeft))
             return false;
         f.DugChecked = _tick;
         if (dug.Seq - f.DugSeq > DugNotes.Size)
         {
             DugRelays++;
+            f.PatchJ = -1;
             return true;
         }
         var reachF = N * Cell * 0.75f;
         var centre = planet.Center;
         var radius = planet.Radius;
         var wet = (f.WetSeas | f.WetRivers) != 0 || f.FloodHash != 0;
-        while (f.DugSeq < dug.Seq && budget > 0)
+        while (budget > 0)
         {
-            if (!dug.TryGet(f.DugSeq++, out var at, out var reach) || Vector3.DistanceSquared(at, f.O) > (reachF + reach) * (reachF + reach))
-                continue;
-            var v = at - f.O;
-            var ci = (int)MathF.Floor(Vector3.Dot(v, f.R) / Cell + N / 2f);
-            var cj = (int)MathF.Floor(Vector3.Dot(v, f.North) / Cell + N / 2f);
-            var rc = (int)MathF.Ceiling(reach / Cell);
-            DugPatches++;
-            for (var j = Math.Max(0, cj - rc); j <= Math.Min(N - 1, cj + rc); j++)
-                for (var i = Math.Max(0, ci - rc); i <= Math.Min(N - 1, ci + rc); i++)
+            if (f.PatchJ < 0)
+            {
+                if (f.DugSeq >= dug.Seq)
+                    break;
+                if (!dug.TryGet(f.DugSeq++, out var at, out var reach) || Vector3.DistanceSquared(at, f.O) > (reachF + reach) * (reachF + reach))
+                    continue;
+                var v = at - f.O;
+                var ci = (int)MathF.Floor(Vector3.Dot(v, f.R) / Cell + N / 2f);
+                var cj = (int)MathF.Floor(Vector3.Dot(v, f.North) / Cell + N / 2f);
+                var rc = (int)MathF.Ceiling(reach / Cell);
+                f.PatchI0 = Math.Max(0, ci - rc);
+                f.PatchI1 = Math.Min(N - 1, ci + rc);
+                f.PatchJ = Math.Max(0, cj - rc);
+                f.PatchJ1 = Math.Min(N - 1, cj + rc);
+                DugPatches++;
+                if (f.PatchJ > f.PatchJ1 || f.PatchI0 > f.PatchI1)
                 {
-                    var k = j * N + i;
-                    budget--;
-                    var over = f.Up * (Vector3.Dot(f.Ground[k] - f.O, f.Up) + PatchOver);
-                    var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell) + over;
-                    var g = FaceSide(planet, f, k, p, planet.GroundUnder(p));
-                    var h = (g - centre).Length();
-                    if (!float.IsFinite(h) || MathF.Abs(h - f.Height[k]) < 0.05f)
-                        continue;
-                    f.Ground[k] = g;
-                    f.Height[k] = h;
-                    f.Dirty = true;
-                    if (!wet)
-                        continue;
-                    var u = (g - centre) / h;
-                    var depth = planet.WaterDepth(u.X, u.Y, u.Z, h - radius, f.WetSeas, f.WetRivers);
-                    f.Block[k] = f.Solid[k] || depth > DeepWater; // (deep water as the flood stands now; a trunk or a rock stays)
-                    f.Wade[k] = depth > DeepWater ? 1f : WadeMult(depth);
+                    f.PatchJ = -1;
+                    continue;
                 }
+            }
+            var j = f.PatchJ;
+            for (var i = f.PatchI0; i <= f.PatchI1; i++)
+            {
+                var k = j * N + i;
+                var over = f.Up * (Vector3.Dot(f.Ground[k] - f.O, f.Up) + PatchOver);
+                var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell) + over;
+                var g = FaceSide(planet, f, k, p, planet.GroundUnder(p));
+                budget -= f.DugCell[k] ? DugCellProbes : 1;
+                var h = (g - centre).Length();
+                if (!float.IsFinite(h) || MathF.Abs(h - f.Height[k]) < 0.05f)
+                    continue;
+                f.Ground[k] = g;
+                f.Height[k] = h;
+                f.Dirty = true;
+                if (!wet)
+                    continue;
+                var u = (g - centre) / h;
+                var depth = planet.WaterDepth(u.X, u.Y, u.Z, h - radius, f.WetSeas, f.WetRivers);
+                f.Block[k] = f.Solid[k] || depth > DeepWater; // (deep water as the flood stands now; a trunk or a rock stays)
+                f.Wade[k] = depth > DeepWater ? 1f : WadeMult(depth);
+            }
+            f.PatchJ = j < f.PatchJ1 ? j + 1 : -1;
         }
-        f.DugLeft = f.DugSeq < dug.Seq;
+        f.DugLeft = f.DugSeq < dug.Seq || f.PatchJ >= 0;
         return false;
     }
 
@@ -351,15 +383,16 @@ public sealed class CurvedFlow
                     LaidCount++;
                 }
             }
-            else if (front.Ready && _tick - front.SolvedAt >= ResolveTicks && CellOf(front, feet[k]) is var c && c >= 0 && (c != front.Target || front.Dirty))
+            else if (front.Ready && _tick - front.SolvedAt >= ResolveTicks && CellOf(front, feet[k]) is var c && c >= 0
+                && (c != front.Target || front.Dirty && _tick - front.SolvedAt >= DirtyResolveTicks))
             {
                 front.Target = c;
                 front.Dirty = false; // (a dig or a fill patched in: the distances over the new ground)
                 front.SolvedAt = _tick;
                 Solve(front); // (moved to another cell: the distances again, the ground and blocks as they were)
             }
-            else if (front.Ready && (front.Want & ~front.Solved) != 0)
-                SolveWays(front, (byte)(front.Want & ~front.Solved)); // (a climber or a pouncer came to it: its way's distances)
+            else if (front.Ready && (front.Pending | (front.Want & ~front.Solved)) != 0)
+                SolveOne(front); // (a climber or a pouncer came to it, or a way waits its turn after a solve: one way's distances a tick)
         }
         LastMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         WorstMs = Math.Max(WorstMs, LastMs);
@@ -395,6 +428,8 @@ public sealed class CurvedFlow
         f.DugLeft = false;
         f.Dirty = false;
         f.Solved = 0;
+        f.Pending = 0;
+        f.PatchJ = -1;
         f.Ready = false;
         f.O = at;
         GravityFrames.Frame(at, out f.R, out f.Up, out f.North);
@@ -429,11 +464,11 @@ public sealed class CurvedFlow
         while (f.Laid < N * N && budget > 0)
         {
             var k = f.Laid++;
-            budget--;
             int i = k % N, j = k / N;
             var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell);
             f.Solid[k] = false;
             var g = FaceSide(planet, f, k, p, planet.GroundUnder(p));
+            budget -= f.DugCell[k] ? DugCellProbes : 1;
             f.Ground[k] = g;
             f.Height[k] = (g - centre).Length();
             f.Block[k] = !float.IsFinite(f.Height[k]);
@@ -588,10 +623,24 @@ public sealed class CurvedFlow
     }
 
     /// <summary>Distances from the field's target cell for every way asked for (the walk always).</summary>
+    /// <summary>
+    /// The walk's distances now; the other ways asked for (<see cref="Field.Want"/>) follow one a tick (<see cref="SolveOne"/>),
+    /// so no tick solves three Dijkstras over a dug field (terrain brief P). Until its turn a way keeps the distances it had,
+    /// one solve behind (none on a field just laid: <see cref="Field.Solved"/> cleared, it walks by the walk's).
+    /// </summary>
     private void Solve(Field f)
     {
-        f.Solved = 0;
-        SolveWays(f, (byte)(f.Want | 1));
+        SolveWays(f, 1);
+        f.Pending = (byte)(f.Want & ~1);
+    }
+
+    /// <summary>One way waiting (lowest first): its distances from the target as it stands.</summary>
+    private void SolveOne(Field f)
+    {
+        var wait = (byte)(f.Pending | (f.Want & ~f.Solved));
+        var w = (byte)(wait & -wait);
+        f.Pending &= (byte)~w;
+        SolveWays(f, w);
     }
 
     /// <summary>Distances from the field's target cell for the ways in <paramref name="ways"/> (bit per <see cref="ZMove"/>).</summary>

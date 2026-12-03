@@ -40,6 +40,119 @@ public sealed partial class Game
     /// </summary>
     internal int CraterDig(Vector3 at, float radius, float share)
     {
+        if (IsServer && TerrainDigLive)
+        {
+            if (CraterColumns(radius) > BandColumns && BandCrater(at, radius, 0))
+                return 0; // (too many columns for a tick: a band a tick, as a massive blast's: GameSandboxMegaBlast.cs; too big for rubble)
+            if (World.Map.Terrain == null && World.Map.Planetoid is { } pl && !pl.TilesMadeAround(at, CraterReach(radius)) && QueueCrater(at, radius, share))
+                return 0; // (the planet's ground there not made yet: a worker makes it, the crater is dug once it is: CraterWaitTick)
+        }
+        return CraterDigNow(at, radius, share);
+    }
+
+    /// <summary>How far from its middle a crater and its rubble read the ground (m).</summary>
+    private static float CraterReach(float radius) => radius * RubbleMaxSpread + 1f;
+
+    private struct WaitingCrater
+    {
+        public Vector3 At;
+        public float Radius, Share;
+        public int Ticks;
+        public object? Ground; // (the dug ground it was for: another map's, or the ground made again, drops it)
+    }
+
+    /// <summary>Craters waiting for their ground to be made, at most (more are dug at once).</summary>
+    public const int MaxWaitingCraters = 16;
+
+    /// <summary>A crater waits at most this many ticks for a worker to make its ground; then it is dug anyway (logged).</summary>
+    public const int CraterWaitMax = 120;
+
+    private readonly WaitingCrater[] _craterWait = new WaitingCrater[MaxWaitingCraters];
+    private int _craterWaitCount;
+    private Task? _craterWarm;
+
+    /// <summary>Craters dug after waiting for their ground (a check), and those that waited past <see cref="CraterWaitMax"/>.</summary>
+    public int CratersWaited, CratersWaitedOut;
+
+    /// <summary>Craters still waiting for their ground.</summary>
+    public int CratersWaiting => _craterWaitCount;
+
+    private bool QueueCrater(Vector3 at, float radius, float share)
+    {
+        if (_craterWaitCount >= MaxWaitingCraters)
+            return false;
+        _craterWait[_craterWaitCount++] = new WaitingCrater { At = at, Radius = radius, Share = share, Ground = DigGround };
+        CraterWaitTick(warmOnly: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Server, each tick (terrain brief P): the first crater waiting for its ground is dug once a worker has made the planet's
+    /// tiles under it (one a tick); until then the worker is set on them. A blast where nobody stood made those tiles in the
+    /// tick that dug it, a few ms each (9.6 ms for a 6 m blast on the Windows PC).
+    /// </summary>
+    private void CraterWaitTick(bool warmOnly = false)
+    {
+        if (_craterWaitCount == 0)
+            return;
+        if (World.Map.Planetoid is not { } pl || World.Map.Terrain != null || !TerrainDigLive)
+        {
+            Console.WriteLine($"[dig] {_craterWaitCount} crater(s) waiting for their ground dropped: the map changed or digging is off");
+            _craterWaitCount = 0; // (another map, or digging off: the craters are dropped with the ground they were for)
+            return;
+        }
+        ref var head = ref _craterWait[0];
+        if (!ReferenceEquals(head.Ground, DigGround))
+        {
+            Console.WriteLine($"[dig] {_craterWaitCount} crater(s) waiting for their ground dropped: the ground they were for is gone");
+            _craterWaitCount = 0; // (the ground it was for is gone: so is every crater after it)
+            return;
+        }
+        var reach = CraterReach(head.Radius);
+        if (!warmOnly && (pl.TilesMadeAround(head.At, reach) || ++head.Ticks > CraterWaitMax))
+        {
+            var c = head;
+            for (var k = 1; k < _craterWaitCount; k++)
+                _craterWait[k - 1] = _craterWait[k];
+            _craterWaitCount--;
+            CratersWaited++;
+            if (c.Ticks > CraterWaitMax)
+            {
+                CratersWaitedOut++;
+                Console.WriteLine($"[dig] a {c.Radius:0.0} m crater waited {CraterWaitMax} ticks for its ground to be made: dug anyway");
+            }
+            CraterDigNow(c.At, c.Radius, c.Share);
+            return;
+        }
+        if (_craterWarm is { IsCompleted: false })
+            return;
+        _craterWarm = WarmTiles(pl, head.At, reach);
+    }
+
+    /// <summary>A worker making <paramref name="pl"/>'s tiles round <paramref name="at"/> (Planetoid.MakeTile is safe from any thread). Its own
+    /// method: a lambda in <see cref="CraterWaitTick"/> would capture its locals and allocate on every tick, waiting or not.</summary>
+    private static Task WarmTiles(Planetoid pl, Vector3 at, float reach) => Task.Run(() => pl.MakeTilesAround(at, reach));
+
+    /// <summary>
+    /// Every waiting crater dug now (a check that reads the ground straight after a blast): its ground made by a worker while
+    /// this thread waits, so this thread's CPU time is what the tick that digs it would cost.
+    /// </summary>
+    internal void FinishWaitingCraters()
+    {
+        _craterWarm?.Wait();
+        for (var k = 0; k < _craterWaitCount; k++)
+        {
+            var c = _craterWait[k];
+            if (World.Map.Planetoid is { } pl)
+                WarmTiles(pl, c.At, CraterReach(c.Radius)).Wait();
+            CratersWaited++;
+            CraterDigNow(c.At, c.Radius, c.Share);
+        }
+        _craterWaitCount = 0;
+    }
+
+    private int CraterDigNow(Vector3 at, float radius, float share)
+    {
         var op = new DigOp(DigKind.Crater, at, radius).Quantised;
         var t = DiggingTable.Current;
         var stone = 0f;

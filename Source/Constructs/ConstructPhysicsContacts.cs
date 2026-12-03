@@ -332,8 +332,9 @@ public static partial class ConstructPhysics
             {
                 // A planet's trees are solid only to constructs (Sean, 2026-11-22: people walk through them): PlanetFlora.cs.
                 _gather.Clear();
-                flora.GatherTrunks(lo, hi, _gather, FloraClear);
-                flora.GatherRocks(lo, hi, _gather); // (and its monoliths, solid to everything: the filters above leave them out with the trunks)
+                var rough = flora.Planet.RoughAltitude((lo + hi) * 0.5f);
+                flora.GatherTrunks(lo, hi, _gather, FloraClear, rough);
+                flora.GatherRocks(lo, hi, _gather, rough); // (and its monoliths, solid to everything: the filters above leave them out with the trunks)
                 if (_gather.Count > 0)
                     n = ShapesAgainst(c, col, g, f, mid, v, w, query, margin, dt, n);
             }

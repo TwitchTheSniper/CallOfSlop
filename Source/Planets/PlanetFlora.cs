@@ -452,8 +452,9 @@ public sealed class PlanetFlora
     /// the construct contacts, whose filters leave trunks out, ask it themselves with their clearings. One face's points only
     /// (a box over a cube edge misses the far face's trees), and a group more than about 90 m across meets no trees (logged
     /// once). The navigation filter leaves trunks out (zombies steer round them on a field of their own: CurvedFlow.cs).
+    /// <paramref name="rough"/>: the box's middle's <see cref="Planetoid.RoughAltitude"/> if the caller has it (it runs the world's height sum).
     /// </summary>
-    public void GatherTrunks(Vector3 min, Vector3 max, List<ContactShape> into, PlanetClearings? clear = null)
+    public void GatherTrunks(Vector3 min, Vector3 max, List<ContactShape> into, PlanetClearings? clear = null, float rough = float.NaN)
     {
         if (!Grows(2))
             return;
@@ -461,7 +462,7 @@ public sealed class PlanetFlora
         var pl = Planet;
         var mid = (min + max) * 0.5f;
         var half = (max - min).Length() * 0.5f;
-        if (pl.RoughAltitude(mid) > half + MaxTreeHeight)
+        if ((float.IsNaN(rough) ? pl.RoughAltitude(mid) : rough) > half + MaxTreeHeight)
             return;
         var rel = mid - pl.Center;
         var len = rel.Length();
@@ -662,9 +663,11 @@ public sealed class PlanetFlora
 
     /// <summary>
     /// The monolith points of face <paramref name="f"/> whose rocks may reach a sphere round <paramref name="mid"/>; false if
-    /// none can (callers ask all six faces: near a cube edge both faces' rocks count).
+    /// none can (callers ask all six faces: near a cube edge both faces' rocks count). <paramref name="rough"/> is the
+    /// point's <see cref="Planetoid.RoughAltitude"/>, worked out by the first face that needs it (NaN until then): it runs the
+    /// world's whole height sum, and asked by each of six faces it was most of a zombie's ground gather (terrain brief P).
     /// </summary>
-    private bool RockRange(Vector3 mid, float half, int f, out int a0, out int a1, out int b0, out int b1)
+    private bool RockRange(Vector3 mid, float half, int f, ref float rough, out int a0, out int a1, out int b0, out int b1)
     {
         a0 = a1 = b0 = b1 = 0;
         if (!Grows(MonolithLayer))
@@ -673,13 +676,17 @@ public sealed class PlanetFlora
         var reach = MonolithReach * MaxMonolithScale + half;
         var rel = mid - pl.Center;
         var len = rel.Length();
-        if (len < 1 || pl.RoughAltitude(mid) > reach)
+        if (len < 1)
             return false;
         var dir = rel / len;
         Planetoid.FaceBasis(f, out var fn, out var fu, out var fv);
         var dn = Vector3.Dot(dir, fn);
         if (dn < 0.5f)
             return false; // (more than 60 degrees round from this face's middle: past its edge by far more than any reach)
+        if (float.IsNaN(rough))
+            rough = pl.RoughAltitude(mid);
+        if (rough > reach)
+            return false;
         var s = _step[MonolithLayer];
         var r = reach / _cell / s * 1.5; // (the equiangular grid's cells shrink by under a third towards a face's edges)
         if (r > 16)
@@ -698,14 +705,15 @@ public sealed class PlanetFlora
     /// The monoliths' blocks round <paramref name="min"/>..<paramref name="max"/> as boxes (<see cref="ShapeKind.Rock"/>,
     /// index = the point, sub = the block). Solid to everything: people, constructs and shots (PhysicsWorld, the construct
     /// contacts).
+    /// <paramref name="rough"/>: as <see cref="GatherTrunks"/>'s.
     /// </summary>
-    public void GatherRocks(Vector3 min, Vector3 max, List<ContactShape> into)
+    public void GatherRocks(Vector3 min, Vector3 max, List<ContactShape> into, float rough = float.NaN)
     {
         var mid = (min + max) * 0.5f;
         var half = (max - min).Length() * 0.5f;
         for (var f = 0; f < 6; f++)
         {
-            if (!RockRange(mid, half, f, out var a0, out var a1, out var b0, out var b1))
+            if (!RockRange(mid, half, f, ref rough, out var a0, out var a1, out var b0, out var b1))
                 continue;
             for (var b = b0; b <= b1; b++)
             for (var a = a0; a <= a1; a++)
@@ -731,9 +739,10 @@ public sealed class PlanetFlora
         box.Bounds(out var min, out var max);
         var mid = (min + max) * 0.5f;
         var half = (max - min).Length() * 0.5f;
+        var rough = float.NaN;
         for (var f = 0; f < 6; f++)
         {
-            if (!RockRange(mid, half, f, out var a0, out var a1, out var b0, out var b1))
+            if (!RockRange(mid, half, f, ref rough, out var a0, out var a1, out var b0, out var b1))
                 continue;
             for (var b = b0; b <= b1; b++)
             for (var a = a0; a <= a1; a++)
@@ -758,9 +767,10 @@ public sealed class PlanetFlora
         {
             var t1 = MathF.Min(t0 + 400f, best);
             var mid = o + d * ((t0 + t1) * 0.5f);
+            var rough = float.NaN;
             for (var f = 0; f < 6; f++)
             {
-                if (!RockRange(mid, (t1 - t0) * 0.5f, f, out var a0, out var a1, out var b0, out var b1))
+                if (!RockRange(mid, (t1 - t0) * 0.5f, f, ref rough, out var a0, out var a1, out var b0, out var b1))
                     continue;
                 for (var b = b0; b <= b1; b++)
                 for (var a = a0; a <= a1; a++)
