@@ -1966,7 +1966,10 @@ public static partial class ConstructNet
             {
                 var plantShare = r.U8() / 255f;
                 if (c != null && !stale)
+                {
                     c.PlantShow = plantShare;
+                    c.ReactorShaftLive = c.ShaftReactor >= 0 && plantShare > 0; // (a client's: a reactor's Shaft Take-off turns while its plants give, ConstructDrillDrive.cs)
+                }
                 var gen = r.U8();
                 float genMax = 0, genOut = 0, genDraw = 0;
                 if (gen != (byte)GenState.None)

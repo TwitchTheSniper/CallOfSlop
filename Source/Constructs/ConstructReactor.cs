@@ -475,7 +475,7 @@ public static class ConstructReactor
 
     /// <summary>kW the drive line on a Shaft Take-off asks this tick: its loads at the take-off's shaft, at its speed.</summary>
     private static float ShaftKw(Construct c) =>
-        (c.ShaftLoad + c.RailLoad + c.HydLoad + c.RotorLoad + c.LegLoad) * TakeOffRpm * MathF.PI / 30f / 1000f;
+        (c.ShaftLoad + c.RailLoad + c.HydLoad) * TakeOffRpm * MathF.PI / 30f / 1000f;
 
     /// <summary>A Shaft Take-off's speed (rpm): a turbine's, governed; a drill or pump rated slower takes a reduction gearbox on the line.</summary>
     public const float TakeOffRpm = 3000f;

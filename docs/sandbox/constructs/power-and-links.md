@@ -270,11 +270,13 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   with **no engine** the drive line starts from the first working take-off with something on it (`Construct.ShaftReactor`,
   `ConstructDrillDrive.BuildReactorShaft`, the engine's own walk), and the plant turns it at 3000 rpm (`TakeOffRpm`, governed; a drill
   rated slower takes a reduction gearbox on the line) while it is lit: `ConstructPhysics.DriveAsked` reads `ReactorShaftLive`. The
-  shaft's load (drills, pumps, rails, rotors and legs at the shaft, N m, times its speed) is asked of the plant with the circuit's
+  shaft's load (drills, pumps and rails at the shaft, N m, times its speed) is asked of the plant with the circuit's
   need, up to the take-off's rating; the shaft takes first and the Alternator gives the rest, and a load past the rating (or past what
   the plant gives) is carried at its share (`ShaftShare`, at least `MinCarry`), as an engine lugs. Fuel and heat go with the whole
-  output. A Direct Converter turns no shaft. A body with an engine keeps the engine's line; a Generator Head on a take-off does
-  nothing (the plant has an Alternator). Server state: the drill's and pump's stores carry what clients show.
+  output; past the rating it lugs on with no stall (an engine's pumps stall it, `StepStall`; a reactor has no stall). A Direct
+  Converter turns no shaft. A body with an engine keeps the engine's line. Only drills, pumps and shaft rails take the shaft: a
+  rotor, a walker leg or a Generator Head needs an engine's throttle and gets no feed from a take-off. A joined client reads the
+  take-off as turning while the pose says its plants give (look lines). Server state: the drill's and pump's stores carry what clients show.
 - **Baffle** (2026-12-03; S, M, L, a long lagged piece): quiet running. Its plant runs at 70% (`BaffleOutput`, on its rating), and
   while every plant aboard that can light has one, other craft's radar sees the ship only at half its range (`Construct.Mark`,
   `BaffleMark`, read by `ConstructRadar.IsContact`: contacts, locks and a missile's radar target). The mark is the rebuild's, from the

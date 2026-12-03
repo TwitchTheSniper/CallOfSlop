@@ -32,7 +32,7 @@ public sealed partial class Construct
     public float RailLoad; // N m at the crank that shaft rails take (server, set each tick: ConstructLinear.cs)
     public float ShaftShare = 1; // the share of that load the engine can carry this tick (server)
     public int ShaftReactor = -1; // with no engine: the reactor Shaft Take-off the drive line starts from (ConstructReactor's Step turns it), else -1
-    public bool ReactorShaftLive; // that take-off's plant turns it this tick (server)
+    public bool ReactorShaftLive; // that take-off's plant turns it this tick (the server's; a client's while the pose says its plants give)
 
     /// <summary>
     /// A body with no engine: its drive line from a reactor's Shaft Take-off (the first working one with something on its Drive out),
@@ -61,6 +61,11 @@ public sealed partial class Construct
             if (Parts[i].D.ReactorKind != ReactorPiece.TakeOff || !Parts[i].Working || !Rigid(Parts[i].Seg))
                 continue;
             FeedShafts(i, false, edges[..n], edgeEff[..n]);
+            var kept = 0;
+            for (var k = 0; k < ShaftFeedCount; k++) // (drills, pumps and shaft rails only: a rotor, a leg or a Generator Head takes an engine's throttle, which a reactor has none of)
+                if (Parts[ShaftFeeds![k].Part].D is var fd && (fd.GatherRpm > 0 || fd.Hyd == HydKind.Pump || fd.RailDrive == RailDriveKind.Shaft))
+                    ShaftFeeds[kept++] = ShaftFeeds[k];
+            ShaftFeedCount = kept;
             if (ShaftFeedCount > 0)
                 ShaftReactor = i;
         }
