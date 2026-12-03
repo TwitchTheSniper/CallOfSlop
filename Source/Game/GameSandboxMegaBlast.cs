@@ -45,6 +45,18 @@ public sealed partial class Game
     /// <summary>Big craters still being dug.</summary>
     public int MegaDigsWaiting => _megaDigCount;
 
+    /// <summary>Ticks the waiting craters' bands take at most from now (each one's wait and its bands): a tool waits this out before its picture.</summary>
+    public int MegaDigTicksLeft
+    {
+        get
+        {
+            var n = 0;
+            for (var k = 0; k < _megaDigCount; k++)
+                n += _megaDigs[k].Wait + _megaDigs[k].Slices;
+            return n;
+        }
+    }
+
     /// <summary>Bands dug and their columns (the bench, the perf window).</summary>
     public int MegaDigBands, MegaDigColumns;
 

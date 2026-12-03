@@ -1660,7 +1660,11 @@ public sealed partial class Planetoid
                 int ti = Math.Clamp((int)(fi / Tile), 0, t - 1), tj = Math.Clamp((int)(fj / Tile), 0, t - 1);
                 var k = (face * t + tj) * t + ti;
                 if (Volatile.Read(ref rt.Tiles[k]) != null)
+                {
+                    if (!make)
+                        rt.Used[k] = ++rt.Clock; // (the server's own look, on its thread: a tile the worker made counts as used, so Trim keeps it until the crater is dug)
                     continue;
+                }
                 if (!make)
                     return false;
                 MakeTile(rt, face, ti, tj, k);

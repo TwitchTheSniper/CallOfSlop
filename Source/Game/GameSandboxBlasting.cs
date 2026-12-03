@@ -97,12 +97,14 @@ public sealed partial class Game
             return;
         if (World.Map.Planetoid is not { } pl || World.Map.Terrain != null || !TerrainDigLive)
         {
+            Console.WriteLine($"[dig] {_craterWaitCount} crater(s) waiting for their ground dropped: the map changed or digging is off");
             _craterWaitCount = 0; // (another map, or digging off: the craters are dropped with the ground they were for)
             return;
         }
         ref var head = ref _craterWait[0];
         if (!ReferenceEquals(head.Ground, DigGround))
         {
+            Console.WriteLine($"[dig] {_craterWaitCount} crater(s) waiting for their ground dropped: the ground they were for is gone");
             _craterWaitCount = 0; // (the ground it was for is gone: so is every crater after it)
             return;
         }
