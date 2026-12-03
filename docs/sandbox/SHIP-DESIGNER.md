@@ -558,11 +558,23 @@ is in `DesignParts.cs` (the bill of materials):
   four Heavy RCS quads at each end, and four XL leg pods well out on the belly's slope (tipping past 28 degrees). **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
   Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every engine, Retro pod and RCS jet burns as its
   part file says, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
-  dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Reactor S, M or L
-  (1.5, 5, 20 MW, burning 0.04 to 0.4 L/s at full load) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
+  dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Ship reactor
+  (below) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
   draws 4 kW and stops with the charge (the vitals panel says NO POWER). Creative keeps a design's tanks full. Moored at a station that
   sells hydrogen, the station card's REFUEL fills the tanks off your tab (`Game/GameStationRefuel.cs`, 80 L a unit). `--design-check`'s
   sortie lines print the fuel, charge and plant output.
+- **Ship reactor** (Sean, 2026-12-03; `DesignReactors.cs`, game side `DesignParts.Reactor.cs`): one room piece (group Power) that takes
+  any Reactor Designer design, a ready one by name or the player's own (its blueprint's text carried in the piece, `Piece.ModuleDesign`,
+  as a module socket carries a weapon design). The game builds the design once in a world of its own and keeps its plan; the piece's
+  footprint, height, mass and drawing are the design's, square to the ship (quarter turns only). In a spawned ship it is the design's own
+  parts, welded as the design welds them, every part that stood on the design's deck welded to the room floor's band (the deck is left
+  out), its steam pipes laid along the design's nodes and its wing radiators on. Its injectors take the ship's fuel (a design's tanks are
+  plumbed to them, `Construct.FuelReaches`). The retired Reactor S, M and L are read as a Ship reactor taking Turbine Stack S, M or L.
+  The panel lists the ready designs and the kept ones with the design's MW, size and mass. `--design-check` prints a "reactor stack" line
+  per stack (fed, rated, its look line). The web page has no reactor kit and draws the old Reactor S in its place. A mirrored or
+  paired copy is built turned, not mirrored (its parts are real parts, which only turn), so an off-centre layout comes out the other
+  way round in its footprint. The first ship that takes a design builds its plan in that step (about 30 ms for a three-stack design),
+  once a process. A ship spawned before 2026-12-03 with a Reactor S, M or L loads without it (spawn the design again).
 - **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
   wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its RCS Thrusters are RCS by name
   (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong

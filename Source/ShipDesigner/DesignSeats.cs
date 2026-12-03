@@ -113,7 +113,7 @@ public static class DesignSeats
         // An interior piece (DesignFurnishings) keeps its own half sizes in from the walls; a wall one backs onto the nearest wall.
         var s = Math.Max(0.25, p.Size);
         // (a piece built as a game part takes the part's own footprint and height, at its own size: DesignRealParts)
-        var (fHx, fHz, fH) = DesignRealParts.Half(p) is { } rh ? (rh.Hx, rh.Hz, rh.H) : fur is null ? (0, 0, 0) : (fur.Hx * s, fur.Hz * s, fur.H * s);
+        var (fHx, fHz, fH) = (DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh ? (rh.Hx, rh.Hz, rh.H) : fur is null ? (0, 0, 0) : (fur.Hx * s, fur.Hz * s, fur.H * s);
         // (and stands on its shell's floor, clear of its walls: DesignScene.FloorTop, ShellDepth)
         var wall = fur is null ? 0 : DesignScene.ShellDepth(r) + (r.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0); // (a worn room's panels stand further off its walls)
         double inX = fur is null ? Inset : fHx + 0.02 + wall, inZ = fur is null ? Inset : fHz + 0.02 + wall;
@@ -171,7 +171,7 @@ public static class DesignSeats
             o[ax] = In(at[ax], a0, a1, reach);
         }
         // (a piece built as a game part turns in square steps only, as its part does: DesignRealParts)
-        var turn = DesignRealParts.Is(p.Kind) ? Math.Round(p.Turn / 90) * 90 : p.Turn;
+        var turn = DesignRealParts.Is(p.Kind) || DesignReactors.Is(p.Kind) ? Math.Round(p.Turn / 90) * 90 : p.Turn;
         if (turn != 0)
         {
             // Turned about the floor's normal (positive: to the right, seen from above).

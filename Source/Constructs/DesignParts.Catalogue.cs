@@ -104,7 +104,8 @@ public static partial class DesignParts
     /// </summary>
     public static void InstallCatalogue()
     {
-        DesignEngines.GameMesh ??= GameMeshOf; // (the game's own shapes for every real part the designer draws: DesignParts.Engines.cs)
+        DesignEngines.GameMesh ??= GameMeshOf;
+        DesignReactors.Shapes ??= ReactorShape; // (a Ship reactor's design, built: DesignParts.Reactor.cs) // (the game's own shapes for every real part the designer draws: DesignParts.Engines.cs)
         if (DesignCatalogue.Shapes != null)
             return;
         DesignCatalogue.Shapes = CatalogueShape;

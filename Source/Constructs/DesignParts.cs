@@ -330,6 +330,7 @@ public static partial class DesignParts
             RegisterCatalogue(k); // DesignParts.Catalogue.cs
             RegisterEngines(k); // DesignParts.Engines.cs
             RegisterReal(k); // DesignParts.Real.cs
+            RegisterReactor(k); // DesignParts.Reactor.cs
             return k;
         }
     }
@@ -1047,7 +1048,7 @@ public static partial class DesignParts
         }
         // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs;
         // each module socket's hidden ammo store fed into its plate's Ammo A: DesignParts.Turrets.cs)
-        var chutes = StoreChutes(world, c, made, partOf);
+        var chutes = StoreChutes(world, c, made, partOf) + ReactorPipes(world, c, made, partOf); // (and each Ship reactor's steam pipes: DesignParts.Reactor.cs)
         if (chutes > 0)
             Console.WriteLine($"[design] \"{made.E.Name}\": {chutes} chutes from its Smart Terminals to its stores");
         if (chutes + SocketFeeds(world, c, made, partOf) > 0 || wires)

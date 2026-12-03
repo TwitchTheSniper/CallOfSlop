@@ -1092,6 +1092,46 @@ public sealed partial class Ui
         Note($"The game's {ShipDesigner.PieceWeapons.SocketName(k)} in {(k.Takes == "hardpoint" ? "Proud" : "Opening")} style: the module named here is fitted when the ship is spawned in Creative (in Survival the socket stays empty for a works to supply). Design more at a Weapon Designer Console.{(ShipDesigner.PieceWeapons.ModuleDepth(k) > 0 ? " Its works hang in through the plate: keep rooms out of the hologram." : " Its guns stand proud and fire towards the bow.")}");
     }
 
+    // The reactor designs a Ship reactor offers (Sean, 2026-12-03): the ready ones, then the player's kept Reactor Designer designs, read
+    // again at most every few seconds (never a folder read a frame).
+    private static List<ReactorDesign> _keptReactors = [];
+    private static long _keptReactorsAt;
+    private static bool _keptReactorsRead;
+
+    /// <summary>A Ship reactor's design: a ready one by name, or one of the player's own (sent with its text, so the host builds it).</summary>
+    private void ShipReactorControls(JsonElement p, int pid)
+    {
+        H3("Reactor design");
+        if (!_keptReactorsRead || Environment.TickCount64 - _keptReactorsAt > KeptTurretsMs)
+        {
+            _keptReactorsRead = true;
+            _keptReactors = RdKeptList();
+            _keptReactorsAt = Environment.TickCount64;
+        }
+        var ready = ReactorDesign.Starts.Select(s => s.Name).ToList();
+        var names = new List<string>(ready);
+        foreach (var kd in _keptReactors)
+            if (!names.Contains(kd.Name))
+                names.Add(kd.Name);
+        var current = Str(p, "module");
+        if (current.Length == 0)
+            current = ShipDesigner.DesignReactors.Default;
+        if (!names.Contains(current))
+            names.Add(current); // (a design this PC doesn't keep: it still travels with the ship)
+        MatCombo("shipreactor" + pid, current, names, v =>
+        {
+            if (!ready.Contains(v) && _keptReactors.Find(kd => kd.Name == v) is { } kept)
+                Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", DesignParts.ReactorCarried(kept))));
+            else if (ready.Contains(v))
+                Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", "")));
+        }, 220);
+        var shape = ShipDesigner.DesignReactors.Shapes?.Invoke(current, Str(p, "moduleDesign"));
+        if (shape is { Refused.Length: 0 })
+            Note($"{shape.Mw:0.#} MW, {shape.Stacks} stack{(shape.Stacks == 1 ? "" : "s")}, {shape.Max[0] - shape.Min[0]:0.0} x {shape.Max[2] - shape.Min[2]:0.0} m and {shape.Max[1] - shape.Min[1]:0.0} m tall, {shape.Kg / 1000:0.#} t. Built as the design's own pieces, steam pipes and radiators on the room's floor; its injectors burn the ship's fuel. Make more at a Reactor Designer Console.");
+        else
+            Note($"This design can't be built: {shape?.Refused ?? "no game"}. It is made as plain structure.");
+    }
+
     private void MatCombo(string id, string value, IEnumerable<string> names, Action<string> set, float width = 170)
     {
         ImGui.SetNextItemWidth(width * _scale);
@@ -1441,6 +1481,8 @@ public sealed partial class Ui
                 MatCombo("seatrole" + pid, Str(p, "role", ShipDesigner.DesignSeats.DefRole), ShipDesigner.DesignSeats.Roles, v => Cmd(C("setPiece", ("id", pid), ("role", v))));
                 Hint(Str(p, "role") == "Helm" ? "The helm flies the ship: its drives and RCS answer this seat, with nothing to wire." : "It stands on its room's floor, facing the bow (turn it with Turn left and right).");
             }
+            if (Str(p, "kind") == ShipDesigner.DesignReactors.Kind)
+                ShipReactorControls(p, pid); // (a Reactor Designer design: below)
             if (Str(p, "kind") == ShipDesigner.DesignCatalogue.Kind)
                 CatalogueControls(p, pid); // (any game part, pressed sizes too: UiShipDesignerCatalogue.cs)
             if (engine)

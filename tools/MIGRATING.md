@@ -85,6 +85,10 @@ The game's built-in sound levels are now the **SeabMix2** mix: your own gun, oth
 
 Dug ground and ore are counted at 100 units a cubic metre now (10 before for dirt, stone and sand), and weigh their real weight: a cubic metre of dirt is 1,600 kg, of iron ore 2,500. Bins hold them by volume, so a bin takes a quarter as many units of ore or dirt as of steel. What a world saved before this holds is loaded as it was saved and is not changed: a bin or a truck bed may hold more ore than it now has room for, and weigh far more than it did (a saved Ore Hauler with a full old bed could carry 15 t). Tip or empty such a load before you drive off with it; what you dig from now on is counted the new way.
 
+### Ship Designer reactors are Reactor Designer designs (2026-12-03)
+
+The Ship Designer's **Reactor S**, **Reactor M** and **Reactor L** are one **Ship reactor** piece now, which takes any Reactor Designer design, ready or your own. A saved design reads each old one as a Ship reactor taking the ready **Turbine Stack S**, **M** or **L**. A ship already spawned in a saved world from such a design loads without its reactor: spawn the design again.
+
 ### Drills are built from the drill kit (2026-12-01)
 
 The five **Drill Modules** (Scrap to Plasma) and the **Drill Dock** are gone. Drills are now built from pieces pressed at a Press: a **Drill Mast**, a **Rotary Head**, **Drill Rods**, a bit (**Tricone**, **Drag**, **Auger** or **Core Crown**, on the new **Bit Die**) and a **Collar Hopper**; the **Rotary Drill Rig** blueprint is a ready one. A world or blueprint saved with a Drill Module or a Drill Dock loads without it, and the ore it held goes with it: build a rig in its place. The survival start, the Drill Pod and the militia extraction posts use the kit. An Assembler that was set to build a Drill Module or the Drill Dock builds the row before it in the list instead (the Fuel Gauge or the Fender): pick its recipe again.
