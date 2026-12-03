@@ -63,7 +63,8 @@
         "Roof bow",
         "Cowl",
         "Bent panel",
-        "Lofted panel"
+        "Lofted panel",
+        "Lining segment"
       ],
       "default": 0,
       "tooltip": "The panel its Queue button orders, at the preset's own size, in steel; Queue also asks a linked Extruder for its blanks. The Preset button on its screen opens a picker of them."

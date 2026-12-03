@@ -22,7 +22,7 @@ public sealed partial class PressParts
     /// <summary>The new dies (appended to <see cref="Families"/> too, so every older die and lathe row keeps its place).</summary>
     private static readonly (string Family, DieSpec Spec)[] Phase2Dies =
     [
-        ("Ring", new(["round", "pipe"], ["bronze", "steel"], [10, 180], [5, 100], [0.1, 4], 2, 0.05)),
+        ("Ring", new(["round", "pipe"], ["bronze", "steel"], [10, 1200], [5, 400], [0.1, 4], 2, 0.05)), // (to 12 m across for a boring machine's Face Wheel, PressParts.Boring.cs)
         ("Bell", new(["pipe", "round"], ["steel", "metal"], [20, 360], [10, 800], [0.25, 16], 3, 0.02)),
         ("Shell", new(["round", "pipe", "solid"], ["steel", "metal", "bronze"], [10, 180], [10, 400], [0.25, 16], 2, 0.02)),
     ];
@@ -221,7 +221,7 @@ public sealed partial class PressParts
     private static IEnumerable<object?> Phase2NewDies()
     {
         foreach (var (family, s) in Phase2Dies)
-            yield return SizedDie(family, s.Blanks, s.Materials, s.Across, s.Length, s.Aspect, s.SecBase, s.PerKg, Py.L(), Phase2(family.ToLowerInvariant()).Concat(RigPatterns(family.ToLowerInvariant())).ToList()); // (the rig pieces last: PressParts.Rigs.cs)
+            yield return SizedDie(family, s.Blanks, s.Materials, s.Across, s.Length, s.Aspect, s.SecBase, s.PerKg, Py.L(), Phase2(family.ToLowerInvariant()).Concat(RigPatterns(family.ToLowerInvariant())).Concat(BoringDie(family.ToLowerInvariant())).ToList()); // (the rig pieces, then the boring machine's: PressParts.Rigs.cs, PressParts.Boring.cs)
     }
 
     /// <summary>Each moved part's preset: its own pattern's blank.</summary>
