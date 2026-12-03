@@ -310,7 +310,8 @@ public static class DesignEngines
         var l = new List<(Part, double, string)>();
         if (HeadOf(p.Kind) is not { } h || PartOf(h.Mount) is not { } mount || PartOf(h.Name) is not { } bell)
             return l;
-        l.Add((mount, 0, "mount"));
+        var face = h.Plug.Length > 0 ? PlateThick(mount) : 0; // (a socket's plate stands on the skin, its face this far out: Sean, 2026-12-03)
+        l.Add((mount, face, "mount"));
         if (h.Pod)
         {
             // (the bell on the pod's front plate, its train from the same point back into the pod: a Drive Nozzle XS's train socket is its mount socket's point)
@@ -327,9 +328,10 @@ public static class DesignEngines
         }
         if (h.Plug.Length > 0 && PartOf(h.Plug) is { } plug)
         {
-            // (the socket's face and the plug's on the skin, the bell on the plug's top, its train from the bell's back on through both)
-            l.Add((plug, 0, "plug"));
-            var top = PlugTop(plug);
+            // (the socket's plate on the skin, the plug's face on its face (stacked, as a fitted module is), the bell on the plug's top,
+            // its train from the bell's back on through both and the hole through the skin; a mount's and a plug's place is its face's)
+            l.Add((plug, face, "plug"));
+            var top = face + PlugTop(plug);
             l.Add((bell, top, "head"));
             var tp = top;
             foreach (var name in p.Train)
@@ -351,7 +353,28 @@ public static class DesignEngines
         return l;
     }
 
-    /// <summary>How far a plug's top (the socket in its top's middle a bell stands on) is over its face, which lies on the skin.</summary>
+    /// <summary>How far over the skin a socketed engine's socket face (and its plug's face) is: its plate's thickness; 0 for a pod.</summary>
+    public static double SocketFace(string kind) => HeadOf(kind) is { Plug.Length: > 0 } h && PartOf(h.Mount) is { } m ? PlateThick(m) : 0;
+
+    /// <summary>A module socket plate's thickness: its face (its "module" socket) over its back, which lies on the skin.</summary>
+    public static double PlateThick(Part plate) => plate.Sockets.TryGetValue("module", out var f) ? f[1] - plate.Min[1] : 0;
+
+    /// <summary>
+    /// How far in from the skin a socketed engine reaches (its bell and train, past the plate and plug); 0 for a pod or an unknown kind. Its
+    /// bore through the hull and the rooms is this deep (DesignScene.Bores).
+    /// </summary>
+    public static double Reach(Piece p)
+    {
+        if (!Socketed(p.Kind))
+            return 0;
+        var deep = 0.0;
+        foreach (var (part, at, role) in Layout(p))
+            if (role is "head" or "train")
+                deep = Math.Max(deep, -(at + part.Min[2]));
+        return deep;
+    }
+
+    /// <summary>How far a plug's top (the socket in its top's middle a bell stands on) is over its face.</summary>
     public static double PlugTop(Part plug)
     {
         if (!plug.Sockets.TryGetValue("module", out var f))

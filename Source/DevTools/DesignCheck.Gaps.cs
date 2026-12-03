@@ -255,8 +255,25 @@ public static partial class DesignCheck
     }
 
     /// <summary>The gap check (see the class): prints its findings and adds a failure per group. Returns the groups found.</summary>
+    /// <summary>Does the line from <paramref name="a"/> to <paramref name="b"/> pass through one of the modules' bores (sampled every 10 cm)?</summary>
+    private static bool ThroughBore(List<DesignScene.Void> bores, Vector3 a, Vector3 b)
+    {
+        if (bores.Count == 0)
+            return false;
+        var n = Math.Max(2, (int)((b - a).Length() / 0.1f));
+        for (var k = 0; k <= n; k++)
+        {
+            var q = Vector3.Lerp(a, b, k / (float)n);
+            foreach (var v in bores)
+                if (v.Holds([q.X, q.Y, q.Z]))
+                    return true;
+        }
+        return false;
+    }
+
     private static int Gaps(Run run, ShipDesign d, IReadOnlyList<DesignParts.Element> els)
     {
+        var bores = DesignScene.Bores(d);
         var t0 = Stopwatch.GetTimestamp();
         var gapAt = run.Args.ToList().IndexOf("--gap-cm");
         var gap = gapAt >= 0 && gapAt + 1 < run.Args.Length && float.TryParse(run.Args[gapAt + 1], System.Globalization.CultureInfo.InvariantCulture, out var gcm) ? gcm / 100f : 0.02f;
@@ -394,6 +411,8 @@ public static partial class DesignCheck
                             var e = els[all.Owner[t]];
                             if (e.Kind == "band")
                             {
+                                if (ThroughBore(bores, p, at))
+                                    continue; // (down a module's bore: its module fills it, framed where it goes through the lining, DesignScene.Bores)
                                 // The bare skin seen from inside a room: a hole in its lining (a wall cut wider than what fills it, a strip left out).
                                 hits.Add(new GapHit("lining", at, 1, $"{name}: the bare skin ({e.Name}) is seen from {F(p)} along {F(dir)}, at {F(at)}, {ht:0.0} m off{NearNames(all, els, at, 0.8f, t2 => els[all.Owner[t2]].Kind == "band")}"));
                                 continue;

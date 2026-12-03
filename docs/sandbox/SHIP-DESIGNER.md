@@ -356,8 +356,11 @@ draws the part.
 
 `DesignEngines.cs`. The Engines group holds the game's four thrusters as skin pieces: Drive Nozzle XS, S, M and L, each an engine module
 in a round engine socket (Sean, 2026-12-03: "the sockets on the ship still aren't functional sockets"): a Round Module Socket of 1, 2, 3 or
-4 m, set to take engines in the Opening style, and on it a Round Module Plug of that size with the bell on its top's middle (a Retro pod
-keeps its pod). A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind it, back through plug and plate: the drive cores,
+4 m, set to take engines in the Opening style, its plate's back on the skin and on it a Round Module Plug of that size (stacked, as a
+fitted module is) with the bell on its top's middle (a Retro pod keeps its pod). Every module's way in (a socketed engine's bell and
+train, a module socket's module) is a bore (`DesignScene.Bores`, Sean 2026-12-03): the room linings it goes through leave out their
+cells in it, cut at its edges, so their colliders open too, and a box room's wall, floor or ceiling square to it gets a dark frame
+round the hole (`BoreFrames`); `--gaps` doesn't count the skin seen down a bore. A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind it, back through plug and plate: the drive cores,
 fuel pumps and coolant exchanger, and every XS train piece (Reaction Chamber, Fuel Injector, Turbopump Drive, Cooling Jacket and the rest,
 the Train Spacer and the Bore Adapter). A new engine starts with the works its bell needs. The panel (game and page alike) lists the train
 with Up, Down and Remove, and adds an add-on at the back. Parts are drawn as the game draws them (Sean, 2026-12-02): in the game from its

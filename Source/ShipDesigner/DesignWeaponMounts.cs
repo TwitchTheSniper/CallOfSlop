@@ -461,6 +461,7 @@ public static class PieceWeapons
             rooms[r] = (d.Rooms[r], DesignScene.Outer(d, d.Rooms[r]));
         const int n = 4;
         var skin = false;
+        var bored = MountOf(p.Kind) is { Module: > 0 } bk && Opening(bk);
         for (var i = 0; i <= n; i++)
             for (var j = 0; j <= n; j++)
                 for (var k = 0; k <= n; k++)
@@ -469,6 +470,8 @@ public static class PieceWeapons
                     double x = b.C[0] + b.A[0] * fa + b.B[0] * fb + b.D[0] * fc, y = b.C[1] + b.A[1] * fa + b.B[1] * fb + b.D[1] * fc, z = b.C[2] + b.A[2] * fa + b.B[2] * fb + b.D[2] * fc;
                     foreach (var (r, bx) in rooms)
                     {
+                        if (bored)
+                            break; // (a module's bore cuts the rooms it goes through, framed: DesignScene.Bores)
                         if (x <= bx[0] || x >= bx[1] || y <= bx[2] || y >= bx[3] || z <= bx[4] || z >= bx[5])
                             continue;
                         if (r.ToHull)
