@@ -205,7 +205,7 @@ public static class DesignTemplates
         Top("Sensor mast", 37);
         At("Missile box socket", 25.2, 1, 3.3, mirror: true); // (aft of the cargo hatch's well)
         At("Module socket S", 11, 1, 6.0, mirror: true);
-        At("Module socket S", 39, 1, -0.6, mirror: true);
+        At("Module socket S", 41, 1, -0.6, mirror: true); // (aft of the lift bells at 38: at 39 its plate stood in their bores)
         At("Radiator", 40, 1, 5.0, mirror: true);
         // Its RCS (brief E: each quad four of the game's Heavy RCS Thrusters, 250 kN): a pair high and a pair low at each end, so D turns it 37 deg
         // in the sortie's 5 s (one pair at each end turned it 30).
