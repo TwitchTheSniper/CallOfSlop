@@ -926,7 +926,7 @@ public sealed partial class PressParts : IPartGenerator
         // (no stand-in rating: every gearbox and differential in the catalogue is unrated, 0 = no limit, and a 900 N m stand-in capped every
         // pressed one there, so a pressed gearbox drove a truck at 11.5 m/s where its catalogue twin gave 17.9: Press phase 5. A rated like part scales.)
         var torque = Py.L(Scale("maxTorque", "across", 3, true));
-        yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 720], [20, 1600], [0.5, 16], 3, 0.02, drive, // (up to 16 times as long as across: a trencher's Cutter Chain, PressParts.Trencher.cs)
+        yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 1200], [20, 1600], [0.5, 16], 3, 0.02, drive, // (up to 16 times as long as across: a trencher's Cutter Chain, PressParts.Trencher.cs)
             DrivePatterns.Concat(MoreDrivePatterns).Select(d => (object?)Pattern(d.Id, d.Like, d.Label, d.Blank, bay2: gears, scale: torque)).ToList().And(Belt("drive")).And(Trench("drive")).And(DrillPatterns("drive")).And(WheelDie("drive")), FaceSockets());
         foreach (var die in WorkingDies3b())
             yield return die;
@@ -1165,7 +1165,7 @@ public sealed partial class PressParts : IPartGenerator
         var copperByLength = Kit("copper", false, 1, 3, "length", 99);
         var rubberByLength = Kit("rubber", false, 1, 3, "length", 99);
         var reach = Py.L(Scale("hoseLength", "length", 1, false));
-        yield return SizedDie("Cable", ["round", "pipe"], ["copper", "steel", "metal"], [10, 180], [10, 1600], [0.5, 64], 1, 0.02, cable, Py.L(
+        yield return SizedDie("Cable", ["round", "pipe"], ["copper", "steel", "metal"], [10, 400], [10, 1600], [0.5, 64], 1, 0.02, cable, Py.L(
             Pattern("loom", "Wiring Loom", "wiring loom", "round 10x10x30 copper", bay2: rubberByLength),
             Pattern("coil", "Copper Coil", "copper coil", "round 25x25x25 copper"),
             Pattern("power", "Power Lead Reel", "power lead reel", "round 45x45x60 steel", bay2: copperByLength, scale: reach, along: "x"),

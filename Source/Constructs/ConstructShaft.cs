@@ -7,7 +7,8 @@ public struct ShaftGuideHold
 {
     public ushort Body; // the guide's body id
     public ushort Part; // the Shaft Guide part it is on now
-    public Vector2 Off; // the eye's offset from the guide's line, along the guide's x and z (kept from when it took the guide)
+    public Vector2 Off; // where its eye keeps across the guide's line, along the guide's x and z: under the lead its rope hangs from, as it took the guide
+    public Quaternion Turn; // its turn in the guide body's frame, as it took the guide (the rails keep it square)
     public byte Look; // ticks to the next look for a guide, while it rides none
     public bool On;
 }
@@ -22,8 +23,9 @@ public struct ShaftGuideHold
 /// another body within <see cref="TipReach"/> of its door. Filled at the bottom as any bin is (a chute, a scoop, a hopper over it).</item>
 /// <item><b>Cage</b> (Tank die): a car with an eye on its roof, a person rides it as a deck.</item>
 /// <item><b>Shaft Guide</b> (Beam die): rails along its length, ladder rungs (F climbs it, guide to guide), a lamp socket. A Skip or a Cage
-/// whose eye comes within <see cref="GuideReach"/> of a guide's line takes it: from then on its eye keeps the same place across that line
-/// (the guide's velocity, no swing, no turn) as it goes up and down, guide to guide on the same body, until it passes the guides' ends.</item>
+/// whose eye comes within <see cref="GuideReach"/> of a guide's line takes it: from then on its eye keeps its place across that line, under
+/// the sheave its rope hangs from, and it keeps the turn it had (the guide's velocity, no swing, no twist) as it goes up and down, guide to
+/// guide on the same body, until it passes the guides' ends.</item>
 /// </list>
 /// The guides are the shaft wall's: an anchored body (a guide hung off the headframe's body also works). They take no load back: a rider
 /// meets them as a rail does. Nothing here goes on the wire: the clients see the poses.
@@ -36,8 +38,14 @@ public static class ConstructShaft
     /// <summary>How far past a guide's ends along its line a rider still rides it (m): guides end to end hand over.</summary>
     public const float GuideOverrun = 0.35f;
 
-    /// <summary>How fast a rider is put back on its place across the line (per second of error), and the most it is moved so (m/s).</summary>
-    public const float GuideStiff = 8f, GuideMaxFix = 2f;
+    /// <summary>How fast a rider is put back on its place across the line and its turn (per second of error), and the most it is moved so (m/s, rad/s).</summary>
+    public const float GuideStiff = 8f, GuideMaxFix = 2f, GuideMaxTurn = 1f;
+
+    /// <summary>The most a rider is put back across the line at once (m): pushed further off, it takes where it is as its place.</summary>
+    public const float GuideGive = 0.05f;
+
+    /// <summary>The share of the way to the guide's turn a rider's spin is brought each tick: forced whole, with its place held too, a rider meeting a rough wall wedges.</summary>
+    public const float GuideTurnShare = 0.2f;
 
     /// <summary>A Skip tips when its eye is this near the sheave its rope runs over (m), and goes into a store this near its door (m).</summary>
     public const float TipNear = 2.5f, TipReach = 4f;
@@ -148,6 +156,13 @@ public static class ConstructShaft
         var want = foot + up * t + x * h.Off.X + z * h.Off.Y;
         var err = want - eye;
         err -= up * Vector3.Dot(err, up);
+        if (err.LengthSquared() > GuideGive * GuideGive)
+        {
+            // Held off its place (a rough wall, another rider): it rides where it was pushed, so the rails never wedge it against what holds it.
+            var give = err * (1 - GuideGive / err.Length());
+            h.Off -= new Vector2(Vector3.Dot(give, x), Vector3.Dot(give, z));
+            err -= give;
+        }
         var gv = g.PointVel(eye);
         var rel = c.Vel - gv;
         var across = rel - up * Vector3.Dot(rel, up);
@@ -155,7 +170,13 @@ public static class ConstructShaft
         if (fix.LengthSquared() > GuideMaxFix * GuideMaxFix)
             fix *= GuideMaxFix / fix.Length();
         c.Vel += fix - across; // (along the line it goes as its rope and weight say; across, it rides the rails)
-        c.AngVel = g.AngVel; // (no swing and no turn: the rails hold it square)
+        var turn = g.Rot * h.Turn * Quaternion.Inverse(c.Rot); // (what turns it back to its turn on the rails)
+        if (turn.W < 0)
+            turn = -turn;
+        var back = new Vector3(turn.X, turn.Y, turn.Z) * (2 * GuideStiff); // (small angles: twice the vector part is the axis times the angle)
+        if (back.LengthSquared() > GuideMaxTurn * GuideMaxTurn)
+            back *= GuideMaxTurn / back.Length();
+        c.AngVel += (g.AngVel + back - c.AngVel) * GuideTurnShare; // (no swing and no twist: the rails bring it square, a share a tick, so what it meets can still turn it off a rough wall)
     }
 
     /// <summary>Takes the nearest guide in reach of the eye on another body, keeping where across its line the eye is now.</summary>
@@ -173,13 +194,30 @@ public static class ConstructShaft
                 continue;
             bestAcross = across;
             Line(g, i, out var foot, out var up, out _, out var x, out var z);
-            var rel = eye - foot;
+            var rel = (Hung(world, c, out var lead) ? lead : eye) - foot;
             rel -= up * Vector3.Dot(rel, up);
             h.Body = g.Id;
             h.Part = (ushort)i;
             h.Off = new Vector2(Vector3.Dot(rel, x), Vector3.Dot(rel, z));
+            h.Turn = Quaternion.Normalize(Quaternion.Inverse(g.Rot) * c.Rot);
             h.On = true;
         }
+    }
+
+    /// <summary>The lead (sheave) or hook the rider's rope hangs from, when it hangs from one.</summary>
+    private static bool Hung(ConstructWorld world, Construct c, out Vector3 at)
+    {
+        at = default;
+        var part = RiderPart(c);
+        var k = part < 0 ? -1 : world.CouplingOf(c, part);
+        if (k < 0)
+            return false;
+        ref var cp = ref world.Couplings[k];
+        var (body, hook) = cp.BodyA == c.Id && cp.PartA == part ? (cp.BodyB, cp.PartB) : (cp.BodyA, cp.PartA);
+        if (world.Get(body) is not { } a || hook >= a.PartCount)
+            return false;
+        at = ConstructWorld.HitchPoint(a, hook);
+        return true;
     }
 
     // ---- The Skip -----------------------------------------------------------------------------------------------------

@@ -240,6 +240,7 @@ public static class ConstructDrillRig
         public int[] Caps = [];
         public int Count, Known;
         public bool Dug;
+        public float Under; // what its depth is past the store's whole millimetres (m): a slow bit's step is under a millimetre in hard rock
         public float DugTo; // a shaft's (a bit worked at DiggingTable.ShaftMinBit or more): how deep its bore ops reach (m)
         public byte[] SpoilMaterial = new byte[4]; // ...and the spoil of its last op still to go into the Collar Hopper, by material
         public float[] Spoil = new float[4];
@@ -308,7 +309,7 @@ public static class ConstructDrillRig
             return Stall(world, st, GatherStall.BinFull);
         var kind = c.Parts[rig.Bit].D.DrillBit;
         var f = Factors(kind);
-        var depth = st.JobAmount / 1000f;
+        var depth = st.JobAmount / 1000f + bore.Under;
         var dt = ConstructGatherer.Every / (float)World.TickRate;
         var shaft = rig.Worked >= DiggingTable.Current.ShaftMinBit - 1e-3f && world.DrillDig != null && Game.DigGround != null; // (a big bit digs a real shaft: ShaftDig)
         if (!bore.Dug)
@@ -322,7 +323,7 @@ public static class ConstructDrillRig
         {
             // Boring: on down through the cover until the tip finds ore or the rods run out.
             var tip = bore.Collar + bore.Down * depth;
-            if (field.OreAt(tip, out var grade, out var dep) is { } ore && grade > 0)
+            if (!shaft && field.OreAt(tip, out var grade, out var dep) is { } ore && grade > 0) // (a shaft goes on down through ore: its ore comes up with its spoil)
             {
                 bore.Deposit = dep;
                 bore.Grade = grade;
@@ -335,7 +336,7 @@ public static class ConstructDrillRig
             if (depth >= rig.Reach - 1e-3f)
             {
                 SetProgress(world, st, 100);
-                return Stall(world, st, GatherStall.NoDeposit); // (no ore within its rods' reach)
+                return Stall(world, st, shaft ? GatherStall.WorkedOut : GatherStall.NoDeposit); // (no ore within its rods' reach; a shaft: sunk as deep as its rods go)
             }
             if (st.JobTicks > 0)
             {
@@ -357,6 +358,7 @@ public static class ConstructDrillRig
             if (rig.RodLength > 0 && MathF.Floor(next / rig.RodLength) > MathF.Floor(depth / rig.RodLength) && next < rig.Reach)
                 st.JobTicks = (int)(RodChangeSeconds * World.TickRate); // (a joint: the head picks the next rod and screws it on)
             st.JobAmount = (int)(next * 1000);
+            bore.Under = next - st.JobAmount / 1000f; // (carried to the next step, or a bit slower than a millimetre a step never gets on)
             world.NoteHole(bore.Collar, bore.Down, next); // (a hole a Blast Charge can go down once the rig moves on: ConstructBlastCharges.cs)
             SetProgress(world, st, (byte)Math.Clamp((int)(next / MathF.Max(rig.Reach, 0.01f) * 99), 0, 99));
             return true;
@@ -634,6 +636,7 @@ public static class ConstructDrillRig
             GatherStall.BitUp => "its bit doesn't point down",
             GatherStall.BinFull => "its Collar Hopper is full: chute it on",
             GatherStall.OtherMaterial => "its Collar Hopper holds another material: empty it",
+            GatherStall.WorkedOut when found && rig.Worked >= DiggingTable.Current.ShaftMinBit - 1e-3f && st.Progress >= 100 => "its shaft is sunk as deep as its rods reach: more rods to go on",
             GatherStall.WorkedOut => $"the cone is worked out: move the rig on {(found ? 2 * ConeRadius * rig.Worked : 3):0.#} m",
             GatherStall.Moving => "moving on to fresh ground",
             GatherStall.RailJammed => "its rail is jammed short of fresh ground",
