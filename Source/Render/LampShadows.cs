@@ -82,7 +82,7 @@ public static unsafe class LampShadows
         public float Store = LampShadows.Store;
         public byte Faces = 63; // (the cube faces drawn: a spot's cone reaches only some)
         public int Others;
-        public int Ground; // (the dug ground drawn in it: 0 none, else the planet renderer's DugStamp + 1)
+        public int Ground; // (the dug ground drawn in it: 0 none, else PlanetRenderer.DugNearStamp)
         public readonly int[] OtherId = new int[MaxOthers];
         public readonly long[] OtherShape = new long[MaxOthers];
         public readonly Matrix4x4[] OtherRel = new Matrix4x4[MaxOthers];
@@ -219,7 +219,7 @@ public static unsafe class LampShadows
             var others = Gather(world, want.Body, want.Local, want.Pos, want.Rot, want.Store, alpha, blendTicks);
             // Dug ground near the lamp casts too (lighting brief L2): a lamp in a tunnel doesn't light the next one through the rock.
             var at = want.Pos + Vector3.Transform(want.Local, want.Rot);
-            var groundKey = ground != null && ground.DugNear(at, want.Store) ? ground.DugStamp + 1 : 0;
+            var groundKey = ground?.DugNearStamp(at, want.Store) ?? 0; // (changes only when a block near this lamp is made again)
             if (drawn < Budget && (Stale(sl, want.Body, others) || sl.Ground != groundKey))
             {
                 if (!bound)

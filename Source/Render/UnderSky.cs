@@ -70,7 +70,7 @@ public static unsafe class UnderSky
     private static readonly float[] Building = new float[Texels * Texels * 4];
     private static readonly float[] InUse = new float[Texels * Texels * 4];
     private static readonly HashSet<int> BuildChunks = new(), UseChunks = new();
-    private static int _row = -1, _useStamp;
+    private static int _row = -1, _col, _useStamp;
     private static bool _buildAny, _hasMap;
     private static float _buildMax;
     private static Vector3 _bC, _bE, _bN, _bU;
@@ -84,6 +84,8 @@ public static unsafe class UnderSky
     /// <summary>The frame's map (before the world is drawn): goes on making it, starts it again where needed, and works out <see cref="Eye"/>.</summary>
     public static void Frame(Map map, Vector3 cam)
     {
+        if (CameraFeeds.InPass)
+            return; // (a camera part's picture: the map stays round the player's camera, and Eye with it)
         var pl = map.Planetoid;
         var e = pl?.EditsIfMade;
         if (ForcedOff || PlanetRenderer.DugSkyOff || pl == null || e is not { Any: true } || _broken)
@@ -162,6 +164,7 @@ public static unsafe class UnderSky
         var north = Vector3.Cross(up, east);
         (_bC, _bE, _bN, _bU, _bRad, _bAlt) = (cam, east, north, up, d, d - pl.Radius);
         _row = 0;
+        _col = 0;
         _buildAny = false;
         _buildMax = NoRoof;
         _buildMs = 0;
@@ -205,8 +208,14 @@ public static unsafe class UnderSky
         while (_row < Texels)
         {
             var oy = (_row + 0.5f - Texels * 0.5f) * Cell;
-            for (var i = 0; i < Texels; i++)
+            for (var i = _col; i < Texels; i++)
             {
+                if (i > _col && (i & 7) == 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= BudgetMs)
+                {
+                    _col = i; // (a cold mine: SkyAt's rays can cost far more than a row's share; go on from here next frame)
+                    _buildMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                    return;
+                }
                 var ox = (i + 0.5f - Texels * 0.5f) * Cell;
                 double px = cx + _bE.X * ox + _bN.X * oy, py = cy + _bE.Y * ox + _bN.Y * oy, pz = cz + _bE.Z * ox + _bN.Z * oy;
                 var pd = Math.Sqrt(px * px + py * py + pz * pz);
@@ -223,6 +232,7 @@ public static unsafe class UnderSky
                 }
             }
             _row++;
+            _col = 0;
             if (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= BudgetMs)
                 break;
         }

@@ -87,6 +87,7 @@ public sealed unsafe partial class PlanetRenderer
         public GlVertexArray Vao;
         public GlBuffer Vbo, Ibo;
         public int IndexCount;
+        public int Made; // (DugStamp when it was made: LampShadows' DugNearStamp)
         public Vector3 Origin, Min, Max;
     }
 
@@ -225,13 +226,17 @@ public sealed unsafe partial class PlanetRenderer
     /// <summary>Bumps whenever a dug block's mesh is made again or dropped (LampShadows draws the dug ground near a lamp again).</summary>
     public int DugStamp { get; private set; }
 
-    /// <summary>Does a drawn dug block come within <paramref name="reach"/> of world point <paramref name="at"/> (a lamp's maps take the ground)?</summary>
-    public bool DugNear(Vector3 at, float reach)
+    /// <summary>
+    /// The drawn dug blocks within <paramref name="reach"/> of world point <paramref name="at"/> as one stamp (0: none), which changes
+    /// only when one of them is made again or the set of them changes: a lamp's maps take the ground, and a dig elsewhere leaves them be.
+    /// </summary>
+    public int DugNearStamp(Vector3 at, float reach)
     {
-        foreach (var m in _dug.Values)
+        var h = 0;
+        foreach (var (key, m) in _dug)
             if (m.IndexCount > 0 && m.Vao.Id != 0 && SphereTouchesBox(at, reach, m.Min, m.Max))
-                return true;
-        return false;
+                h = (h * 31 + key) * 31 + m.Made;
+        return h == 0 ? 0 : h | 1;
     }
 
     /// <summary>
@@ -274,7 +279,7 @@ public sealed unsafe partial class PlanetRenderer
             FreeDugMesh(old);
         if (_dugIdx.Count == 0)
             return;
-        var m = new DugMesh { IndexCount = _dugIdx.Count, Origin = origin, Min = new Vector3(float.MaxValue), Max = new Vector3(float.MinValue) };
+        var m = new DugMesh { IndexCount = _dugIdx.Count, Made = DugStamp, Origin = origin, Min = new Vector3(float.MaxValue), Max = new Vector3(float.MinValue) };
         foreach (var v in _dugVerts)
         {
             m.Min = Vector3.Min(m.Min, origin + v.Pos);

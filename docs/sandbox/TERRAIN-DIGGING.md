@@ -431,7 +431,7 @@ daylight only the 3% floor every unlit place keeps (`RoomShade.Floor`) is left, 
   one uniform (open ground's whole cost: that test, and an altitude for pixels under the map's highest roof).
 - **Lamps under ground** (lighting brief L2, `LampShadows.cs`). A shadowed lamp near drawn dug blocks takes them as casters in its
   cube maps (`PlanetRenderer.DrawDugNear`, its own small program), so a lamp in one tunnel doesn't light the next through the rock;
-  a slot is drawn again when a dug block is made again (`DugStamp`), inside the lamp maps' budget of four slots a frame. Lamps past the
+  a slot is drawn again when a dug block near it is made again (`DugNearStamp`), inside the lamp maps' budget of four slots a frame. Lamps past the
   shadowed ones (`LightGrid.MaxShadowed`) and a carried light (the Cap Lamp, the flashlight) aren't shadowed and still reach through.
 - **`--no-under-dark`** draws bodies, players, the air and lamps under ground as before L2 (a before picture, a bench); `--no-dug-dark`
   turns the dug faces' sky off too, and with it the map.
