@@ -223,6 +223,15 @@ public sealed class SandboxModule : GameModeModule
     /// <summary>The constructs' glass, the ghost sockets of the held part and the part under the crosshair (blended pass; ConstructRender.cs).</summary>
     public override void DrawObjectives(Renderer gfx, Game game, double now)
     {
+        game.RideDrawnPose(); // (the covers sit on the construct as it is drawn, as the ghosts below do)
+        try
+        {
+            ConstructRender.DrawSocketBlanks(gfx, game.Constructs); // (empty sockets' blanking covers: solid, so before the glass; ConstructRenderSockets.cs)
+        }
+        finally
+        {
+            game.RideTickPose();
+        }
         ConstructRender.DrawGlass(gfx, gfx.CameraPosition); // glass panes, back to front, over everything opaque
         game.RideDrawnPose(); // (the ghosts sit on the construct as it is drawn: GameSandboxRide.cs)
         // The overlays the input worked out as world points were at the tick's pose of the body the player rides (the input sees

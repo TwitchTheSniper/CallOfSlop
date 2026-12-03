@@ -35,7 +35,6 @@ public static partial class ConstructRender
         {
             if (Vector3.Distance(c.WorldCom, eye) - c.Radius > SocketRange)
                 continue;
-            DrawBlanks(gfx, c, eye);
             for (var si = 0; si < c.ModSockets.Length; si++)
             {
                 var s = c.ModSockets[si];
@@ -45,6 +44,42 @@ public static partial class ConstructRender
             }
         }
     }
+
+    /// <summary>
+    /// The blanking covers of empty sockets near the eye (socket visuals brief S2): once a frame, before the glass (SandboxModule's
+    /// DrawObjectives). They are solid, so they are drawn with depth writes on and blending off: a closed shape drawn without depth
+    /// writes shows whichever of its faces is drawn last, and a lid then showed its dark underside (2026-12-03). The blended pass's
+    /// state is put back as the glass leaves it (blending on, depth writes off), and only when a cover was drawn.
+    /// </summary>
+    public static void DrawSocketBlanks(Renderer gfx, ConstructWorld world)
+    {
+        var eye = gfx.CameraPosition;
+        _blankState = false;
+        foreach (var c in world.Bodies)
+        {
+            if (Vector3.Distance(c.WorldCom, eye) - c.Radius > SocketRange)
+                continue;
+            DrawBlanks(gfx, c, eye);
+            // An empty Opening socket's middle (a design's own sockets carry it in their mesh: PieceWeapons.Covered).
+            for (var si = 0; si < c.ModSockets.Length; si++)
+            {
+                var s = c.ModSockets[si];
+                if (s.Stand || s.Module >= 0 || s.Style != ModStyle.Through || s.Plate >= c.PartCount || c.Parts[s.Plate].Broken)
+                    continue;
+                var d = c.DefOf(s.Plate);
+                if (d.Blank is not { Socket: < 0 } blank || DesignParts.IsDesign(d) || Vector3.DistanceSquared(c.ToWorld(c.Parts[s.Plate].Pos), eye) > SocketRange * SocketRange)
+                    continue;
+                DrawBlank(gfx, c, s.Plate, blank);
+            }
+        }
+        if (_blankState)
+        {
+            gfx.SetBlend(true);
+            gfx.SetDepthWrite(false);
+        }
+    }
+
+    private static bool _blankState; // (a cover was drawn this frame: the opaque state is on)
 
     private static void DrawSocket(Renderer gfx, Construct c, int si, in CModSocket s, Vector3 eye, Construct? held)
     {
@@ -85,9 +120,6 @@ public static partial class ConstructRender
                 gfx.Draw(Matrix4x4.CreateScale(0.012f, 0.03f, 0.03f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(side, pq)), lc, 1f, mode: 2);
             }
         }
-        // The blanking cover across an empty Opening socket's middle (brief S2; a design's own sockets carry it in their mesh: PieceWeapons.Covered).
-        if (s.Module < 0 && s.Style == ModStyle.Through && d.Blank is { Socket: < 0 } blank && !DesignParts.IsDesign(d))
-            DrawBlank(gfx, c, s.Plate, blank);
         float hw = s.Wm * 0.5f, hl = s.Lm * 0.5f;
         // The depth marks round the liner, and an empty well's floor.
         if (s.Style != ModStyle.Proud && !hide && s.InTheWay < 0)
@@ -173,10 +205,16 @@ public static partial class ConstructRender
     /// <summary>One cover on part <paramref name="i"/>: its lid (a 24-sided disc, or a slab) and its bolt heads, laid out as the Ship Designer lays them (SocketBlank).</summary>
     private static void DrawBlank(Renderer gfx, Construct c, int i, PartBlank b)
     {
+        if (!_blankState)
+        {
+            _blankState = true;
+            gfx.SetBlend(false);
+            gfx.SetDepthWrite(true);
+        }
         if (_blankDisc == 0)
         {
-            _blankDisc = PartShapes.For(new PartBox { Shape = "cylinder", Segments = ShipDesigner.SocketBlank.Segments, Size = Vector3.One });
-            _blankBolt = PartShapes.For(new PartBox { Shape = "cylinder", Segments = 8, Size = Vector3.One });
+            _blankDisc = PartShapes.For(new PartBox { Shape = "cylinder", Segments = ShipDesigner.SocketBlank.Segments, Size = Vector3.One, Ends = "closed" });
+            _blankBolt = PartShapes.For(new PartBox { Shape = "cylinder", Segments = 8, Size = Vector3.One, Ends = "closed" });
         }
         Freeform.PartWorld(c, i, out var pp, out var pq);
         var (iu, iv, inn, sg) = ShipDesigner.SocketBlank.Axes(b.Dir);
@@ -188,17 +226,20 @@ public static partial class ConstructRender
         V = Vector3.Transform(V, pq);
         N = Vector3.Transform(N, pq);
         var top = pp + Vector3.Transform(b.At, pq);
-        // (a cylinder shape runs along its unit box's z: its z goes along the cover's normal)
+        // (a cylinder shape runs along its unit box's z: its z goes along the cover's normal. The drawn frame is kept right-handed,
+        // its across axis turned where u x v is against the normal (a +y cover: x, z, y), or the shape is drawn mirrored, its faces
+        // wound inside out and lit from behind: the lid showed black in a Turret Ring's bore while the designer's was grey.)
+        var Vd = Vector3.Dot(Vector3.Cross(U, V), N) < 0 ? -V : V;
         if (b.R > 0)
-            gfx.Draw(Along(top - N * (b.Depth * 0.5f), U * (2 * b.R), V * (2 * b.R), N * b.Depth), b.Colour, shape: _blankDisc);
+            gfx.Draw(Along(top - N * (b.Depth * 0.5f), U * (2 * b.R), Vd * (2 * b.R), N * b.Depth), b.Colour, shape: _blankDisc);
         else
-            gfx.Draw(Along(top - N * (b.Depth * 0.5f), U * b.W, V * b.L, N * b.Depth), b.Colour);
+            gfx.Draw(Along(top - N * (b.Depth * 0.5f), U * b.W, Vd * b.L, N * b.Depth), b.Colour);
         var rise = (float)(ShipDesigner.SocketBlank.BoltRise + ShipDesigner.SocketBlank.BoltSink);
         for (var k = 0; k < b.Bolts; k++)
         {
             var (bu, bv) = ShipDesigner.SocketBlank.Bolt(k, b.Bolts, b.R, b.W, b.L, b.BoltR);
             var mid = top + U * (float)bu + V * (float)bv + N * (float)((ShipDesigner.SocketBlank.BoltRise - ShipDesigner.SocketBlank.BoltSink) * 0.5);
-            gfx.Draw(Along(mid, U * (2 * b.BoltR), V * (2 * b.BoltR), N * rise), BlankBolt, shape: _blankBolt);
+            gfx.Draw(Along(mid, U * (2 * b.BoltR), Vd * (2 * b.BoltR), N * rise), BlankBolt, shape: _blankBolt);
         }
     }
 
