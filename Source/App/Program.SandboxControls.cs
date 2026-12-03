@@ -57,7 +57,7 @@ public static partial class Program
             return;
         }
         var d = c.DefOf(_tyPart);
-        var keyed = d.Logic is CLogic.Numpad or CLogic.CodeLock;
+        var keyed = LogicInputs.Keyed(d);
         if (Ui.DrawTypingBox(d.Name, keyed, _tyInput!, ref _tyStart) is { } typed)
         {
             if (keyed)
@@ -166,7 +166,7 @@ public static partial class Program
         var c = hit.Body;
         var d = c.DefOf(hit.Part);
         ref var p = ref c.Parts[hit.Part];
-        var keyed = d.Logic is CLogic.Numpad or CLogic.CodeLock;
+        var keyed = LogicInputs.Keyed(d);
         if (d.IsMedia)
         {
             MediaLook(g, c, hit.Part, d, h.Tool);
@@ -191,6 +191,7 @@ public static partial class Program
             {
                 'E' => "accept",
                 'C' => "clear",
+                '\0' when d.Logic == CLogic.Utilities => "aim at a numbered button",
                 '\0' => "type",
                 _ => $"press {key}",
             };
@@ -201,6 +202,8 @@ public static partial class Program
             return false;
         if (key != 0)
             g.SandboxSend(CActKind.KeyPress, body: c.Id, part: (ushort)hit.Part, flags: (byte)key);
+        else if (d.Logic == CLogic.Utilities)
+            g.SandboxSay("press one of its numbered buttons"); // (nothing to type on a utilities console)
         else if (why != null)
             g.SandboxSay(why);
         else
