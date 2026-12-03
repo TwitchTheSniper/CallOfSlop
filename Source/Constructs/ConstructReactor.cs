@@ -27,6 +27,9 @@ public enum ReactorPiece : byte
     Buffer, // a Core Fuel Buffer: a lit plant runs on for BufferSeconds after its fuel is cut
     Armour, // a Core Armour band: CoreArmour off every hit on its plant's cores, and its burst halved
     Sensor, // a Reactor Sensor Ring: level, heat, health and state on four data outputs (SensorPort)
+    // The last two of the page's add-ons (2026-12-03):
+    TakeOff, // a Shaft Take-off: on a stack with a Turbine Section, its Drive out turns drills, pumps and shaft rails on a body with no engine, up to its rating, out of what the Alternator gets
+    Baffle, // a Baffle: quiet running, other craft's radar sees the ship at BaffleMark of its range while every plant aboard has one, for BaffleOutput of its plant's output
 }
 
 /// <summary>Where a stack stands in the damage rule (ConstructReactor.StepDamage). Its byte goes on the wire (protocol 564).</summary>
@@ -71,6 +74,9 @@ public struct CStack
     public bool Cold; // a scram with no valve, or a burst: its relight is a cold start, which takes charge (or a Start Cell)
     public bool NoCharge; // a cold start waits for charge: the ship's batteries hold too little and no Start Cell is ready
     public float CellWait; // s until its Start Cells are ready again (the server's)
+    public short TakeOff; // its first working Shaft Take-off on a stack with a Turbine Section (-1: none)
+    public float ShaftCap; // MW its Shaft Take-offs give a shaft at most
+    public bool Baffled; // a working Baffle in it: its plant runs at BaffleOutput, and quiet
 }
 
 public sealed partial class Construct
@@ -84,6 +90,7 @@ public sealed partial class Construct
     public readonly ushort[] StackPieces = new ushort[MaxStacks * ConstructReactor.MaxPieces]; // stack k's pieces from k * MaxPieces (a rebuild's)
     public byte[]? StackSaid; // what ConstructReactor.After last said of each stack (the server's)
     public bool ReactorNews; // a stack scrammed, went critical, relit or is due to burst: ConstructReactor.After says so and sets it off
+    public float Mark = 1; // the share of a radar's range it shows on at: ConstructReactor.BaffleMark while every plant aboard is baffled (a rebuild's, from the parts: both peers)
 }
 
 /// <summary>
@@ -137,6 +144,7 @@ public static class ConstructReactor
         if (!any)
         {
             c.StackOf = null;
+            c.Mark = 1;
             return;
         }
         if (c.StackOf == null || c.StackOf.Length < c.PartCount)
@@ -232,8 +240,9 @@ public static class ConstructReactor
             if (c.Stacks[h].Head != h)
                 continue;
             float used = 0, spareHeat = 0, spareTurn = 0, make = 0, turn = 0, exchanger = 0, tap = 0, spool = ConverterSpool;
-            float sleeves = 0, cells = 0, armours = 0, capTap = 0, sink = 0, bufferCap = 0;
-            short governor = -1, surge = -1;
+            float sleeves = 0, cells = 0, armours = 0, capTap = 0, sink = 0, bufferCap = 0, shaftCap = 0;
+            short governor = -1, surge = -1, takeOff = -1;
+            var baffled = false;
             int pieces = 0;
             var l = new Local();
             var fed = false;
@@ -260,6 +269,9 @@ public static class ConstructReactor
                 (capTap, sink, bufferCap) = (capTap + s.CapTap, sink + s.Sink, bufferCap + s.BufferCap);
                 governor = governor >= 0 ? governor : s.Governor;
                 surge = surge >= 0 ? surge : s.SurgeRing;
+                takeOff = takeOff >= 0 ? takeOff : s.TakeOff;
+                shaftCap += s.ShaftCap;
+                baffled |= s.Baffled;
             }
             ref var p = ref c.Stacks[h];
             p.Make = make;
@@ -273,7 +285,8 @@ public static class ConstructReactor
             p.Tapped = p.Why != 0 ? 0 : MathF.Min(tap, make);
             p.Rated = p.Why != 0 ? 0 : MathF.Max(0, MathF.Min(MathF.Min(used + MathF.Min(SteamCarry * spareHeat, spareTurn), make - p.Tapped), p.Carry)); // (a Hot Tap's heat goes to its drive, not the turners)
             p.Sleeves = (byte)Math.Min(255, sleeves);
-            p.Rated *= MathF.Max(0, 1 - SleeveDraw * p.Sleeves); // (a Confinement Sleeve's field takes its share of what the plant gives)
+            p.Rated *= MathF.Max(0, 1 - SleeveDraw * p.Sleeves) * (baffled ? BaffleOutput : 1); // (a Confinement Sleeve's field takes its share of what the plant gives; a Baffle holds it down)
+            (p.TakeOff, p.ShaftCap, p.Baffled) = (takeOff, shaftCap, baffled);
             (p.Cells, p.Armours) = ((byte)Math.Min(255, cells), (byte)Math.Min(255, armours));
             (p.CapTap, p.Sink, p.BufferCap, p.Governor, p.SurgeRing) = (capTap, sink, bufferCap, governor, surge);
             p.Buffer = p.Buffer < 0 ? p.BufferCap : MathF.Min(p.Buffer, p.BufferCap); // (a new plant's buffers come full)
@@ -282,8 +295,18 @@ public static class ConstructReactor
             if (c.Stacks[k].Head != k)
             {
                 ref var s = ref c.Stacks[k];
-                (s.Rated, s.OnLoop, s.Level) = (0, false, 0);
+                (s.Rated, s.OnLoop, s.Level, s.TakeOff, s.ShaftCap) = (0, false, 0, -1, 0);
             }
+        // Quiet running: the body shows small on radar while every plant that can light is baffled (and it has one).
+        var plants = 0;
+        var quiet = true;
+        for (var k = 0; k < n; k++)
+            if (c.Stacks[k].Head == k && c.Stacks[k].Why == 0)
+            {
+                plants++;
+                quiet &= c.Stacks[k].Baffled;
+            }
+        c.Mark = plants > 0 && quiet ? BaffleMark : 1;
     }
 
     private static int Root(Span<short> head, int k)
@@ -305,8 +328,9 @@ public static class ConstructReactor
 
     private static CStack Sum(Construct c, short id, ReadOnlySpan<ushort> pieces, bool over, out Local l)
     {
-        var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Head = id, Pieces = (byte)pieces.Length, Governor = -1, SurgeRing = -1, Buffer = -1 };
-        float turbine = 0, alternator = 0, converter = 0, exchanger = 0, tap = 0, sleeve = 0;
+        var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Head = id, Pieces = (byte)pieces.Length, Governor = -1, SurgeRing = -1, Buffer = -1, TakeOff = -1 };
+        float turbine = 0, alternator = 0, converter = 0, exchanger = 0, tap = 0, sleeve = 0, takeOff = 0;
+        var takeOffPart = -1;
         int injectors = 0, cores = 0, turners = 0;
         var open = false;
         foreach (var i in pieces)
@@ -345,15 +369,22 @@ public static class ConstructReactor
                 case ReactorPiece.HeatSink: s.Sink += d.ReactorRating; break;
                 case ReactorPiece.Buffer: s.BufferCap += BufferSeconds; break;
                 case ReactorPiece.Armour: s.Armours++; break;
+                case ReactorPiece.TakeOff:
+                    takeOffPart = takeOffPart < 0 ? i : takeOffPart;
+                    takeOff += d.ReactorRating;
+                    break;
+                case ReactorPiece.Baffle: s.Baffled = true; break;
             }
         }
+        if (turbine > 0 && takeOffPart >= 0)
+            (s.TakeOff, s.ShaftCap) = ((short)takeOffPart, takeOff); // (the turbine's shaft: a Direct Converter turns no shaft)
         s.Make += s.Make > 0 ? sleeve : 0; // (a Confinement Sleeve drives its cores harder: more heat, with a core to drive)
         s.Turn = MathF.Min(turbine, alternator) + converter;
         s.OnLoop = exchanger > 0;
         s.Carry = s.OnLoop ? exchanger : BareShare * s.Make;
         s.Spool = turbine > 0 ? TurbineSpool : ConverterSpool;
         s.Why = (byte)(over ? 5 : injectors == 0 ? 1 : cores == 0 ? 2 : open ? 3 : turners == 0 || s.Turn <= 0 ? 4 : 0);
-        s.Rated = s.Why != 0 ? 0 : MathF.Min(s.Make, MathF.Min(s.Turn, s.Carry)) * MathF.Max(0, 1 - SleeveDraw * s.Sleeves);
+        s.Rated = s.Why != 0 ? 0 : MathF.Min(s.Make, MathF.Min(s.Turn, s.Carry)) * MathF.Max(0, 1 - SleeveDraw * s.Sleeves) * (s.Baffled ? BaffleOutput : 1);
         l = new Local { Exchanger = exchanger, Tap = tap, Injector = injectors > 0, Core = cores > 0, Open = open, Over = over };
         return s;
     }
@@ -364,6 +395,13 @@ public static class ConstructReactor
     /// </summary>
     public static void Step(Construct c, ref float need, ref float rated, float dt)
     {
+        var shaftHead = ShaftHead(c);
+        if (shaftHead >= 0 || c.ReactorShaftLive)
+        {
+            c.ReactorShaftLive = false; // (until its plant turns this step)
+            c.Rpm = 0;
+            c.ShaftShare = 1;
+        }
         for (var k = 0; k < c.StackCount; k++)
         {
             ref var s = ref c.Stacks[k];
@@ -384,7 +422,9 @@ public static class ConstructReactor
             var on = kw > 0 && (fuelOk || buffered) && s.State != ReactorState.Scrammed && !s.BurstDue;
             // A Capacitor Tap: the banks' room this step, up to its rating, is asked of the plant as the circuit's need is.
             var tapKw = on && s.CapTap > 0 && c.CapCapacity > c.Cap ? MathF.Min(s.CapTap * 1000f, (c.CapCapacity - c.Cap) / dt) : 0f;
-            var want = on ? Math.Clamp((MathF.Max(0, need) + tapKw) / kw, 0, 1) : 0f;
+            // A Shaft Take-off: what the drills, pumps and rails on its Drive out take, up to its rating, is asked of the plant too.
+            var shaftKw = on && k == shaftHead ? MathF.Min(s.ShaftCap * 1000f, ShaftKw(c)) : 0f;
+            var want = on ? Math.Clamp((MathF.Max(0, need) + tapKw + shaftKw) / kw, 0, 1) : 0f;
             if (s.OnLoop)
                 want = ConstructShipHeat.PlantWant(c, kw, want, dt);
             var rate = dt / s.Spool;
@@ -398,17 +438,50 @@ public static class ConstructReactor
             if (s.Level <= 0)
                 continue;
             var output = s.Level * kw;
+            var fuelFor = output;
+            if (k == shaftHead && on)
+            {
+                // The shaft first (it is the turbine's own), the Alternator the rest: a load past the rating or the plant lugs it.
+                var load = ShaftKw(c);
+                var got = MathF.Min(shaftKw, output);
+                c.ReactorShaftLive = true;
+                c.Rpm = TakeOffRpm;
+                c.ShaftShare = load <= 0 ? 1 : MathF.Max(ConstructDrillDrive.MinCarry, MathF.Min(1, got / load));
+                output -= got;
+            }
             var toCap = Math.Clamp(output - MathF.Max(0, need - (c.ChargeCapacity - c.Charge) / dt), 0, tapKw); // (the banks before the batteries' recharge: the circuit's draw first)
             if (toCap > 0)
                 c.Cap = MathF.Min(c.CapCapacity, c.Cap + toCap * dt); // (kW for a step: kJ)
             c.PlantOut += output - toCap;
             need -= output - toCap;
             if (fuelOk)
-                c.UseFuel(FuelPerMw * output / 1000f / share * gBurn * uBurn * dt); // (its burn for the output it would give at 100%, at the dial's and the surge's burn)
+                c.UseFuel(FuelPerMw * fuelFor / 1000f / share * gBurn * uBurn * dt); // (its burn for the output it would give at 100%, at the dial's and the surge's burn)
             if (s.OnLoop)
-                ConstructShipHeat.PlantMade(c, output, dt);
+                ConstructShipHeat.PlantMade(c, fuelFor, dt);
         }
     }
+
+    /// <summary>The plant whose Shaft Take-off turns the body's drive line (<see cref="Construct.ShaftReactor"/>), or -1.</summary>
+    public static int ShaftHead(Construct c)
+    {
+        if (c.ShaftReactor < 0 || c.ShaftReactor >= c.PartCount)
+            return -1;
+        var k = StackOfPart(c, c.ShaftReactor);
+        if (k < 0)
+            return -1;
+        var h = c.Stacks[k].Head;
+        return c.Stacks[h].TakeOff >= 0 ? h : -1;
+    }
+
+    /// <summary>kW the drive line on a Shaft Take-off asks this tick: its loads at the take-off's shaft, at its speed.</summary>
+    private static float ShaftKw(Construct c) =>
+        (c.ShaftLoad + c.RailLoad + c.HydLoad) * TakeOffRpm * MathF.PI / 30f / 1000f;
+
+    /// <summary>A Shaft Take-off's speed (rpm): a turbine's, governed; a drill or pump rated slower takes a reduction gearbox on the line.</summary>
+    public const float TakeOffRpm = 3000f;
+
+    /// <summary>A Baffle: the share of a radar's range a quiet ship shows on at, and the share of its plant's output it leaves.</summary>
+    public const float BaffleMark = 0.5f, BaffleOutput = 0.7f;
 
     // The run add-ons' figures (brief D, 2026-12-03; first figures, as the page's). A Governor's dial runs from Economy (-100%) to Power
     // (+100%), as a Mixture Controller's; a Surge Ring as a Reheat Ring.
@@ -791,7 +864,9 @@ public static class ConstructReactor
         var state = c.Parts[part].Broken ? "disabled" : null;
         if (s.Why != 0)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, Whys[s.Why]), null, open);
-        var sums = $"{(PlantOf(c, k) is var plant and > 1 ? $"{plant} stacks on steam pipes: " : "")}makes {s.Make:0.##}, turns {s.Turn:0.##}, {(s.OnLoop ? "carries" : "no exchanger: holds at")} {s.Carry:0.##} MW{(s.Tapped > 0 ? $", taps {s.Tapped:0.##} MW to a drive" : "")}";
+        var sums = $"{(PlantOf(c, k) is var plant and > 1 ? $"{plant} stacks on steam pipes: " : "")}makes {s.Make:0.##}, turns {s.Turn:0.##}, {(s.OnLoop ? "carries" : "no exchanger: holds at")} {s.Carry:0.##} MW{(s.Tapped > 0 ? $", taps {s.Tapped:0.##} MW to a drive" : "")}"
+            + (s.TakeOff >= 0 ? $", a shaft of up to {s.ShaftCap:0.##} MW{(c.ShaftReactor >= 0 && ShaftHead(c) == c.Stacks[k].Head ? "" : " (nothing on it, or the ship has an engine)")}" : d.ReactorKind == ReactorPiece.TakeOff ? ", no shaft: it needs a Turbine Section" : "")
+            + (s.Baffled ? ", baffled (quiet)" : "");
         Read(c, k, out var health, out _, out var forced);
         var run = StateLine(s, forced) ?? (!s.Fed ? "no fuel reaches its injector" : $"gives up to {s.Rated:0.##} MW, {c.PlantShow * 100:0}% of the ship's plants");
         if (health < 1)

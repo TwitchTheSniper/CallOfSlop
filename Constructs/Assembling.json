@@ -2214,6 +2214,15 @@
     {"output": "Heat Sink L", "materials": {"steel": 1244, "copper": 138}, "seconds": 72, "techTier": 3},
     {"output": "Core Fuel Buffer L", "materials": {"steel": 622, "copper": 69}, "seconds": 48, "techTier": 3},
     {"output": "Core Armour L", "materials": {"steel": 968}, "seconds": 48, "techTier": 3},
-    {"output": "Reactor Sensor Ring L", "materials": {"steel": 276, "copper": 207}, "seconds": 48, "techTier": 3}
+    {"output": "Reactor Sensor Ring L", "materials": {"steel": 276, "copper": 207}, "seconds": 48, "techTier": 3},
+    {"output": "Shaft Take-off S", "materials": {"steel": 70, "copper": 10}, "seconds": 30, "techTier": 2},
+    {"output": "Baffle S", "materials": {"steel": 110}, "seconds": 30, "techTier": 2},
+    {"output": "Shaft Take-off M", "materials": {"steel": 236, "copper": 34}, "seconds": 45, "techTier": 2},
+    {"output": "Baffle M", "materials": {"steel": 371}, "seconds": 45, "techTier": 2},
+    {"output": "Shaft Take-off L", "materials": {"steel": 968, "copper": 138}, "seconds": 72, "techTier": 3},
+    {"output": "Baffle L", "materials": {"steel": 1521}, "seconds": 72, "techTier": 3},
+    {"output": "Round Module Socket 4 m", "materials": {"steel": 214, "concrete": 43}, "seconds": 34.0, "techTier": 2},
+    {"output": "Round Module Plug 4 m", "materials": {"steel": 151, "concrete": 30}, "seconds": 24.6, "techTier": 2},
+    {"output": "Round Module Stand 4 m", "materials": {"steel": 276, "concrete": 55}, "seconds": 43.5, "techTier": 2}
   ]
 }

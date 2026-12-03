@@ -1411,11 +1411,11 @@ public static partial class ConstructParts
                     Need(RouteType.Pipe, true, "a pipe input port (\"Fuel in\")");
                 break;
         }
-        if (d.Role is PartRole.Frame or PartRole.Panel && d.Hyd != HydKind.Pump && d.NamedPorts.Any(p => p.Type == RouteType.Shaft))
+        if (d.Role is PartRole.Frame or PartRole.Panel && d.Hyd != HydKind.Pump && d.ReactorKind != ReactorPiece.TakeOff && d.NamedPorts.Any(p => p.Type == RouteType.Shaft))
             why.Add("structural parts never offer shaft ports");
         if (d.Electric && !ConstructRoutes.HasPort(d, RouteType.Power, true))
             why.Add("a part that draws power needs a power input port");
-        if (d.Role != PartRole.Engine && d.Role != PartRole.Differential && d.Role != PartRole.Transmission && d.Role != PartRole.Transfer && d.Role != PartRole.Suspension && !d.ShaftIn && d.NamedPorts.Any(p => p.Type == RouteType.Shaft))
+        if (d.Role != PartRole.Engine && d.Role != PartRole.Differential && d.Role != PartRole.Transmission && d.Role != PartRole.Transfer && d.Role != PartRole.Suspension && !d.ShaftIn && d.ReactorKind != ReactorPiece.TakeOff && d.NamedPorts.Any(p => p.Type == RouteType.Shaft))
             why.Add("only drive parts have shaft ports");
         return why;
     }

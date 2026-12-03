@@ -79,10 +79,13 @@ public static class ConstructRadar
         return false;
     }
 
-    /// <summary>Is <paramref name="b"/> something <paramref name="c"/>'s radar shows, <paramref name="range"/> metres out at most: a craft of its own, free, not a wreck, not in a cargo bay.</summary>
+    /// <summary>
+    /// Is <paramref name="b"/> something <paramref name="c"/>'s radar shows, <paramref name="range"/> metres out at most: a craft of its own, free,
+    /// not a wreck, not in a cargo bay. A ship running quiet (Baffles on every reactor plant: <see cref="Construct.Mark"/>) shows only nearer.
+    /// </summary>
     public static bool IsContact(Construct c, Construct b, float range) =>
         b != c && !b.Wreck && !b.Anchored && b.CarriedBy == 0 && b.Mass >= MinMass && b.PartCount > 0
-        && Vector3.DistanceSquared(b.WorldCom, c.WorldCom) <= range * range;
+        && Vector3.DistanceSquared(b.WorldCom, c.WorldCom) <= range * range * b.Mark * b.Mark;
 
     /// <summary>The contacts of <paramref name="c"/>'s radar out to <paramref name="range"/>, nearest first, into <paramref name="into"/> (at most its length); how many.</summary>
     public static int Contacts(ConstructWorld world, Construct c, float range, Span<ushort> into)
