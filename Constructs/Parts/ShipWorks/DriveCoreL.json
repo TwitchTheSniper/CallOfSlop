@@ -12,6 +12,20 @@
     "kind": "core",
     "serves": 12000000.0
   },
+  "ports": [
+    {
+      "name": "Steam in",
+      "type": "pipe",
+      "dir": "in",
+      "fluid": "steam",
+      "at": [
+        0,
+        1.22,
+        -1.28
+      ],
+      "face": "+y"
+    }
+  ],
   "mass": 7000.0,
   "health": 12000,
   "armour": 30,
@@ -1251,6 +1265,20 @@
         0.0
       ],
       "hidden": true
+    },
+    {
+      "min": [
+        -0.08,
+        1.01,
+        -1.34
+      ],
+      "max": [
+        0.08,
+        1.22,
+        -1.22
+      ],
+      "color": "#34373a",
+      "finish": "dirty steel"
     }
   ],
   "sockets": [

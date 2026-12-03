@@ -840,8 +840,9 @@ public static partial class Program
                     return true;
                 }
                 g.BlastCraterSized(cat, cr);
-                WsSay(string.Create(ci, $"crater: radius {cr:0.0} m at {cat:0.0}; ops logged {g.DigOps}"));
-                _wsWait = 30;
+                g.FinishWaitingCraters(); // (a planet crater may wait for its ground: dug now, so the line below counts it)
+                WsSay(string.Create(ci, $"crater: radius {cr:0.0} m at {cat:0.0}; ops logged {g.DigOps}; band ticks left {g.MegaDigTicksLeft}"));
+                _wsWait = 30 + g.MegaDigTicksLeft; // (a big crater is dug in bands over ticks: wait them out before the picture)
                 return true;
             }
             case "digbore": // host, a server shortcut through Game.Dig (every peer gets the ops): "digbore shaft R DEPTH [held]": a flat-footed shaft of radius R m under the feet, DEPTH m down in 32 m bores, this player put on its foot; "digbore drift R LEN [held]": a level flat-floored tunnel LEN m on along the facing from the feet, this player put at its end
