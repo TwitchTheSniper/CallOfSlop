@@ -330,7 +330,7 @@ public static partial class DesignParts
             return si;
         var d = c.DefOf(plate);
         var t = ModuleSocketTable.Current;
-        var need = MathF.Min(t.MostDepth(d), MathF.Ceiling((-body.Modules[mi].Min.Y + 0.1f) / t.DepthStep) * t.DepthStep);
+        var need = MathF.Min(t.MostDepth(d, ModStyle.Through), MathF.Ceiling((-body.Modules[mi].Min.Y + 0.1f) / t.DepthStep) * t.DepthStep);
         if (need <= c.ModSockets[si].Depth + 1e-3f || d.CfgSlot[(int)CfgKey.ModDepth] is not (var slot and >= 0))
             return si;
         ConstructConfig.Set(ref c.Parts[plate], d, slot, need);

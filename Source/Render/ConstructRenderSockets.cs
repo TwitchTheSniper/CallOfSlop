@@ -113,8 +113,9 @@ public static partial class ConstructRender
             }
         }
         float hw = s.Wm * 0.5f, hl = s.Lm * 0.5f;
-        // The depth marks round the liner, and an empty well's floor.
-        if (s.Style != ModStyle.Proud && !hide && s.InTheWay < 0)
+        // The depth marks round the liner, and an empty well's floor: a dug well's only (Flush and Well). An Opening's hole runs on into
+        // whatever is behind the plate, rooms too, where rings hanging in the air read as a grid (Sean, 2026-12-03: "remove these grid lines").
+        if (s.Style is ModStyle.Flush or ModStyle.Opening && !hide && s.InTheWay < 0)
         {
             float mw = hw + ModuleCut.Margin * 0.5f - 0.006f, ml = hl + ModuleCut.Margin * 0.5f - 0.006f;
             var thick = ModuleSockets.Thickness(d);
@@ -124,10 +125,20 @@ public static partial class ConstructRender
                 if (depth <= thick + 0.01f)
                     continue; // (inside the frame)
                 var metre = k % 4 == 0;
-                Ring(gfx, face - n * depth, across, up, mw, ml, metre ? 0.012f : 0.006f, MarkC, metre ? 0.95f : 0.6f);
+                Ring(gfx, face - n * depth, across, up, mw, ml, metre ? 0.012f : 0.006f, MarkC, metre ? 0.95f : 0.6f, s.Round);
             }
             if (s.Module < 0 && s.Seat > 0)
-                gfx.Draw(Box(face - n * (s.Seat + 0.006f), across, up, n, hw + ModuleCut.Margin * 0.5f - 0.004f, hl + ModuleCut.Margin * 0.5f - 0.004f, 0.005f), FloorC);
+            {
+                float fw = hw + ModuleCut.Margin * 0.5f - 0.004f, fl = hl + ModuleCut.Margin * 0.5f - 0.004f;
+                var floorAt = face - n * (s.Seat + 0.006f);
+                if (s.Round)
+                {
+                    EnsureBlankShapes();
+                    gfx.Draw(Along(floorAt, across * (2 * fw), Vector3.Dot(Vector3.Cross(across, up), n) < 0 ? -up * (2 * fl) : up * (2 * fl), n * 0.01f), FloorC, shape: _blankDisc); // (a round well's floor is a disc)
+                }
+                else
+                    gfx.Draw(Box(floorAt, across, up, n, fw, fl, 0.005f), FloorC);
+            }
         }
         // The ghost well and the room: the panel open on this plate, or a module held near it.
         var panel = PreviewBody == c && PreviewPart == s.Plate;
@@ -143,8 +154,8 @@ public static partial class ConstructRender
             var mid = face - n * (s.Behind * 0.5f);
             gfx.Draw(Box(mid, across, up, n, hw + ModuleCut.Margin * 0.5f, hl + ModuleCut.Margin * 0.5f, s.Behind * 0.5f), GhostC, 0.16f, mode: 2);
             for (var k = 1; k * MarkStep < s.Behind - 0.01f; k++)
-                Ring(gfx, face - n * (k * MarkStep), across, up, hw + 0.02f, hl + 0.02f, k % 4 == 0 ? 0.012f : 0.005f, GhostC, k % 4 == 0 ? 0.9f : 0.5f);
-            Ring(gfx, face - n * s.Behind, across, up, hw + 0.02f, hl + 0.02f, 0.014f, GhostC, 1f); // (its floor)
+                Ring(gfx, face - n * (k * MarkStep), across, up, hw + 0.02f, hl + 0.02f, k % 4 == 0 ? 0.012f : 0.005f, GhostC, k % 4 == 0 ? 0.9f : 0.5f, s.Round);
+            Ring(gfx, face - n * s.Behind, across, up, hw + 0.02f, hl + 0.02f, 0.014f, GhostC, 1f, s.Round); // (its floor)
         }
         // The room's wire box: from the floor (or the face) up its height.
         var lo = s.Behind > 0 ? -s.Behind : 0f;
@@ -159,6 +170,14 @@ public static partial class ConstructRender
     // ---- Blanking covers (socket visuals brief S2, Sean's choice 2, 2026-12-02) -------------------------------------------------
 
     private static ushort _blankDisc, _blankBolt; // the shapes the lid and its bolts are drawn with (PartShapes), made on first use
+
+    private static void EnsureBlankShapes()
+    {
+        if (_blankDisc != 0)
+            return;
+        _blankDisc = PartShapes.For(new PartBox { Shape = "cylinder", Segments = ShipDesigner.SocketBlank.Segments, Size = Vector3.One, Ends = "closed" });
+        _blankBolt = PartShapes.For(new PartBox { Shape = "cylinder", Segments = 8, Size = Vector3.One, Ends = "closed" });
+    }
 
     /// <summary>
     /// The covers on the body's parts that have one on a plain socket (a Turret Ring's bore while nothing stands on its top, a Hull Mount's
@@ -193,11 +212,7 @@ public static partial class ConstructRender
     /// <summary>One cover on part <paramref name="i"/>: its lid (a 24-sided disc, or a slab) and its bolt heads, laid out as the Ship Designer lays them (SocketBlank).</summary>
     private static void DrawBlank(Renderer gfx, Construct c, int i, PartBlank b)
     {
-        if (_blankDisc == 0)
-        {
-            _blankDisc = PartShapes.For(new PartBox { Shape = "cylinder", Segments = ShipDesigner.SocketBlank.Segments, Size = Vector3.One, Ends = "closed" });
-            _blankBolt = PartShapes.For(new PartBox { Shape = "cylinder", Segments = 8, Size = Vector3.One, Ends = "closed" });
-        }
+        EnsureBlankShapes();
         PartDrawn(c, i, out var pp, out var pq); // (where the part's own boxes are drawn this frame, not the tick's pose)
         var (iu, iv, inn, sg) = ShipDesigner.SocketBlank.Axes(b.Dir);
         Vector3 U = default, V = default, N = default;
@@ -299,14 +314,31 @@ public static partial class ConstructRender
     }
 
     /// <summary>A thin rectangle round a well at <paramref name="at"/> (half sizes hw by hl), lines <paramref name="t"/> thick.</summary>
-    private static void Ring(Renderer gfx, Vector3 at, Vector3 across, Vector3 up, float hw, float hl, float t, Vector3 colour, float opacity)
+    private static void Ring(Renderer gfx, Vector3 at, Vector3 across, Vector3 up, float hw, float hl, float t, Vector3 colour, float opacity, bool round = false)
     {
         var n = Vector3.Cross(across, up);
+        if (round)
+        {
+            // A round well's ring: RoundSides short bars round the ellipse (a round socket's hole is cut round: HullHoles.Hole.Round).
+            for (var k = 0; k < RoundSides; k++)
+            {
+                var a0 = k * MathF.Tau / RoundSides;
+                var a1 = (k + 1) * MathF.Tau / RoundSides;
+                var p0 = at + across * (hw * MathF.Cos(a0)) + up * (hl * MathF.Sin(a0));
+                var p1 = at + across * (hw * MathF.Cos(a1)) + up * (hl * MathF.Sin(a1));
+                var along = p1 - p0;
+                var side = Vector3.Normalize(Vector3.Cross(n, along));
+                gfx.Draw(Along((p0 + p1) * 0.5f, along * 1.04f, side * t, n * t), colour, opacity, mode: 2);
+            }
+            return;
+        }
         gfx.Draw(Box(at + up * hl, across, up, n, hw, t * 0.5f, t * 0.5f), colour, opacity, mode: 2);
         gfx.Draw(Box(at - up * hl, across, up, n, hw, t * 0.5f, t * 0.5f), colour, opacity, mode: 2);
         gfx.Draw(Box(at + across * hw, across, up, n, t * 0.5f, hl, t * 0.5f), colour, opacity, mode: 2);
         gfx.Draw(Box(at - across * hw, across, up, n, t * 0.5f, hl, t * 0.5f), colour, opacity, mode: 2);
     }
+
+    private const int RoundSides = 24; // bars in a round well's ring
 
     /// <summary>A box's twelve edges: across +-hw, up +-hl, along the normal from <paramref name="lo"/> to <paramref name="hi"/> over <paramref name="face"/>.</summary>
     private static void WireBox(Renderer gfx, Vector3 face, Vector3 across, Vector3 up, Vector3 n, float hw, float hl, float lo, float hi, Vector3 colour)

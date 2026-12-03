@@ -54,6 +54,9 @@ public sealed class ModuleSocketTable
     public List<(int W, int L)> Built = [(1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)];
     public float MassPerM2 = 3000, ThrustPerM2 = 250_000;
     public float DepthStep = 0.25f, DepthMost = 2f; // depth: steps, and at most this x the short side
+    // An Opening's hole runs on behind the plate (Sean, 2026-12-03: a welded engine's long train passes back through it): at most this x
+    // the short side, and never less than ThroughLeast m, up to ThroughCap m (a well's floor holds its module; an opening's hole only clears room).
+    public const float ThroughMost = 8f, ThroughLeast = 8f, ThroughCap = 20f;
     public float AboveStep = 0.5f, AboveMost = 4f; // above: steps, and at most this x the long side
     public float Side = 0.05f; // side clearance of the room (m)
     public float CutSecondsPerMetrePer10cm = 2, CutWattsPerMetre = 4000;
@@ -122,6 +125,12 @@ public sealed class ModuleSocketTable
     public static float DefaultAbove(ConstructPartDef d) => d.ModCells ? 0.3f : DefaultAbove(d.ModWm);
 
     public float MostDepth(ConstructPartDef d) => d.ModCells ? MostDepth(d.ModW, true) : MostDepth(d.ModWm);
+
+    /// <summary>The deepest an Opening's hole may run on behind its plate (<see cref="ThroughMost"/>); a dug well's is <see cref="MostDepth(ConstructPartDef)"/>.</summary>
+    public float MostThrough(ConstructPartDef d) => d.ModCells ? MostDepth(d) : MathF.Max(MostDepth(d), MathF.Min(ThroughCap, MathF.Max(ThroughLeast, ThroughMost * d.ModWm)));
+
+    /// <summary>The deepest a socket of this style may be set.</summary>
+    public float MostDepth(ConstructPartDef d, ModStyle style) => style == ModStyle.Through ? MostThrough(d) : MostDepth(d);
 
     public float MostAbove(ConstructPartDef d) => d.ModCells ? MostAbove(d.ModL, true) : MostAbove(d.ModLm);
 
