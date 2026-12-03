@@ -1197,8 +1197,12 @@ public sealed class ShipWorksParts : IPartGenerator
         var cx = -Math.Sqrt(r * r - cy * cy) - 0.02;
         Look(p, cx - 0.035, cy - 0.035, -d + 0.16, cx + 0.035, cy + 0.035, -0.44, Cable, "rubber");
         SectionHull(p, r, d);
+        // The steam inlet (brief D's layout F): a solid boss on top between the feed pipes, its Steam in for a reactor's Hot Tap.
+        var (bw, top) = (Math.Round(Math.Min(0.08, r * 0.3 - pr - 0.02), 3), Math.Round(r + 0.12, 3));
+        p.Add(Box([-bw, Math.Floor(r * Inside * 100) / 100, Math.Round(-d * 0.4 - 0.06, 3)], [bw, top, Math.Round(-d * 0.4 + 0.06, 3)], Dark, shape: Kw(("finish", "dirty steel"))));
         PieceSockets(p, r, d);
-        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "core"), ("serves", CoreServes[s]))));
+        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "core"), ("serves", CoreServes[s]))),
+            ("ports", Py.L(BigDriveParts.PipePort("Steam in", "in", [0, top, Math.Round(-d * 0.4, 3)], "+y", "steam"))));
         return p.Stats(CoreMass[s], CoreHealth[s], 30);
     }
 

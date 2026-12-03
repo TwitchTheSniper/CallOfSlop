@@ -235,7 +235,7 @@ public sealed partial class Ui
 
     // ---- The pieces --------------------------------------------------------------------------------------------------------------------
 
-    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll", "Pump"];
+    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll", "Pump", "Tap"];
 
     /// <summary>Each kind's colour on the strip: what it does (heat made, closed, fed, turned, shed).</summary>
     private static ImColor8 RdColour(ReactorPiece k, byte a = 255) => k switch
@@ -249,6 +249,7 @@ public sealed partial class Ui
         ReactorPiece.ScramValve => new ImColor8(200, 60, 60, a),
         ReactorPiece.Collar => new ImColor8(170, 150, 110, a),
         ReactorPiece.Pump => new ImColor8(60, 150, 120, a),
+        ReactorPiece.Tap => new ImColor8(230, 120, 40, a),
         _ => new ImColor8(70, 190, 170, a),
     };
 
@@ -263,6 +264,7 @@ public sealed partial class Ui
         ReactorPiece.ScramValve => "a hit core relights in 30 s, not from cold; stops a critical one",
         ReactorPiece.Collar => "its Force relight runs a hurt core anyway",
         ReactorPiece.Pump => $"Hull Radiators over {ConstructShipHeat.PumpReach:0} m from every exchanger shed only with one aboard",
+        ReactorPiece.Tap => $"piped to a drive's Steam in, gives it {rating:0.##} MW of heat: {ConstructReactor.TapSaving * 100:0}% less fuel above half thrust",
         _ => $"carries {rating:0.##} MW into the heat loop",
     };
 

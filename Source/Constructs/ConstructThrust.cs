@@ -31,6 +31,7 @@ public struct CThruster
     public bool ReheatSpent; // ...used up: no boost until it has all recovered
     public bool ReheatOn; // ...boosting on the last step (host; ThrustOf reads it)
     public int Ring; // ...its train's Gimbal Ring, which swings a bell with no gimbal of its own (-1: none; ConstructBoost.GimbalOf)
+    public int Tap; // a reactor's Hot Tap piped into its engine's chamber (part index, -1: none): ConstructReactor.TapBurn
     public int Valve, Mixer; // a bell that needs an injector: its train's Throttle Valve and Mixture Controller (part indices, -1: none; ConstructWorks.CWorksHead)
     public float Buffer; // a bell fed through a Fuel Injector (ConstructWorks.InjectorFedHead): seconds of full burn its injector holds, run down while its pipe is cut (host only; kept over rebuilds)
 }
@@ -170,6 +171,7 @@ public sealed partial class Construct
                 t.Buffer = MathF.Min(t.Buffer, WorksHeads[wb].BufferMax); // (a Fuel Buffer shot off takes its seconds with it)
             t.Train = ConstructWorks.InjectorFedHead(d);
             t.Valve = t.Mixer = t.Reheat = t.Ring = -1;
+            t.Tap = WorksHeadOf(i) is var wt and >= 0 ? WorksHeads[wt].Tap : -1;
             if (t.Train)
             {
                 var wl = WorksHeadOf(i);
@@ -424,7 +426,7 @@ public static partial class ConstructPhysics
             if (d.ThrustFuel == EngineFuel.Fuel)
             {
                 if (d.ThrustKind != ThrustKind.Solid)
-                    c.UseFuel(burn * dt);
+                    c.UseFuel(burn * ConstructReactor.TapBurn(c, t.Tap, t.Level) * dt);
                 if (d.ThrustOx > 0)
                     ConstructFluid.BurnOx(c, d.ThrustOx * t.Burn * t.Level * dt);
                 if (!t.Fed)
@@ -591,7 +593,7 @@ public static partial class ConstructPhysics
             if (d.ThrustFuel == EngineFuel.Fuel)
             {
                 if (d.ThrustKind != ThrustKind.Solid)
-                    c.UseFuel(d.ThrustBurn * t.Burn * t.Level * sb * dt * SpaceFuelScale);
+                    c.UseFuel(d.ThrustBurn * t.Burn * t.Level * sb * ConstructReactor.TapBurn(c, t.Tap, t.Level) * dt * SpaceFuelScale);
                 if (d.ThrustOx > 0)
                     ConstructFluid.BurnOx(c, d.ThrustOx * t.Burn * t.Level * dt * SpaceFuelScale);
                 if (!t.Fed)
