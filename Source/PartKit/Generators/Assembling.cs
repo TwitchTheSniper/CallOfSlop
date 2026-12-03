@@ -788,6 +788,7 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Sensor Console", 20, 2, m: [("steel", 40), ("copper", 12), ("glass", 2)], p: [("Circuit Board", 2), ("Lens", 1)])),
         (null, null, Rec("Comms Console", 15, 2, m: [("steel", 35), ("copper", 14), ("glass", 1)], p: [("Circuit Board", 2), ("Wiring Loom", 1)])),
         (null, null, Rec("Utilities Console", 6, 1, m: [("steel", 30), ("copper", 6)], p: [("Circuit Board", 1)])),
+        (null, null, Rec("Hull Radiator", 30, 2, m: [("steel", 90), ("copper", 60)])),
     ];
 
     /// <summary>

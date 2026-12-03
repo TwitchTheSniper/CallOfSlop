@@ -15,6 +15,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// <item>Crew Console and Crew Hiring Bench: the wall console that opens the Crew panel, and its Creative-only debug desk (DesignParts.Crew.cs).</item>
 /// <item>Sensor Console: an operator's seat at a radar desk, its own 10 km set, locking with no Fire Director (ConstructRadar.CanLock).</item>
 /// <item>Comms Console: a long-range radio sender at a desk, out to 50 km (ConstructRadio.cs).</item>
+/// <item>Hull Radiator: the designer's 4 m fin on the skin, which sheds a design ship's heat (ConstructShipHeat.cs).</item>
 /// <item>Utilities Console: eight numbered buttons, eight latched outputs, and the design's armour plates set to each number (LogicInputs.cs).</item>
 /// </list>
 /// Frame: the foot at y 0, the front +z (the way a design piece faces), the back -z (its "wall" socket). Writes Constructs/Parts/ShipFittings.
@@ -38,6 +39,9 @@ public sealed class ShipFittingParts : IPartGenerator
 
     /// <summary>A Sensor Mast's radar range (m): a fifth of a Long Range Sensor's, for a small craft or a second set.</summary>
     public const int MastRange = 20_000;
+
+    /// <summary>A Hull Radiator's fin area (m2, both sides of its 3.9 x 4 m fin): 7.75 MW shed in vacuum, twice in air.</summary>
+    public const double RadiatorArea = 31;
 
     /// <summary>An Air Scrubber's reserve (units of 0.1 kg: a quarter of a Life Support Unit's 400) and its draw (W).</summary>
     public const int ScrubberHolds = 100, ScrubberWatts = 1_000;
@@ -316,6 +320,20 @@ public sealed class ShipFittingParts : IPartGenerator
         return p.Stats(50, 200, 3, 2.0);
     }
 
+    /// <summary>The Hull Radiator (the designer's Radiator): a footing on the skin, a fin standing 4 m out and its ribs, shedding the ship's heat.</summary>
+    private static Part Radiator()
+    {
+        var p = Fitting("Hull Radiator", $"A heat radiator fin for a ship's skin, 4 m out: it sheds {RadiatorArea * 0.25:0.##} MW of a Ship Designer ship's heat in space, twice that in air. A ship with too few cuts its reactors and big drive bells back once its heat store fills.",
+            color: Armour, tool: "welder");
+        Solid(p, -0.3, 0, -2.2, 0.3, 0.3, 2.2, Armour, "dirty steel"); // the footing
+        Solid(p, -0.05, 0.28, -2.0, 0.05, 4.2, 2.0, Pale, "painted steel"); // the fin
+        for (var z = -1.6; z < 2; z += 0.8)
+            Look(p, -0.09, 0.28, z, 0.09, 4.17, z + 0.08, Gun, "dirty steel"); // a rib
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Set(("radiator", Kw(("area", RadiatorArea))));
+        return p.Stats(400, 600, 20, 4.0);
+    }
+
     public void Make(PartOutput o)
     {
         var parts = new List<(string, Part)>();
@@ -329,6 +347,7 @@ public sealed class ShipFittingParts : IPartGenerator
         parts.Add(("", SensorConsole()));
         parts.Add(("", CommsConsole()));
         parts.Add(("", UtilitiesConsole()));
+        parts.Add(("", Radiator()));
         WriteParts(o, Out, parts);
     }
 }

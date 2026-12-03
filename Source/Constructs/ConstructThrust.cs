@@ -412,6 +412,9 @@ public static partial class ConstructPhysics
                 push *= 1 + ShipWorks.Current.ReheatBoost;
                 burn *= 2;
             }
+            var hot = ConstructShipHeat.DriveShare(c, d, push, dt); // (a design's big bells heat its loop, and a full loop cuts them)
+            push *= hot;
+            burn *= hot;
             if (d.ThrustKind != ThrustKind.Plain || d.ThrustGimbal > 0 || t.Ring >= 0) // (a plain drive with a gimbal, a ship's pod, turns its nozzle there too)
                 ConstructBoost.Scale(c, ref t, p, d, air, want, ref dir, ref push, ref burn, at, q, dt);
             if (push <= 0)
@@ -579,6 +582,8 @@ public static partial class ConstructPhysics
             var (sp, sb) = t.Mixer >= 0 ? MixOf(c, t.Mixer) : (1f, 1f);
             if (boost)
                 (sp, sb) = (sp * (1 + ShipWorks.Current.ReheatBoost), sb * 2);
+            var hot = ConstructShipHeat.DriveShare(c, d, d.ThrustForce * t.Cap * t.Level * sp, dt); // (as Thrusters)
+            (sp, sb) = (sp * hot, sb * hot);
             var push = Vector3.Transform(t.Dir, q) * (d.ThrustForce * t.Cap * t.Level * sp);
             sum += push;
             torque += Vector3.Cross(o + Vector3.Transform(t.At, q) - com, push);

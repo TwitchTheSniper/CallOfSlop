@@ -157,6 +157,7 @@ public static class DesignRealParts
         new(DesignFurnishings.SensorConsole, [("Sensor Console", "ShipFittings/SensorConsole.json")], false),
         new(DesignFurnishings.CommsConsole, [("Comms Console", "ShipFittings/CommsConsole.json")], false),
         new(DesignArmour.Console, [("Utilities Console", "ShipFittings/UtilitiesConsole.json")], false),
+        new("Radiator", [("Hull Radiator", "ShipFittings/HullRadiator.json")], true),
     ];
 
     /// <summary>Kinds retired by brief B, and the kind an old design's piece becomes on load (Cargo racks: the Store racks hold, list and chute; Sean, 2026-12-02).</summary>
