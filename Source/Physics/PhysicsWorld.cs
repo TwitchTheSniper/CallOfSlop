@@ -977,14 +977,15 @@ public sealed class PhysicsWorld : IWorldQuery
         }
         if ((layers & QueryLayers.Trunks) != 0)
             Forest?.GatherTrunks(min, max, into);
+        var rough = float.NaN; // (the box's middle over the planet's ground: asked once for the trunks and the rocks, it runs the world's height sum)
         if ((layers & QueryLayers.Trunks) != 0 && Planet?.Flora is { } trees)
-            trees.GatherTrunks(min, max, into); // (a planet's tree trunks: solid to people and zombies, Karl 2026-11-30; the construct contacts ask them themselves)
+            trees.GatherTrunks(min, max, into, rough: rough = Planet.RoughAltitude((min + max) * 0.5f)); // (a planet's tree trunks: solid to people and zombies, Karl 2026-11-30; the construct contacts ask them themselves)
         if ((layers & QueryLayers.Terrain) != 0 && Terrain != null && !filter.Ignores(ShapeKind.Terrain, 0))
             AddTerrain(min, max, into);
         if ((layers & QueryLayers.Terrain) != 0 && Planet != null && !filter.Ignores(ShapeKind.Terrain, 0))
             Planet.Gather(min, max, into);
         if ((layers & QueryLayers.Trunks) != 0 && Planet?.Flora is { } flora && !filter.Ignores(ShapeKind.Terrain, 0))
-            flora.GatherRocks(min, max, into); // (a planet's pillars and arches, PlanetFlora.cs: with the trunks, so the
+            flora.GatherRocks(min, max, into, rough); // (a planet's pillars and arches, PlanetFlora.cs: with the trunks, so the
                                                // construct contacts, whose filters leave trunks out, ask them once themselves)
         if ((layers & QueryLayers.Movers) != 0 && HasMovers)
         {
