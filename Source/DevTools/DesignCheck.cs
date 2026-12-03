@@ -40,6 +40,14 @@ public static partial class DesignCheck
         public bool Has(string flag) => Args.Any(a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Where a module socket's room is and what is in it (its bounds, in the body's rest frame), for moving the one or the other.</summary>
+    private static string InTheWayText(Construct c, in CModSocket s)
+    {
+        ModuleSockets.RestBounds(c, s.InTheWay, out var mn, out var mx);
+        static string F(Vector3 v) => $"{v.X:0.00}, {v.Y:0.00}, {v.Z:0.00}";
+        return $"room {F(s.RoomMin)} .. {F(s.RoomMax)}, it {F(mn)} .. {F(mx)}";
+    }
+
     public static int Cli(string[] args)
     {
         if (args.Any(a => a.Equals("--write-shipped", StringComparison.OrdinalIgnoreCase)))
@@ -151,7 +159,7 @@ public static partial class DesignCheck
         }
         foreach (var ms in scratch.ModSockets)
             Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ms.W} m{(ms.Round ? " round" : "")}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
-                (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name}, " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]})" : "empty"));
+                (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name} ({InTheWayText(scratch, ms)}), " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]})" : "empty"));
         if (scratch.ModSockets.Length > 0)
             Console.WriteLine($"[design] {scratch.ModSockets.Length} module socket(s), {scratch.Modules.Length} module(s), {scratch.GunCount} gun(s) on the body");
         // The game's own engines on it (engine pieces, DesignParts.Engines.cs): each bell's works as its look line says them (its cap, its fuel, a piece left out).
