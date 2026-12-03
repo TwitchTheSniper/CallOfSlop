@@ -295,6 +295,8 @@ public static partial class ConstructPhysics
                         GearFeet(c, query, _invI[i], dt); // (landing legs' springs: ConstructPhysicsGear.cs)
                 if (c.ShoeCount > 0 && c.GrabbedBy == 255)
                     ApplyImpulse(c, _invI[i], Vector3.Zero, ConstructRigs.Step(c, query, weight, dt)); // (a dragline's walking shoes: ConstructRigs.cs)
+                if (c.ShaftRider && c.GrabbedBy == 255)
+                    ConstructShaft.Step(world, c); // (a Skip or a Cage rides a shaft's guides: ConstructShaft.cs)
                 if (c.LegCount > 0 && c.GrabbedBy == 255)
                 {
                     using var legsPerf = Perf.Measure(PerfArea.CPhysWheels);

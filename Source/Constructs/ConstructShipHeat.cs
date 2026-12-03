@@ -46,7 +46,7 @@ public static class ConstructShipHeat
         c.HeatOn = false;
         c.RadiatorArea = 0;
         c.HeatRated = 0;
-        if (!c.HasDesign)
+        if (!c.HasDesign && c.StackCount == 0)
         {
             c.HeatStore = 0;
             c.HeatShare = 1;
@@ -58,10 +58,19 @@ public static class ConstructShipHeat
         var oldArea = 0f;
         var reactors = 0f;
         var drives = 0f;
+        for (var k = 0; k < c.StackCount; k++)
+            if (c.Stacks[k].OnLoop)
+            {
+                // A reactor stack with an exchanger is on the loop on any body: 1 MW of heat per MW it gives (ConstructReactor.cs).
+                pieces += c.Stacks[k].Pieces;
+                reactors += c.Stacks[k].Rated;
+            }
         for (var i = 0; i < c.PartCount; i++)
         {
             ref var p = ref c.Parts[i];
             var d = p.D;
+            if (!c.HasDesign && d.RadiatorArea <= 0)
+                continue; // (a body with no design element: its stacks and radiators only; its plants and bells make no heat)
             if (d.RadiatorArea > 0)
             {
                 pieces++;
@@ -115,12 +124,15 @@ public static class ConstructShipHeat
     }
 
     /// <summary>A reactor asked for <paramref name="want"/> of its rate this step: its heat is counted and the share it may run at returned.</summary>
-    public static float PlantWant(Construct c, ConstructPartDef d, float want, float dt)
+    public static float PlantWant(Construct c, ConstructPartDef d, float want, float dt) => PlantWant(c, d.PlantRate, want, dt);
+
+    /// <summary>As the reactor's, for a plant of <paramref name="rateKw"/> (a reactor stack's rating).</summary>
+    public static float PlantWant(Construct c, float rateKw, float want, float dt)
     {
         if (!c.HeatOn || want <= 0)
             return want;
         if (c.HeatWantMj < 1e6f)
-            c.HeatWantMj += want * d.PlantRate / 1000f * dt;
+            c.HeatWantMj += want * rateKw / 1000f * dt;
         return MathF.Min(want, c.HeatShare);
     }
 

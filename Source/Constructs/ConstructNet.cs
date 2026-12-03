@@ -1508,7 +1508,7 @@ public static partial class ConstructNet
     /// charging): both ride only the pose, so it sends one, at most every <see cref="StateEvery"/> pose ticks.
     /// </summary>
     private static bool StateDue(Construct c, uint poseTick) =>
-        poseTick - c.StateSentAt >= StateEvery && (MathF.Abs(c.Fuel - c.FuelSent) >= 0.01f || c.Fuel != c.FuelSent && c.Fuel == 0 || ChargeByte(c) != c.ChargeSent || c.CapCapacity > 0 && CapByte(c) != c.CapSent || c.PlantCount > 0 && ShareOut(c.PlantShow) != c.PlantSent || c.GenHeads > 0 && GenChanged(c) || c.HeatOn && (HeatByte(c) != c.HeatSent || ShareOut(c.HeatShare) != c.HeatShareSent));
+        poseTick - c.StateSentAt >= StateEvery && (MathF.Abs(c.Fuel - c.FuelSent) >= 0.01f || c.Fuel != c.FuelSent && c.Fuel == 0 || ChargeByte(c) != c.ChargeSent || c.CapCapacity > 0 && CapByte(c) != c.CapSent || PlantPose(c) && (ShareOut(c.PlantShow) != c.PlantSent || c.StackCount > 0 && ConstructReactor.StatesKey(c) != c.StackStateSent) || c.GenHeads > 0 && GenChanged(c) || c.HeatOn && (HeatByte(c) != c.HeatSent || ShareOut(c.HeatShare) != c.HeatShareSent));
 
     private static void StateSent(Construct c, uint poseTick)
     {
@@ -1518,6 +1518,7 @@ public static partial class ConstructNet
         c.HeatSent = HeatByte(c);
         c.HeatShareSent = ShareOut(c.HeatShare);
         c.PlantSent = ShareOut(c.PlantShow);
+        c.StackStateSent = ConstructReactor.StatesKey(c);
         c.GenSent = (byte)c.Gen;
         c.GenOutSent = GenOutByte(c);
         c.GenDemandSent = GenDemandByte(c);
@@ -1749,7 +1750,10 @@ public static partial class ConstructNet
     /// <summary>A joint's load against its rating in a byte: hundredths, up to 2.55 (the bar's end).</summary>
     public static byte OverByte(float over) => (byte)Math.Clamp(MathF.Round(over * 100), 0, 255);
 
-    private static int PoseSize(Construct c) => PoseBytes + (FramedOk(c) ? 2 : 0) + Math.Min(c.JointCount, PoseJoints) * 5 + 4 + (c.HasLogic ? Math.Min(SignalParts(c), PoseSignals) : 0) + 3 + Math.Min(c.RotorCount + c.ControlCount, PoseAir) + WalkSize(c) + (c.CapCapacity > 0 ? 1 : 0) + (c.PlantCount > 0 ? 2 + (c.Gen != GenState.None ? 6 : 0) : 0) + (c.HeatOn ? 2 : 0); // (+ 1: the capacitors' share, protocol 331; + 1: the plants', 335; + 1 the generator set's state, + 6 with a set, 339; + 2 a design's heat, 562)
+    /// <summary>Whether the pose carries the plants' block: power plant parts, or a modular reactor stack (protocol 563: ConstructReactor.cs).</summary>
+    private static bool PlantPose(Construct c) => c.PlantCount > 0 || c.StackCount > 0;
+
+    private static int PoseSize(Construct c) => PoseBytes + (FramedOk(c) ? 2 : 0) + Math.Min(c.JointCount, PoseJoints) * 5 + 4 + (c.HasLogic ? Math.Min(SignalParts(c), PoseSignals) : 0) + 3 + Math.Min(c.RotorCount + c.ControlCount, PoseAir) + WalkSize(c) + (c.CapCapacity > 0 ? 1 : 0) + (PlantPose(c) ? 3 + 2 * Math.Min(c.StackCount, Construct.MaxStacks) + (c.Gen != GenState.None ? 6 : 0) : 0) + (c.HeatOn ? 2 : 0); // (+ 1: the capacitors' share, protocol 331; + 1: the plants', 335; + 1 the generator set's state, + 6 with a set, 339; + 2 a design's heat, 562; + 1 and 2 a reactor stack, 564)
 
     /// <summary>Rotors and control surfaces a pose carries at most: a window that turns (protocol 120).</summary>
     public const int PoseAir = 24;
@@ -1822,7 +1826,7 @@ public static partial class ConstructNet
             .U16(S16(Mrad(ang.X))).U16(S16(Mrad(ang.Y))).U16(S16(Mrad(ang.Z))) // (protocol 102: riders leave with the deck's turning speed too; ConstructRide.cs)
             .U8(unchecked((byte)(sbyte)Math.Clamp(MathF.Round(c.Steer * 100), -127, 127)))
             .U8(c.Driver)
-            .U8((byte)((c.Asleep ? PoseAsleep : 0) | (c.LegCount > 0 ? PoseWalker : 0) | (c.CapCapacity > 0 ? PoseCap : 0) | (c.PlantCount > 0 ? PosePlant : 0) | (framed ? PoseFrame : 0) | (c.HeatOn ? PoseHeat : 0))) // (protocol 229: a walk block follows the rotors; 331: the capacitors' share after it; 335: the plants' share after that)
+            .U8((byte)((c.Asleep ? PoseAsleep : 0) | (c.LegCount > 0 ? PoseWalker : 0) | (c.CapCapacity > 0 ? PoseCap : 0) | (PlantPose(c) ? PosePlant : 0) | (framed ? PoseFrame : 0) | (c.HeatOn ? PoseHeat : 0))) // (protocol 229: a walk block follows the rotors; 331: the capacitors' share after it; 335: the plants' share after that)
             .U8((byte)MathF.Round(ConstructPower.Share(c) * 255)).U8(PowerFlags(c)).U8(GearOut(c)).F32(c.Fuel) // (protocol 83; 117: a float, a capital tank holds millions of litres)
             .U16(RpmOut(c)).U8((byte)c.Note) // (protocol 86)
             .U8(ShareOut(c.ThrustShow)).U8(ShareOut(MathF.Max(c.SmokeLevel, c.BurnShow))); // (protocol 117)
@@ -1843,12 +1847,16 @@ public static partial class ConstructNet
             WriteWalk(w, c); // (protocol 229: the gait and the feet: ConstructNetWalk.cs)
         if (c.CapCapacity > 0)
             w.U8(CapByte(c)); // (protocol 331: the capacitors' share, ship-works.md 8)
-        if (c.PlantCount > 0)
+        if (PlantPose(c))
         {
             w.U8(ShareOut(c.PlantShow)); // (protocol 335: how hard the power plants work, for a reactor's hum)
             w.U8((byte)c.Gen); // (protocol 339: an engine generator set, ConstructGenset.cs: its state, then what it can give, gives and the draw)
             if (c.Gen != GenState.None)
                 w.F32(c.GenMax).U8(GenOutByte(c)).U8(GenDemandByte(c));
+            var stacks = Math.Min(c.StackCount, Construct.MaxStacks);
+            w.U8((byte)stacks); // (protocol 564: each reactor stack's damage state and its timer in whole seconds, ConstructReactor.cs)
+            for (var k = 0; k < stacks; k++)
+                w.U8((byte)c.Stacks[k].State).U8((byte)Math.Clamp(MathF.Ceiling(c.Stacks[k].Timer), 0, 255));
         }
         if (c.HeatOn)
             w.U8(HeatByte(c)).U8(ShareOut(c.HeatShare)); // (protocol 562: a design's heat loop, its store's fill and the share its sources give: ConstructShipHeat.cs)
@@ -1966,6 +1974,17 @@ public static partial class ConstructNet
                     genMax = r.F32();
                     genOut = r.U8() / 255f * genMax;
                     genDraw = r.U8() / 127.5f * genMax;
+                }
+                var stacks = r.U8(); // (protocol 564: the reactor stacks' damage states)
+                for (var sk = 0; sk < stacks; sk++)
+                {
+                    var state = r.U8();
+                    var secs = r.U8();
+                    if (c != null && !stale && sk < c.StackCount)
+                    {
+                        c.Stacks[sk].State = state < (byte)ReactorState.COUNT ? (ReactorState)state : ReactorState.Run;
+                        c.Stacks[sk].Timer = secs;
+                    }
                 }
                 if (c != null && !stale)
                 {

@@ -96,7 +96,8 @@ public static partial class ConstructParts
                 "parachute" => PilotGear.Chute,
                 "glider" => PilotGear.Glider,
                 "jetpack" => PilotGear.Jet,
-                var w => throw new ConstructPartException($"{file}: \"wear\" is parachute, glider or jetpack, not \"{w}\""),
+                "caplamp" => PilotGear.CapLamp,
+                var w => throw new ConstructPartException($"{file}: \"wear\" is parachute, glider, jetpack or caplamp, not \"{w}\""),
             };
         if (Opt(root, "eva") is { } eb)
         {

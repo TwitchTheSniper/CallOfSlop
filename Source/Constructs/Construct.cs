@@ -553,6 +553,7 @@ public sealed partial class Construct
     public float Cap, CapCapacity, CapRate; // its Capacitor Banks (ship-works.md 8, Karl 2026-11-17: energy guns fire from these only): kJ in them, kJ the working ones the circuit reaches hold, kW the circuit refills them at
     public byte CapSent; // the capacitors' share last sent (ConstructNet.StateDue)
     public byte HeatSent, HeatShareSent; // a design's heat store's fill and its share last sent (ConstructNet.StateDue)
+    public int StackStateSent; // the reactor stacks' states and timers last sent (ConstructReactor.StatesKey)
     public byte PlantSent; // the power plants' share last sent (ConstructNet.StateDue: a still base's reactor hum follows its load)
     public bool PowerOn = true; // the batteries have charge (or it isn't electrical)
     public bool MainsOff; // every battery is wired and its wire says off: machines get nothing from the circuit, controls stay live (ConstructPower.Mains; on the wire in the gear byte's top bit)
@@ -1493,6 +1494,7 @@ public sealed partial class Construct
         ConstructHydraulics.Build(this);
         ConstructSeal.Build(this);
         BuildSegments();
+        ConstructReactor.Build(this); // (modular reactor stacks: after the links)
         ConstructShipHeat.Build(this); // (a design's heat loop: after HasDesign)
         ConstructPower.Rebuild(this);
         StoreNetKey = ConstructBeacons.KeyOf(this);

@@ -971,7 +971,11 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 561: core logs (underground brief K6, 2026-12-02): Msg.CoreLogs takes RemovedTalkChoices' slot, the world's core holes and what each met.
     // 562: ship heat (Ship Designer brief D, 2026-12-02; ConstructShipHeat.cs): a design body's pose carries its heat loop's fill and share
     //      (bit 32 of the asleep byte), and the Hull Radiator part.
-    public const ushort ProtocolVersion = 562;
+    // 563: modular reactor stacks (Ship Designer brief D, 2026-12-02; ConstructReactor.cs): 21 new part files (Constructs/Parts/ReactorKit) move
+    //      the ids of the parts loaded after them, and a body with a stack carries the plants' block in its pose (bit PosePlant).
+    // 564: reactor damage (brief D, 2026-12-02; ConstructReactor.cs "damage rule"): a body's plants' block carries a count of its reactor
+    //      stacks and each one's state and timer, and the Scram Valve and Control Collar part files (S, M, L) move the ids after them.
+    public const ushort ProtocolVersion = 564;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

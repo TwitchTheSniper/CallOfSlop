@@ -134,6 +134,57 @@ A fuelled engine as a station's or a base's power plant (the user, 2026-11-17; n
   output's share and a byte of the draw (0 to twice what it gives). Nothing is saved: the set's state comes back from the batteries and the
   demand on the first tick after a load.
 
+### Modular reactor stacks
+
+A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modular Ship Reactors" page, brief D). Code:
+`Source/Constructs/ConstructReactor.cs`; parts `Constructs/Parts/ReactorKit`, written by the part kit (`--gen-parts reactor_kit`,
+`Source/PartKit/Generators/ReactorKitParts.cs`); a part file's `"reactorPiece": {"kind", "rating", "bore"}`.
+
+- **Pieces** in three bores, S (1.0 m across), M (1.5 m) and L (2.4 m), welded front to back; pieces of one bore welded together are
+  a stack (at most 16 pieces, 8 stacks a body). Each stands on a deck by its small "bottom" socket.
+  - **Core Segment**: the burn, 1.5 MW for each metre of length times diameter squared: 1.5 MW (S), 5.06 (M), 20.7 (L). Both its ends
+    must be welded to pieces of its stack, or the stack won't light ("a core's end is open").
+  - **End Dome**: closes a stack's hot end.
+  - **Reactor Injector**: every stack needs one, fed with fuel (a pipe to its Fuel in, a tank welded on, a design's plumbed tanks).
+    A stack burns 0.025 L/s for each MW it gives.
+  - **Turbine Section** with an **Alternator Section**: turn the core's rating to power (the less of the two counts); spools in 8 s.
+  - **Direct Converter**: turns two thirds of a core's rating for its size, follows the load at once (0.5 s).
+  - **Reactor Exchanger**: carries the stack's rating into the body's heat loop (`ConstructShipHeat.cs`, Hull Radiators shed it). With
+    none the stack holds at a tenth of what its cores make (what it sheds by itself).
+- **What it gives** is the least of what its cores make, its converters turn and its exchangers carry. It is a power plant on the
+  body's circuit (`ConstructPlant.Step`): it follows what the circuit asks (the draw and what the batteries lack), so a body needs a
+  battery as with any plant. A piece broken to "disabled" drops out of its sum.
+- **Heat**: a stack with an exchanger puts 1 MW of heat in the loop for each MW it gives, on any body (a hand-built one too); its pieces
+  add 2 MJ each to the loop's store. Too few radiators fill the store and cut it back to what they shed.
+- **The look line** (host and joined client, from the parts alone): "Core Segment M: makes 5.06, turns 5.06, carries 5.06 MW - gives up
+  to 5.06 MW, 100% of the ship's plants", or why it can't light.
+- **Network (protocol 563)**: stacks are rebuilt from the parts on each peer; a body with a stack carries the plants' share in its pose
+  (as plants do), so a joined client's look line reads it. Nothing is saved: the level comes back from the circuit after a load. No hum
+  yet (the machine and engine sounds walk plant parts only).
+- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds six stacks headless (turbine with radiators, the same with none,
+  a converter, no exchanger, an open core end, no injector), fuels and runs each against its rating, and checks the fuel burnt and a
+  joined client's copy. `--reactor-check --damage [--size S|M|L]` hurts, mends and destroys a stack's core with and without a Scram
+  Valve and a Control Collar (seven cases: scram and relight, cold start, forced to critical and burst, the valve tripping, the Force
+  taken off, destroyed while lit, destroyed while scrammed) and reads a joined client's copy of a critical stack.
+- **Damage: scram, relight and burst** (Sean, 2026-12-02: "a combination of scramming and relighting the reactor, and if it's damaged
+  sufficiently, it can explode"; the page's bands, first figures in `ConstructReactor`). A stack reads its worst working core's health:
+  - **Scram**: lit and under 60%, it shuts down at once (output 0). It relights 30 s later with a **Scram Valve** in the stack, 60 s (a
+    cold start) without, and only once its cores are mended over 60%.
+  - **Forced relight**: a **Control Collar**'s Force relight setting (CfgKey.Latched) runs a hurt core anyway (and counts the relight
+    down while hurt). Lit and forced under 25% with no valve it goes **critical**: a 20 s alarm (the look line counts it down), then it
+    **bursts**. A Scram Valve trips it by itself; taking the Force off shuts it down (a cold start); a cut fuel line puts it out.
+  - **Destroyed outright while lit** (`ConstructWorld.DamagePart`: a core at 0): it bursts at once. A scrammed or unlit core never bursts.
+  - **Burst**: a blast by the fuel blasts' table (`Constructs/FuelBlasts.json`) of 40 energy-litres for each MW of its cores' rating
+    (S about 4.4 m, M 6.3 m, L 9.9 m), at its cores' middle, a tick later; every piece of the stack is broken to disabled, and it stands
+    scrammed from cold. The world's events say each scram, alarm, relight and burst.
+  - The state is the server's (`ConstructReactor.StepDamage` in the power step, `After` for events and bursts). **Network (protocol
+    564)**: the plants' block carries a count of stacks and each one's state and timer, so a joined client's look line reads it. Not
+    saved: a loaded stack starts lit-ready and scrams again on its first step if its cores are still hurt.
+  - Not yet: a "run" wire on the Control Collar, the white glow and the alarm on panels and in sound, the Armour Collar halving a
+    burst, a cold start drawing battery.
+- Still to come (brief D's later parts): steam pipes and the six layouts, the Coolant Pump, the other add-ons, the Reactor Designer
+  screen, and the Ship Designer's Reactor S/M/L built as stacks.
+
 ### Joint reactions
 
 A joint's motion pushes back on the body it is mounted on: what the joint gained this tick (its speed against the last

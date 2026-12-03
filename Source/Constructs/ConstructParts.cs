@@ -760,6 +760,9 @@ public sealed partial class ConstructPartDef
     public int GunShell = -1; // a heavy gun's ShellKind ("shell"); -1: its rounds are rounds
     public SightKind Sight; // "sight": bolted to a gun, what it adds (ConstructOrdnance.cs)
     public float SightReach, SightCone; // how far it sees (m), and how far off its axis or the look a target can be (degrees)
+    public ReactorPiece ReactorKind; // "reactorPiece": {"kind", "rating", "bore"}: a piece of a modular reactor stack (ConstructReactor.cs)
+    public float ReactorRating; // MW the piece adds to its job's sum: a core makes, a turbine, alternator or converter turns, an exchanger carries
+    public float ReactorBore; // m across its joint rings: pieces of one stack meet only at the same bore
     public float RadiatorArea; // "radiator": {"area"}: m2 of fin that sheds a design ship's heat (ConstructShipHeat.cs)
     public float RadarRange; // "radar": {"range"}: its craft's seats get the radar scope out to this far (m), and a contact locked on it goes to the craft's missiles (ConstructRadar.cs)
     // Ship works (ConstructWorks.cs, docs/sandbox/design/ship-works.md): a head's needs and a works piece's kind
@@ -1118,6 +1121,7 @@ public static partial class ConstructParts
     public const float MaxPartReach = 200f; // how far a box goes from a part's origin (a capital hull section, a 128 m keel from its end cell)
     public const float MaxPartMass = 50_000_000f, MaxPartHealth = 16_000_000f; // (kg, hp, which three bytes carry; a capital chassis deck)
     public const float MaxAttachSeconds = 60f, MaxPistonTravel = 64f, MaxHitchReach = 64f;
+    public const float MaxRopeLength = 200f; // a hook's chain or rope ("hitch"."chain"): a mine shaft's Hoist Drum (terrain brief K5); "hitch.at" stays within MaxHitchReach
     public const int MaxName = 32; // a part file's name (a sanity check: the inventory's tiles and lists show it whole)
     public const int MaxRuntimeName = 240; // (128 until protocol 283: a cut panel's key is longer) a part made at run time ("stage": the Ordnance Rack's shapes): its name is its key in saves and blueprints, never a fixed-width field (a save's names are length-prefixed, a packet's text is at most 255 bytes)
 
@@ -1544,7 +1548,7 @@ public static partial class ConstructParts
         "format", "name", "description", "role", "tool", "attachSeconds", "mass", "health", "armour", "material", "finish", "friction", "collider",
         "onBreak", "color", "boxes", "sockets", "engine", "wheel", "suspension", "fuelTank", "fluidTank", "seat", "hinge", "joint", "logic",
         "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "creativeOnly", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
-        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
+        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "reactorPiece", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
     ];
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, a contoured shape with its settings (index 8 up to the last), and the glass flag (last).</summary>
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, and a contoured shape with its settings.</summary>
@@ -1710,6 +1714,17 @@ public static partial class ConstructParts
             Range(d.SightCone, 0.5f, 90f, file, "sight.cone");
         }
         ConstructWorks.Parse(d, root, file);
+        if (Opt(root, "reactorPiece") is { } rx)
+        {
+            Known(rx, ["kind", "rating", "bore"], $"{file}: \"reactorPiece\"");
+            var kind = Str(Need(rx, "kind", file), file, "reactorPiece.kind");
+            d.ReactorKind = Enum.TryParse<ReactorPiece>(kind, true, out var rk) && rk != ReactorPiece.None ? rk
+                : throw new ConstructPartException($"{file}: reactorPiece.kind \"{kind}\" is not a reactor piece");
+            d.ReactorRating = Opt(rx, "rating") is { } rr ? Num(rr, file, "reactorPiece.rating") : 0;
+            Range(d.ReactorRating, 0f, 100_000f, file, "reactorPiece.rating");
+            d.ReactorBore = Num(Need(rx, "bore", file), file, "reactorPiece.bore");
+            Range(d.ReactorBore, 0.2f, 20f, file, "reactorPiece.bore");
+        }
         if (Opt(root, "radiator") is { } rad)
         {
             Known(rad, ["area"], $"{file}: \"radiator\"");
@@ -2126,11 +2141,11 @@ public static partial class ConstructParts
                 if (MathF.Max(MathF.Abs(d.HitchAt.X), MathF.Max(MathF.Abs(d.HitchAt.Y), MathF.Abs(d.HitchAt.Z))) > MaxHitchReach)
                     throw new ConstructPartException($"{file}: \"hitch.at\" is more than {MaxHitchReach} m from the part's origin");
                 d.HitchChain = Opt(block.Value, "chain") is { } ch ? Num(ch, file, "hitch.chain") : 0f;
-                Range(d.HitchChain, 0, MaxHitchReach, file, "hitch.chain");
+                Range(d.HitchChain, 0, MaxRopeLength, file, "hitch.chain");
                 if (d.HitchChain > 0 && d.Hitch != HitchKind.Hook)
                     throw new ConstructPartException($"{file}: only a hook has a \"chain\"");
                 if (d.Hitch == HitchKind.Hook && d.HitchChain < 0.3f)
-                    throw new ConstructPartException($"{file}: a hook needs a \"chain\" of 0.3 to {MaxHitchReach} m");
+                    throw new ConstructPartException($"{file}: a hook needs a \"chain\" of 0.3 to {MaxRopeLength} m");
                 ParseWinch(d, Opt(block.Value, "winch"), file);
                 break;
             }

@@ -223,6 +223,27 @@ public static class ModuleSockets
         return new Vector3(c + MathF.Sqrt(MathF.Max(0, r * r - dz * dz)), CtlY, z);
     }
 
+    // The status lamp (socket look kit, brief S1): on the frame's face at the +x end, the -z side, by the side controls; the part kit
+    // draws its bezel and unlit lens (SocketLook.Lamp), ConstructRender.Sockets lights it by the socket's state. In the plate's own frame.
+    public const float LampFace = -0.383f; // the plate's drawn face (its "module" socket's height less the 3 mm it stands over it)
+    public const double LampIn = 0.06, LampFrom = 0.17, LampRound = 0.077; // a square plate's: in from the +x edge, along from the -z one; a round one's: in from the rim
+
+    /// <summary>Where a plate's lamp stands across its face (x, z in its own frame): a square plate's or a round one's (at -45 degrees, on its bolt circle).</summary>
+    public static (double X, double Z) LampAt(bool round, double w, double l)
+    {
+        if (!round)
+            return (w - 0.5 - LampIn, -0.5 + LampFrom);
+        double c = (w - 1) * 0.5, r = w * 0.5 - LampRound;
+        return (c + r * Math.Sqrt(0.5), c - r * Math.Sqrt(0.5));
+    }
+
+    /// <summary>A Module Socket's lamp in its own frame, on its face (<see cref="LampAt(bool, double, double)"/>).</summary>
+    public static Vector3 LampAt(ConstructPartDef d)
+    {
+        var (x, z) = LampAt(d.ModRound, d.ModRound ? d.ModW : d.ModWm, d.ModRound ? d.ModW : d.ModLm);
+        return new Vector3((float)x, LampFace, (float)z);
+    }
+
     /// <summary>Which of a plate's side controls a point on it (its own frame) is at: 1 eject, 2 the lock slider, 0 neither.</summary>
     public static byte ControlNear(ConstructPartDef d, Vector3 local)
     {

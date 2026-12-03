@@ -150,6 +150,7 @@ public sealed unsafe partial class PlanetRenderer
         in vec4 vColor;
         #ifdef DUG_FACES
         in float vLoose; // dug ground: 1 on a fill or an ore face, which takes no rock layers (PlanetRendererDug, PlanetEdits.LooseShade)
+        in float vSky;   // dug ground: the share of the sky that reaches it (PlanetEdits.SkyAt; mines are dark, brief K2)
         #endif
         uniform sampler2DArray uTex;
         #ifdef DUG_MASK
@@ -389,6 +390,9 @@ public sealed unsafe partial class PlanetRenderer
                 float show = smoothstep(0.35, 0.75, steep) * (1.0 - smoothstep(0.6, 1.6, fwidth(hb))) * ra * (1.0 - loose);
                 base *= 1.0 + 0.16 * lam * show;
             }
+            #ifdef DUG_FACES
+            gUnderSky = vSky; // (sky and sun fall to the floor where little sky reaches: Lighting.cs; the water's too)
+            #endif
             if (wet < 1.0)
             {
                 float ground = Tri(vTex * 0.5, w, uGroundLayer);
@@ -404,6 +408,9 @@ public sealed unsafe partial class PlanetRenderer
                 vec3 v = vWorld - uCam;
                 float dist = length(v);
                 vec3 wl = WaterAt(up, n, max(-vColor.a - 1.0, 0.0), dist, v / max(dist, 1e-4));
+                #ifdef DUG_FACES
+                wl *= mix(UNDER_FLOOR, 1.0, clamp(vSky, 0.0, 1.0)); // (a flooded mine: no sky in its reflection, no sun glint)
+                #endif
                 lit = wet < 1.0 ? mix(lit, wl, wet) : wl;
             }
             if (uFogRange.y > uFogRange.x)
