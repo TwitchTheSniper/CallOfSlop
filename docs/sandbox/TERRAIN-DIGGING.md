@@ -405,6 +405,12 @@ Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`,
   about 5 minutes; a 30 m crater's rim is still sliding after 15 minutes. `movesPerStep` speeds it up at the cost of the scoops'
   budget. `"on": false` turns it off.
 
+## Zombies at earthworks
+
+A ditch, a bank or a pit holds the zombies on a round world by how each type moves (walkers stop at a 2 m drop, wall
+climbers scale it, pouncers leap a narrow trench, a deep pit holds what falls in), and a fill that would bury one lifts
+or kills it: docs/sandbox/WILDS.md "Earthworks".
+
 ## Next slices
 
 1. Nav patches around craters, foliage removed over dug ground, rock that digs slower.
