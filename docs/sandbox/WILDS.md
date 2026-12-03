@@ -232,6 +232,57 @@ flooded pits as `WaterDepth` does (`PlanetEdits.DugWater`, PR #1099), and a wind
 drained is laid again at the same spot when the flood under it changes (`FloodHashWithin`; TERRAIN-DIGGING.md "Water in dug
 ground") (individual zombies read `WaterDepth` live and need nothing).
 
+## Earthworks (terrain brief J, 2026-12-03)
+
+Dug ground is ground to the zombies, and a ditch, a bank or a pit round a base holds them by how each type moves
+(`Source/Game/GameZombieEarthworks.cs`, `Source/Game/Horde/CurvedFlow.cs`, `Source/Game/Horde/DugNotes.cs`). Server
+only; nothing new on the wire, no protocol change.
+
+- **Notes of what was dug.** Every op that changes the ground (`Game.Dig` on the server, a `Msg.TerrainDig` op on a
+  client; a pit block isn't one) notes its middle and reach in `Game.DugNotes`, a ring of the last 1,024. What the zombies
+  laid over the ground asks it what changed near it since it last looked: the individuals' fields every few ticks
+  (`CurvedFlow.PatchDug`: each cell under a note probed again, 384 cells a tick for all fields, then solved again), the
+  crowd window each tick (`HordeCrowd.PatchWindow`: its height points, flow cells and their open neighbours, 1,500 cells a
+  tick). Only a field or a window left more than 1,024 notes behind is laid again whole (a slumping dirt wall makes a
+  note for each move, so re-laying on every note cost 17 ms ticks).
+- **Faces.** The joined skin draws a sheer dug side as a ramp under a metre across, and a field cell's middle can fall
+  half way down it: two half steps in a row would take a walker down (or up) a wall no single step allows. A cell on or
+  beside dug ground whose ground steps more than 2 m within it (four more probes, 0.68 m either side of its middle)
+  takes the top or the foot of the face, whichever its middle is nearer (`CurvedFlow.FaceSide`), so every way over the
+  face meets all of it in one step. Ground nobody dug is laid as before.
+- **Rules by type** (`Game.ZMoveOf`; each way has its own distances on the field, solved when a zombie of that way first
+  steers on it). A step past what a way can take costs 1,000 more (a barrier), so a zombie goes to the nearest edge on the
+  way to its prey and stands there (`FlowStep.Hold`), facing it.
+  - A **walker** (every type that neither climbs nor leaps, and a crawler) walks up a step no steeper than 47 degrees and
+    down one no deeper than 2 m. One that falls or is pushed into a pit stays there, pressed against the side nearest its
+    prey.
+  - A **wall climber** goes up or down a face as high as 14 m (`CurvedFlow.ClimbReach`), costed hand over hand; its field
+    tells it to climb (`Zombie.FieldClimbUntil`) and its own climb (ZombieTypes.cs) finds the top.
+  - A **pouncer** leaps a trench up to 3 cells (4.5 m) across to ground within 1 m as high on the far side, with ground at
+    least 1 m lower between (`CurvedFlow.LeapOk`, `Game.TryLeapGap`: its pounce's arc, landing on the far lip). A pit
+    deeper than its drop holds it as it holds a walker.
+  - A barrier nobody dug (a natural ledge or drop) is as before: the zombie walks straight at its prey and the stuck
+    watch side-steps it; it stands at an edge only where the cells are on or beside dug ground. A cell blocked by a trunk
+    or a rock stays blocked when the ground round it is dug, and a pouncer leaps only a dip, never a trunk.
+  - A zombie whose next step is a plain walk and whose way is about the straight line walks straight at its prey as
+    before, but never when the next step is an edge, a climb or a leap, nor when its way crosses an edge.
+- **Standing at an edge is cheap.** A zombie holding still at an edge skips the mover 7 ticks in 8 (`HoldMoveEvery`):
+  it only turns to face; the eighth tick it is stepped as usual, so ground dug from under it is felt. The mover on dug
+  ground costs about twice what it does on ground as built, and a horde waits at a ditch in hundreds.
+- **Fills bury.** A fill (or a grade, a clean) that would put ground on a live zombie (`ZBuryBefore`, by its body from feet
+  to head) lifts it onto the new ground when it is buried less than 1.2 m (`Game.BuryLift`), and kills it when deeper
+  (no kill, no points; on a flat map, where the ground's top over a tunnel can't tell a roof from a fill, deeper is left
+  alone).
+- **The crowd.** The crowd window reads the patched heights: a step too steep for the crowd is a wall between flow cells,
+  and the mass's step from cell to cell checks every flow cell between (`HordeCrowd.MassStepOpen`), so a ditch or a bank's
+  face narrower than a mass cell holds the mass too.
+- **Dirt slumps.** A ditch's sides in its top 3 m are dirt and slump to 40 degrees (TERRAIN-DIGGING.md "Slumping"); a
+  narrow dirt trench slumps into a wider, shallower one a walker walks down, and a deep one keeps its stone face below. A
+  walker can so end up down a slumped ditch's dirt slope and in it, still outside the ring.
+- **Not done.** On flat maps the zombies steer by the nav graph, which a dig doesn't change (`NavGraph.BuiltOnDugGround`
+  drops a graph laid on dug ground); a construct isn't a wall to the fields. A joined client has not been tried (nothing
+  of this is on the wire). The tick on Sean's PC with a horde at a ditch is not measured yet.
+
 ## Trying it
 
 `--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S] [--cap N]` (SelfTestWildsCheck.cs) stands an immune host at the pole (inside the
@@ -259,6 +310,21 @@ the host (it wades: 0.8 m deep), a pouncer at three spots round the world (the l
 climber at the foot of a 5 m rock face near 40, 60 with the host on top. On the cloud box (2026-12-02): stopped 33 m off
 the host, out of deep water in 17.5 s, across the river in 13 s, leaps 0.5-1 m high, up the face in one climb. `--probe
 LAT,LON` prints the water round a spot.
+
+`--zombie-planet-check --earthworks [--seconds S]` (SelfTestZombieEarthworks.cs) runs only the earthworks scenes, each
+its own game on the flattest ground near 30, 60, the ring ditches dug while the zombie already hunts: a walker and a wall
+climber at a ditch 3 m wide and 6 m deep (dirt slumping), a pouncer and a walker at one 3 m wide and 4 m deep (its sides
+held: slump off), a walker with a pit dug under it, and a shallow and a deep fill on two walkers. On the cloud box
+(2026-12-03, 25 s each): the walker stood at the ditch (it slid down the slumped dirt into it, never inside), the
+climber was inside in 7.5 s, the pouncer leapt over in 2.9 s, the second walker held 11.8 m out, the pit held its walker
+on the floor, the shallow fill lifted a walker 0.75 m and the deep one killed one.
+
+`--crowd-world-check --crowd 5000 --earthworks [--ditch R] [--mix] [--fill]` (SelfTestCrowdWorld.cs) digs a ring ditch
+about 6 m wide and 6 m deep R m (18) round the host after the crowd is in, and a bank inside it, then runs the crowd at it:
+nobody may be inside the ring at the end. On the cloud box (2026-12-03): plain, 0 inside, the tick 1.33 ms mean, 13.7 ms
+worst (the crowd's flow refresh, as main); with `--mix --fill` (300 individuals awake, 292 of them down in the ditch), 0
+inside, 930 stands at the edge, 25 leaps, 113,100 mover steps skipped standing, the tick 11.6 ms mean (main's same run
+without a ditch: 8.3-9.3 ms on this 2-core box).
 
 `--check-planetoid FILE --png OUT.png [--zoom LAT,LON,KM]` also writes `OUT-threat.png` (and a threat picture per zoom)
 for a map with wilds: grey quiet ground (blue grey water), yellow to red the count round a person standing there.

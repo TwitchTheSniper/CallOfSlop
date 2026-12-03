@@ -119,7 +119,7 @@ public sealed class CrowdView
         else
         {
             inst.AgentShade = 1f;
-            var ground = g.CrowdSeen.GroundForDrawing(out var waiting);
+            var ground = g.CrowdSeen.GroundForDrawing(out var waiting, g.DugNotes);
             if (waiting)
             {
                 // (a round world's window ground still being laid on this side: nothing drawn for a moment)
