@@ -303,8 +303,12 @@ public sealed partial class Construct
         ref var p = ref Parts[part];
         if (_collider != null && !_colliderStale)
         {
+            // (its leaves are looked for over its whole drawing's reach from its old place, not its solid boxes' bounds alone: a leg pod strut's
+            // detail cylinders are hulls of its collider past its one solid box, and not found, the whole collider was built again, 88 ms a
+            // step on a ship design as its gear moved: brief E, 2026-12-03)
+            var reach = new Vector3(MathF.Max(p.D.BoundsMin.Length(), p.D.BoundsMax.Length()));
             if (p.Seg != 0 || FuseRough(part) || MergeOf[part] != 0 || p.D.IsEnvelope || Rides(part) // (a door on a freeform weld: its leaves are turned into the body's frame, built again)
-                || !_collider.MovePart(part, ColliderLeaves(part), oldMin, oldMax, oldPos, p.Pos, r))
+                || !_collider.MovePart(part, ColliderLeaves(part), Vector3.Min(oldMin, oldPos - reach), Vector3.Max(oldMax, oldPos + reach), oldPos, p.Pos, r))
                 ColliderChanged();
         }
         if (_treeParts >= 0 && !TreeMove(part, oldMin, oldMax, mn, mx))

@@ -7,7 +7,7 @@ namespace CallOfSlop;
 /// "Boring machines"): a boring machine on a real host's Sandbox world (the Proving Ground by default), headless and free in the physics:
 /// a Shield, a Face Wheel (pressed to <c>--size</c> across, 300 cm by default) and a Segment Erector, with <c>--segments</c> Lining Segments
 /// (40) brought up behind it a ring's worth at a time, set in a short held chamber bored level under the spawn, its crown <c>--cover</c> metres under
-/// the ground (3: in the top 6 m, where only lining holds the roof). Powered, it runs for <c>--seconds</c> (60). Prints the steps it
+/// the ground (3: in the top 6 m, where only lining holds the roof). Powered, it runs for <c>--seconds</c> (150). Prints the steps it
 /// bored, how far it went, the rings it laid, the segments left, the spoil, the step's time and allocation. Exit code: the failures.
 /// Nothing is saved.
 /// </summary>
@@ -21,7 +21,7 @@ public static class BoringCheck
         var size = (int)Num("--size", 300);
         var cover = Num("--cover", 3);
         var segments = (int)Num("--segments", 40);
-        var seconds = Num("--seconds", 60);
+        var seconds = Num("--seconds", 150); // (a step in the Proving Ground's stony ground takes about 30 s: 60 s held barely two)
         var fails = 0;
         void Say(bool ok, string what)
         {

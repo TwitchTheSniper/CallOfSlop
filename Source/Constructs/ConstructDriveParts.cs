@@ -461,7 +461,7 @@ public static partial class ConstructParts
     /// <summary>A thruster's block (role <c>thruster</c>; ConstructThrust.cs).</summary>
     private static void ParseThruster(ConstructPartDef d, JsonElement b, string file, string bw)
     {
-        Known(b, ["force", "fuel", "burnRate", "power", "spool", "exhaust", "at", "kind", "afterburner", "gimbal", "gimbalRate", "oxidiser", "burnTime", "range"], bw);
+        Known(b, ["force", "fuel", "burnRate", "power", "spool", "exhaust", "at", "kind", "afterburner", "gimbal", "gimbalRate", "oxidiser", "burnTime", "range", "rcs"], bw);
         d.ThrustKind = Opt(b, "kind") is { } tk ? EnumOf<ThrustKind>(Str(tk, file, "thruster.kind"), file, "thruster.kind") : ThrustKind.Plain;
         d.ThrustForce = Num(Need(b, "force", bw), file, "thruster.force");
         Range(d.ThrustForce, 1, 2_000_000_000, file, "thruster.force");
@@ -483,6 +483,8 @@ public static partial class ConstructParts
         Range(d.ThrustSpool, 0, 30, file, "thruster.spool");
         d.ThrustDir = DirOf(Str(Need(b, "exhaust", bw), file, "thruster.exhaust"), file, "thruster.exhaust");
         d.ThrustAt = Opt(b, "at") is { } at ? Vec(at, file, "thruster.at") : Vector3.Zero;
+        // An attitude jet (the RCS Thrusters): the flight computer turns on these first and paces its turns by their spool (ConstructFlight).
+        d.ThrustRcs = Opt(b, "rcs") is { ValueKind: JsonValueKind.True };
         d.DataIn = ["throttle", "height", ConstructModules.Bus];
         ConstructBoost.Parse(d, b, file);
     }

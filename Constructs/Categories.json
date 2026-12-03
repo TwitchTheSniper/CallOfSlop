@@ -133,6 +133,7 @@
     { "section": "Trenchers", "to": ["Production", "Scoops"] },
     { "section": "Bucket wheels", "to": ["Production", "Scoops"] },
     { "section": "Boring machines", "to": ["Production", "Scoops"] },
+    { "section": "Road headers", "to": ["Production", "Scoops"] },
     { "section": "Stockpiles", "to": ["Storage and Logistics", "Conveyors"] },
     { "section": "Presses", "to": ["Production", "Presses"] },
     { "section": "Remote", "to": ["Seats and Logic", "Remote and cameras"] },
