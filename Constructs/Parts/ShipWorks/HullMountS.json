@@ -6,6 +6,20 @@
   "section": "Ship fittings",
   "role": "frame",
   "tool": "welder",
+  "blank": {
+    "at": [
+      0.0,
+      0.0,
+      0.008
+    ],
+    "dir": "+z",
+    "r": 0.54,
+    "depth": 0.008,
+    "bolts": 12,
+    "boltR": 0.0165,
+    "socket": "out",
+    "color": "#2c3136"
+  },
   "worksPiece": {
     "kind": "mount"
   },

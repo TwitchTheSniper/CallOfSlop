@@ -195,6 +195,7 @@ public static partial class DesignScene
         var holes = new List<(Place W, double Hx, double Hz, bool Round, List<(double U, double V)>? Poly)>(); // (Poly: a shaped window's outline, in X and Z)
         var holeCut = new List<(double Gap, double Band, bool CladOnly)>();
         var holeBand = new Dictionary<int, (double Lo, double Hi)?>(); // (a merged window's slice along its cut, when it curves past the plain cut's reach)
+        var trims = new List<int>(); // (the holes a round mount's cladding clearance makes: a trim ring goes over the plates' cut edge, PieceWeapons.TrimRing)
         foreach (var p in Holes ? d.Pieces : [])
         {
             if (p.Hull != h.Id || PieceKinds.Find(p.Kind) is not { } pk || PieceDocking.FootprintOf(p, pk) is not { } op)
@@ -248,7 +249,13 @@ public static partial class DesignScene
                 AddCut(cw, chx, chz, false, cut, cpoly);
             }
             else
+            {
+                var was = holes.Count;
                 AddCut(w, op.Hx * hs, op.Hz * hs, op.Round, cut);
+                if (fo && op.Round && PieceWeapons.MountOf(p.Kind) is not null)
+                    for (var t = was; t < holes.Count; t++)
+                        trims.Add(t);
+            }
         }
         // The mouths of the connections that reach this body: its skin opens into them (Karl, 2026-11-24: one mesh, seen through).
         var mouths = d.Joins.SelectMany(j => j.Mouths(d)).Where(m => m.Hull == h.Id).ToList();
@@ -258,7 +265,7 @@ public static partial class DesignScene
         for (var i = 0; i < holes.Count; i++)
         {
             var (w, hx, hz, round, poly) = holes[i];
-            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx) : Rect(hx, hz)), band: holeBand.GetValueOrDefault(i)) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly });
+            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx, trims.Contains(i) ? RoundFoot(hx) : 16) : Rect(hx, hz)), band: holeBand.GetValueOrDefault(i)) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly });
         }
         var mouthCuts = new List<Cutout>();
         foreach (var m in mouths)
@@ -442,6 +449,10 @@ public static partial class DesignScene
                         return true;
                 return InHole(pt.Item1, pt.Item2, pt.Item3) || CutBody(pt.Item1, pt.Item2, pt.Item3) || feet.Any(f => f.Holds(pt.Item1, pt.Item2, pt.Item3));
             });
+        // A trim ring of the flange metal over the plates' cut edge round each round mount (socket visuals brief S2), on the skin's curve.
+        if (hc.Clad != "Off")
+            foreach (var t in trims)
+                PieceWeapons.TrimRing(skinClad, h, cutouts[t].Point, holes[t].Hx + cutouts[t].Margin, HullBody.CladRise(hc.Clad) * hc.CladDepth);
         // The caps: other bodies drop whole fan triangles; the sockets' openings and the connections' mouths are cut along their outlines,
         // as on the skin (the user, 2026-11-25: connections on the fore and aft ends). Karl, 2026-11-30: a boarding ladder on the Courier
         // skiff's stern dropped only the fan triangles whose middles fell in its opening, so one stood across the doorway as a dark wedge
@@ -530,6 +541,10 @@ public static partial class DesignScene
         public double Deep = double.MaxValue;
 
         private bool Past(double n) => n * In > Deep;
+
+        /// <summary>A point in the opening's frame (u along its X, v along its Z, n out along its Y), in the world.</summary>
+        public (double, double, double) Point(double u, double v, double n) =>
+            (o[0] + x[0] * u + z[0] * v + y[0] * n, o[1] + x[1] * u + z[1] * v + y[1] * n, o[2] + x[2] * u + z[2] * v + y[2] * n);
 
         /// <summary>The clearance for plates rising up to <paramref name="rise"/> metres: the frame, half the plate rise, and 3 cm.</summary>
         public void Resolve(double rise) => Margin = GapSet >= 0 ? GapSet : Band + 0.5 * rise + 0.03;
@@ -709,13 +724,20 @@ public static partial class DesignScene
 
     private static List<(double U, double V)> Rect(double hu, double hv) => [(-hu, -hv), (hu, -hv), (hu, hv), (-hu, hv)];
 
-    private static List<(double U, double V)> Ellipse(double hu, double hv)
+    private static List<(double U, double V)> Ellipse(double hu, double hv, int n = 16)
     {
-        var l = new List<(double, double)>();
-        for (var i = 0; i < 16; i++)
-            l.Add((hu * Math.Cos(i * Math.PI / 8), hv * Math.Sin(i * Math.PI / 8)));
+        var l = new List<(double, double)>(n);
+        for (var i = 0; i < n; i++)
+        {
+            var t = n == 16 ? i * Math.PI / 8 : i * 2 * Math.PI / n; // (16 as it always was, to the bit)
+            l.Add((hu * Math.Cos(t), hv * Math.Sin(t)));
+        }
         return l;
     }
+
+    /// <summary>The sides of a round mount's cladding clearance (socket visuals brief S2): about 15 cm a side, so a 3 m socket's cut keeps
+    /// within 6 mm of its circle (16 sides left 2 cm and showed as a polygon round the flange), 16 to 64.</summary>
+    private static int RoundFoot(double r) => Math.Clamp((int)Math.Ceiling(2 * Math.PI * r / 0.15), 16, 64);
 
     /// <summary>One copy's box (a mirrored pair's whole box spans the gap between its copies).</summary>
     private static (double, double, double, double, double, double) CopyBox(HullBody o, int c)
@@ -1819,8 +1841,8 @@ public static partial class DesignScene
         return k.ToString();
     }
 
-    /// <summary>A piece's mesh in the ship's frame (what the scene sends for it); <paramref name="copies"/> false leaves out its mirrored and paired copies (DesignParts' colliders mirror one piece's hull themselves); <paramref name="shut"/> draws every door leaf shut (the game's doors start so).</summary>
-    public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false)
+    /// <summary>A piece's mesh in the ship's frame (what the scene sends for it); <paramref name="copies"/> false leaves out its mirrored and paired copies (DesignParts' colliders mirror one piece's hull themselves); <paramref name="shut"/> draws every door leaf shut (the game's doors start so); <paramref name="blanks"/> false leaves out an empty module socket's blanking cover (the game draws it while the socket is empty: ConstructRender.DrawSocketBlanks).</summary>
+    public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false, bool blanks = true)
     {
         var h = d.Hull(p.Hull)!;
         var kind = PieceKinds.Find(p.Kind)!;
@@ -1857,7 +1879,7 @@ public static partial class DesignScene
             PieceKinds.CargoHatch(m, cw, ckx * p.Hole, ckz * p.Hole); // (per unit of the mesh's X and Z, which the frame scales across by Hole) // (its well runs in to its room's wall and no further, on a slant where the wall meets it so: DesignWindows.cs)
         }
         else if (PieceWeapons.MountOf(p.Kind) is { } mk)
-            PieceWeapons.Draw(m, mk); // a weapon mount or module socket: the game's part (brief F, 2026-12-02)
+            PieceWeapons.Draw(m, mk, p, blanks); // a weapon mount or module socket: the game's part (brief F, 2026-12-02)
         else if (kind.Socket == "shaft")
             PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
         else if (!DesignRealParts.Draw(p, w, m) && !DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))

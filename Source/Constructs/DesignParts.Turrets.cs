@@ -21,6 +21,7 @@ namespace CallOfSlop;
 public static partial class DesignParts
 {
     private const string ModSockFn = "modsock";
+    private const float DesignBlankProud = 0.008f; // (PieceWeapons.ModuleFaceProud: the plate's face over the skin, as the designer draws it)
 
     /// <summary>A module socket piece's element: the game's socket part, turned to the skin, its plate's solid frame, and the module it takes.</summary>
     private static void ModuleSocket(in PieceAt a, PieceWeapons.Mount k)
@@ -240,6 +241,9 @@ public static partial class DesignParts
             return;
         def.Sockets = [def.Sockets[0], t.Sockets[t.ModSocket] with { At = o + t.Sockets[t.ModSocket].At }]; // (the welds' one, then the plate's face)
         def.ModSocket = 1;
+        // Its blanking cover, moved as the face is and drawn in play while the socket is empty (ConstructRender.DrawSocketBlanks). The skin
+        // isn't cut under a design's socket, so the lid stands as far over it as the designer draws the plate's face (PieceWeapons.ModuleFaceProud).
+        def.Blank = t.Blank is { } b ? b with { At = o + b.At + ConstructParts.DirVector(b.Dir) * DesignBlankProud } : null;
         def.NamedPorts = [.. t.NamedPorts.Select(n => new NamedPort
         {
             Name = n.Name, Type = n.Type, In = n.In, Out = n.Out, Socket = -1, At = o + n.At, Face = n.Face, Fluid = n.Fluid, NoEffect = n.NoEffect,

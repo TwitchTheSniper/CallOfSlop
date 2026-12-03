@@ -124,6 +124,7 @@ public static class DesignEngines
         public double Serves; // what a works piece serves (N)
         public string[] Needs = []; // a head's works needs
         public double MountDepth; // a mount's: how far its "in" socket is behind its "out" (the train starts there)
+        public Blank? Cover; // a socket's blanking cover, its "blank" (SocketBlank): drawn on an empty one
         public readonly List<Box> Boxes = [];
         public double[] Min = [0, 0, 0], Max = [0, 0, 0];
         public readonly Dictionary<string, double[]> Sockets = new(StringComparer.Ordinal); // (each socket's point, part frame)
@@ -132,6 +133,9 @@ public static class DesignEngines
     /// <summary>A part box in the part's frame: corners, colour, and a cylinder's or tube's sides (0: a box), its inner share and its front taper;
     /// the axis a round box runs along (0 x, 1 y, 2 z: its file's "front", z when it has none) and whether its front is at that axis's high end;
     /// Middle: a module plate's middle, left out when it is drawn open (ModuleSockets.FrameLook).</summary>
+    /// <summary>A part file's "blank" (SocketBlank): its lid's top middle, its direction (0 +x .. 5 -z), round radius or sides, depth, bolts, colour.</summary>
+    public sealed record Blank(double[] At, int Dir, double R, double W, double L, double Depth, int Bolts, double BoltR, string Colour);
+
     public readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string Colour, int Sides, double Inner, double TaperX, double TaperY, bool Open, int Axis = 2, bool FrontHigh = false, bool Middle = false);
 
     private static readonly Dictionary<string, Part> Parts = new(StringComparer.Ordinal);
@@ -201,6 +205,12 @@ public static class DesignEngines
                 p.Serves = ShipDesign.F(wp["serves"], 0);
                 p.Bore = ShipDesign.F(wp["bore"], 0);
                 p.BoreBack = ShipDesign.F(wp["boreBack"], p.Bore);
+            }
+            if (o["blank"] is JsonObject bk && bk["at"] is JsonArray { Count: 3 } bat)
+            {
+                var dir = Array.IndexOf(["+x", "-x", "+y", "-y", "+z", "-z"], (string?)bk["dir"] ?? "+y");
+                p.Cover = new Blank([ShipDesign.F(bat[0], 0), ShipDesign.F(bat[1], 0), ShipDesign.F(bat[2], 0)], Math.Max(0, dir), ShipDesign.F(bk["r"], 0), ShipDesign.F(bk["w"], 0),
+                    ShipDesign.F(bk["l"], 0), ShipDesign.F(bk["depth"], 0.01), (int)ShipDesign.F(bk["bolts"], 0), ShipDesign.F(bk["boltR"], 0), Colour((string?)bk["color"]));
             }
             if (o["sockets"] is JsonArray socks)
                 foreach (var s in socks.OfType<JsonObject>())
@@ -384,6 +394,35 @@ public static class DesignEngines
                 break;
             DrawBox(m, b);
         }
+        return true;
+    }
+
+    /// <summary>
+    /// Draws a part's blanking cover (its file's "blank": <see cref="SocketBlank"/>) in the mesh's current frame (the part's own): the lid
+    /// as a disc or a slab, and its bolt heads round its edge, 8-sided. False when the part has none. The game draws the same cover on an
+    /// empty socket (ConstructRender.Sockets).
+    /// </summary>
+    public static bool DrawBlank(DesignMesh m, Part part)
+    {
+        if (part.Cover is not { } b)
+            return false;
+        var (iu, iv, inn, sg) = SocketBlank.Axes(b.Dir);
+        double[] ax = [0, 0, 0], ay = [0, 0, 0];
+        ax[iu] = 1;
+        ay[inn] = sg;
+        double[] az = [ax[1] * ay[2] - ax[2] * ay[1], ax[2] * ay[0] - ax[0] * ay[2], ax[0] * ay[1] - ax[1] * ay[0]]; // (right-handed: v's sign doesn't change a lid laid out evenly round its middle)
+        m.Within(b.At[0], b.At[1], b.At[2], ax, ay, az, () =>
+        {
+            if (b.R > 0)
+                m.Frustum(-b.Depth, b.R, 0, b.R, SocketBlank.Segments, b.Colour);
+            else
+                m.Box(-b.W * 0.5, -b.Depth, -b.L * 0.5, b.W * 0.5, 0, b.L * 0.5, b.Colour);
+            for (var i = 0; i < b.Bolts; i++)
+            {
+                var (u, v) = SocketBlank.Bolt(i, b.Bolts, b.R, b.W, b.L, b.BoltR);
+                m.Frustum(-SocketBlank.BoltSink, b.BoltR, SocketBlank.BoltRise, b.BoltR, 8, PieceKinds.Pale, cap0: false, cx: u, cz: v);
+            }
+        });
         return true;
     }
 
