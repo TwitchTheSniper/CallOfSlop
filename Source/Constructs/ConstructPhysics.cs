@@ -172,6 +172,7 @@ public static partial class ConstructPhysics
             floraPlanet.Flora!.Clear = world.FloraClear; // (and none for people, shots and zombies either)
         }
         FloraClear = world.FloraClear;
+        _fellWorld = Pass != 3 && world.FellsLive ? world : null; // (trees a heavy body drives into fall: ConstructFelling.cs)
         Lap(0, ref t0);
         var n = bodies.Count;
         for (var i = 0; i < n; i++)

@@ -171,6 +171,15 @@ vehicle or a walker in a forest costs a few lookups a tick; a group more than ab
 simulation asks the dug ground itself; the drawing's workers don't read it (it changes on the main thread), and a cell's
 plants on dug ground are folded away as it uploads.
 
+**Heavy bodies fell trees** (Sean, 2026-12-03). A free body of at least 20 t (`ConstructPhysics.FellMass`) whose point
+meets a trunk moving towards its axis at 0.25 m/s or more (`FellSpeed`) fells it: that tick's contacts with the trunk are
+dropped, and after the physics the server digs a 0.7 m crater at the trunk's foot (`ConstructWorld.StepFells`,
+`ConstructFelling.cs`), the stump torn out. Nothing grows on dug ground, so the tree is gone for every query and the
+drawing, saved with the world's ground and sent to clients as any dig is (no message of its own). A lighter vehicle, and a
+heavy one resting against a trunk, still stops at it. Where the ground takes no dig (a world with digging off) nothing is
+felled; a foot whose dig changed nothing is remembered and stays solid (a `[fell] REFUSED` line). A felled tree gives no
+timber yet, and simply vanishes (no fall).
+
 ## Dug ground
 
 Dug, filled and smoothed ground on a world with biomes takes the biomes' colours (Sean, 2026-11-23): the undug tops of a
