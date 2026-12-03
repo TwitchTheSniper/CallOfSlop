@@ -1276,7 +1276,7 @@ public static partial class ConstructPhysics
     /// Is the engine running for its drive line: a driver, a wire, a steering or rotor signal? <see cref="DriveOn"/> without a generator set's own run
     /// (ConstructGenset.cs): an engine a set starts turns its Generator Heads, never the wheels, propellers, shaft rails or drills on the same line.
     /// </summary>
-    public static bool DriveAsked(Construct c) => (c.Driven || c.EngineWired || c.SteerRuns || c.RotorRuns) && c.EngineRunning && c.StallTicks == 0;
+    public static bool DriveAsked(Construct c) => c.ShaftReactor >= 0 ? c.ReactorShaftLive && c.StallTicks == 0 : (c.Driven || c.EngineWired || c.SteerRuns || c.RotorRuns) && c.EngineRunning && c.StallTicks == 0;
 
     /// <summary>Does the running engine turn its power take-offs: not when only a generator set runs it (server; a client reads the pose's set state).</summary>
     public static bool PtoLive(Construct c) => c.EngineRunning && (!c.GenRuns || c.Driven || c.EngineWired || c.SteerRuns || c.RotorRuns)

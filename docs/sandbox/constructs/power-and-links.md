@@ -206,11 +206,11 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
 - **Network (protocol 563)**: stacks are rebuilt from the parts on each peer; a body with a stack carries the plants' share in its pose
   (as plants do), so a joined client's look line reads it. Nothing is saved: the level comes back from the circuit after a load. No hum
   yet (the machine and engine sounds walk plant parts only).
-- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds twenty cases headless (turbine with radiators, the same with none,
+- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds twenty-two cases headless (turbine with radiators, the same with none,
   a converter, no exchanger, an open core end, no injector; then a twin loop, a cluster, a tower, a pod with wing radiators, and
   radiators past the pump's reach without and with a Coolant Pump; the run add-ons: a Confinement Sleeve, a Governor at Economy and at
-  Power, a Surge Ring held on, a Heat Sink, a Core Fuel Buffer with its fuel cut, a Capacitor Tap filling an emptied bank; and a Hot
-  Tap piped to an XS drive on a Hull Mount), fuels and runs each against its rating, and checks the fuel
+  Power, a Surge Ring held on, a Heat Sink, a Core Fuel Buffer with its fuel cut, a Capacitor Tap filling an emptied bank, a Shaft
+  Take-off turning a Hydraulic Pump at half its rating then twice it, a Baffle; and a Hot Tap piped to an XS drive on a Hull Mount), fuels and runs each against its rating, and checks the fuel
   burnt and a joined client's copy. `--reactor-check --damage [--size S|M|L]` hurts, mends and destroys a stack's core with and without a Scram
   Valve and a Control Collar (ten cases: scram and relight, cold start, forced to critical and burst, the valve tripping, the Force
   taken off, destroyed while lit, destroyed while scrammed; a cold start waiting for charge, a Start Cell lighting it, Core Armour) and reads a joined client's copy of a critical stack.
@@ -265,9 +265,22 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
     bad stacks and layouts; `--write DIR` also writes each ready design's blueprint there, to spawn one in a window run.
 - **On a Ship Designer ship**: the Ship reactor piece takes any of these designs, ready or kept, and is built as its stacks on the
   room's floor (SHIP-DESIGNER.md "Ship reactor").
-- Still to come (brief D's later parts): the Shaft Take-off (a stack's shaft to drills or a Generator Head) and the Baffle. The
-  engine train's Fuel Filter, Fuel Selector and Bore Adapter have no reactor version: stacks have no breakdowns to filter, take fuel
-  from every tank the pipe reaches, and are one bore throughout.
+- **Shaft Take-off** (2026-12-03; S, M, L, rating half a core of its bore: S 0.75 MW, L 10.4 MW): welded into a stack with a Turbine
+  Section, its Drive out (a port socket on its side gearbox) takes a shaft link to drills, hydraulic pumps and shaft rails. On a body
+  with **no engine** the drive line starts from the first working take-off with something on it (`Construct.ShaftReactor`,
+  `ConstructDrillDrive.BuildReactorShaft`, the engine's own walk), and the plant turns it at 3000 rpm (`TakeOffRpm`, governed; a drill
+  rated slower takes a reduction gearbox on the line) while it is lit: `ConstructPhysics.DriveAsked` reads `ReactorShaftLive`. The
+  shaft's load (drills, pumps, rails, rotors and legs at the shaft, N m, times its speed) is asked of the plant with the circuit's
+  need, up to the take-off's rating; the shaft takes first and the Alternator gives the rest, and a load past the rating (or past what
+  the plant gives) is carried at its share (`ShaftShare`, at least `MinCarry`), as an engine lugs. Fuel and heat go with the whole
+  output. A Direct Converter turns no shaft. A body with an engine keeps the engine's line; a Generator Head on a take-off does
+  nothing (the plant has an Alternator). Server state: the drill's and pump's stores carry what clients show.
+- **Baffle** (2026-12-03; S, M, L, a long lagged piece): quiet running. Its plant runs at 70% (`BaffleOutput`, on its rating), and
+  while every plant aboard that can light has one, other craft's radar sees the ship only at half its range (`Construct.Mark`,
+  `BaffleMark`, read by `ConstructRadar.IsContact`: contacts, locks and a missile's radar target). The mark is the rebuild's, from the
+  parts, so a joined client's scope agrees. Radar is the only sensor that reads it.
+- The engine train's Fuel Filter, Fuel Selector and Bore Adapter have no reactor version: stacks have no breakdowns to filter, take
+  fuel from every tank the pipe reaches, and are one bore throughout.
 
 ### Joint reactions
 

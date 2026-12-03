@@ -73,7 +73,7 @@ public sealed class ReactorDesign : IPreviewDesign
 
     /// <summary>The kit's pieces, its add-ons (Scram Valve, Control Collar), its layout add-ons (Coolant Pump), its drive add-on (Hot Tap) and its run add-ons (Governor on), as one table.</summary>
     private static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] Kit =
-        [.. ReactorKitParts.Pieces, .. ReactorKitParts.AddOns, .. ReactorKitParts.LayoutAddOns, .. ReactorKitParts.DriveAddOns, .. ReactorKitParts.RunAddOns];
+        [.. ReactorKitParts.Pieces, .. ReactorKitParts.AddOns, .. ReactorKitParts.LayoutAddOns, .. ReactorKitParts.DriveAddOns, .. ReactorKitParts.RunAddOns, .. ReactorKitParts.ShaftAddOns];
 
     /// <summary>The kinds in the order the designer lists them (the kit's order, the add-ons last).</summary>
     public static readonly ReactorPiece[] Kinds = [.. Kit.Select(p => Enum.Parse<ReactorPiece>(p.Kind))];
@@ -900,6 +900,11 @@ public static class ReactorDesignCheck
             r.Notes.Add($"Wire a button or a lever into the Surge Ring: on, it gives {s.Rated * (1 + ConstructReactor.SurgeBoost):0.##} MW for {ConstructReactor.SurgeSeconds:0} s.");
         if (Has(ReactorPiece.CapTap))
             r.Notes.Add($"Its Capacitor Taps fill the ship's Capacitor Banks with up to {s.CapTap:0.##} MW of what the circuit doesn't take.");
+        if (Has(ReactorPiece.TakeOff))
+            r.Notes.Add(s.TakeOff >= 0 ? $"Run a shaft link from the Shaft Take-off's Drive out to drills, hydraulic pumps or shaft rails (on a ship with no engine): it gives them up to {s.ShaftCap:0.##} MW at {ConstructReactor.TakeOffRpm:0} rpm, out of what the Alternator gets."
+                : "A Shaft Take-off turns a Turbine Section's shaft: add a Turbine Section on an Alternator to its stack.");
+        if (Has(ReactorPiece.Baffle))
+            r.Notes.Add($"Its Baffles hold the plant to {ConstructReactor.BaffleOutput * 100:0}% (counted above). While every reactor plant aboard has one, other craft's radar sees the ship only at {ConstructReactor.BaffleMark * 100:0}% of its range.");
         if (!Has(ReactorPiece.ScramValve) && !Has(ReactorPiece.StartCell))
             r.Notes.Add($"With no Scram Valve a scram is a cold start: it takes {ConstructReactor.ColdStartKjPerMw * s.Make:0} kJ of the ship's charge (at most half its batteries), or a Start Cell's; with neither it lights {ConstructReactor.FlatStart:0} s later.");
         if (d.Stacks.Any(st => st.Pieces.Contains(ReactorPiece.Pump)) && r.Wings >= r.Radiators && r.Radiators > 0)

@@ -22,7 +22,7 @@ public static class ReactorCheck
 
     /// <summary>A case: its stacks, its steam pipes (stack, piece) to (stack, piece), its radiators and what the rule says.</summary>
     private sealed record Case(string Name, Stack[] Stacks, Rads Radiators, Func<CStack, Construct, float[], string?> Expect, (int S, int P, int T, int Q)[]? Steam = null, bool Drive = false,
-        Action<Construct, int>? Tick = null, float Fuel = 1, float Draw = 1, string? Extra = null);
+        Action<Construct, int>? Tick = null, float Fuel = 1, float Draw = 1, string? Extra = null, string ExtraBy = "deck", bool ShaftToExtra = false, int ExtraOn = 1, string ExtraSocket = "t55");
 
     /// <summary>The run add-ons' cases' notes (a tick hook's findings, read by its Expect).</summary>
     private static float _capFull;
@@ -103,6 +103,16 @@ public static class ReactorCheck
             new("capacitor tap", [new(["End Dome", "Core Segment", "Reactor Injector", "Capacitor Tap", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
                 (st, c, outs) => _capFull <= 0 || _capFull > 0.85f * c.CapCapacity / 400 ? $"its bank filled at {_capFull:0.#} s (its own refill alone takes {c.CapCapacity / 400:0.#} s)" : null,
                 Tick: (c, t) => { if (t == 0) (c.Cap, _capFull) = (0, 0); else if (_capFull <= 0 && c.CapCapacity > 0 && c.Cap >= 0.95f * c.CapCapacity) { _capFull = t / (float)World.TickRate; Console.WriteLine($"  its bank full at {_capFull:0.0} s"); } }, Fuel: 0, Draw: 0.5f, Extra: "Capacitor Bank S"),
+            // A Shaft Take-off: a shaft link to a Hydraulic Pump, and a stand-in shaft load of half the take-off's rating, then twice it at 20 s.
+            // The pump turns at the take-off's speed; the Alternator gives what the shaft leaves; past the rating the shaft lugs at half.
+            new("shaft take-off", [new(["End Dome", "Core Segment", "Reactor Injector", "Shaft Take-off", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => ShaftTakeOff(st, c, outs),
+                Tick: (c, t) => c.ShaftLoad = (t < 20 * World.TickRate ? 0.5f : 2f) * c.Stacks[0].ShaftCap * 1e6f / (ConstructReactor.TakeOffRpm * MathF.PI / 30f),
+                Fuel: 0, Extra: "Hydraulic Pump", ExtraBy: "bottom", ShaftToExtra: true, ExtraOn: 0, ExtraSocket: "t64"),
+            // A Baffle: the plant at 70%, and the ship shows on radar at half its range.
+            new("baffle", [new(["End Dome", "Core Segment", "Reactor Injector", "Baffle", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => MathF.Abs(st.Rated - ConstructReactor.BaffleOutput * core) > 0.01f * core ? $"rated {st.Rated:0.###} MW, not {ConstructReactor.BaffleOutput * core:0.###}"
+                    : c.Mark != ConstructReactor.BaffleMark ? $"its radar mark {c.Mark:0.##}" : Full(st, ConstructReactor.BaffleOutput * core, outs)),
             // F, hot tap: half the core's heat piped to a drive's chamber (an XS train stood on the slab), the rest turned.
             new("hot tap", [new(["End Dome", "Core Segment", "Reactor Injector", "Hot Tap", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
                 (st, c, outs) => HotTap(st, c, outs, core), Drive: true),
@@ -431,6 +441,28 @@ public static class ReactorCheck
     }
 
     /// <summary>The hot tap case: the stack gives what the tap leaves, the drive knows its tap, and burns less only above half load.</summary>
+    /// <summary>The Shaft Take-off case: the pump turned by the shaft, the Alternator's share before 20 s and after, the shaft lugged past its rating.</summary>
+    private static string? ShaftTakeOff(CStack st, Construct c, float[] outs)
+    {
+        var pump = -1;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].D.Hyd == HydKind.Pump)
+                pump = i;
+        var state = pump >= 0 ? ConstructLinear.ShaftOf(c, pump, out var rpm, out _) : ShaftState.None;
+        Console.WriteLine($"  shaft: take-off part {c.ShaftReactor}, {st.ShaftCap:0.###} MW at most; the pump {state} at {(pump >= 0 ? c.Rpm : 0):0} rpm; share {c.ShaftShare:0.00}; gives {outs[18] / 1000:0.###} MW at 19 s, {outs[^1] / 1000:0.###} MW at the end");
+        if (c.ShaftReactor < 0 || st.TakeOff < 0)
+            return "no drive line from the Shaft Take-off";
+        if (state != ShaftState.Turning)
+            return $"the pump's shaft: {state}";
+        var half = st.Rated - 0.5f * st.ShaftCap;
+        if (MathF.Abs(outs[18] / 1000 - half) > 0.05f * st.Rated)
+            return $"gives {outs[18] / 1000:0.###} MW with half the shaft's rating taken, not {half:0.###}";
+        var full = st.Rated - st.ShaftCap;
+        if (MathF.Abs(outs[^1] / 1000 - full) > 0.05f * st.Rated)
+            return $"gives {outs[^1] / 1000:0.###} MW with the shaft at its rating, not {full:0.###}";
+        return MathF.Abs(c.ShaftShare - 0.5f) > 0.05f ? $"a shaft load of twice its rating carried at {c.ShaftShare:0.00}, not 0.5" : null;
+    }
+
     private static string? HotTap(CStack st, Construct c, float[] outs, float core)
     {
         var rating = 0f;
@@ -527,8 +559,9 @@ public static class ReactorCheck
         steps.Add("{\"part\": \"Fuel Tank\", \"on\": 1, \"socket\": \"t35\", \"by\": \"-y\"}");
         var tank = steps.Count - 1;
         steps.Add("{\"part\": \"Ship Battery S\", \"on\": 1, \"socket\": \"t61\", \"by\": \"bottom\"}"); // (a circuit: a body with no battery is never on)
+        var extra = k.Extra != null ? steps.Count : -1;
         if (k.Extra != null)
-            steps.Add($"{{\"part\": \"{k.Extra}\", \"on\": 1, \"socket\": \"t55\", \"by\": \"deck\"}}");
+            steps.Add($"{{\"part\": \"{k.Extra}\", \"on\": {k.ExtraOn}, \"socket\": \"{k.ExtraSocket}\", \"by\": \"{k.ExtraBy}\"}}");
         if (k.Radiators == Rads.Wings)
             for (var i = 0; i < Math.Min(2, radiators); i++)
                 steps.Add($"{{\"part\": \"Hull Radiator\", \"on\": {exchanger}, \"socket\": \"{(i == 0 ? "right" : "left")}\", \"by\": \"bottom\"}}");
@@ -538,6 +571,11 @@ public static class ReactorCheck
         var links = injectors.Select(j => $"{{\"type\": \"pipe\", \"from\": {tank}, \"to\": {j}, \"toPort\": \"Fuel in\", \"laid\": true}}").ToList();
         foreach (var (s, p, t, q) in k.Steam ?? [])
             links.Add($"{{\"type\": \"pipe\", \"from\": {at[s][p]}, \"fromPort\": \"Steam out\", \"to\": {at[t][q]}, \"toPort\": \"Steam in\", \"laid\": true}}");
+        if (k.ShaftToExtra && extra >= 0) // (from the stack's Shaft Take-off's Drive out to the extra part's Drive in)
+            for (var t = 0; t < k.Stacks.Length; t++)
+                for (var i = 0; i < k.Stacks[t].Pieces.Length; i++)
+                    if (k.Stacks[t].Pieces[i] == "Shaft Take-off")
+                        links.Add($"{{\"type\": \"shaft\", \"from\": {at[t][i]}, \"fromPort\": \"Drive out\", \"to\": {extra}, \"toPort\": \"Drive in\", \"laid\": true}}");
         if (chamber >= 0 && tap >= 0)
             links.Add($"{{\"type\": \"pipe\", \"from\": {tap}, \"fromPort\": \"Steam out\", \"to\": {chamber}, \"toPort\": \"Steam in\", \"laid\": true}}");
         var sb = new StringBuilder("{\"format\": \"call-of-slop-construct-blueprint/1\", \"name\": \"Reactor check\", \"steps\": [\n  ");

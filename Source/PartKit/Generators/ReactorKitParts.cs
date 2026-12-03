@@ -108,6 +108,18 @@ public sealed class ReactorKitParts : IPartGenerator
             "Weld it into a reactor stack. Its four data outputs give the plant's level (%), the ship's heat store (%), its worst core's health (%) and its state (0 runs, 1 scrammed, 2 critical), for gauges, displays and logic."),
     ];
 
+    /// <summary>
+    /// The last two of the page's add-ons (2026-12-03: the Shaft Take-off and the Baffle). Written after <see cref="RunAddOns"/> in every
+    /// size, their rows after all of those.
+    /// </summary>
+    public static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] ShaftAddOns =
+    [
+        ("Shaft Take-off", "TakeOff", 0.5, CoreMw * 0.5, 1_200, 70, 10, 30,
+            "Weld it into a reactor stack with a Turbine Section: its Drive out (on its side) turns drills, hydraulic pumps and shaft rails on a ship with no engine, run a shaft link to their Drive in. It gives the shaft up to {0} MW at 3000 rpm, and what the shaft takes the Alternator doesn't get."),
+        ("Baffle", "Baffle", 0.8, 0, 2_000, 110, 0, 30,
+            "Weld it into a reactor stack: quiet running. While every reactor plant aboard has one, other craft's radar sees the ship at half its range; its plant gives 70% of its output."),
+    ];
+
     private static double[] P(double x, double y, double z) => [x, y, z];
 
     /// <summary>Where along a turner its Steam in stands (clear of its casing bolts and fins).</summary>
@@ -334,6 +346,23 @@ public sealed class ReactorKitParts : IPartGenerator
                 }
                 Look(p, R(-0.05 * d), R(-0.36 * d), R(-len * 0.65), R(0.05 * d), R(-0.3 * d + 0.005), R(-len * 0.35), Dark, "painted steel"); // (the junction box, under it)
                 break;
+            case "TakeOff":
+            {
+                Cyl(p, R(body), R(z0), R(z1), Clad, "painted steel");
+                Cyl(p, R(body + 0.015 * d), R(-len * 0.15), R(-len * 0.25), Steel, "dirty steel", inner: 0.94);
+                Cyl(p, R(body + 0.015 * d), R(-len * 0.75), R(-len * 0.85), Steel, "dirty steel", inner: 0.94);
+                var xs = R(body + 0.14 * d); // (the gearbox on its side: solid, its Drive out on its face)
+                p.Add(Box(P(R(0.3 * d), R(-0.14 * d), R(-len * 0.5 - 0.16 * d)), P(xs, R(0.14 * d), R(-len * 0.5 + 0.16 * d)), Dark, shape: Kw(("finish", "dirty steel"))));
+                Look(p, R(xs - 0.01 * d), R(-0.06 * d), R(-len * 0.5 - 0.06 * d), R(xs + 0.03 * d), R(0.06 * d), R(-len * 0.5 + 0.06 * d), Steel, "steel"); // (the output flange)
+                Look(p, R(0.3 * d), R(0.143 * d), R(-len * 0.5 - 0.1 * d), R(xs - 0.03 * d), R(0.16 * d), R(-len * 0.5 + 0.1 * d), Hazard, "hazard paint"); // (its guard strip)
+                p.Sock("drive", P(xs, 0, R(-len * 0.5)), "+x", kind: "port");
+                break;
+            }
+            case "Baffle":
+                Cyl(p, R(body + 0.04 * d), R(z0), R(z1), Dark, "painted steel", segments: 16); // (a bulky lagged jacket)
+                for (var b = 0; b < 5; b++) // (its baffle rings)
+                    Cyl(p, R(body + 0.055 * d + (b % 2) * 0.003), R(-len * (0.12 + b * 0.17)), R(-len * (0.18 + b * 0.17)), Trim, "dirty steel", inner: 0.92, segments: 16);
+                break;
             case "Collar":
                 Cyl(p, R(body), R(z0), R(z1), Dark, "painted steel");
                 Cyl(p, R(body + 0.01 * d), R(-len * 0.4), R(-len * 0.6), Pale, "painted steel", inner: 0.95);
@@ -353,6 +382,8 @@ public sealed class ReactorKitParts : IPartGenerator
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam out", "out", [0, R(body + 0.08 * d), R(-len / 2)], "+y", "steam"))));
         else if (k.Kind == "Tap") // (to a drive's chamber: ConstructReactor.TapBurn)
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam out", "out", [0, R(body + 0.1 * d), R(-len / 2)], "+y", "steam"))));
+        else if (k.Kind == "TakeOff") // (to drills', pumps' and rails' Drive in: ConstructDrillDrive.BuildReactorShaft)
+            p.Set(("ports", Py.L(BigDriveParts.ShaftPort("Drive out", "out", "drive"))));
         else if (k.Kind is "Turbine" or "Converter")
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam in", "in", [k.Kind == "Converter" ? R(0.2 * d) : 0, R(body + 0.08 * d), R(SteamZ(k.Kind, len))], "+y", "steam"))));
         var rx = Kw(("kind", k.Kind), ("bore", d));
@@ -369,7 +400,7 @@ public sealed class ReactorKitParts : IPartGenerator
     public static IEnumerable<(string Name, int Seconds, int Tier, (string, int)[] M)> Recipes(bool late = false)
     {
         foreach (var (s, k) in All())
-            if ((DriveAddOns.Any(a => a.Name == k.Name) || RunAddOns.Any(a => a.Name == k.Name)) == late)
+            if ((DriveAddOns.Any(a => a.Name == k.Name) || RunAddOns.Any(a => a.Name == k.Name) || ShaftAddOns.Any(a => a.Name == k.Name)) == late)
             {
                 var d3 = s.D * s.D * s.D;
                 var m = new List<(string, int)> { ("steel", Math.Min(2000, (int)Math.Round(k.Steel * d3))) };
@@ -396,6 +427,9 @@ public sealed class ReactorKitParts : IPartGenerator
                 yield return (s, k);
         foreach (var s in Sizes)
             foreach (var k in RunAddOns)
+                yield return (s, k);
+        foreach (var s in Sizes)
+            foreach (var k in ShaftAddOns)
                 yield return (s, k);
     }
 

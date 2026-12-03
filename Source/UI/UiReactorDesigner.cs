@@ -235,7 +235,7 @@ public sealed partial class Ui
 
     // ---- The pieces --------------------------------------------------------------------------------------------------------------------
 
-    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll", "Pump", "Tap", "Gov", "Surge", "Slv", "CapT", "Cell", "Sink", "Buf", "Arm", "Sens"];
+    private static readonly string[] RdShort = ["", "Core", "Dome", "Inj", "Turb", "Alt", "Conv", "Exch", "Scram", "Coll", "Pump", "Tap", "Gov", "Surge", "Slv", "CapT", "Cell", "Sink", "Buf", "Arm", "Sens", "Shaft", "Baff"];
 
     /// <summary>Each kind's colour on the strip: what it does (heat made, closed, fed, turned, shed).</summary>
     private static ImColor8 RdColour(ReactorPiece k, byte a = 255) => k switch
@@ -259,6 +259,8 @@ public sealed partial class Ui
         ReactorPiece.Buffer => new ImColor8(200, 150, 60, a),
         ReactorPiece.Armour => new ImColor8(100, 104, 110, a),
         ReactorPiece.Sensor => new ImColor8(120, 200, 200, a),
+        ReactorPiece.TakeOff => new ImColor8(80, 110, 180, a),
+        ReactorPiece.Baffle => new ImColor8(70, 76, 86, a),
         _ => new ImColor8(70, 190, 170, a),
     };
 
@@ -283,6 +285,8 @@ public sealed partial class Ui
         ReactorPiece.Buffer => $"runs on {ConstructReactor.BufferSeconds:0} s after the fuel is cut",
         ReactorPiece.Armour => $"-{ConstructReactor.CoreArmourEach:0} a hit on the cores, a burst halved",
         ReactorPiece.Sensor => "level, heat, health and state out",
+        ReactorPiece.TakeOff => $"with a Turbine, up to {rating:0.##} MW on a shaft to drills and pumps, out of the Alternator's",
+        ReactorPiece.Baffle => $"quiet: radar sees the ship at {ConstructReactor.BaffleMark * 100:0}% range, the plant at {ConstructReactor.BaffleOutput * 100:0}%",
         _ => $"carries {rating:0.##} MW into the heat loop",
     };
 
