@@ -1121,6 +1121,7 @@ public static partial class ConstructParts
     public const float MaxPartReach = 200f; // how far a box goes from a part's origin (a capital hull section, a 128 m keel from its end cell)
     public const float MaxPartMass = 50_000_000f, MaxPartHealth = 16_000_000f; // (kg, hp, which three bytes carry; a capital chassis deck)
     public const float MaxAttachSeconds = 60f, MaxPistonTravel = 64f, MaxHitchReach = 64f;
+    public const float MaxRopeLength = 200f; // a hook's chain or rope ("hitch"."chain"): a mine shaft's Hoist Drum (terrain brief K5); "hitch.at" stays within MaxHitchReach
     public const int MaxName = 32; // a part file's name (a sanity check: the inventory's tiles and lists show it whole)
     public const int MaxRuntimeName = 240; // (128 until protocol 283: a cut panel's key is longer) a part made at run time ("stage": the Ordnance Rack's shapes): its name is its key in saves and blueprints, never a fixed-width field (a save's names are length-prefixed, a packet's text is at most 255 bytes)
 
@@ -2140,11 +2141,11 @@ public static partial class ConstructParts
                 if (MathF.Max(MathF.Abs(d.HitchAt.X), MathF.Max(MathF.Abs(d.HitchAt.Y), MathF.Abs(d.HitchAt.Z))) > MaxHitchReach)
                     throw new ConstructPartException($"{file}: \"hitch.at\" is more than {MaxHitchReach} m from the part's origin");
                 d.HitchChain = Opt(block.Value, "chain") is { } ch ? Num(ch, file, "hitch.chain") : 0f;
-                Range(d.HitchChain, 0, MaxHitchReach, file, "hitch.chain");
+                Range(d.HitchChain, 0, MaxRopeLength, file, "hitch.chain");
                 if (d.HitchChain > 0 && d.Hitch != HitchKind.Hook)
                     throw new ConstructPartException($"{file}: only a hook has a \"chain\"");
                 if (d.Hitch == HitchKind.Hook && d.HitchChain < 0.3f)
-                    throw new ConstructPartException($"{file}: a hook needs a \"chain\" of 0.3 to {MaxHitchReach} m");
+                    throw new ConstructPartException($"{file}: a hook needs a \"chain\" of 0.3 to {MaxRopeLength} m");
                 ParseWinch(d, Opt(block.Value, "winch"), file);
                 break;
             }
