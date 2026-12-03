@@ -60,7 +60,7 @@ public sealed class RoadHeaderParts : IPartGenerator
             role: "storage", color: Body, group: Group);
         // What it collides as: the neck, and the head (solid, hidden).
         p.Add(Box([-0.3, 0, -0.3], [0.3, NeckL, 0.3], hidden: true));
-        p.Add(Box([-0.42, NeckL, -0.42], [0.42, DrumL - 0.05, 0.42], hidden: true));
+        p.Add(Box([-0.5, NeckL, -0.5], [0.5, DrumL, 0.5], hidden: true)); // (to the picks' tips: a pressed drum scales by these bounds, so a blank 300 across makes a 3 m head)
         // The gearbox neck: a housing that stands, ribs, a flange at the head.
         p.Add(L([-0.3, 0, -0.3], [0.3, NeckL - 0.02, 0.3], Body, paintable: true, shape: Cyl("+y", 16)));
         foreach (var y in new[] { 0.06, 0.13 })

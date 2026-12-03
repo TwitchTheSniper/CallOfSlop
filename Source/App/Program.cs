@@ -264,6 +264,8 @@ public static unsafe partial class Program
             return CallOfSlop.TrenchCheck.Cli(args); // a trencher rig dragged through the ground headless: bench cuts, ore, spoil, the hold, its cost (ConstructCutters.cs)
         if (args.Any(a => a.Equals("--wheel-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.WheelCheck.Cli(args); // a bucket wheel, Rim Arcs or a bucket ladder slewed or dragged through the ground headless (ConstructCutters.cs)
+        if (args.Any(a => a.Equals("--header-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.HeaderCheck.Cli(args); // a road header's drum driving a decline, a bay and a drift on Tangle, the shipped Road Header and an Ore Hauler, a joined client (ConstructCutters.Drum.cs)
         if (args.Any(a => a.Equals("--stockpile-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.StockpileCheck.Cli(args); // a Stockpile Pad stacked by a Stacker Head and reclaimed by a bucket wheel, and the Planner Console's Extraction line and ore gap (ConstructStockpiles.cs)
         if (args.Any(a => a.Equals("--excavator-check", StringComparison.OrdinalIgnoreCase)))
