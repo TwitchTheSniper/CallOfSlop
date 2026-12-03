@@ -73,6 +73,7 @@ public static class VehicleRegistry
         s => new Generators.Excavator(s), // (extraction follows the ore: docs/vehiclekit/EXCAVATOR-notes.md)
         s => new Generators.Trencher(s), // (the digging rigs, terrain brief N: gathering-and-salvage.md)
         s => new Generators.WheelExcavator(s),
+        s => new Generators.Stacker(s),
     ];
 
     /// <summary>Things every shipped style ships that are not vehicles a role or a convoy draws: the standalone turret (docs/sandbox/VEHICLE-WEAPONS.md, "Turrets").</summary>

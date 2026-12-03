@@ -17,23 +17,23 @@
     {"part": "Motor Hinge Medium", "on": 9, "socket": "-z", "by": "base", "spin": 2, "config": {"min": -25, "max": 35}, "paint": "#26282a"},
     {"part": "Adapter Medium to Small", "on": 10, "socket": "leaf", "by": "back", "paint": "#26282a"},
     {"part": "Pressed Part (beam.boxboom hollow 120x150x400 steel)", "on": 11, "socket": "front2.2", "by": "-z", "paint": "#5c6644"},
-    {"part": "Adapter Medium to Small", "on": 12, "socket": "+z", "by": "front2.2", "paint": "#26282a"},
-    {"part": "Bucket Wheel Hub", "on": 13, "socket": "back", "by": "+z", "paint": "#26282a"},
-    {"part": "Bucket Wheel", "on": 14, "socket": "-x", "by": "+x"},
     {"part": "Medium Girder 4 m", "on": 9, "socket": "+z", "by": "-z", "paint": "#4f5a3a"},
-    {"part": "Medium Genset", "on": 16, "socket": "+y.0.0", "by": "-y", "paint": "#26282a"},
-    {"part": "Medium Fuel Bunker", "on": 17, "socket": "+y", "by": "-y", "paint": "#26282a"},
-    {"part": "Ring Chute", "on": 16, "socket": "+y.0.3", "by": "-y", "paint": "#26282a"},
+    {"part": "Medium Genset", "on": 13, "socket": "+y.0.0", "by": "-y", "paint": "#26282a"},
+    {"part": "Medium Fuel Bunker", "on": 14, "socket": "+y", "by": "-y", "paint": "#26282a"},
     {"part": "Adapter Medium to Small", "on": 9, "socket": "+y.0.0", "by": "back"},
-    {"part": "Seat", "on": 20, "socket": "front2.2", "by": "bottom"},
-    {"part": "Driving Module", "on": 20, "socket": "front0.2", "by": "-y"},
-    {"part": "Analog Lever", "on": 20, "socket": "front4.1", "by": "-y", "config": {"low": -1, "high": 1, "value": 0.417}},
-    {"part": "Switch", "on": 20, "socket": "front4.3", "by": "-y", "paint": "#d02a1e"},
-    {"part": "Battery", "on": 20, "socket": "front0.4", "by": "-y", "paint": "#26282a"}
+    {"part": "Seat", "on": 16, "socket": "front2.2", "by": "bottom"},
+    {"part": "Driving Module", "on": 16, "socket": "front0.2", "by": "-y"},
+    {"part": "Battery", "on": 16, "socket": "front0.4", "by": "-y", "paint": "#26282a"},
+    {"part": "Analog Lever", "on": 16, "socket": "front4.1", "by": "-y", "config": {"low": -1, "high": 1, "value": 0.417}},
+    {"part": "Adapter Medium to Small", "on": 12, "socket": "+z", "by": "front2.2", "paint": "#26282a"},
+    {"part": "Bucket Wheel Hub", "on": 21, "socket": "back", "by": "+z", "paint": "#26282a"},
+    {"part": "Bucket Wheel", "on": 22, "socket": "-x", "by": "+x"},
+    {"part": "Ring Chute", "on": 13, "socket": "+y.0.3", "by": "-y", "paint": "#26282a"},
+    {"part": "Switch", "on": 16, "socket": "front4.3", "by": "-y", "paint": "#d02a1e"}
   ],
-  "wires": [[21, 22], [22, 1], [22, 3], [23, 10], [24, 15]],
+  "wires": [[17, 18], [18, 1], [18, 3], [20, 10], [25, 23]],
   "links": [
-    {"type": "pipe", "from": 18, "to": 17, "toPort": "Fuel in", "laid": true},
-    {"type": "data", "from": 22, "to": 6, "fromPort": "roll"}
+    {"type": "pipe", "from": 15, "to": 14, "toPort": "Fuel in", "laid": true},
+    {"type": "data", "from": 18, "to": 6, "fromPort": "roll"}
   ]
 }

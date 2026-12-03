@@ -33,63 +33,83 @@ public sealed class WheelExcavator(FactionStyle style) : VehicleShape(style)
                         + "what it cuts goes to the Ring Chute at the back, which drops it into a hauler backed under it.";
         var d = v.Dice.Fork("shape");
 
-        // ---- The undercarriage: a cross girder at the tracks' axle height, a Medium Hub Motor on each end and a Medium Bogie on each.
-        var cross = v.Root("Medium Girder 3 m", new Vector3(0, 1.5f, 0), new Orient(Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, Vector3.UnitY));
-        var bogies = new List<VPart>();
-        foreach (var end in new[] { "-z", "+z" })
-        {
-            var hub = v.Onto(cross, end, "Medium Hub Motor", "mount", Trencher.SpinFor(v, cross, end, "Medium Hub Motor", "mount", Vector3.UnitY, Vector3.UnitY));
-            var bogie = v.Onto(hub, "axle", "Medium Bogie", "axle", Trencher.SpinFor(v, hub, "axle", "Medium Bogie", "axle", Vector3.UnitZ, Vector3.UnitZ));
-            v.Wheels.Add(bogie);
-            bogies.Add(hub);
-        }
-
-        // ---- The slew: an adapter on the girder's middle, the Turret Ring on it, an adapter turned over on the ring's top for the house.
-        var under = v.Onto(cross, "+y.0.1", "Adapter Medium to Small", "back", 0);
-        var ring = v.Onto(under, "front2.2", Ring, "base", 0);
-        var over = v.Onto(ring, "top", "Adapter Medium to Small", "front2.2", 0);
-        var riser = v.Onto(over, "back", "Medium Column 1 m", "-y", 0); // (a metre up: the wheel's lips clear the ground with the boom level)
-        var house = v.Onto(riser, "+y", "Medium Girder 3 m", "-y.0.1", Trencher.SpinFor(v, riser, "+y", "Medium Girder 3 m", "-y.0.1", Vector3.UnitZ, Vector3.UnitZ));
-
-        // ---- The boom: a Motor Hinge Medium on the house's front end, its leaf forward and its axis across; the Box Boom out forward from its leaf,
-        // the Bucket Wheel Hub on the boom's tip and the wheel on the hub's left side.
-        var luff = v.Onto(house, "-z", "Motor Hinge Medium", "base", Trencher.SpinFor(v, house, "-z", "Motor Hinge Medium", "base", Vector3.UnitY, -Vector3.UnitX)); // (its axis to the left: a positive angle lowers the boom)
-        // (a pressed piece has small sockets: an adapter each end of the boom)
-        var root = v.Onto(luff, "leaf", "Adapter Medium to Small", "back", 0);
-        var boom = v.Onto(root, "front2.2", Boom, "-z", Trencher.SpinFor(v, root, "front2.2", Boom, "-z", Vector3.UnitY, Vector3.UnitY));
-        var tip = v.Onto(boom, "+z", "Adapter Medium to Small", "front2.2", 0);
+        var r = MediumRig.Build(v, Boom, LuffUp, LuffDown);
+        // ---- The wheel: an adapter on the boom's tip, the Bucket Wheel Hub on it and the wheel on the hub's left side.
+        var tip = v.Onto(r.Boom, "+z", "Adapter Medium to Small", "front2.2", 0);
         var hubPart = v.Onto(tip, "back", "Bucket Wheel Hub", "+z", Trencher.SpinFor(v, tip, "back", "Bucket Wheel Hub", "+z", Vector3.UnitX, Vector3.UnitX));
         var wheel = v.Onto(hubPart, "-x", "Bucket Wheel", "+x", 0);
-        v.Config(luff, ("min", -(double)LuffUp), ("max", (double)LuffDown));
-
-        // ---- The counter girder out behind the house: the genset on it, the bunker on the genset, the Ring Chute at its end over the hauler's bay.
-        var tail = v.Onto(house, "+z", "Medium Girder 4 m", "-z", Trencher.SpinFor(v, house, "+z", "Medium Girder 4 m", "-z", Vector3.UnitY, Vector3.UnitY));
-        var genset = v.Onto(tail, "+y.0.0", "Medium Genset", "-y", 0);
-        var bunker = v.Onto(genset, "+y", "Medium Fuel Bunker", "-y", 0);
-        v.Link("pipe", bunker, genset, null, "Fuel in", laid: true);
-        var chute = v.Onto(tail, "+y.0.3", "Ring Chute", "-y", Trencher.SpinFor(v, tail, "+y.0.3", "Ring Chute", "-y", Vector3.UnitZ, Vector3.UnitZ));
-
-        // ---- The cab on the house's top: a seat on an adapter, the Driving Module beside it, the luff lever and the wheel's switch.
-        var deck = v.Onto(house, "+y.0.0", "Adapter Medium to Small", "back", 0);
-        var seat = v.Onto(deck, "front2.2", "Seat", "bottom", Trencher.SpinFor(v, deck, "front2.2", "Seat", "bottom", -Vector3.UnitZ, -Vector3.UnitZ));
-        v.Seats.Add(seat);
-        var module = v.Onto(deck, "front0.2", "Driving Module", "-y", 0);
-        v.Wire(seat, module);
-        foreach (var hub in bogies)
-            v.Wire(module, hub);
-        v.Link("data", module, ring, "roll", null);
-        var lever = v.Onto(deck, "front4.1", "Analog Lever", "-y", 0);
-        v.Config(lever, ("low", -1.0), ("high", 1.0), ("value", Math.Round(LuffUp / (LuffUp + LuffDown), 3))); // (where it starts: the boom level, as built)
-        v.Wire(lever, luff);
+        // ---- The discharge: a Ring Chute on the counter girder's end, over the hauler's bay.
+        var chute = v.Onto(r.Tail, "+y.0.3", "Ring Chute", "-y", Trencher.SpinFor(v, r.Tail, "+y.0.3", "Ring Chute", "-y", Vector3.UnitZ, Vector3.UnitZ));
+        var (deck, luff) = (r.Deck, r.Luff);
         var run = v.Onto(deck, "front4.3", "Switch", "-y", 0);
         v.Wire(run, wheel);
-        var battery = v.Onto(deck, "front0.4", "Battery", "-y", 0);
 
         // ---- Paint.
         var paint = d.Fork("paint");
-        v.PaintAll([boom, house, tail, cross, riser], "body", paint);
-        v.PaintAll([luff, root, tip, hubPart, ring, genset, bunker, chute, battery], "frame", paint);
+        r.Paint(v, paint);
+        v.PaintAll([tip, hubPart, chute], "frame", paint);
         v.Paint(run, "#d02a1e");
-        _ = wheel;
+    }
+}
+
+/// <summary>
+/// The medium rigs' shared machine (the Wheel Excavator and the Stacker, terrain brief N): a cross girder on two Medium Bogies, each on a Medium Hub Motor
+/// (skid steered from the seat: its Driving Module is wired to both); a Turret Ring pressed 3.2 m across between size adapters, slewed by Q and E; a riser and the
+/// house girder on it; a Motor Hinge Medium on the house's front end luffing a pressed Box Boom (an adapter at its root: a pressed piece has small sockets);
+/// a counter girder behind the house with the Medium Genset (12 t, the counterweight, and the circuit's 1 MW) and its bunker on it; and the cab on the house's top
+/// (a seat, the Driving Module, a battery) with the luff's Analog Lever at deck socket front4.1, which starts with the boom level or (<c>startUp</c>) right up.
+/// </summary>
+internal sealed class MediumRig
+{
+    public VPart Cross = null!, Ring = null!, Riser = null!, House = null!, Luff = null!, Root = null!, Boom = null!, Tail = null!, Genset = null!, Bunker = null!, Deck = null!, Seat = null!, Module = null!, Battery = null!, Lever = null!;
+    public List<VPart> Hubs = new();
+
+    public static MediumRig Build(Vehicle v, string boom, float luffUp, float luffDown, bool startUp = false)
+    {
+        var r = new MediumRig();
+        // ---- The undercarriage: a cross girder at the tracks' axle height, a Medium Hub Motor on each end and a Medium Bogie on each.
+        r.Cross = v.Root("Medium Girder 3 m", new Vector3(0, 1.5f, 0), new Orient(Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, Vector3.UnitY));
+        foreach (var end in new[] { "-z", "+z" })
+        {
+            var hub = v.Onto(r.Cross, end, "Medium Hub Motor", "mount", Trencher.SpinFor(v, r.Cross, end, "Medium Hub Motor", "mount", Vector3.UnitY, Vector3.UnitY));
+            v.Wheels.Add(v.Onto(hub, "axle", "Medium Bogie", "axle", Trencher.SpinFor(v, hub, "axle", "Medium Bogie", "axle", Vector3.UnitZ, Vector3.UnitZ)));
+            r.Hubs.Add(hub);
+        }
+        // ---- The slew: an adapter on the girder's middle, the Turret Ring on it, an adapter turned over on the ring's top, a riser and the house girder.
+        var under = v.Onto(r.Cross, "+y.0.1", "Adapter Medium to Small", "back", 0);
+        r.Ring = v.Onto(under, "front2.2", WheelExcavator.Ring, "base", 0);
+        var over = v.Onto(r.Ring, "top", "Adapter Medium to Small", "front2.2", 0);
+        r.Riser = v.Onto(over, "back", "Medium Column 1 m", "-y", 0); // (a metre up: a wheel's lips clear the ground with the boom level)
+        r.House = v.Onto(r.Riser, "+y", "Medium Girder 3 m", "-y.0.1", Trencher.SpinFor(v, r.Riser, "+y", "Medium Girder 3 m", "-y.0.1", Vector3.UnitZ, Vector3.UnitZ));
+        // ---- The boom: a Motor Hinge Medium on the house's front end, its leaf forward and its axis to the left (a positive angle lowers the boom).
+        r.Luff = v.Onto(r.House, "-z", "Motor Hinge Medium", "base", Trencher.SpinFor(v, r.House, "-z", "Motor Hinge Medium", "base", Vector3.UnitY, -Vector3.UnitX));
+        r.Root = v.Onto(r.Luff, "leaf", "Adapter Medium to Small", "back", 0);
+        r.Boom = v.Onto(r.Root, "front2.2", boom, "-z", Trencher.SpinFor(v, r.Root, "front2.2", boom, "-z", Vector3.UnitY, Vector3.UnitY));
+        v.Config(r.Luff, ("min", -(double)luffUp), ("max", (double)luffDown));
+        // ---- The counter girder behind the house: the genset (the counterweight) and its bunker.
+        r.Tail = v.Onto(r.House, "+z", "Medium Girder 4 m", "-z", Trencher.SpinFor(v, r.House, "+z", "Medium Girder 4 m", "-z", Vector3.UnitY, Vector3.UnitY));
+        r.Genset = v.Onto(r.Tail, "+y.0.0", "Medium Genset", "-y", 0);
+        r.Bunker = v.Onto(r.Genset, "+y", "Medium Fuel Bunker", "-y", 0);
+        v.Link("pipe", r.Bunker, r.Genset, null, "Fuel in", laid: true);
+        // ---- The cab on the house's top: a seat on an adapter, the Driving Module beside it (wired to both hub motors and the ring), a battery, the luff lever.
+        r.Deck = v.Onto(r.House, "+y.0.0", "Adapter Medium to Small", "back", 0);
+        r.Seat = v.Onto(r.Deck, "front2.2", "Seat", "bottom", Trencher.SpinFor(v, r.Deck, "front2.2", "Seat", "bottom", -Vector3.UnitZ, -Vector3.UnitZ));
+        v.Seats.Add(r.Seat);
+        r.Module = v.Onto(r.Deck, "front0.2", "Driving Module", "-y", 0);
+        v.Wire(r.Seat, r.Module);
+        foreach (var hub in r.Hubs)
+            v.Wire(r.Module, hub);
+        v.Link("data", r.Module, r.Ring, "roll", null);
+        r.Battery = v.Onto(r.Deck, "front0.4", "Battery", "-y", 0);
+        r.Lever = v.Onto(r.Deck, "front4.1", "Analog Lever", "-y", 0);
+        v.Config(r.Lever, ("low", -1.0), ("high", 1.0), ("value", startUp ? 0.0 : Math.Round(luffUp / (luffUp + luffDown), 3))); // (where it starts: the boom level, as built, or right up: a stacker travels with its head high)
+        v.Wire(r.Lever, r.Luff);
+        return r;
+    }
+
+    public void Paint(Vehicle v, Dice paint)
+    {
+        v.PaintAll([Boom, House, Tail, Cross, Riser], "body", paint);
+        v.PaintAll([Luff, Root, Ring, Genset, Bunker, Battery], "frame", paint);
     }
 }

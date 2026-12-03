@@ -236,6 +236,41 @@ public static class DigRigCheck
                     Console.WriteLine($"  lever back: {State()}");
                     break;
                 }
+                case "Stacker":
+                {
+                    var luff = Part("Motor Hinge Medium");
+                    var ring = Part(Generators.WheelExcavator.Ring);
+                    var head = Part("Stacker Head");
+                    var hopper = Part("Surge Hopper");
+                    Lever(0, 0);
+                    Tick(4);
+                    var pour = ConstructCargo.FromPart(c, head, new Vector3(0.625f, -0.475f, 1.525f));
+                    var under = Ground(pour);
+                    Console.WriteLine($"  lever back (boom up): luff {Deg(luff):0} deg, the head's nose {Vector3.Dot(pour - under, UpAt(pour)):0.0} m over the ground");
+                    Say(Deg(luff) < -10, $"the lever raised the boom ({Deg(luff):0} deg)");
+                    // A Stockpile Pad on the ground under the head's nose (the player presses and places one; here it is set down whole).
+                    var padDef = ConstructParts.Need("Stockpile Pad");
+                    var padBody = w.Create(under + UpAt(under) * 0.05f, c.Rot)!;
+                    var pad = w.AddPart(padBody, padDef, Vector3.Zero, 0);
+                    padBody.Anchored = padBody.Pinned = true;
+                    padBody.Rebuild();
+                    var iron = RecyclingTable.Current.IdOf("iron ore");
+                    var fed = 0;
+                    var h0 = Deg(ring);
+                    for (var k = 0; k < 10; k++)
+                    {
+                        fed += w.Deposit(c, hopper, 200, iron); // (as a hauler or a wheel excavator's chute would pour it in)
+                        roll = k is >= 4 and < 6 ? 1 : 0; // (a slew across the pad partway)
+                        Tick(3);
+                        Console.WriteLine($"    {(k + 1) * 3} s: hopper {What(c, hopper)}, head {What(c, head)}, pad {What(padBody, pad)}, house {Deg(ring):0} deg");
+                    }
+                    roll = 0;
+                    Tick(4);
+                    var piled = w.StoreOf(padBody, pad) is { } ps && ps.Material == iron ? ps.Amount : 0;
+                    Say(piled > 0, $"the belt carried the hopper's ore to the head and it piled on the pad: {piled} of {fed} iron ore");
+                    Say(MathF.Abs(Deg(ring) - h0) > 3, $"E slewed the boom ({Deg(ring) - h0:0} deg)");
+                    break;
+                }
                 default:
                     Console.WriteLine($"  (no dig steps for {name} yet)");
                     break;
