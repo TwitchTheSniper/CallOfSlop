@@ -15,6 +15,7 @@ public enum ReactorPiece : byte
     Exchanger, // carries the stack's heat into the ship's heat loop
     ScramValve, // on a hurt core, dumps the burn safely: relight in 30 s, not a cold start; stops a critical core by itself
     Collar, // the Control Collar: its Force relight setting (CfgKey.Latched) runs a hurt core anyway
+    Pump, // a Coolant Pump: radiators further than ConstructShipHeat.PumpReach from every exchanger count only with a working one aboard
 }
 
 /// <summary>Where a stack stands in the damage rule (ConstructReactor.StepDamage). Its byte goes on the wire (protocol 564).</summary>
@@ -31,9 +32,11 @@ public struct CStack
 {
     public ushort First; // its first piece
     public Vector3 FirstAt; // its first piece's place in the rest frame: the key a rebuild keeps its level and damage state by (a part index moves when a part leaves)
-    public byte Pieces; // pieces in it
-    public float Make, Turn, Carry; // MW its cores make, its converters turn and its exchangers carry
-    public float Rated; // MW it gives at full: the least of the three, 0 when it can't light
+    public short Head; // its plant's head stack (itself, or the first stack steam pipes join it to): only a head runs, its sums the plant's
+    public byte Pieces; // pieces in it (ConstructReactor.Pieces reads them by this)
+    public byte PlantPieces; // a head: pieces in its whole plant (the heat loop's store counts them)
+    public float Make, Turn, Carry; // MW its cores make, its converters turn and its exchangers carry (a head: its plant's)
+    public float Rated; // MW it gives at full: the plant's power less the steam's loss, capped by what it carries; 0 when it can't light (and on every stack but a head)
     public float Spool; // s to full: a turbine's spool, a converter's moment
     public bool Fed; // an injector fed with fuel
     public bool OnLoop; // an exchanger carries its heat into the ship's loop (else it sheds a tenth by itself, and runs at that)
@@ -83,6 +86,9 @@ public static class ConstructReactor
     /// <summary>A turbine's spool to full (s); a stack of converters only follows the load at once (this).</summary>
     public const float TurbineSpool = 8f, ConverterSpool = 0.5f;
 
+    /// <summary>The share of a stack's spare heat a steam pipe brings to another stack's turners (the page: a twin loop loses a tenth).</summary>
+    public const float SteamCarry = 0.9f;
+
     public static readonly string[] Whys =
     [
         "",
@@ -113,6 +119,7 @@ public static class ConstructReactor
         var of = c.StackOf;
         Array.Fill(of, (short)-1, 0, c.PartCount);
         Span<ushort> queue = stackalloc ushort[MaxPieces + 1];
+        Span<Local> local = stackalloc Local[Construct.MaxStacks];
         for (var i = 0; i < c.PartCount; i++)
         {
             if (of[i] >= 0 || c.Parts[i].D.ReactorKind == ReactorPiece.None)
@@ -146,7 +153,7 @@ public static class ConstructReactor
                     queue[n++] = (ushort)o;
                 }
             }
-            c.Stacks[id] = Sum(c, id, queue[..n], over);
+            c.Stacks[id] = Sum(c, id, queue[..n], over, out local[id]);
             queue[..n].CopyTo(c.StackPieces.AsSpan(id * MaxPieces, MaxPieces));
             for (var k = 0; k < oldN; k++)
                 if (old[k].FirstAt == c.Stacks[id].FirstAt)
@@ -158,11 +165,107 @@ public static class ConstructReactor
                     c.Stacks[id].BurstDue = old[k].BurstDue;
                 }
         }
+        Plants(c, local[..c.StackCount]); // (after the levels: a stack steam pipes join to another's plant gives nothing of its own, its level 0)
     }
 
-    private static CStack Sum(Construct c, short id, ReadOnlySpan<ushort> pieces, bool over)
+    /// <summary>What one stack holds by itself, before steam pipes join stacks into plants.</summary>
+    private struct Local
     {
-        var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Pieces = (byte)pieces.Length };
+        public float Exchanger;
+        public bool Injector, Core, Open, Over;
+    }
+
+    /// <summary>
+    /// Steam pipes join stacks into one plant (the page's twin loop and cluster): a pipe from a working Core Segment's Steam out to a
+    /// Turbine Section's or a Direct Converter's Steam in in another stack. A plant gives what each stack turns of its own heat, plus
+    /// nine tenths of the heat its stacks can't turn themselves on the turners that have room (<see cref="SteamCarry"/>), capped by what
+    /// its exchangers carry. It lights as one: an injector anywhere in it, a core, every core's ends closed, something that turns. Its
+    /// first stack is its head, which holds the plant's sums and runs it; the others give nothing of their own.
+    /// </summary>
+    private static void Plants(Construct c, ReadOnlySpan<Local> local)
+    {
+        var n = c.StackCount;
+        Span<short> head = stackalloc short[Construct.MaxStacks];
+        for (var k = 0; k < n; k++)
+            head[k] = (short)k;
+        if (n > 1)
+            for (var r = 0; r < c.RouteCount; r++)
+            {
+                ref var route = ref c.Routes[r];
+                if (!SteamPipe(c, ref route))
+                    continue;
+                int a = Root(head, c.StackOf![route.Source]), b = Root(head, c.StackOf![route.To]);
+                if (a != b)
+                    head[Math.Max(a, b)] = (short)Math.Min(a, b);
+            }
+        for (var k = 0; k < n; k++)
+            c.Stacks[k].Head = (short)Root(head, k);
+        for (var h = 0; h < n; h++)
+        {
+            if (c.Stacks[h].Head != h)
+                continue;
+            float used = 0, spareHeat = 0, spareTurn = 0, make = 0, turn = 0, exchanger = 0, spool = ConverterSpool;
+            int pieces = 0;
+            var l = new Local();
+            var fed = false;
+            for (var k = 0; k < n; k++)
+            {
+                ref var s = ref c.Stacks[k];
+                if (s.Head != h)
+                    continue;
+                used += MathF.Min(s.Make, s.Turn);
+                spareHeat += MathF.Max(0, s.Make - s.Turn);
+                spareTurn += MathF.Max(0, s.Turn - s.Make);
+                make += s.Make;
+                turn += s.Turn;
+                exchanger += local[k].Exchanger;
+                pieces += s.Pieces;
+                fed |= s.Fed;
+                spool = MathF.Max(spool, s.Spool);
+                l.Injector |= local[k].Injector;
+                l.Core |= local[k].Core;
+                l.Open |= local[k].Open;
+                l.Over |= local[k].Over;
+            }
+            ref var p = ref c.Stacks[h];
+            p.Make = make;
+            p.Turn = turn;
+            p.PlantPieces = (byte)Math.Min(255, pieces);
+            p.Fed = fed;
+            p.Spool = spool;
+            p.OnLoop = exchanger > 0;
+            p.Carry = p.OnLoop ? exchanger : BareShare * make;
+            p.Why = (byte)(l.Over ? 5 : !l.Injector ? 1 : !l.Core ? 2 : l.Open ? 3 : turn <= 0 ? 4 : 0);
+            p.Rated = p.Why != 0 ? 0 : MathF.Min(used + MathF.Min(SteamCarry * spareHeat, spareTurn), p.Carry);
+        }
+        for (var k = 0; k < n; k++)
+            if (c.Stacks[k].Head != k)
+            {
+                ref var s = ref c.Stacks[k];
+                (s.Rated, s.OnLoop, s.Level) = (0, false, 0);
+            }
+    }
+
+    private static int Root(Span<short> head, int k)
+    {
+        while (head[k] != k)
+            k = head[k];
+        return k;
+    }
+
+    /// <summary>Is a link a steam pipe between two stacks' pieces: intact, from a working Core Segment to a Steam in?</summary>
+    private static bool SteamPipe(Construct c, ref CRoute r)
+    {
+        if (r.Type != RouteType.Pipe || !r.FedEnd || r.Source >= c.PartCount || r.To >= c.PartCount || c.StackOf is not { } of)
+            return false;
+        if (of[r.Source] < 0 || of[r.To] < 0 || of[r.Source] == of[r.To] || !c.Parts[r.Source].Working || c.Parts[r.Source].D.ReactorKind != ReactorPiece.Core)
+            return false;
+        return ConstructRoutes.PortOf(c.DefOf(r.To), RouteType.Pipe, r.ToPort) is { Fluid: "steam", In: true };
+    }
+
+    private static CStack Sum(Construct c, short id, ReadOnlySpan<ushort> pieces, bool over, out Local l)
+    {
+        var s = new CStack { First = pieces[0], FirstAt = c.Parts[pieces[0]].Pos, Head = id, Pieces = (byte)pieces.Length };
         float turbine = 0, alternator = 0, converter = 0, exchanger = 0;
         int injectors = 0, cores = 0, turners = 0;
         var open = false;
@@ -201,6 +304,7 @@ public static class ConstructReactor
         s.Spool = turbine > 0 ? TurbineSpool : ConverterSpool;
         s.Why = (byte)(over ? 5 : injectors == 0 ? 1 : cores == 0 ? 2 : open ? 3 : turners == 0 || s.Turn <= 0 ? 4 : 0);
         s.Rated = s.Why != 0 ? 0 : MathF.Min(s.Make, MathF.Min(s.Turn, s.Carry));
+        l = new Local { Exchanger = exchanger, Injector = injectors > 0, Core = cores > 0, Open = open, Over = over };
         return s;
     }
 
@@ -210,6 +314,8 @@ public static class ConstructReactor
         for (var k = 0; k < c.StackCount; k++)
         {
             ref var s = ref c.Stacks[k];
+            if (s.Head != k)
+                continue; // (a stack steam pipes join to another: its plant's head runs it)
             var kw = s.Rated * 1000f;
             rated += kw;
             StepDamage(c, k, dt);
@@ -254,11 +360,21 @@ public static class ConstructReactor
     /// <summary>The stack's pieces (a rebuild's, at most <see cref="MaxPieces"/>).</summary>
     public static ReadOnlySpan<ushort> Pieces(Construct c, int k) => c.StackPieces.AsSpan(k * MaxPieces, c.Stacks[k].Pieces);
 
-    /// <summary>A stack's worst working core's share of its health (1: none), whether a working Scram Valve is in it, and a Control Collar set to Force relight.</summary>
+    /// <summary>A stack's plant's worst working core's share of its health (1: none), whether a working Scram Valve is in it, and a Control Collar set to Force relight.</summary>
     public static void Read(Construct c, int k, out float health, out bool valve, out bool force)
     {
         health = 1;
         valve = force = false;
+        var h = c.Stacks[k].Head;
+        for (var j = 0; j < c.StackCount; j++)
+        {
+            if (c.Stacks[j].Head == h) // (a plant reads as one: its worst core, a valve or a Force anywhere in its stacks)
+                ReadStack(c, j, ref health, ref valve, ref force);
+        }
+    }
+
+    private static void ReadStack(Construct c, int k, ref float health, ref bool valve, ref bool force)
+    {
         foreach (var i in Pieces(c, k))
         {
             if (i >= c.PartCount)
@@ -355,7 +471,7 @@ public static class ConstructReactor
         var k = StackOfPart(c, part);
         if (k < 0 || k >= c.StackCount)
             return;
-        ref var s = ref c.Stacks[k];
+        ref var s = ref c.Stacks[c.Stacks[k].Head]; // (its plant's head: a plant lights and bursts as one)
         if (s.Level <= 0 || s.State == ReactorState.Scrammed || s.BurstDue)
             return;
         s.BurstDue = true;
@@ -408,22 +524,29 @@ public static class ConstructReactor
         float mw = 0;
         var at = Vector3.Zero;
         var cores = 0;
-        foreach (var i in Pieces(c, k))
-            if (i < c.PartCount && c.Parts[i].D.ReactorKind == ReactorPiece.Core)
-            {
-                mw += c.Parts[i].D.ReactorRating;
-                at += ConstructRender.PartCentre(c, i);
-                cores++;
-            }
+        for (var j = 0; j < c.StackCount; j++)
+            if (c.Stacks[j].Head == k) // (a plant bursts as one: every stack steam pipes join to it)
+                foreach (var i in Pieces(c, j))
+                    if (i < c.PartCount && c.Parts[i].D.ReactorKind == ReactorPiece.Core)
+                    {
+                        mw += c.Parts[i].D.ReactorRating;
+                        at += ConstructRender.PartCentre(c, i);
+                        cores++;
+                    }
         if (cores == 0)
             return;
         at /= cores;
         world.ReactorBurst(c, at, mw * BurstLitresPerMw);
         world.Events.Add($"construct {c.Id}: reactor stack {k + 1} BURSTS ({mw:0.#} MW)");
         // It breaks the stack: every piece disabled where it stands (no part leaves, so no index moves).
-        Span<ushort> pieces = stackalloc ushort[MaxPieces];
-        var n = Pieces(c, k).Length;
-        Pieces(c, k).CopyTo(pieces);
+        Span<ushort> pieces = stackalloc ushort[MaxPieces * Construct.MaxStacks];
+        var n = 0;
+        for (var j = 0; j < c.StackCount; j++)
+            if (c.Stacks[j].Head == k)
+            {
+                Pieces(c, j).CopyTo(pieces[n..]);
+                n += Pieces(c, j).Length;
+            }
         for (var j = 0; j < n; j++)
             if (pieces[j] < c.PartCount && !c.Parts[pieces[j]].Broken)
                 world.DamagePart(c, pieces[j], c.Parts[pieces[j]].Health + 1, out _, raw: true);
@@ -461,11 +584,11 @@ public static class ConstructReactor
         var k = StackOfPart(c, part);
         if (k < 0)
             return SandboxKeys.Line(d.Name, "not in a stack");
-        ref var s = ref c.Stacks[k];
+        ref var s = ref c.Stacks[c.Stacks[k].Head];
         var state = c.Parts[part].Broken ? "disabled" : null;
         if (s.Why != 0)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, Whys[s.Why]), null, open);
-        var sums = $"makes {s.Make:0.##}, turns {s.Turn:0.##}, {(s.OnLoop ? "carries" : "no exchanger: holds at")} {s.Carry:0.##} MW";
+        var sums = $"{(PlantOf(c, k) is var plant and > 1 ? $"{plant} stacks on steam pipes: " : "")}makes {s.Make:0.##}, turns {s.Turn:0.##}, {(s.OnLoop ? "carries" : "no exchanger: holds at")} {s.Carry:0.##} MW";
         Read(c, k, out var health, out _, out var forced);
         var run = StateLine(s, forced) ?? (!s.Fed ? "no fuel reaches its injector" : $"gives up to {s.Rated:0.##} MW, {c.PlantShow * 100:0}% of the ship's plants");
         if (health < 1)
@@ -473,10 +596,19 @@ public static class ConstructReactor
         return SandboxKeys.Line(d.Name, SandboxKeys.Join(state, sums), run, open);
     }
 
+    /// <summary>Stacks in the plant stack <paramref name="k"/> is in.</summary>
+    public static int PlantOf(Construct c, int k)
+    {
+        var n = 0;
+        for (var i = 0; i < c.StackCount; i++)
+            n += c.Stacks[i].Head == c.Stacks[k].Head ? 1 : 0;
+        return n;
+    }
+
     /// <summary>What a piece's look line reads, for its cache key.</summary>
     public static long LookKey(Construct c, int part) =>
-        StackOfPart(c, part) is var k and >= 0 ? (long)(c.Stacks[k].Rated * 10) * 31 + c.Stacks[k].Why * 7 + (c.Stacks[k].Fed ? 1 : 0) + (long)(c.PlantShow * 100) * 1009
-            + ((long)c.Stacks[k].State * 1000 + (long)MathF.Ceiling(c.Stacks[k].Timer)) * 1_000_003 + (long)(HealthOf(c, k) * 100) * 7_919 : 0;
+        StackOfPart(c, part) is var k and >= 0 && c.Stacks[k].Head is var h ? (long)(c.Stacks[h].Rated * 10) * 31 + c.Stacks[h].Why * 7 + (c.Stacks[h].Fed ? 1 : 0) + (long)(c.PlantShow * 100) * 1009
+            + ((long)c.Stacks[h].State * 1000 + (long)MathF.Ceiling(c.Stacks[h].Timer)) * 1_000_003 + (long)(HealthOf(c, k) * 100) * 7_919 + PlantOf(c, k) * 100_003L : 0;
 
     private static float HealthOf(Construct c, int k)
     {

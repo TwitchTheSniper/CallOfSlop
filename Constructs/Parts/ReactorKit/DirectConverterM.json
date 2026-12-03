@@ -9,6 +9,20 @@
   "sizeClass": "medium",
   "collider": "boxes",
   "onBreak": "disable",
+  "ports": [
+    {
+      "name": "Steam in",
+      "type": "pipe",
+      "dir": "in",
+      "fluid": "steam",
+      "at": [
+        0.3,
+        0.78,
+        -0.975
+      ],
+      "face": "+y"
+    }
+  ],
   "reactorPiece": {
     "kind": "Converter",
     "bore": 1.5,
@@ -601,6 +615,20 @@
       "detail": true,
       "glow": true,
       "paintable": false
+    },
+    {
+      "min": [
+        0.195,
+        0.375,
+        -1.035
+      ],
+      "max": [
+        0.405,
+        0.78,
+        -0.915
+      ],
+      "color": "#4a5a52",
+      "finish": "painted steel"
     }
   ],
   "sockets": [

@@ -12,8 +12,12 @@ namespace CallOfSlop.PartKit.Generators;
 /// <item>Reactor Injector: meters fuel into the cores through its Fuel in (a pipe), 0.025 L/s for each MW.</item>
 /// <item>Turbine Section and Alternator Section: heat to a shaft to power, as one pair (the less of the two turns).</item>
 /// <item>Direct Converter: heat straight to power at two thirds of a core's rating for its size, following the load at once.</item>
-/// <item>Reactor Exchanger: carries the stack's heat into the ship's heat loop; with none the stack holds at a tenth.</item>
+/// <item>Reactor Exchanger: carries the stack's heat into the ship's heat loop; with none the stack holds at a tenth. Two side mounts
+/// take a Hull Radiator each.</item>
+/// <item>Coolant Pump (a layout add-on, its rows after the Scram Valve's and Control Collar's): radiators past 20 m from every exchanger shed only with one aboard.</item>
 /// </list>
+/// A core's Steam out (on its top) piped to a turner's Steam in in another stack joins the two into one plant; an End Dome's "foot"
+/// stands a stack upright.
 /// Frame (as an engine train's): a piece's origin is the middle of its front face (+z), its body along -z, sockets "front" (+z, at 0)
 /// and "back" (-z, at its length), and "bottom" (-y) on its cradle's foot so a stack stands on a deck. A piece's front flange is 3 mm in
 /// from its face and a little wider than its back flange, so two welded pieces' flanges never share a face. Writes Constructs/Parts/ReactorKit.
@@ -49,7 +53,7 @@ public sealed class ReactorKitParts : IPartGenerator
         ("Direct Converter", "Converter", 1.3, CoreMw * 0.65, 1_400, 60, 60, 40,
             "Turns {0} MW of a reactor stack's heat straight into power, with no shaft: less for its size than a turbine, but it follows the load at once."),
         ("Reactor Exchanger", "Exchanger", 0.8, CoreMw, 1_200, 70, 50, 30,
-            "Carries {0} MW of a reactor stack's waste heat into the ship's heat loop, for its radiators to shed. A stack with none holds at a tenth of what its cores make."),
+            "Carries {0} MW of a reactor stack's waste heat into the ship's heat loop, for its radiators to shed. A stack with none holds at a tenth of what its cores make. Its two side mounts take a Hull Radiator each (an outboard pod's wings)."),
     ];
 
     /// <summary>
@@ -64,7 +68,17 @@ public sealed class ReactorKitParts : IPartGenerator
             "Weld it into a reactor stack. Its Force relight setting runs a hurt core anyway: power over safety, and a core under a quarter of its health goes critical. Turn it off to shut a forced core down."),
     ];
 
+    /// <summary>The layouts' add-ons (brief D, 2026-12-03: the page's outboard pod). Written after <see cref="AddOns"/> in every size, their rows after all of those.</summary>
+    public static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] LayoutAddOns =
+    [
+        ("Coolant Pump", "Pump", 0.6, 0, 800, 50, 20, 25,
+            "Drives a ship's heat loop past its exchangers' reach: with a working one in any stack aboard, Hull Radiators further than 20 m from every Reactor Exchanger shed too (an outboard pod, wings on a far pylon)."),
+    ];
+
     private static double[] P(double x, double y, double z) => [x, y, z];
+
+    /// <summary>Where along a turner its Steam in stands (clear of its casing bolts and fins).</summary>
+    private static double SteamZ(string kind, double len) => kind == "Turbine" ? -len * 0.27 : -len * 0.5;
 
     private static void Look(Part p, double x0, double y0, double z0, double x1, double y1, double z1, string color, string finish, bool glow = false)
     {
@@ -157,11 +171,15 @@ public sealed class ReactorKitParts : IPartGenerator
                     var q = 0.05 * d;
                     Look(p, R(x - q), R(y - q), R(-len * 0.42), R(x + q), R(y + q), R(-len * 0.58), Lamp, "", glow: true);
                 }
+                p.Add(Box(P(R(-0.07 * d), R(0.3 * d), R(-len * 0.5 - 0.07 * d)), P(R(0.07 * d), R(body + 0.08 * d), R(-len * 0.5 + 0.07 * d)), Pipe, shape: Kw(("finish", "painted steel")))); // (the steam take-off: solid, its Steam out on top)
                 break;
             case "Dome":
                 Cyl(p, R(body), R(z0), R(-len * 0.4), Clad, "painted steel");
                 Cyl(p, R(body), R(-len * 0.4 - 0.002), R(-len + 0.004), Clad, "painted steel", taper: 0.35);
                 Cyl(p, R(0.08 * d), R(-len + 0.006), R(-len - 0.03 * d), Steel, "steel", segments: 12); // (its vent boss)
+                // Its foot (the page's tower): a solid pad round the boss, so the stack stands upright on a deck by its dome.
+                p.Add(Box(P(R(-0.14 * d), R(-0.14 * d), R(-len - 0.04 * d)), P(R(0.14 * d), R(0.14 * d), R(-len + 0.002)), Dark, shape: Kw(("finish", "dirty steel"))));
+                p.Sock("foot", P(0, 0, R(-len - 0.04 * d)), "-z", Small);
                 break;
             case "Injector":
                 Cyl(p, R(body), R(z0), R(z1), Steel, "dirty steel");
@@ -174,6 +192,7 @@ public sealed class ReactorKitParts : IPartGenerator
                 Cyl(p, R(body + 0.03 * d), R(-len * 0.12), R(-len * 0.24), Steel, "dirty steel", inner: 0.9); // (the casing's split ring)
                 for (var a = 0; a < 6; a++) // (casing bolts along the top)
                     Look(p, R(-0.02 * d), R(body - 0.01 * d), R(-len * (0.35 + a * 0.08)), R(0.02 * d), R(body + 0.025 * d), R(-len * (0.35 + a * 0.08) - 0.03 * d), Bolt, "steel");
+                p.Add(Box(P(R(-0.07 * d), R(0.3 * d), R(SteamZ(k.Kind, len) - 0.04 * d)), P(R(0.07 * d), R(body + 0.08 * d), R(SteamZ(k.Kind, len) + 0.04 * d)), Pipe, shape: Kw(("finish", "painted steel")))); // (the steam inlet: solid, its Steam in on top)
                 break;
             case "Alternator":
                 Cyl(p, R(body), R(z0), R(z1), Dark, "painted steel");
@@ -192,6 +211,13 @@ public sealed class ReactorKitParts : IPartGenerator
                     var q = 0.025 * d;
                     Look(p, R(x - q), R(y - q), R(-len * 0.12), R(x + q), R(y + q), R(-len * 0.88), Lamp, "", glow: true);
                 }
+                p.Add(Box(P(R(0.13 * d), R(0.25 * d), R(SteamZ(k.Kind, len) - 0.04 * d)), P(R(0.27 * d), R(body + 0.08 * d), R(SteamZ(k.Kind, len) + 0.04 * d)), Pipe, shape: Kw(("finish", "painted steel")))); // (the steam inlet, beside the top fin)
+                break;
+            case "Pump":
+                Cyl(p, R(body), R(z0), R(z1), Steel, "dirty steel");
+                Cyl(p, R(body + 0.015 * d), R(-len * 0.3), R(-len * 0.7), Pipe, "painted steel", inner: 0.93); // (the impeller casing)
+                p.Add(Box(P(R(-0.12 * d), R(0.3 * d), R(-len * 0.75)), P(R(0.12 * d), R(body + 0.1 * d), R(-len * 0.25)), Pipe, shape: Kw(("finish", "painted steel")))); // (the drive motor on top)
+                Look(p, R(-0.13 * d), R(body + 0.1 * d + 0.003), R(-len * 0.45), R(0.13 * d), R(body + 0.13 * d), R(-len * 0.55), Hazard, "hazard paint");
                 break;
             case "Exchanger":
                 Cyl(p, R(body * 0.92), R(z0), R(z1), Steel, "dirty steel");
@@ -202,6 +228,11 @@ public sealed class ReactorKitParts : IPartGenerator
                     if (y < -0.25 * d)
                         continue;
                     Cyl(p, R(0.05 * d), R(z0 - 0.004), R(z1 + 0.004), Pipe, "painted steel", segments: 10, x: x, y: y);
+                }
+                foreach (var sx in new[] { -1.0, 1.0 }) // (the radiator mounts, one each side: an outboard pod's wings)
+                {
+                    p.Add(Box(P(R(Math.Min(sx * 0.33, sx * 0.43) * d), R(-0.1 * d), R(-len * 0.5 - 0.1 * d)), P(R(Math.Max(sx * 0.33, sx * 0.43) * d), R(0.1 * d), R(-len * 0.5 + 0.1 * d)), Dark, shape: Kw(("finish", "dirty steel"))));
+                    p.Sock(sx < 0 ? "left" : "right", P(R(sx * 0.43 * d), 0, R(-len * 0.5)), sx < 0 ? "-x" : "+x", Small);
                 }
                 break;
             case "ScramValve":
@@ -222,6 +253,10 @@ public sealed class ReactorKitParts : IPartGenerator
                 ("tooltip", "Runs a hurt core anyway, past the scram. A core under a quarter of its health then goes critical: a 20 s alarm, then it bursts. Turn it off to shut the stack down.")))));
         if (k.Kind == "Injector")
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Fuel in", "in", [0, R(body + 0.08 * d), R(-len / 2)], "+y", "fuel"))));
+        else if (k.Kind == "Core") // (steam pipes join stacks into one plant: a core's spare heat to another stack's turners)
+            p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam out", "out", [0, R(body + 0.08 * d), R(-len / 2)], "+y", "steam"))));
+        else if (k.Kind is "Turbine" or "Converter")
+            p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam in", "in", [k.Kind == "Converter" ? R(0.2 * d) : 0, R(body + 0.08 * d), R(SteamZ(k.Kind, len))], "+y", "steam"))));
         var rx = Kw(("kind", k.Kind), ("bore", d));
         if (k.Rating > 0)
             rx["rating"] = rating;
@@ -250,6 +285,9 @@ public sealed class ReactorKitParts : IPartGenerator
                 yield return (s, k);
         foreach (var s in Sizes)
             foreach (var k in AddOns)
+                yield return (s, k);
+        foreach (var s in Sizes)
+            foreach (var k in LayoutAddOns)
                 yield return (s, k);
     }
 
