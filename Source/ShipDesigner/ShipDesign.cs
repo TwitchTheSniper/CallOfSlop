@@ -475,13 +475,13 @@ public sealed class Piece
         return o;
     }
 
-    private JsonObject Write() => DesignEngines.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
+    private JsonObject Write() => DesignEngines.Write(this, DesignRealParts.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
     {
         ["kind"] = Kind, ["surface"] = Surface, ["z"] = ShipDesign.R(Z), ["t"] = ShipDesign.R4(T), ["u"] = ShipDesign.R(U), ["v"] = ShipDesign.R(V),
         ["side"] = Side, ["copy"] = Copy, ["mirror"] = Mirror, ["pair"] = Pair, ["size"] = ShipDesign.R(Size), ["recess"] = ShipDesign.R(Recess), ["clad"] = ShipDesign.R(Clad), ["turn"] = ShipDesign.R(Turn), ["room"] = Room,
         ["gap"] = ShipDesign.R(Gap), ["hole"] = ShipDesign.R(Hole), ["depth"] = ShipDesign.R(Depth), ["double"] = Double,
         ["feed"] = Feed, ["fit"] = Fit,
-    })))))))))));
+    }))))))))))));
 
     /// <summary>The longest module socket's design name and design JSON a piece keeps (a turret design is a few hundred bytes).</summary>
     public const int MaxModuleName = 64, MaxModuleDesign = 4096;
@@ -489,7 +489,7 @@ public sealed class Piece
     /// <summary>Reads a piece (its hull is set by the caller).</summary>
     public static Piece FromJson(JsonObject o, int id)
     {
-        var p = DesignEngines.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id))))))))))));
+        var p = DesignEngines.Read(o, DesignRealParts.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id)))))))))))));
         if ((string?)o["fit"] is { } fit && PieceWeapons.Fits(p.Kind, fit))
             p.Fit = fit;
         if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))
@@ -506,7 +506,7 @@ public sealed class Piece
 
     private static Piece Read(JsonObject o, int id) => new()
     {
-        Id = id, Kind = (string?)o["kind"] is "Window" ? DesignWindowPieces.Kind : (string?)o["kind"] ?? "", Surface = (string?)o["surface"] ?? "skin", Z = ShipDesign.F(o["z"], 0), T = Math.Clamp(ShipDesign.F(o["t"], 0.5), 0, 1),
+        Id = id, Kind = (string?)o["kind"] is "Window" ? DesignWindowPieces.Kind : DesignRealParts.Retired((string?)o["kind"] ?? ""), Surface = (string?)o["surface"] ?? "skin", Z = ShipDesign.F(o["z"], 0), T = Math.Clamp(ShipDesign.F(o["t"], 0.5), 0, 1),
         U = ShipDesign.F(o["u"], 0), V = ShipDesign.F(o["v"], 0), Side = (int?)o["side"] is -1 ? -1 : 1, Copy = (int?)o["copy"] is 1 ? 1 : 0,
         Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(ShipDesign.F(o["size"], 1), 0.25, 4), Recess = Math.Clamp(ShipDesign.F(o["recess"], 0), 0, 2), Clad = Math.Clamp(ShipDesign.F(o["clad"], 0), 0, 2), Turn = ShipDesign.F(o["turn"], 0), Room = (int?)o["room"] ?? 0,
         Gap = Math.Clamp(ShipDesign.F(o["gap"], -1), -1, 2), Hole = Math.Clamp(ShipDesign.F(o["hole"], 1), 0.5, 2.5), Depth = Math.Clamp(ShipDesign.F(o["depth"], 0.2), 0.05, 1), Double = (bool?)o["double"] ?? true,

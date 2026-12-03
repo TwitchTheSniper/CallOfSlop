@@ -147,6 +147,8 @@ public static unsafe partial class Program
             return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
         if (args.Any(a => a.Equals("--flood-check", StringComparison.OrdinalIgnoreCase)))
             return FloodCheck.Run(args); // headless: a trench dug from a lake floods, a pit beside it stays dry, a dam dries the trench (Source/Planets/FloodCheck.cs)
+        if (args.Any(a => a.Equals("--bore-check", StringComparison.OrdinalIgnoreCase)))
+            return BoreCheck.Run(args); // headless: bores (a shaft, declines held and not, a tunnel over a seam) and bedrock against ore (Source/Planets/BoreCheck.cs)
         if (args.Any(a => a.Equals("--check-planetoid", StringComparison.OrdinalIgnoreCase)))
             return PlanetCli.Run(args); // for world makers: a planetoid map's heights, slopes, timing and a picture of its ground (docs/planets/PLANETS.md)
         if (args.Any(a => a.Equals("--map-ops", StringComparison.OrdinalIgnoreCase)))
@@ -256,6 +258,8 @@ public static unsafe partial class Program
             SavePaths.Init(args);
             return PlanCheck.Cli(planCheck, args); // a ship's build tree checked against a works headless (subassembly flow redesign, step 1)
         }
+        if (args.Any(a => a.Equals("--blast-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.BlastCheck.Cli(args); // hard rock and drill and blast headless: hardness down a line, a blast's rubble, Blast Charges, a joined client (GameSandboxBlasting.cs)
         if (args.Any(a => a.Equals("--trench-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.TrenchCheck.Cli(args); // a trencher rig dragged through the ground headless: bench cuts, ore, spoil, the hold, its cost (ConstructCutters.cs)
         if (args.Any(a => a.Equals("--wheel-check", StringComparison.OrdinalIgnoreCase)))
@@ -558,6 +562,8 @@ public static unsafe partial class Program
             AerialFog.ForcedOff = true; // the haze as step 1's flat lit fog, not the volume (a before picture, a cost check)
         if (args.Any(a => a.Equals("--no-far-dug", StringComparison.OrdinalIgnoreCase)))
             PlanetRenderer.FarDugOff = true; // coarse planet pages as built over dug ground, as before (a before picture, a cost check)
+        if (args.Any(a => a.Equals("--no-dug-strata", StringComparison.OrdinalIgnoreCase)))
+            PlanetRenderer.DugStrataOff = true; // dug walls on a planet take no rock layers or bedding, as before (a before picture)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-eye-adjust", StringComparison.OrdinalIgnoreCase)))

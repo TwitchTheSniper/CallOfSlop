@@ -1383,7 +1383,21 @@ public sealed partial class Ui
             var plate = B(p, "armour"); // an armour plate has its own width, height and stand-off, and sits on struts, not in a recess
             var glazed = Str(p, "socket") == "window";
             var engine = ShipDesigner.DesignEngines.Is(Str(p, "kind")); // an engine is the game's parts at their own size (DesignEngines)
-            if (!bay && !plate && !glazed && !engine)
+            var real = Has(p, "realSizes"); // a piece built as a game part: its size is a pick of the game's (DesignRealParts)
+            if (real)
+            {
+                var sizes = Arr(p, "realSizes").Select(x => x.GetString() ?? "").ToArray();
+                if (sizes.Length > 1)
+                {
+                    Label("Size");
+                    MatCombo("realpart" + pid, Str(p, "realPart"), sizes, v => Cmd(C("setPiece", ("id", pid), ("part", v))));
+                }
+                var rs = Arr(p, "realSize").Select(x => x.GetDouble()).ToArray();
+                Hint($"Built as the game's {Str(p, "realPart")}" + (rs.Length == 3 ? $", {rs[0]:0.0#} x {rs[1]:0.0#} x {rs[2]:0.0#} m, {D(p, "realKg"):0} kg" : "") + ": it works as the loose part does, at its own size.");
+                if (Str(p, "realNoMirror").Length > 0)
+                    Note("No mirror or pair: " + Str(p, "realNoMirror") + ".");
+            }
+            if (!bay && !plate && !glazed && !engine && !real)
                 Slider("Size", Math.Round(D(p, "size") * 100), 25, 400, 5, "%", v => Cmd(C("setPiece", ("id", pid), ("size", v / 100))), "pcs");
             if (glazed)
             {

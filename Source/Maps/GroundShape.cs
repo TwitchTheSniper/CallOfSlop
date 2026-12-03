@@ -30,7 +30,7 @@ public static class GroundShape
     public const float MaxRadius = 4f;
 
     /// <summary>The last kind of op there is (the wire's and the save's check).</summary>
-    public const DigKind LastKind = DigKind.PitBlock;
+    public const DigKind LastKind = DigKind.BoreHeldFlat;
 
     /// <summary>A bench cut's widest half-width (metres).</summary>
     public const float BenchMaxRadius = 8f;
@@ -42,7 +42,13 @@ public static class GroundShape
     public const float BenchMaxHeight = 16f;
 
     /// <summary>Does this kind carry a far end (<see cref="DigOp.To"/>) on the wire and in a save: a grade or a bench cut?</summary>
-    public static bool HasTo(DigKind k) => IsGrade(k) || k == DigKind.BenchCut;
+    public static bool HasTo(DigKind k) => IsGrade(k) || k == DigKind.BenchCut || IsBore(k);
+
+    /// <summary>Is this kind a bore (<see cref="DigKind.Bore"/>, any of its four: plain, flat floored, held, both)?</summary>
+    public static bool IsBore(DigKind k) => k is >= DigKind.Bore and <= DigKind.BoreHeldFlat;
+
+    /// <summary>Does the ground drill's act carry a far end for this kind (a grade or a bore: the act's own form, not the log's)?</summary>
+    public static bool ActHasTo(DigKind k) => IsGrade(k) || IsBore(k);
 
     public static bool IsGrade(DigKind k) => k is >= DigKind.GradeDirt and <= DigKind.GradeSand;
 

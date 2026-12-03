@@ -2121,6 +2121,7 @@ public sealed partial class Game : IDisposable
                 SendCorpseState(sender); // the bodies lying about (GameCorpses.cs)
                 Module.OnClientJoined(this, sender); // the active mode's own state (Sandbox: every construct)
                 SendPitPlans(sender); // the world's pit plans, after the constructs (their arrival clears the client's ConstructWorld): GameSandboxPitPlans.cs
+                SendCoreLogs(sender); // and its core logs, likewise (GameSandboxCoreLogs.cs)
                 if (VoteOpen)
                 {
                     RefitBallot(); // an option too small for everyone now is replaced (MapVote.cs)
@@ -2482,6 +2483,9 @@ public sealed partial class Game : IDisposable
                 break;
             case (byte)Msg.PitPlans when !IsServer:
                 ReadPitPlans(ref r); // the world's pit plans (GameSandboxPitPlans.cs)
+                break;
+            case (byte)Msg.CoreLogs when !IsServer:
+                ReadCoreLogs(ref r); // the world's core logs (GameSandboxCoreLogs.cs)
                 break;
             case (byte)Msg.HandsUp when !IsServer:
                 ReadHandsUp(ref r); // surrendered crew, hands up (GameCrewHandsUp.cs)

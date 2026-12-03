@@ -228,6 +228,8 @@ public enum CLogic : byte
     Cipher, // a data centre's terminal (Game/GameStoryFragments.cs, the removed story (docs/removals-notes.md)): puts out the carrier the server gives it (CPart.Mem); its key input is what the decode reads
     StationConsole, // a Building Station's screen at a desk: its watch link names the station, its output is on while that build is done (ConstructStationConsole.cs)
     PlannerConsole, // a works planner's desk: its watch links name its network's members, its output is how many gaps the works check found (PlannerNet.cs, PlannerScreen.cs)
+    BlastCharge, // drill and blast: a rising input fires it, down the drill hole at its foot if there is one (ConstructBlastCharges.cs)
+    Utilities, // a utilities console's eight numbered buttons, each its own latched output and the design's armour plates set to its number (LogicInputs.cs)
 }
 
 /// <summary>The tool a part is attached and removed with (decision 2: editing always needs a tool in hand).</summary>
@@ -582,7 +584,7 @@ public sealed partial class ConstructPartDef
     public int DamagedTo = -1; // ...its id, or -1
     public bool Offered => !Legacy && !Retired && !Stage && !ToolOnly; // listed in the parts menu and on racks
     public bool Generated; // made at load from a weapon builder part (ConstructWeaponParts.cs), not from a file here
-    public bool CreativeOnly; // offered only with infinite parts (Constructs/WeaponParts.json "creativeOnly": the Zombies-economy parts)
+    public bool CreativeOnly; // offered only with infinite parts (Constructs/WeaponParts.json "creativeOnly": the Zombies-economy parts; a part file's "creativeOnly": debug parts)
     public bool Retired; // "retired": loads and runs as before (old blueprints, saves, shipped vehicles), but isn't offered and has no recipe (the tier cylinders: sized-parts answer 8)
     public bool Legacy; // replaced by a routed link (the Fuel Line, plain drive shafts): still loads and works, but isn't offered in the parts menu or on a rack
     public float BurnRate; // engine: litres a second at full throttle
@@ -751,13 +753,14 @@ public sealed partial class ConstructPartDef
     public bool HasGears => Role == PartRole.Transmission && (Settings.Length > 0 || Trans == TransKind.Cvt);
 
     /// <summary>Uses power on an electrical construct (logic parts, moving joints, anything with a draw; the engine's starter separately).</summary>
-    public bool Electric => Role == PartRole.Logic && Logic != CLogic.Cargo && Logic != CLogic.FlightStabilizer && Logic != CLogic.Decoupler && Logic != CLogic.BombRack && !IsSeatModule || Role == PartRole.Joint && JointType is not (JointType.Steering or JointType.Flex or JointType.Slider or JointType.Swivel) && RailDrive != RailDriveKind.Shaft || PowerDraw > 0 || FuelKind == EngineFuel.Electric && Role == PartRole.Engine || MotorTorque > 0 || Role == PartRole.Thruster && ThrustFuel == EngineFuel.Electric || Rotor is { MotorKw: > 0 }; // (steering is mechanical)
+    public bool Electric => Role == PartRole.Logic && Logic != CLogic.Cargo && Logic != CLogic.FlightStabilizer && Logic != CLogic.Decoupler && Logic != CLogic.BombRack && Logic != CLogic.BlastCharge && !IsSeatModule || Role == PartRole.Joint && JointType is not (JointType.Steering or JointType.Flex or JointType.Slider or JointType.Swivel) && RailDrive != RailDriveKind.Shaft || PowerDraw > 0 || FuelKind == EngineFuel.Electric && Role == PartRole.Engine || MotorTorque > 0 || Role == PartRole.Thruster && ThrustFuel == EngineFuel.Electric || Rotor is { MotorKw: > 0 }; // (steering is mechanical)
     // Weapons (milestone 3; ConstructWeapons.cs)
     public float GunFlak; // a heavy gun's flak fuse (m): its rounds burst passing this close to a missile or bomb in the air (a point-defence gun's)
     public float GunThrust, GunBurn, GunTurn, GunProx, GunCrater; // a heavy gun's shell (ConstructOrdnance.cs): its push (m/s2), seconds it burns, turn (degrees a second), proximity fuse (m), crater (m)
     public int GunShell = -1; // a heavy gun's ShellKind ("shell"); -1: its rounds are rounds
     public SightKind Sight; // "sight": bolted to a gun, what it adds (ConstructOrdnance.cs)
     public float SightReach, SightCone; // how far it sees (m), and how far off its axis or the look a target can be (degrees)
+    public float RadiatorArea; // "radiator": {"area"}: m2 of fin that sheds a design ship's heat (ConstructShipHeat.cs)
     public float RadarRange; // "radar": {"range"}: its craft's seats get the radar scope out to this far (m), and a contact locked on it goes to the craft's missiles (ConstructRadar.cs)
     // Ship works (ConstructWorks.cs, docs/sandbox/design/ship-works.md): a head's needs and a works piece's kind
     public ushort WorksNeeds; // "works": {"needs"}: the kinds of works it must have behind it (bits by WorksKind)
@@ -1027,7 +1030,7 @@ public sealed partial class ConstructPartDef
     public string DieFamily = ""; // a die: its rows in Pressing.json
 
     public MonitorKind Monitor; // a production monitor's source: its "Data out" link makes a display show it (ProductionLines.Monitors.cs)
-    public bool HasOutput => Role == PartRole.Seat || Rig is { Kind: RigKind.Grab or RigKind.Shoe } || IsExtruder || IsRouter || IsMedia || Monitor != MonitorKind.None || PlantShaft > 0 || (Role == PartRole.Logic && Logic is not (CLogic.Lamp or CLogic.Horn or CLogic.Brake or CLogic.GravityWell or CLogic.GravityGen or CLogic.Display or CLogic.Instrument or CLogic.RadioTx))
+    public bool HasOutput => Role == PartRole.Seat || Rig is { Kind: RigKind.Grab or RigKind.Shoe } || IsExtruder || IsRouter || IsMedia || Monitor != MonitorKind.None || PlantShaft > 0 || (Role == PartRole.Logic && Logic is not (CLogic.Lamp or CLogic.Horn or CLogic.Brake or CLogic.GravityWell or CLogic.GravityGen or CLogic.Display or CLogic.Instrument or CLogic.RadioTx or CLogic.BlastCharge))
                              || Role == PartRole.Hose && HoseCarry == HoseCarry.Data && HoseEnd == HoseEnd.Inlet // (a data lead's inlet puts out what the lead carries)
                              || TrainFn is TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector // (a Sensor Ring's four outputs, a Throttle Valve's level: ConstructWorks.SensorPort)
                              || ModData > 0; // (a module plate's or plug's Data k: a pass-through, ModuleSockets.PassWires; no value of its own)
@@ -1048,8 +1051,8 @@ public sealed partial class ConstructPartDef
     /// <summary>A control module: it breaks out the controls of the seat linked into it (ConstructModules.cs).</summary>
     public bool IsSeatModule => Logic is CLogic.DriveModule or CLogic.TurretModule; // (a Remote Transmitter reads a seat too: ConstructModules.LinkWhy)
     public bool Watches => Logic is CLogic.LevelSensor or CLogic.DamageSensor or CLogic.StationConsole or CLogic.PlannerConsole; // has a watch link (ConstructRoutes.WatchPort)
-    public bool HasReading => Logic is >= CLogic.Xor and <= CLogic.BusOut and not (CLogic.KeySwitch or CLogic.Instrument or CLogic.RadioTx or CLogic.BusIn) || Logic == CLogic.Cipher; // (a terminal's: its key and locks, GameStoryFragments.cs) // its number reaches clients exactly (CPart.Reading; LogicDisplays.cs)
-    public bool WidePorts => Logic is CLogic.Mux or CLogic.BusIn or CLogic.BusOut or CLogic.FlightStabilizer || Logic == CLogic.Display && DataIn.Length > 1; // more data ports than the logic step's sums (Construct.PortIn)
+    public bool HasReading => Logic is >= CLogic.Xor and <= CLogic.BusOut and not (CLogic.KeySwitch or CLogic.Instrument or CLogic.RadioTx or CLogic.BusIn) || Logic is CLogic.Cipher or CLogic.Utilities; // (a utilities console's: its buttons' bits) (a terminal's: its key and locks, GameStoryFragments.cs) // its number reaches clients exactly (CPart.Reading; LogicDisplays.cs)
+    public bool WidePorts => Logic is CLogic.Mux or CLogic.BusIn or CLogic.BusOut or CLogic.FlightStabilizer or CLogic.Utilities || Logic == CLogic.Display && DataIn.Length > 1; // more data ports than the logic step's sums (Construct.PortIn)
     public int TextSlots; // messages it holds ("logic.text": CPart.Text and Text2; LogicText.cs)
     public bool Labelled; // a logic part with no messages of its own: its one text slot is a player's label for it, set with the configure tool (LogicText.Name)
     public bool Settable => Configurable || TextSlots > 0; // the configure tool opens a panel on it (settings, or only its text)
@@ -1078,10 +1081,10 @@ public sealed partial class ConstructPartDef
         PartRole.Logic => Logic switch
         {
             CLogic.Button or CLogic.Lever or CLogic.AnalogLever or CLogic.Switch or CLogic.Plate or CLogic.Speed or CLogic.Proximity or CLogic.FuelGauge or CLogic.ChargeGauge => 0,
-            CLogic.Numpad or CLogic.CodeLock or CLogic.KeySwitch or CLogic.Instrument or CLogic.AltitudeSensor or CLogic.TiltSensor or CLogic.HeadingSensor or CLogic.LevelSensor or CLogic.DamageSensor or CLogic.RadioRx or CLogic.StationConsole or CLogic.PlannerConsole => 0,
+            CLogic.Numpad or CLogic.CodeLock or CLogic.KeySwitch or CLogic.Instrument or CLogic.AltitudeSensor or CLogic.TiltSensor or CLogic.HeadingSensor or CLogic.LevelSensor or CLogic.DamageSensor or CLogic.RadioRx or CLogic.StationConsole or CLogic.PlannerConsole or CLogic.Utilities => 0,
             CLogic.Filter or CLogic.RandomPulse or CLogic.OccupancySensor or CLogic.RadioTx or CLogic.BusOut => 1,
             CLogic.Mux or CLogic.BusIn or CLogic.Display or CLogic.FlightStabilizer => 16,
-            CLogic.Decoupler or CLogic.AntiGrav or CLogic.Cipher => 1,
+            CLogic.Decoupler or CLogic.AntiGrav or CLogic.Cipher or CLogic.BlastCharge => 1,
             CLogic.Reader or CLogic.Timer or CLogic.Delay or CLogic.Selector or CLogic.Director or CLogic.DriveModule or CLogic.TurretModule => 1,
             CLogic.BotSpawner or CLogic.ZombieSpawner => 6, // (over its three inputs)
             _ => 4,
@@ -1540,8 +1543,8 @@ public static partial class ConstructParts
     [
         "format", "name", "description", "role", "tool", "attachSeconds", "mass", "health", "armour", "material", "finish", "friction", "collider",
         "onBreak", "color", "boxes", "sockets", "engine", "wheel", "suspension", "fuelTank", "fluidTank", "seat", "hinge", "joint", "logic",
-        "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
-        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
+        "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "creativeOnly", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
+        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
     ];
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, a contoured shape with its settings (index 8 up to the last), and the glass flag (last).</summary>
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, and a contoured shape with its settings.</summary>
@@ -1608,6 +1611,7 @@ public static partial class ConstructParts
         Range(d.AttachSeconds, 0.2f, MaxAttachSeconds, file, "attachSeconds");
         d.Legacy = Opt(root, "legacy") is { ValueKind: JsonValueKind.True };
         d.Retired = Opt(root, "retired") is { ValueKind: JsonValueKind.True };
+        d.CreativeOnly = Opt(root, "creativeOnly") is { ValueKind: JsonValueKind.True }; // (a debug part: offered only with infinite parts, the Crew Hiring Bench)
         d.IsRouter = Opt(root, "router") is { ValueKind: JsonValueKind.True };
         if (d.IsRouter && d.TextSlots == 0)
             d.TextSlots = 1; // (its name, set with the configure tool's Text box: the network board and the notes use it; smart logistics phase 4c)
@@ -1706,6 +1710,12 @@ public static partial class ConstructParts
             Range(d.SightCone, 0.5f, 90f, file, "sight.cone");
         }
         ConstructWorks.Parse(d, root, file);
+        if (Opt(root, "radiator") is { } rad)
+        {
+            Known(rad, ["area"], $"{file}: \"radiator\"");
+            d.RadiatorArea = Num(Need(rad, "area", file), file, "radiator.area");
+            Range(d.RadiatorArea, 0.5f, 2_000f, file, "radiator.area");
+        }
         if (Opt(root, "radar") is { } rdr)
         {
             Known(rdr, ["range"], $"{file}: \"radar\"");

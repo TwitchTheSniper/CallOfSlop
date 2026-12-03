@@ -39,6 +39,8 @@ public static partial class SelfTest
     {
         var previous = World.Map;
         var previousMover = World.Mover;
+        var slump = DiggingTable.Current.SlumpOn;
+        DiggingTable.Current.SlumpOn = false; // (these count the ops craters and drills make: GameSandboxSlump.cs adds its own)
         try
         {
             World.Mover = ClassicMover.Instance;
@@ -55,6 +57,7 @@ public static partial class SelfTest
         }
         finally
         {
+            DiggingTable.Current.SlumpOn = slump;
             World.Mover = previousMover;
             World.SetMap(previous);
         }
@@ -146,17 +149,17 @@ public static partial class SelfTest
         if (check.Faces < 500 || check.Wrong > 0)
             Fail($"dig lab: {check.Wrong} of {check.Faces} dug faces don't match the collision (first: {check.First})");
 
-        // Drawn with smoothed rims: every face against the shape it draws (cut and filled corners), and the rims really cut.
-        // A round well 6 m deep (straight walls: steps taller than TerrainEdits.MinSmoothStep) in the bottom of a wide
-        // crater (so the cells all round it are dug: rims touching untouched ground keep their corners) gives rims to smooth.
+        // Rounded walls (GroundSkin.Node): every face against the shape it draws, and the walls really bent. A round well
+        // 6 m deep (straight walls: steps taller than TerrainEdits.MinSmoothStep) in the bottom of a wide crater (so the
+        // cells all round it are dug: nodes touching untouched ground stay put) gives walls to round.
         e.Apply(new DigOp(DigKind.Crater, new Vector3(10, h0, 10), 4.5f).Quantised);
         for (var y = h0 - 2; y > h0 - 8; y -= 0.5f)
             e.Apply(new DigOp(DigKind.Scoop, new Vector3(10, y, 10), 1.6f).Quantised);
         var drawn = new DrawnFaceCheck { E = e };
         for (var j = 0; j < t.CountZ - 1; j++)
         for (var i = 0; i < t.CountX - 1; i++)
-            e.CellFaces(i, j, ref drawn, smooth: true);
-        DigLine($"smoothed rims: {drawn.Faces} faces ({drawn.Slants} slanted corners); {drawn.Wrong} disagree with the drawn shape");
+            e.CellFaces(i, j, ref drawn);
+        DigLine($"rounded walls: {drawn.Faces} faces ({drawn.Slants} slanted); {drawn.Wrong} disagree with the drawn shape");
         if (drawn.Slants < 8 || drawn.Wrong > 0)
             Fail($"dig lab: {drawn.Wrong} of {drawn.Faces} smoothed faces don't match the drawn shape, {drawn.Slants} slanted corners (first: {drawn.First})");
 
@@ -241,7 +244,7 @@ public static partial class SelfTest
         return area2 < 0.05f * longest;
     }
 
-    /// <summary>Smoothed dug faces (CellFaces with smooth) against <see cref="TerrainEdits.DrawnSolid"/>: drawn ground just behind, air in front.</summary>
+    /// <summary>Dug faces (rounded walls) against <see cref="TerrainEdits.DrawnSolid"/>: drawn ground just behind, air in front.</summary>
     internal struct DrawnFaceCheck : IDigFaceSink
     {
         public TerrainEdits E;

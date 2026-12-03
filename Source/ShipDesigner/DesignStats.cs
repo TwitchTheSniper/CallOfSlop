@@ -116,7 +116,7 @@ public static class DesignStats
             var copies = (p.Mirror ? 2 : 1) * (p.Pair && h.Copies == 2 ? 2 : 1);
             if (p.Kind == DesignSeats.Kind)
             {
-                f.OtherKg += SeatKg * p.Size * copies;
+                f.OtherKg += (DesignRealParts.Kg(p) is var skg and > 0 ? skg : SeatKg * p.Size) * copies; // (the seat's part's own mass: DesignRealParts)
                 f.Seats += copies;
                 if (p.Role == "Helm")
                     f.Helms += copies;
@@ -124,7 +124,7 @@ public static class DesignStats
                     f.Gunners += copies;
                 continue;
             }
-            f.PieceKg += DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : pieceKg(p); // (an engine is the game's parts: their own masses)
+            f.PieceKg += DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : DesignRealParts.Of(p.Kind) is { } rp && DesignRealParts.Kg(p) is var rkg and > 0 ? (rkg + (rp.Skin ? DesignRealParts.PadKg(d, p) : 0)) * copies : pieceKg(p); // (a real part's own mass, and a skin one's pad: DesignRealParts) // (an engine is the game's parts: their own masses)
             if (PieceWeapons.MountOf(p.Kind) is not null)
                 f.Guns += copies;
             if (p.Kind == "Life support unit")

@@ -60,10 +60,15 @@ public static class ConstructRadar
     /// <summary>
     /// Can this craft's radar lock: is a working radar part wired into a working Fire Director (the fire control that hands
     /// the lock to the missiles)? Without one the radar is a scope only (the rust bucket), and destroying either part loses
-    /// the lock (Karl, 2026-11-16). A walk of the wires: at a press, a launch, or once a frame for the local seat's HUD.
+    /// the lock (Karl, 2026-11-16). A Sensor Console (a seat with a radar of its own) locks by itself. A walk of the wires: at a press, a launch, or once a frame for the local seat's HUD.
     /// </summary>
     public static bool CanLock(Construct c)
     {
+        if (c.RadarStamp != c.StructStamp || c.RadarPartCount != c.PartCount)
+            Scan(c);
+        foreach (var i in c.RadarParts)
+            if (i < c.PartCount && c.Parts[i].Working && c.DefOf(i).Role == PartRole.Seat)
+                return true; // (a Sensor Console: its operator's seat and its own radar, a lock with no Fire Director)
         for (var w = 0; w < c.WireCount; w++)
         {
             int from = c.Wires[w].From, to = c.Wires[w].To;

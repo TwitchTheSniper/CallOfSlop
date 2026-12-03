@@ -453,7 +453,8 @@ public static class ConstructLamps
         {
             if (light.LightCone > 0f)
             {
-                var axis = still ? Vector3.Transform(Rot24.Apply(p.Rot, light.LightDir), rot) : Vector3.Normalize(c.SegToWorld(p.Seg, rest + Rot24.Apply(p.Rot, light.LightDir)) - world);
+                var aimed = Aimed(p, light);
+                var axis = still ? Vector3.Transform(Rot24.Apply(p.Rot, aimed), rot) : Vector3.Normalize(c.SegToWorld(p.Seg, rest + Rot24.Apply(p.Rot, aimed)) - world);
                 var t = Math.Clamp(Vector3.Dot(eye - world, axis), 0f, light.LightRange * 0.8f);
                 dist = Vector3.Distance(eye, world + axis * t);
                 seeT = t;
@@ -486,7 +487,7 @@ public static class ConstructLamps
         (BestHalf[at], BestFace[at], BestBaked[at]) = (stripHalf, stripFace, _offerBaked);
         if (light is { LightCone: > 0f })
         {
-            var bodyDir = Rot24.Apply(p.Rot, light.LightDir);
+            var bodyDir = Rot24.Apply(p.Rot, Aimed(p, light));
             BestBodyDir[at] = bodyDir;
             BestDir[at] = still ? Vector3.Transform(bodyDir, rot) : Vector3.Normalize(c.SegToWorld(p.Seg, rest + bodyDir) - world);
             BestCos[at] = MathF.Cos(light.LightCone * (MathF.PI / 180f));
@@ -494,6 +495,37 @@ public static class ConstructLamps
         }
         (BestBody[at], BestPart[at], BestSub[at], BestLocal[at], BestBodyPos[at], BestRot[at]) = (c, i, still ? sub : -1, rest, pos, rot);
         n++;
+    }
+
+    /// <summary>
+    /// A spot lamp's beam in its part's frame: its part's own (<see cref="ConstructPartDef.LightDir"/>) turned up by its Aim up setting and
+    /// round its +y by its Aim round (a Floodlight's, Ship Designer brief C 2026-12-02: a ship's floodlight keeps the designer's aim). Both 0,
+    /// or a lamp with no aim settings: the part's own.
+    /// </summary>
+    public static Vector3 Aimed(in CPart p, ConstructPartDef d)
+    {
+        if (d.LightCone <= 0f || d.CfgSlot[(int)CfgKey.Pitch] is not (var sp and >= 0) || d.CfgSlot[(int)CfgKey.TargetHeading] is not (var sy and >= 0))
+            return d.LightDir;
+        var (pitch, yaw) = (p.Cfg[sp], p.Cfg[sy]);
+        return pitch == 0f && yaw == 0f ? d.LightDir : Aim(d.LightDir, pitch, yaw);
+    }
+
+    /// <summary>A beam <paramref name="dir"/> turned up by <paramref name="pitch"/> (about +x) and then round +y by <paramref name="yaw"/>, degrees.</summary>
+    public static Vector3 Aim(Vector3 dir, float pitch, float yaw)
+    {
+        var up = Vector3.Transform(dir, Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch * (MathF.PI / 180f)));
+        return Vector3.Normalize(Vector3.Transform(up, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * (MathF.PI / 180f))));
+    }
+
+    /// <summary>The Aim up and Aim round (degrees) that turn a part's beam <paramref name="dir"/> (its -z: a Floodlight's) to <paramref name="want"/>, both in the part's frame.</summary>
+    public static (float Pitch, float Yaw) AimOf(Vector3 dir, Vector3 want)
+    {
+        want = Vector3.Normalize(want);
+        // (from a beam along -z: up is asin of the wanted y, round is the wanted way's turn from -z about +y; another part beam is taken as -z)
+        _ = dir;
+        var pitch = MathF.Asin(Math.Clamp(want.Y, -1f, 1f)) * (180f / MathF.PI);
+        var yaw = MathF.Abs(want.Y) > 0.9999f ? 0f : MathF.Atan2(-want.X, -want.Z) * (180f / MathF.PI);
+        return (MathF.Round(pitch, 1), MathF.Round(yaw, 1));
     }
 
     /// <summary>A Lamp part's light colour: its Colour setting as its glow shows it, at most 1 a channel, times its Brightness (100%: 1).</summary>

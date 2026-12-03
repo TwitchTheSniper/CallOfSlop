@@ -69,8 +69,9 @@ public static partial class DesignParts
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)
                 else if (armour is not null)
                     ArmourLeaf(new PieceAt(p, e, at, sets[k].W, els), m, plateCells!, flips[k]); // (its plate on its rams: DesignParts.Armour.cs)
-                else if (DesignMining.Is(p.Kind))
+                else if (DesignMining.Is(p.Kind) || DesignRealParts.Is(p.Kind))
                 {
+                    // (a skin real part's leaf is the part's drawing: the part itself is its own element, DesignParts.Real.cs)
                     // (its leaf is the bucket's drawing: the pressed bucket itself is fitted on the pad once the body is built, DesignParts.Buckets.cs)
                 }
                 else
@@ -112,7 +113,7 @@ public static partial class DesignParts
         return hulls;
     }
 
-    /// <summary>This file's kinds: the drives, the RCS quads and the seat (by piece kind), and the thrust, seat and flight functions.</summary>
+    /// <summary>This file's kinds: the drives and the RCS quads (by piece kind), and the thrust and flight functions.</summary>
     private static void RegisterPieces(KindTable k)
     {
         k.Piece("Main drive", Drive);
@@ -121,9 +122,7 @@ public static partial class DesignParts
         k.Piece("Retro drive", Retro);
         k.Piece("RCS quad", Rcs);
         k.Piece("Heavy RCS", Rcs);
-        k.Piece(DesignSeats.Kind, Seat);
-        k.Piece("Life support unit", (in PieceAt a) => a.E.Fn = "air"); // (pressurised rooms: the designer's unit is the game's Life Support Unit, and its tanks Oxygen Tanks)
-        k.Piece("Oxygen tanks", (in PieceAt a) => a.E.Fn = "airtank");
+        // (the seat, the Life support unit, its Oxygen tanks and the Suit locker are the game's own parts: DesignRealParts, DesignParts.Real.cs)
         foreach (var f in DesignFurnishings.All)
             if (DesignFurnishings.Oxygen(f.Name) > 0)
                 k.Piece(f.Name, (in PieceAt a) => (a.E.Fn, a.E.Oxygen) = ("garden", (float)(DesignFurnishings.Oxygen(a.P.Kind) * a.P.Size * a.P.Size))); // (its plants make oxygen: ShipAir.cs)
@@ -133,18 +132,7 @@ public static partial class DesignParts
             (d.Air, d.AirHolds, d.AirMakes) = (AirPart.Garden, 0, e.Oxygen * ShipAir.PerPersonMinute);
             return d;
         });
-        k.Fn("air", _ =>
-        {
-            var d = AirStart("Life Support Unit");
-            d.ServiceAs = "Life Support Unit"; // (a serviced machine: its Tune, the network's shells' rounds, its spares by tube; ServiceTable.MachineOf)
-            d.PowerDraw = UnitWatts; // (on a ship with a reactor or batteries it runs on their charge, and stops with them: DesignParts.Power.cs)
-            return d;
-        });
-        k.Fn("airtank", _ => AirStart("Oxygen Tank"));
-        k.Piece("Suit locker", (in PieceAt a) => a.E.Fn = "suits"); // (a locker of space suits: F puts one on, filled from the ship's air)
-        k.Fn("suits", _ => AirStart("Space Suit Locker"));
         k.Fn("thrust", ThrustStart, ThrustFinish);
-        k.Fn("seat", _ => SeatTemplate.ShallowCopy(), SeatFinish);
         k.Fn("flight", FlightStart);
         k.Fn("gear", GearStart);
     }
@@ -367,28 +355,6 @@ public static partial class DesignParts
         }
     }
 
-    /// <summary>A seat is sat in, facing the way its place faces.</summary>
-    private static void Seat(in PieceAt a)
-    {
-        var (p, e, s) = (a.P, a.E, a.S);
-        e.Fn = "seat";
-        e.Role = p.Role;
-        e.Kg = SeatKg * s;
-        e.SeatAt = a.O + a.Z * (0.3f * s) + a.Y * 0.004f; // (the sitter's feet, at the seat pan's front edge)
-        e.Rot = Facing(-a.Z, a.Y); // (a seat's sitter faces its part's -z: Construct.SeatForward)
-        e.SeatTurn = TurnPast(e.Rot, a.Z); // (and the rest of the designer's free turn, about its up: ConstructPartDef.SeatTurn)
-    }
-
-    /// <summary>
-    /// The yaw (radians, about the part's +y) that turns a part already turned by <paramref name="rot"/> so its -z points along
-    /// <paramref name="ahead"/> (the ship's frame), as near as a turn about its up can: within 45 degrees, since Rot24 is the nearest.
-    /// </summary>
-    private static float TurnPast(byte rot, Vector3 ahead)
-    {
-        var v = Vector3.Transform(Vector3.Normalize(ahead), Quaternion.Conjugate(Rot24.Quat(rot))); // (where its sitter should look, in the part's frame)
-        return v.X * v.X + v.Z * v.Z < 1e-8f ? 0 : MathF.Atan2(-v.X, -v.Z); // (a turn of t about +y takes -z to (-sin t, 0, -cos t))
-    }
-
     /// <summary>
     /// The flight computer: a design with thrust and a seat gets one Flight Stabilizer of its own (a hidden element inside its helm, else its
     /// first seat), so the helm flies it with nothing wired: it finds the drives and the nozzles as it finds any thrusters.
@@ -397,7 +363,7 @@ public static partial class DesignParts
     {
         if (!els.Any(x => x.Fn == "thrust" || x.RealThrust)) // (a design's drives, or an engine's bell: DesignParts.Engines.cs)
             return;
-        if (els.Any(x => x.Fn == "fuel")) // (fuel tanks aboard: its drives burn from them; DesignParts.Power.cs)
+        if (els.Any(x => x.Real.Length > 0 && ConstructParts.Find(x.Real) is { Role: PartRole.FuelTank })) // (fuel tanks aboard, the real Ship Fuel Tanks: its drives burn from them; DesignParts.Power.cs)
             foreach (var x in els)
                 x.Burns |= x.Fn == "thrust";
         var seat = els.FindIndex(x => x.Fn == "seat" && x.Role == "Helm");
@@ -434,15 +400,6 @@ public static partial class DesignParts
         // from a 12 cm nozzle): a drive's a long plume, a nozzle's a short puff.
         var r = 0.9f * e.Mouth;
         def.Flames = [new FlameDef { At = e.ThrustAt, Dir = def.ThrustDir, Radius = r, Length = r * (e.Kind == "nozzle" ? 5f : 4f), Kind = FxKind.Rocket, Source = FlameSource.Thrust }];
-    }
-
-    private static void SeatFinish(Element e, ConstructPartDef def)
-    {
-        def.SeatAt = e.SeatAt;
-        def.SeatTurn = e.SeatTurn == 0 ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.UnitY, e.SeatTurn);
-        var (station, helm) = DesignSeats.StationOf(e.Role);
-        def.Helm = helm;
-        def.DefaultSetting = (byte)station; // (its Station setting: CockpitStations)
     }
 
     private static ConstructPartDef FlightStart(Element e)

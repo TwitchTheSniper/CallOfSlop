@@ -31,7 +31,7 @@ public static partial class Program
         return best;
     }
 
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
+    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "well" or "digbore" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
 
     private static bool WsPlayVerb(Game g, Player me, string verb, string arg)
     {
@@ -841,6 +841,54 @@ public static partial class Program
                 }
                 g.BlastCraterSized(cat, cr);
                 WsSay(string.Create(ci, $"crater: radius {cr:0.0} m at {cat:0.0}; ops logged {g.DigOps}"));
+                _wsWait = 30;
+                return true;
+            }
+            case "digbore": // host, a server shortcut through Game.Dig (every peer gets the ops): "digbore shaft R DEPTH [held]": a flat-footed shaft of radius R m under the feet, DEPTH m down in 32 m bores, this player put on its foot; "digbore drift R LEN [held]": a level flat-floored tunnel LEN m on along the facing from the feet, this player put at its end
+            {
+                var bw = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (!g.IsServer || bw.Length < 3 || !float.TryParse(bw[1], System.Globalization.NumberStyles.Float, ci, out var br) || !float.TryParse(bw[2], System.Globalization.NumberStyles.Float, ci, out var blen) || bw[0] is not ("shaft" or "drift"))
+                {
+                    WsFail($"digbore shaft|drift R LEN [held] (host): \"{arg}\"");
+                    return true;
+                }
+                var bheld = bw.Length > 3 && bw[3].Equals("held", StringComparison.OrdinalIgnoreCase);
+                var bup = GravityFrames.UpAt(me.Position);
+                var bfeet = me.Position;
+                var bdir = bw[0] == "shaft" ? -bup : GravityFrames.FlatForward(me.Position, me.Yaw);
+                var bfrom = bw[0] == "shaft" ? bfeet + bup * 2f : bfeet + bup * (br * GroundBore.FloorDrop + 0.05f);
+                var bcut = 0;
+                var bops = 0;
+                for (var k = 0f; k < blen; k += GroundBore.MaxLength)
+                {
+                    var a0 = bfrom + bdir * k;
+                    var a1 = bfrom + bdir * MathF.Min(k + GroundBore.MaxLength, blen);
+                    bcut += g.Dig(new DigOp(GroundBore.Kind(true, bheld), a0, br, To: a1));
+                    bops++;
+                }
+                var bend = bfrom + bdir * blen;
+                var bstand = bw[0] == "shaft" ? bend - bup * (br * GroundBore.FloorDrop - 0.1f) : bend - bdir * 1f - bup * (br * GroundBore.FloorDrop - 0.1f);
+                me.NoclipWanted = false;
+                g.NoclipShot = false;
+                me.Teleport(bstand);
+                me.Sim.Velocity = Vector3.Zero;
+                WsSay(string.Create(ci, $"digbore: {bw[0]} {blen:0} m, {br * 2:0.#} m across{(bheld ? ", held" : "")}: {bops} ops, {bcut} columns; stood at {bstand:0.0}, ground under {(World.Map.Planetoid is { } bpl ? bpl.Altitude(bstand) : 0):0.00} m; ops logged {g.DigOps}"));
+                _wsWait = 30;
+                return true;
+            }
+            case "well": // host, a server shortcut: "well R DEPTH [TARGET]": scoops of radius R m down DEPTH m from TARGET (as "view" takes it; default the feet), a well with steep sides: dug walls rounding off (TERRAIN-DIGGING.md "Rounded walls")
+            {
+                var ww = arg.Trim().Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                if (!g.IsServer || ww.Length < 2 || !float.TryParse(ww[0], System.Globalization.CultureInfo.InvariantCulture, out var wr)
+                    || !float.TryParse(ww[1], System.Globalization.CultureInfo.InvariantCulture, out var wd)
+                    || (ww.Length > 2 ? WsTourTarget(g, ww[2], me) : me.Position) is not { } wat)
+                {
+                    WsFail($"well R DEPTH [TARGET] (host): \"{arg}\"");
+                    return true;
+                }
+                for (var y = 0f; y <= wd; y += MathF.Max(0.25f, wr * 0.4f))
+                    g.Dig(new DigOp(DigKind.Scoop, wat - GravityFrames.UpAt(wat) * y, Math.Clamp(wr, 0.3f, 8f)));
+                WsSay(string.Create(ci, $"well: radius {wr:0.0} m, {wd:0.0} m deep at {wat:0.0}; ops logged {g.DigOps}"));
                 _wsWait = 30;
                 return true;
             }

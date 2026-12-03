@@ -1,0 +1,183 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Sensor Mast",
+  "description": "A short-range ship's radar on a 3 m mast: its craft's seats get a scope of ships out to 20 km (a Long Range Sensor reaches 100). Wire it into a Fire Director to lock one for the missiles. Its output is on while a player is in its range, as the sensor's is.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "logic",
+  "tool": "wrench",
+  "logic": {
+    "kind": "proximity",
+    "settings": [
+      60
+    ],
+    "labels": [
+      "60 m"
+    ]
+  },
+  "config": [
+    {
+      "key": "radius",
+      "label": "Range",
+      "group": "Sensor",
+      "unit": "m",
+      "min": 5,
+      "max": 300,
+      "step": 5,
+      "tooltip": "How far its player sensing reaches.",
+      "default": 120
+    }
+  ],
+  "radar": {
+    "range": 20000
+  },
+  "power": 300,
+  "mass": 120.0,
+  "health": 300,
+  "armour": 6,
+  "material": "steel",
+  "color": "#2f3237",
+  "attachSeconds": 3.0,
+  "boxes": [
+    {
+      "min": [
+        -0.21,
+        0.0,
+        -0.21
+      ],
+      "max": [
+        0.21,
+        0.3,
+        0.21
+      ],
+      "color": "#2f3237",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.3,
+        0.0,
+        -0.3
+      ],
+      "max": [
+        0.3,
+        0.3,
+        0.3
+      ],
+      "color": "#2f3237",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "taper": [
+        0.67,
+        0.67
+      ],
+      "finish": "dirty steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.06,
+        0.3,
+        -0.06
+      ],
+      "max": [
+        0.06,
+        2.6,
+        0.06
+      ],
+      "color": "#4b5058",
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.09,
+        0.3,
+        -0.09
+      ],
+      "max": [
+        0.09,
+        2.6,
+        0.09
+      ],
+      "color": "#4b5058",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "taper": [
+        0.8,
+        0.8
+      ],
+      "finish": "painted steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.9,
+        2.6,
+        -0.9
+      ],
+      "max": [
+        0.9,
+        3.0,
+        0.9
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "taper": [
+        0.11,
+        0.11
+      ],
+      "finish": "painted steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.6,
+        2.7,
+        -0.6
+      ],
+      "max": [
+        0.6,
+        3.0,
+        0.6
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.08,
+        2.996,
+        -0.08
+      ],
+      "max": [
+        0.08,
+        3.2,
+        0.08
+      ],
+      "color": "#d9a23d",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "glow": true,
+      "paintable": false
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

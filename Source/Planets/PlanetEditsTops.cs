@@ -24,6 +24,9 @@ public sealed partial class PlanetEdits
     // Per column with more than one span: its lower ends' corners and middles (GroundSkin), GroundTops.Stride floats an
     // end from its second (the lowest span's bottom is never a surface) to the one under its highest top.
     private float[]?[] _lower = [];
+    // Per dug cell: where its (Sub + 1)^2 nodes move across the face (GroundSkin.Node), along i and j in columns; and does any move?
+    private float[] _nodes = [];
+    private bool[] _cellMoves = [];
 
     private int CellOrdinal(int first) => first / (Sub * Sub);
 
@@ -35,6 +38,8 @@ public sealed partial class PlanetEdits
         Array.Resize(ref _tops, _spans.Length * GroundTops.Stride);
         Array.Resize(ref _topsMade, cells);
         Array.Resize(ref _cornerBase, cells * vs * vs);
+        Array.Resize(ref _nodes, cells * vs * vs * 2);
+        Array.Resize(ref _cellMoves, cells);
         Array.Resize(ref _topColour, _spans.Length);
         Array.Resize(ref _ownColour, _spans.Length);
         Array.Resize(ref _ownDirt, _spans.Length);
@@ -97,7 +102,7 @@ public sealed partial class PlanetEdits
             if (_p.OreShade != null)
                 ColDir(face, i * Sub + a, j * Sub + b, out ox, out oy, out oz); // (only the ore's tint asks where the column is)
             var (col, rock) = TopShade(c, own, _spans[c][_count[c] * 2 - 1], new Dir3(ox, oy, oz));
-            if (dusting > 0 && _fillKind[c] != 0)
+            if (dusting > 0 && FillBands.KindAt(Bands(c), _spans[c][_count[c] * 2 - 1]) >= 0)
             {
                 // The ground's own colour blown over made ground: long streaks across the face's grid, thick in places and bare in others.
                 double x = i + (a + 0.5) / Sub, z = j + (b + 0.5) / Sub;
@@ -107,7 +112,7 @@ public sealed partial class PlanetEdits
                 var w = MathF.Max(dusting * t * t * (3 - 2 * t), rim * rim * (0.75f + 0.25f * (float)n));
                 col = Vector3.Lerp(col, new Vector3(own.X, own.Y, own.Z), Math.Clamp(w, 0f, 1f));
             }
-            _topColour[c] = new Vector4(col, Math.Clamp(rock, 0f, 1f));
+            _topColour[c] = new Vector4(col, Math.Clamp(rock, 0f, 1f + LooseShade)); // (LooseShade: a fill's or an ore face's)
         }
         _coloursMade[ord] = true;
     }
@@ -139,6 +144,7 @@ public sealed partial class PlanetEdits
         Span<int> len = stackalloc int[4];
         Span<bool> use = stackalloc bool[4];
         Span<int> cols = stackalloc int[4];
+        var moves = false;
         for (var c = first; c < first + Sub * Sub; c++)
             LowerRoom(c);
         for (var b = 0; b < vs; b++)
@@ -193,6 +199,25 @@ public sealed partial class PlanetEdits
                     if (len[k] > 0 && use[k])
                         h[k] = ends[off[k] + len[k] - 1];
             }
+            // Where the node moves (GroundSkin.Node): only where all four columns are dug and on this face (a face's edge
+            // and untouched ground keep their nodes, so the seams stay exact).
+            float ndi = 0, ndj = 0;
+            if (len[0] > 0 && len[1] > 0 && len[2] > 0 && len[3] > 0 && vi > 0 && vj > 0 && vi < Cols && vj < Cols)
+            {
+                if (!multi)
+                    for (var k = 0; k < 4; k++)
+                    {
+                        ends[off[k]] = all[off[k]];
+                        ends[off[k] + 1] = use[k] ? h[k] : all[off[k] + 1];
+                    }
+                for (var k = 0; k < 4; k++)
+                    ends[off[k]] = MathF.Max(ends[off[k]], _inner); // (a hollow planetoid's cavity is air, not ground)
+                GroundSkin.Node(ends, off, len, out ndi, out ndj);
+            }
+            var nk = (ord * vs * vs + b * vs + a) * 2;
+            _nodes[nk] = ndi;
+            _nodes[nk + 1] = ndj;
+            moves |= ndi != 0 || ndj != 0;
             // The corner is (1,1) of the column before it both ways, (0,1) of the one before it in j, and so on.
             for (var k = 0; k < 4; k++)
             {
@@ -227,6 +252,7 @@ public sealed partial class PlanetEdits
             if (own > floor)
                 t[4] = GroundTops.Middle(t, own, MathF.Min(floor + TerrainEdits.MinSpan, own));
         }
+        _cellMoves[ord] = moves;
         _topsMade[ord] = true;
     }
 
@@ -250,7 +276,11 @@ public sealed partial class PlanetEdits
         return true;
     }
 
-    /// <summary>The dug column a unit direction is in, where across it (0..1 each way) and its storage index, its tops made; false where the ground is untouched.</summary>
+    /// <summary>
+    /// The dug column a unit direction is in, where across it (0..1 each way) and its storage index, its tops made; false
+    /// where the ground is untouched. Walls round off (<see cref="GroundSkin.Node"/>), so the column is the one whose
+    /// stretched square holds the point, and (u, v) is where in it before the stretch: queries read the ground as drawn.
+    /// </summary>
     private bool ColumnAt(double x, double y, double z, out int face, out int ci, out int cj, out float u, out float v, out int c)
     {
         _p.Locate(x, y, z, out face, out var fi, out var fj);
@@ -261,12 +291,55 @@ public sealed partial class PlanetEdits
         v = (float)Math.Clamp(gj - cj, 0, 1);
         c = Col(face, ci, cj);
         if (c < 0)
-            return false;
+            return false; // (an untouched column's nodes never move, so nothing dug reaches into it)
+        MadeTops(face, c, ci, cj);
+        if (!Moves(c, ci, cj, out var d00, out var d10, out var d01, out var d11))
+            return true;
+        GroundSkin.Unstretch((float)(gi - ci), (float)(gj - cj), d00, d10, d01, d11, out var su, out var sv);
+        if (su is < 0 or > 1 || sv is < 0 or > 1)
+        {
+            // Past this column's stretched square: in the one beside it on this face (a node moves a quarter column at most,
+            // and never on the face's edge).
+            int ni = ci + (su < 0 ? -1 : su > 1 ? 1 : 0), nj = cj + (sv < 0 ? -1 : sv > 1 ? 1 : 0);
+            var nc = (uint)ni < (uint)Cols && (uint)nj < (uint)Cols ? Col(face, ni, nj) : -1;
+            if (nc >= 0)
+            {
+                MadeTops(face, nc, ni, nj);
+                Moves(nc, ni, nj, out d00, out d10, out d01, out d11);
+                GroundSkin.Unstretch((float)(gi - ni), (float)(gj - nj), d00, d10, d01, d11, out su, out sv);
+                (ci, cj, c) = (ni, nj, nc);
+            }
+        }
+        u = Math.Clamp(su, 0f, 1f);
+        v = Math.Clamp(sv, 0f, 1f);
+        return true;
+    }
+
+    /// <summary>Makes the tops of dug column c's cell if they are stale.</summary>
+    private void MadeTops(int face, int c, int ci, int cj)
+    {
         // (a cell's columns are stored together, Sub x Sub of them: its ordinal and first column straight from c)
         var per = Sub * Sub;
         if (!_topsMade[c / per])
             MakeTops(face, ci / Sub, cj / Sub, c - c % per, c / per);
-        return true;
+    }
+
+    /// <summary>How dug column c's four nodes move across its face (<see cref="GroundSkin.Node"/>; columns each way), its cell's tops made: false when none does.</summary>
+    private bool Moves(int c, int ci, int cj, out Vector2 d00, out Vector2 d10, out Vector2 d01, out Vector2 d11)
+    {
+        var ord = c / (Sub * Sub);
+        if (!_cellMoves[ord])
+        {
+            d00 = d10 = d01 = d11 = default;
+            return false;
+        }
+        var vs = Sub + 1;
+        var k = (ord * vs * vs + cj % Sub * vs + ci % Sub) * 2;
+        d00 = new Vector2(_nodes[k], _nodes[k + 1]);
+        d10 = new Vector2(_nodes[k + 2], _nodes[k + 3]);
+        d01 = new Vector2(_nodes[k + vs * 2], _nodes[k + vs * 2 + 1]);
+        d11 = new Vector2(_nodes[k + vs * 2 + 2], _nodes[k + vs * 2 + 3]);
+        return d00 != default || d10 != default || d01 != default || d11 != default;
     }
 
     /// <summary>The normal of a dug column's top at (u, v) across it: of the triangle there, facing out.</summary>

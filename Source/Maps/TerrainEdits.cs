@@ -101,6 +101,23 @@ public enum DigKind : byte
     /// of the ops that made them. Never asked for: the ground writes it itself (<see cref="IDigGround.State"/>).
     /// </summary>
     PitBlock,
+
+    /// <summary>
+    /// A bore (protocol 560; <see cref="GroundBore"/>, docs/sandbox/TERRAIN-DIGGING.md "Bores"): a round cut of the radius along the straight
+    /// line <see cref="DigOp.At"/> to <see cref="DigOp.To"/>, any way at all (down: a shaft; sloped: a decline; level: a tunnel), its ends
+    /// round, at most <see cref="GroundBore.MaxLength"/> long. A roof thinner than <see cref="TerrainEdits.MinRoof"/> over it falls in, as
+    /// over a scoop. Cuts only. Carries <see cref="DigOp.ToBytes"/> more, as a grade does.
+    /// </summary>
+    Bore,
+
+    /// <summary>The same with a flat floor (<see cref="GroundBore.FloorDrop"/> of the radius under its line, for wheels).</summary>
+    BoreFlat,
+
+    /// <summary>The same, held (lined or supported): its roof stands, however thin (a portal in a hillside, a shaft's collar).</summary>
+    BoreHeld,
+
+    /// <summary>Held and flat floored.</summary>
+    BoreHeldFlat,
 }
 
 /// <summary>What ground is made of, as digging sees it (<see cref="DigKind.FillDirt"/> + this is the fill of it).</summary>
@@ -235,8 +252,8 @@ public sealed partial class TerrainEdits : IDigGround
     private float[][] _spans = [];
     private int[] _count = [];
     private float[] _orig = [];
-    private byte[] _fillKind = []; // per column: 0 none, else 1 + the GroundKind of the last fill here
-    private float[] _fillLo = []; // per column: the ground from here up reads as that fill (one fill per column, the last one: FillLo's note)
+    private float[]?[] _bands = []; // per column: the ground fills laid there, by kind (FillBands; made on its first fill)
+    private byte[] _bandN = []; // per column: how many bands
     private int _cols;
     private readonly List<int> _touchedCells = new();
     private readonly TerrainIsland[] _islands;
@@ -421,26 +438,37 @@ public sealed partial class TerrainEdits : IDigGround
     public Vector3 HitNormal(ReadOnlySpan<float> s, Vector3 p, Vector3 dir)
     {
         const float near = 0.04f;
-        if (ColumnAt(p.X, p.Z, out _, out _, out var u, out var v, out var c))
+        if (!ColumnAt(p.X, p.Z, out var ci, out var cj, out var u, out var v, out var c))
+            return dir.Y > 0 ? -Vector3.UnitY : Vector3.UnitY;
+        // Every end slopes (GroundSkin): the nearest within reach, the highest top first.
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        var k = Skin(c, u, v, skin);
+        if (MathF.Abs(p.Y - k[^1]) < near)
+            return TopNormal(c, u, v);
+        for (var e = k.Length - 2; e > 0; e--)
+            if (MathF.Abs(p.Y - k[e]) < near)
+                return EndNormal(c, e, u, v);
+        // A wall: the nearer column edge, along its moved nodes (walls round off: GroundSkin.Node), facing back along the ray.
+        Moves(c, ci, cj, out var m00, out var m10, out var m01, out var m11);
+        Vector2 a, b;
+        if (MathF.Min(u, 1 - u) < MathF.Min(v, 1 - v))
         {
-            // Every end slopes (GroundSkin): the nearest within reach, the highest top first.
-            Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
-            var k = Skin(c, u, v, skin);
-            if (MathF.Abs(p.Y - k[^1]) < near)
-                return TopNormal(c, u, v);
-            for (var e = k.Length - 2; e > 0; e--)
-                if (MathF.Abs(p.Y - k[e]) < near)
-                    return EndNormal(c, e, u, v);
+            var e1 = u >= 0.5f;
+            a = new Vector2(ci + (e1 ? 1 : 0), cj) + (e1 ? m10 : m00);
+            b = new Vector2(ci + (e1 ? 1 : 0), cj + 1) + (e1 ? m11 : m01);
         }
-        var fx = (p.X - _t.OriginX) / Size;
-        var fz = (p.Z - _t.OriginZ) / Size;
-        var ex = MathF.Abs(fx - MathF.Round(fx));
-        var ez = MathF.Abs(fz - MathF.Round(fz));
-        if (ex < ez && MathF.Abs(dir.X) > 1e-4f)
-            return new Vector3(-MathF.Sign(dir.X), 0, 0);
-        if (MathF.Abs(dir.Z) > 1e-4f)
-            return new Vector3(0, 0, -MathF.Sign(dir.Z));
-        return dir.Y > 0 ? -Vector3.UnitY : Vector3.UnitY;
+        else
+        {
+            var e1 = v >= 0.5f;
+            a = new Vector2(ci, cj + (e1 ? 1 : 0)) + (e1 ? m01 : m00);
+            b = new Vector2(ci + 1, cj + (e1 ? 1 : 0)) + (e1 ? m11 : m10);
+        }
+        var along = b - a;
+        var n = new Vector3(along.Y, 0, -along.X);
+        if (n.LengthSquared() < 1e-12f)
+            return dir.Y > 0 ? -Vector3.UnitY : Vector3.UnitY;
+        n = Vector3.Normalize(n);
+        return Vector3.Dot(n, dir) > 0 ? -n : n;
     }
 
     // ---- Changes ------------------------------------------------------------------------------------------------
@@ -457,6 +485,8 @@ public sealed partial class TerrainEdits : IDigGround
             return 0;
         if (op.Kind == DigKind.BenchCut)
             return Logged(ApplyBench(in op), in op);
+        if (GroundShape.IsBore(op.Kind))
+            return Logged(ApplyBore(in op), in op);
         if (GroundShape.IsShape(op.Kind))
             return Logged(ApplyShape(in op), in op);
         var r = op.Radius;
@@ -581,6 +611,9 @@ public sealed partial class TerrainEdits : IDigGround
         return 1;
     }
 
+    /// <summary>Laid ground the measures counted, by kind (<see cref="IDigGround.Loose"/>; hard rock, GroundHardness.cs).</summary>
+    public float[] Loose { get; } = new float[(int)GroundKind.COUNT];
+
     /// <summary>
     /// What <paramref name="op"/> would change, without changing it: the cubic metres it would take out, by what they are made
     /// of (a dig), or put in (a fill, all under its own kind). Returns the total. A dig reads each column: what a fill laid
@@ -594,6 +627,8 @@ public sealed partial class TerrainEdits : IDigGround
             return 0;
         if (op.Kind == DigKind.PitBlock)
             return 0;
+        if (GroundShape.IsBore(op.Kind))
+            return MeasureBore(in op, surfaceGives, stoneDepth, byKind);
         if (GroundShape.IsShape(op.Kind) || op.Kind == DigKind.BenchCut)
             return MeasureShape(in op, surfaceGives, stoneDepth, byKind, out _);
         var vs = op.Kind == DigKind.Crater ? CraterDepth : 1f;
@@ -649,8 +684,7 @@ public sealed partial class TerrainEdits : IDigGround
         var orig = col >= 0 ? _orig[col] : _t.BaseGroundTop(_t.OriginX + (ci + 0.5f) * Size, _t.OriginZ + (cj + 0.5f) * Size);
         var surface = (int)SurfaceKindAt(ci, cj, col, surfaceGives);
         var stoneBelow = orig - stoneDepth;
-        var fillFrom = col >= 0 && _fillKind[col] != 0 ? _fillLo[col] : float.PositiveInfinity;
-        var fillKind = col >= 0 && _fillKind[col] != 0 ? _fillKind[col] - 1 : 0;
+        var bands = col >= 0 ? Bands(col) : default;
         for (var k = 0; k < spans.Length; k += 2)
         {
             var a = MathF.Max(spans[k], lo);
@@ -658,12 +692,11 @@ public sealed partial class TerrainEdits : IDigGround
             if (b <= a)
                 continue;
             total += (b - a) * cell;
-            var inFill = MathF.Max(b - MathF.Max(a, fillFrom), 0); // (the part that was laid down, the rest is the map's own ground)
-            byKind[fillKind] += inFill * cell;
-            b -= inFill;
-            var inStone = MathF.Max(MathF.Min(b, stoneBelow) - a, 0);
+            var laid = FillBands.Take(bands, a, b, byKind, Loose, cell); // (what fills laid there, by kind; the rest is the map's own ground)
+            var deep = MathF.Min(b, stoneBelow);
+            var inStone = deep > a ? deep - a - FillBands.Overlap(bands, a, deep) : 0;
             byKind[(int)GroundKind.Stone] += inStone * cell;
-            byKind[surface] += MathF.Max(b - a - inStone, 0) * cell;
+            byKind[surface] += MathF.Max(b - a - laid - inStone, 0) * cell;
         }
         return total;
     }
@@ -739,8 +772,8 @@ public sealed partial class TerrainEdits : IDigGround
 
     private void Bump(int i0, int j0, int i1, int j1)
     {
-        // A column's top leans on the columns next to it, and a rim's level tops reach a column further (GroundTops,
-        // TerrainEditsSmooth.cs): three columns from a change, which is one cell unless cells are small.
+        // A column's ends and its nodes lean on the columns next to it (GroundTops, GroundSkin): a pad of a column
+        // round a change, which is one cell unless cells are small.
         var pad = Sub >= 3 ? 0 : 1;
         (i0, j0, i1, j1) = (i0 - pad, j0 - pad, i1 + pad, j1 + pad);
         ForgetTops(i0, j0, i1, j1);
@@ -770,8 +803,8 @@ public sealed partial class TerrainEdits : IDigGround
             Array.Resize(ref _spans, size); // (once, to the crater's size: not doubling as it digs)
             Array.Resize(ref _count, size);
             Array.Resize(ref _orig, size);
-            Array.Resize(ref _fillKind, size);
-            Array.Resize(ref _fillLo, size);
+            Array.Resize(ref _bands, size);
+            Array.Resize(ref _bandN, size);
             GrowTops();
         }
         var made = 0;
@@ -821,8 +854,8 @@ public sealed partial class TerrainEdits : IDigGround
             Array.Resize(ref _spans, size);
             Array.Resize(ref _count, size);
             Array.Resize(ref _orig, size);
-            Array.Resize(ref _fillKind, size);
-            Array.Resize(ref _fillLo, size);
+            Array.Resize(ref _bands, size);
+            Array.Resize(ref _bandN, size);
             GrowTops();
         }
         for (var b = 0; b < Sub; b++)
@@ -834,7 +867,7 @@ public sealed partial class TerrainEdits : IDigGround
             var z = _t.OriginZ + (j * Sub + b + 0.5f) * Size;
             _count[c] = BaseSpans(x, z, s, out _orig[c]);
             LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
-            _fillKind[c] = 0;
+            _bandN[c] = 0;
         }
         _cols += n;
         slot = first + 1;
@@ -856,7 +889,27 @@ public sealed partial class TerrainEdits : IDigGround
         o[..m].CopyTo(s);
         _count[c] = m / 2;
         LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
+        if (_bandN[c] != 0)
+        {
+            Span<float> b = stackalloc float[FillBands.Max * FillBands.Stride];
+            SetBands(c, b[..FillBands.Cut(Bands(c), lo, hi, b)]);
+        }
         return true;
+    }
+
+    /// <summary>Column <paramref name="c"/>'s fill bands (<see cref="FillBands"/>).</summary>
+    private ReadOnlySpan<float> Bands(int c) => _bandN[c] == 0 ? default : new ReadOnlySpan<float>(_bands[c], 0, _bandN[c] * FillBands.Stride);
+
+    private void SetBands(int c, ReadOnlySpan<float> b)
+    {
+        if (b.Length > 0)
+        {
+            var a = _bands[c];
+            if (a == null || a.Length < b.Length)
+                _bands[c] = a = new float[FillBands.Max * FillBands.Stride];
+            b.CopyTo(a);
+        }
+        _bandN[c] = (byte)(b.Length / FillBands.Stride);
     }
 
     /// <summary>
@@ -904,24 +957,23 @@ public sealed partial class TerrainEdits : IDigGround
     /// <summary>
     /// Adds [lo, hi] to column <paramref name="c"/>'s spans, joining what it meets (a gap under <see cref="MinSpan"/> closes
     /// too), and remembers the fill. False when it was all solid already, or the column has no room for another span.
-    /// <para>A column remembers one fill, the last one, from its lowest point up: a fill of another kind over it changes
-    /// how the fill below reads and is drawn, so a stack of stone with dirt on top digs as dirt. Spans per kind would
-    /// be exact and cost a list per column; the simple rule has no way to make ground out of nothing.</para>
+    /// <para>Each stretch of air it closed becomes a fill band of its kind (<see cref="FillBands"/>), so a stack of stone
+    /// with dirt on top digs back as stone and dirt.</para>
     /// </summary>
     private bool Add(int c, float lo, float hi, DigKind kind)
     {
         var s = _spans[c];
         Span<float> o = stackalloc float[(MaxSpans + 1) * 2];
-        var m = AddSpans(new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, o, out var airFrom);
+        var m = AddSpans(new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, o, out _);
         if (m < 0)
             return false;
+        Span<float> b = stackalloc float[FillBands.Max * FillBands.Stride];
+        SetBands(c, b[..FillBands.Lay(Bands(c), new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, GroundShape.GroundOf(kind), b)]);
         if (s.Length < m)
             _spans[c] = s = new float[Math.Max(m, s.Length * 2)];
         o[..m].CopyTo(s);
         _count[c] = m / 2;
         LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
-        _fillLo[c] = _fillKind[c] == 0 ? airFrom : MathF.Min(_fillLo[c], airFrom);
-        _fillKind[c] = (byte)(GroundShape.GroundOf(kind) + 1);
         Highest = MathF.Max(Highest, s[m - 1]);
         return true;
     }
@@ -981,17 +1033,15 @@ public sealed partial class TerrainEdits : IDigGround
     /// The faces of dug terrain cell (i, j) (nothing when untouched): each span's top and underside, and the sides where a
     /// span meets air in the next column (or air meets the next column's ground, when that one is untouched heightfield,
     /// up to its sloping surface so the seam is closed). Untouched ground draws itself.
-    /// <para><paramref name="smooth"/> (drawing only): rims are drawn with cut and filled corners (TerrainEditsSmooth.cs),
-    /// so a hole's outline reads as a smooth curve, not a staircase of columns. Collision stays the columns.</para>
+    /// <para>Every end slopes and walls round off in plan (<see cref="GroundSkin"/>, <see cref="GroundSkin.Node"/>): each
+    /// column's faces are stretched over its four nodes' moves, the same for drawing, collision and queries.</para>
     /// </summary>
     [SkipLocalsInit] // (stack scratch, written before it is read)
-    public void CellFaces<T>(int i, int j, ref T sink, bool smooth = false) where T : struct, IDigFaceSink
+    public void CellFaces<T>(int i, int j, ref T sink) where T : struct, IDigFaceSink
     {
         if (!Touched(i, j))
             return;
         var vs = Sub + 1;
-        Span<bool> rim = stackalloc bool[vs * vs];
-        var anyRim = smooth && RimVertices(i, j, rim);
         var first = EnsureTops(i, j);
         var cornerBase = new ReadOnlySpan<float>(_cornerBase, CellOrdinal(first) * vs * vs, vs * vs);
         var shaded = sink.Shaded;
@@ -1027,13 +1077,9 @@ public sealed partial class TerrainEdits : IDigGround
         {
             int ci = i * Sub + a, cj = j * Sub + b;
             var c = first + b * Sub + a;
-            if (anyRim && (rim[b * vs + a] || rim[b * vs + a + 1] || rim[(b + 1) * vs + a] || rim[(b + 1) * vs + a + 1]))
-            {
-                RimColumn(ref sink, ci, cj, c, rim.Slice(b * vs + a), vs);
-                continue;
-            }
             var s = new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2);
             float x0 = _t.OriginX + ci * Size, x1 = x0 + Size, z0 = _t.OriginZ + cj * Size, z1 = z0 + Size;
+            var mv = Moves(c, ci, cj, out var d00, out var d10, out var d01, out var d11) ? new NodeMove(x0, z0, Size, d00, d10, d01, d11) : default;
             var island = _islands.Length > 0 && IslandColumn(c, ci, cj); // (a floating island's column: TerrainIslands.cs)
             var rk = (b + 1) * rs + a + 1;
             var t = ring.Slice(rk * GroundTops.Stride, GroundTops.Stride);
@@ -1045,12 +1091,12 @@ public sealed partial class TerrainEdits : IDigGround
                 {
                     // A lower top: it slopes between its corners too (GroundSkin).
                     var (col, rock) = shaded ? TopShade(c, ci, cj, End(c, k + 1)[4], covered) : default;
-                    EndFace(ref sink, c, k + 1, ringCol, rs, a, b, x0, x1, z0, z1, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
+                    EndFace(ref sink, mv, c, k + 1, ringCol, rs, a, b, x0, x1, z0, z1, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
                 }
                 else
                 {
                     // Its sloping top (GroundTops): two triangles, or a fan round its middle.
-                    Vector3 p00 = new(x0, t[0], z0), p10 = new(x1, t[1], z0), p01 = new(x0, t[2], z1), p11 = new(x1, t[3], z1);
+                    Vector3 p00 = mv.At(new(x0, t[0], z0)), p10 = mv.At(new(x1, t[1], z0)), p01 = mv.At(new(x0, t[2], z1)), p11 = mv.At(new(x1, t[3], z1));
                     Vector3 n00 = Vector3.UnitY, n10 = Vector3.UnitY, n01 = Vector3.UnitY, n11 = Vector3.UnitY, nm = Vector3.UnitY;
                     Vector4 c00 = default, c10 = default, c01 = default, c11 = default, cm = default;
                     if (shaded)
@@ -1064,7 +1110,7 @@ public sealed partial class TerrainEdits : IDigGround
                         sink.Smooth(p00, p01, p11, p10, n00, n01, n11, n10, c00, c01, c11, c10);
                     else
                     {
-                        var pm = new Vector3(x0 + Size * 0.5f, t[4], z0 + Size * 0.5f);
+                        var pm = mv.At(new Vector3(x0 + Size * 0.5f, t[4], z0 + Size * 0.5f));
                         if (shaded)
                         {
                             cm = _topColour[c];
@@ -1080,14 +1126,14 @@ public sealed partial class TerrainEdits : IDigGround
                 {
                     // An underside: it slopes between its corners too (GroundSkin).
                     var (bc, br) = shaded ? Shade(c, End(c, k)[4], !island, x0 + Size * 0.5f, z0 + Size * 0.5f) : default; // (an island's underside sees the sky below: not darkened as cover)
-                    EndFace(ref sink, c, k, ringCol, rs, a, b, x0, x1, z0, z1, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
+                    EndFace(ref sink, mv, c, k, ringCol, rs, a, b, x0, x1, z0, z1, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
                 }
             }
             // Each side: the edge p..q, this column's corners at its ends, the next column and its corners there.
-            Side(ref sink, s, c, ci - 1, cj, new(x0, z0), new(x0, z1), -Vector3.UnitX, 0, 2, ringCol[rk - 1], 1, 3, cornerBase[b * vs + a], cornerBase[(b + 1) * vs + a]);
-            Side(ref sink, s, c, ci + 1, cj, new(x1, z1), new(x1, z0), Vector3.UnitX, 3, 1, ringCol[rk + 1], 2, 0, cornerBase[(b + 1) * vs + a + 1], cornerBase[b * vs + a + 1]);
-            Side(ref sink, s, c, ci, cj - 1, new(x1, z0), new(x0, z0), -Vector3.UnitZ, 1, 0, ringCol[rk - rs], 3, 2, cornerBase[b * vs + a + 1], cornerBase[b * vs + a]);
-            Side(ref sink, s, c, ci, cj + 1, new(x0, z1), new(x1, z1), Vector3.UnitZ, 2, 3, ringCol[rk + rs], 0, 1, cornerBase[(b + 1) * vs + a], cornerBase[(b + 1) * vs + a + 1]);
+            Side(ref sink, mv, s, c, ci - 1, cj, new(x0, z0), new(x0, z1), -Vector3.UnitX, 0, 2, ringCol[rk - 1], 1, 3, cornerBase[b * vs + a], cornerBase[(b + 1) * vs + a]);
+            Side(ref sink, mv, s, c, ci + 1, cj, new(x1, z1), new(x1, z0), Vector3.UnitX, 3, 1, ringCol[rk + 1], 2, 0, cornerBase[(b + 1) * vs + a + 1], cornerBase[b * vs + a + 1]);
+            Side(ref sink, mv, s, c, ci, cj - 1, new(x1, z0), new(x0, z0), -Vector3.UnitZ, 1, 0, ringCol[rk - rs], 3, 2, cornerBase[b * vs + a + 1], cornerBase[b * vs + a]);
+            Side(ref sink, mv, s, c, ci, cj + 1, new(x0, z1), new(x1, z1), Vector3.UnitZ, 2, 3, ringCol[rk + rs], 0, 1, cornerBase[(b + 1) * vs + a], cornerBase[(b + 1) * vs + a + 1]);
         }
     }
 
@@ -1096,12 +1142,12 @@ public sealed partial class TerrainEdits : IDigGround
     /// between its corners (<see cref="GroundSkin"/>): two triangles, or a fan round its middle, facing up or down, with
     /// shading normals shared with the ends beside it that meet it at a corner. (a, b): the column in its cell.
     /// </summary>
-    private void EndFace<T>(ref T sink, int c, int e, ReadOnlySpan<int> ringCol, int rs, int a, int b, float x0, float x1, float z0, float z1, Vector4 colour)
+    private void EndFace<T>(ref T sink, in NodeMove mv, int c, int e, ReadOnlySpan<int> ringCol, int rs, int a, int b, float x0, float x1, float z0, float z1, Vector4 colour)
         where T : struct, IDigFaceSink
     {
         var t = End(c, e);
         var down = (e & 1) == 0;
-        Vector3 p00 = new(x0, t[0], z0), p10 = new(x1, t[1], z0), p01 = new(x0, t[2], z1), p11 = new(x1, t[3], z1);
+        Vector3 p00 = mv.At(new(x0, t[0], z0)), p10 = mv.At(new(x1, t[1], z0)), p01 = mv.At(new(x0, t[2], z1)), p11 = mv.At(new(x1, t[3], z1));
         var up = down ? -Vector3.UnitY : Vector3.UnitY;
         Vector3 n00 = up, n10 = up, n01 = up, n11 = up, nm = up;
         if (sink.Shaded)
@@ -1120,7 +1166,7 @@ public sealed partial class TerrainEdits : IDigGround
                 sink.Smooth(p00, p01, p11, p10, n00, n01, n11, n10, colour, colour, colour, colour);
             return;
         }
-        var pm = new Vector3((x0 + x1) * 0.5f, t[4], (z0 + z1) * 0.5f);
+        var pm = mv.At(new Vector3((x0 + x1) * 0.5f, t[4], (z0 + z1) * 0.5f));
         if (down)
         {
             sink.Tri(pm, p01, p00, nm, n01, n00, colour, colour, colour);
@@ -1208,7 +1254,7 @@ public sealed partial class TerrainEdits : IDigGround
     /// along the edge, and this column draws the faces both ways (untouched ground draws only its surface).
     /// </summary>
     [SkipLocalsInit] // (stack scratch, written before it is read)
-    private void Side<T>(ref T sink, ReadOnlySpan<float> s, int c, int ni, int nj, Vector2 p, Vector2 q, Vector3 n,
+    private void Side<T>(ref T sink, in NodeMove mv, ReadOnlySpan<float> s, int c, int ni, int nj, Vector2 p, Vector2 q, Vector3 n,
         int qp, int qq, int nc, int np, int nq, float sp, float sq) where T : struct, IDigFaceSink
     {
         if ((uint)ni >= (uint)ColsX || (uint)nj >= (uint)ColsZ)
@@ -1238,120 +1284,53 @@ public sealed partial class TerrainEdits : IDigGround
             }
             w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..nlen], bQ[..nlen], pieces);
             for (var k = 0; k < w; k++)
-                Piece(ref sink, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
+                Piece(ref sink, mv, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
             return;
         }
         // The next column is untouched heightfield: solid up to its surface along the shared edge.
         (bP[0], bP[1], bQ[0], bQ[1]) = (floor, MathF.Max(sp, floor), floor, MathF.Max(sq, floor));
         w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..2], bQ[..2], pieces);
         for (var k = 0; k < w; k++)
-            Piece(ref sink, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
+            Piece(ref sink, mv, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
         // Air in this column under the next one's surface: the dug wall, facing in.
         w = GroundSkin.Walls(bP[..2], bQ[..2], aP[..len], aQ[..len], pieces);
         for (var k = 0; k < w; k++)
-            Piece(ref sink, p, q, pieces[k], -n, c, pieces[k].Under < topSpan || MathF.Max(sp, sq) < s[^1]);
+            Piece(ref sink, mv, p, q, pieces[k], -n, c, pieces[k].Under < topSpan || MathF.Max(sp, sq) < s[^1]);
     }
 
-    private void Piece<T>(ref T sink, Vector2 p, Vector2 q, in GroundSkin.WallPiece w, Vector3 n, int c, bool covered) where T : struct, IDigFaceSink =>
-        Wall(ref sink, Vector2.Lerp(p, q, w.U0), Vector2.Lerp(p, q, w.U1), w.Lo0, w.Lo1, w.Hi0, w.Hi1, n, c, covered);
+    private void Piece<T>(ref T sink, in NodeMove mv, Vector2 p, Vector2 q, in GroundSkin.WallPiece w, Vector3 n, int c, bool covered) where T : struct, IDigFaceSink =>
+        Wall(ref sink, mv, Vector2.Lerp(p, q, w.U0), Vector2.Lerp(p, q, w.U1), w.Lo0, w.Lo1, w.Hi0, w.Hi1, n, c, covered);
 
-    /// <summary>
-    /// <see cref="Side{T}"/> for a column with a level top (a smoothed rim's: TerrainEditsSmooth.cs), whose neighbours'
-    /// tops are level along the shared edge too.
-    /// </summary>
-    private void SideLevel<T>(ref T sink, ReadOnlySpan<float> s, int c, float top, int ni, int nj, Vector2 p, Vector2 q, Vector3 n) where T : struct, IDigFaceSink
-    {
-        if ((uint)ni >= (uint)ColsX || (uint)nj >= (uint)ColsZ)
-            return; // the terrain's edge
-        var nc = Col(ni, nj);
-        if (nc >= 0)
-        {
-            // Both dug: where this column is solid and the next is not, facing out (the next column draws its own).
-            var ns = new ReadOnlySpan<float>(_spans[nc], 0, _count[nc] * 2);
-            for (var k = 0; k < s.Length; k += 2)
-            {
-                var lo = s[k];
-                var hi = s[k + 1];
-                var covered = k + 2 < s.Length;
-                // Walk the next column's spans that overlap [lo, hi]: the gaps between them are open faces.
-                var y = lo;
-                for (var m = 0; m < ns.Length && y < hi; m += 2)
-                {
-                    if (ns[m + 1] <= y)
-                        continue;
-                    if (ns[m] >= hi)
-                        break;
-                    if (ns[m] > y)
-                        Wall(ref sink, p, q, y, y, ns[m], ns[m], n, c, covered);
-                    y = MathF.Max(y, ns[m + 1]);
-                }
-                if (y < hi)
-                    Wall(ref sink, p, q, y, y, hi, hi, n, c, covered);
-            }
-            return;
-        }
-        // The next column is untouched heightfield: solid up to its surface along the shared edge.
-        var sp = _t.BaseGroundTop(p.X, p.Y);
-        var sq = _t.BaseGroundTop(q.X, q.Y);
-        for (var k = 0; k < s.Length; k += 2)
-        {
-            float lo = s[k], hi = s[k + 1];
-            var covered = k + 2 < s.Length;
-            // This column's ground standing above the next one's surface: faces out. Air over this span (up to the next
-            // span, or the sky) below the next column's surface: the dug wall, facing in.
-            var g1 = covered ? s[k + 2] : float.PositiveInfinity;
-            Sloped(ref sink, p, q, sp, sq, lo, hi, true, n, c, covered);
-            Sloped(ref sink, p, q, sp, sq, hi, g1, false, -n, c, covered || MathF.Max(sp, sq) < top);
-        }
-    }
-
-    /// <summary>
-    /// A wall between a dug column and untouched ground whose surface runs from <paramref name="sp"/> to <paramref name="sq"/>
-    /// along the edge: <paramref name="above"/>, the part of [lo, hi] over the surface; else the part under it. Split where
-    /// the surface crosses lo or hi, so every piece's edges are straight and the seam is exact.
-    /// </summary>
-    private void Sloped<T>(ref T sink, Vector2 p, Vector2 q, float sp, float sq, float lo, float hi, bool above, Vector3 n, int c, bool covered)
-        where T : struct, IDigFaceSink
-    {
-        Span<float> us = stackalloc float[4];
-        var nu = 0;
-        us[nu++] = 0;
-        foreach (var y in (ReadOnlySpan<float>)[lo, hi])
-        {
-            if (!float.IsFinite(y) || (sp - y) * (sq - y) >= 0)
-                continue;
-            var u = (y - sp) / (sq - sp);
-            if (u > 1e-4f && u < 1 - 1e-4f)
-                us[nu++] = u;
-        }
-        us[nu++] = 1;
-        us[1..(nu - 1)].Sort();
-        for (var k = 0; k + 1 < nu; k++)
-        {
-            float u0 = us[k], u1 = us[k + 1];
-            float s0 = sp + (sq - sp) * u0, s1 = sp + (sq - sp) * u1;
-            var a = Vector2.Lerp(p, q, u0);
-            var b = Vector2.Lerp(p, q, u1);
-            if (above)
-            {
-                float l0 = MathF.Min(MathF.Max(lo, s0), hi), l1 = MathF.Min(MathF.Max(lo, s1), hi);
-                if (hi - l0 > 0.001f || hi - l1 > 0.001f)
-                    Wall(ref sink, a, b, l0, l1, hi, hi, n, c, covered);
-            }
-            else
-            {
-                float h0 = MathF.Max(MathF.Min(hi, s0), lo), h1 = MathF.Max(MathF.Min(hi, s1), lo);
-                if (h0 - lo > 0.001f || h1 - lo > 0.001f)
-                    Wall(ref sink, a, b, lo, lo, h0, h1, n, c, covered);
-            }
-        }
-    }
-
-    private void Wall<T>(ref T sink, Vector2 p, Vector2 q, float loP, float loQ, float hiP, float hiQ, Vector3 n, int c, bool covered)
+    private void Wall<T>(ref T sink, in NodeMove mv, Vector2 p, Vector2 q, float loP, float loQ, float hiP, float hiQ, Vector3 n, int c, bool covered)
         where T : struct, IDigFaceSink
     {
         var (col, rock) = Shade(c, (MathF.Min(loP, loQ) + MathF.Max(hiP, hiQ)) * 0.5f, covered, (p.X + q.X) * 0.5f, (p.Y + q.Y) * 0.5f);
-        Emit(ref sink, new(p.X, loP, p.Y), new(q.X, loQ, q.Y), new(q.X, hiQ, q.Y), new(p.X, hiP, p.Y), n, col * 0.92f, rock);
+        Vector3 a = mv.At(new(p.X, loP, p.Y)), b = mv.At(new(q.X, loQ, q.Y)), d = mv.At(new(q.X, hiQ, q.Y)), e = mv.At(new(p.X, hiP, p.Y));
+        if (mv.On)
+        {
+            // A moved wall faces along its own plan line now: the normal from its quad, on the side it faced.
+            var m = Vector3.Cross(d - a, e - b) with { Y = 0 };
+            if (m.LengthSquared() > 1e-10f)
+                n = Vector3.Normalize(Vector3.Dot(m, n) < 0 ? -m : m);
+        }
+        Emit(ref sink, a, b, d, e, n, col * 0.92f, rock);
+    }
+
+    /// <summary>
+    /// How one column's faces move with its four nodes (<see cref="GroundSkin.Node"/>): each point is stretched bilinearly
+    /// over the column, so the points two columns share move alike from either. Default: nothing moves.
+    /// </summary>
+    private readonly struct NodeMove(float x0, float z0, float size, Vector2 d00, Vector2 d10, Vector2 d01, Vector2 d11)
+    {
+        public bool On { get; } = true;
+
+        public Vector3 At(Vector3 p)
+        {
+            if (!On)
+                return p;
+            var d = GroundSkin.Stretch((p.X - x0) / size, (p.Z - z0) / size, d00, d10, d01, d11) * size;
+            return new Vector3(p.X + d.X, p.Y, p.Z + d.Y);
+        }
     }
 
     /// <summary>Hands a quad on wound to face <paramref name="n"/> (diagonals' cross product, robust when one end is a point).</summary>
@@ -1369,7 +1348,7 @@ public sealed partial class TerrainEdits : IDigGround
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, float x, float z)
     {
         var (col, rock) = Shade(c, y, covered);
-        if (_t.OreShade is not { } ore || _fillKind[c] != 0 && y >= _fillLo[c] - 0.01f)
+        if (_t.OreShade is not { } ore || FillBands.KindAt(Bands(c), y) >= 0)
             return (col, rock);
         var depth = _orig[c] - y;
         return depth > OreShadeFrom && ore.OreTint(new Vector3(x, y, z), depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), OreShadeShare), rock) : (col, rock);
@@ -1381,9 +1360,10 @@ public sealed partial class TerrainEdits : IDigGround
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered)
     {
         var sf = _t.Surface;
-        if (_fillKind[c] == 0 || y < _fillLo[c] - 0.01f)
+        var kind = FillBands.KindAt(Bands(c), y);
+        if (kind < 0)
             return DugShade(sf, OwnColour(c), _orig[c] - y, covered);
-        var (col, rock) = (GroundKind)(_fillKind[c] - 1) switch
+        var (col, rock) = (GroundKind)kind switch
         {
             GroundKind.Stone => (sf.StoneFill, 1f),
             GroundKind.Sand => (sf.Sand, 0.2f),
@@ -1400,7 +1380,7 @@ public sealed partial class TerrainEdits : IDigGround
     {
         var depth = _orig[c] - y;
         float x = _t.OriginX + (ci + 0.5f) * Size, z = _t.OriginZ + (cj + 0.5f) * Size;
-        if (covered || _fillKind[c] != 0 || depth >= ShadeFade || depth <= -0.01f)
+        if (covered || FillBands.KindAt(Bands(c), y) >= 0 || depth >= ShadeFade || depth <= -0.01f)
             return Shade(c, y, covered, x, z);
         var own = SurfaceColour(ci, cj, IslandColumn(c, ci, cj) ? _orig[c] : float.NaN);
         if (depth < 0.01f)

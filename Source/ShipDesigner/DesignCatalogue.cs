@@ -128,8 +128,8 @@ public static class DesignCatalogue
     /// <summary>The page's setPiece field "part"; an error text, or empty.</summary>
     public static string Set(Piece p, JsonObject o)
     {
-        if ((string?)o["part"] is not { } part)
-            return "";
+        if ((string?)o["part"] is not { } part || DesignRealParts.Is(p.Kind))
+            return ""; // (a piece built as a game part picks its size by "part": DesignRealParts.Set)
         if (!Is(p.Kind))
             return "only a catalogue part piece takes a part";
         part = part.Trim();

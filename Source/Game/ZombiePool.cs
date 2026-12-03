@@ -53,6 +53,7 @@ public sealed partial class Zombie
         FxBurning = FxZapped = false;
         StuckPos = default;
         StuckAt = UnstickUntil = 0;
+        FieldClimbUntil = EdgeHoldUntil = 0; // (GameZombieEarthworks.cs)
         UnstickYaw = 0;
         StuckStage = 0;
         StuckSpellSpot = null;

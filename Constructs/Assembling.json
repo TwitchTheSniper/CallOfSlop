@@ -1911,6 +1911,16 @@
     {"output": "Dock Expansion", "materials": {"steel": 500, "rubber": 40, "copper": 20}, "parts": {"Wiring Loom": 1, "Gear Set": 2}, "seconds": 40},
     {"output": "Medium Dock Expansion", "materials": {"steel": 1400, "rubber": 90, "copper": 40}, "parts": {"Wiring Loom": 2, "Gear Set": 4}, "seconds": 70, "techTier": 2},
     {"output": "Large Dock Expansion", "materials": {"steel": 2000, "rubber": 200, "copper": 80}, "parts": {"Wiring Loom": 3, "Gear Set": 8}, "seconds": 120, "techTier": 3},
+    {"output": "Ship Fuel Tank S", "materials": {"steel": 180, "rubber": 10}, "seconds": 40},
+    {"output": "Ship Fuel Tank L", "materials": {"steel": 760, "rubber": 30}, "seconds": 90, "techTier": 2},
+    {"output": "Air Scrubber", "materials": {"steel": 12, "copper": 2, "rubber": 2}, "parts": {"Circuit Board": 1, "Wiring Loom": 1}, "seconds": 20, "techTier": 2},
+    {"output": "Sensor Mast", "materials": {"steel": 50, "copper": 6, "glass": 2}, "parts": {"Circuit Board": 1, "Lens": 1}, "seconds": 30, "techTier": 2},
+    {"output": "Retro Pod", "materials": {"steel": 220}, "seconds": 40},
+    {"output": "Crew Console", "materials": {"steel": 20, "copper": 4, "glass": 1}, "parts": {"Circuit Board": 1}, "seconds": 6, "techTier": 2},
+    {"output": "Sensor Console", "materials": {"steel": 40, "copper": 12, "glass": 2}, "parts": {"Circuit Board": 2, "Lens": 1}, "seconds": 20, "techTier": 2},
+    {"output": "Comms Console", "materials": {"steel": 35, "copper": 14, "glass": 1}, "parts": {"Circuit Board": 2, "Wiring Loom": 1}, "seconds": 15, "techTier": 2},
+    {"output": "Utilities Console", "materials": {"steel": 30, "copper": 6}, "parts": {"Circuit Board": 1}, "seconds": 6},
+    {"output": "Hull Radiator", "materials": {"steel": 90, "copper": 60}, "seconds": 30, "techTier": 2},
     {"output": "Capital Lift Cell", "materials": {"cloth": 2000, "steel": 500}, "seconds": 212.0, "techTier": 4},
     {"output": "Large Lift Cell", "materials": {"cloth": 900, "steel": 225}, "seconds": 29.0, "techTier": 3},
     {"output": "Lift Cell", "materials": {"cloth": 20, "steel": 5}, "seconds": 2.6},
@@ -2142,6 +2152,7 @@
     {"output": "Grab Head", "materials": {"steel": 7, "rubber": 1}, "seconds": 3.1},
     {"output": "Tub", "materials": {"steel": 18, "concrete": 4}, "seconds": 4.6},
     {"output": "Walking Shoe", "materials": {"steel": 6, "concrete": 1}, "seconds": 2.8},
-    {"output": "Small Ballast Slab", "materials": {"steel": 220}, "seconds": 30}
+    {"output": "Small Ballast Slab", "materials": {"steel": 220}, "seconds": 30},
+    {"output": "Blast Charge", "materials": {"steel": 1, "concrete": 1, "copper": 1}, "seconds": 2, "techTier": 2}
   ]
 }

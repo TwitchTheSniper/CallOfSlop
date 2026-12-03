@@ -108,6 +108,7 @@ public sealed class WorldSnapshot
     public PitPlan[] PitPlans = []; // the world's pit plans (PitPlans.cs; the PITS section)
     public int PitPlanCount;
     public ushort PitPlanNext = 1;
+    public byte[]? CoreLogs; // the world's core logs (CoreLogSet.SaveBytes; the CORE section)
     public byte[]? Markets; // the stations' stock (main world only) and this world's moorings (Game/GameStationSave.cs; the MRKT section)
     public byte[]? Nests; // the wilds' nests cleared or hurt, by site (Game/GameSandboxNests.cs; the NEST section)
     public byte[]? LinkLedger; // the host's link ledger (LinkLedger.SaveBytes; the LINK section), the main world's only
