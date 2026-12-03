@@ -76,12 +76,30 @@ public static partial class DesignParts
     {
         if (ElementOf(c.DefOf(part)) is not { } btn || btn.Role.Length == 0)
             return "the button isn't wired to anything";
+        var plates = PlatesOf(c, btn.Role);
+        return plates.Count == 0 ? $"no armour plate is set to button {btn.Role}" : WorkPlates(world, c, plates);
+    }
+
+    /// <summary>A real Utilities Console's button <paramref name="role"/> (LogicInputs.cs): the design's plates set to it, as <see cref="ArmourButtonUse"/>; null when none are.</summary>
+    public static string? ArmourPlates(ConstructWorld world, Construct c, string role)
+    {
+        if (!c.HasDesign)
+            return null;
+        var plates = PlatesOf(c, role);
+        return plates.Count == 0 ? null : WorkPlates(world, c, plates);
+    }
+
+    private static List<int> PlatesOf(Construct c, string role)
+    {
         var plates = new List<int>();
         for (var i = 0; i < c.PartCount; i++)
-            if (ElementOf(c.DefOf(i)) is { Kind: "armour" } pe && pe.Id.EndsWith(".plate", StringComparison.Ordinal) && pe.Role == btn.Role)
+            if (ElementOf(c.DefOf(i)) is { Kind: "armour" } pe && pe.Id.EndsWith(".plate", StringComparison.Ordinal) && pe.Role == role)
                 plates.Add(i);
-        if (plates.Count == 0)
-            return $"no armour plate is set to button {btn.Role}";
+        return plates;
+    }
+
+    private static string? WorkPlates(ConstructWorld world, Construct c, List<int> plates)
+    {
         bool In(int i) { var s = c.Parts[i].Seg; return s > 0 && s <= c.JointCount && c.Joints[s - 1].Angle < c.Joints[s - 1].Max - 0.01f; }
         if (plates.Any(In))
         {

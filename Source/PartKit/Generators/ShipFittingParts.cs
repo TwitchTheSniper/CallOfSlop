@@ -13,6 +13,9 @@ namespace CallOfSlop.PartKit.Generators;
 /// <item>Sensor Mast: a short-range Long Range Sensor (20 km) on a mast, for the skin, with the sensor's proximity output.</item>
 /// <item>Retro Pod: a skin housing whose front plate is a mount for a Drive Nozzle XS, facing along the skin, its train inside: a ship's brake.</item>
 /// <item>Crew Console and Crew Hiring Bench: the wall console that opens the Crew panel, and its Creative-only debug desk (DesignParts.Crew.cs).</item>
+/// <item>Sensor Console: an operator's seat at a radar desk, its own 10 km set, locking with no Fire Director (ConstructRadar.CanLock).</item>
+/// <item>Comms Console: a long-range radio sender at a desk, out to 50 km (ConstructRadio.cs).</item>
+/// <item>Utilities Console: eight numbered buttons, eight latched outputs, and the design's armour plates set to each number (LogicInputs.cs).</item>
 /// </list>
 /// Frame: the foot at y 0, the front +z (the way a design piece faces), the back -z (its "wall" socket). Writes Constructs/Parts/ShipFittings.
 /// </summary>
@@ -224,6 +227,95 @@ public sealed class ShipFittingParts : IPartGenerator
         return p.Stats(80, 200, 2, 2.0);
     }
 
+    // ---- command
+
+    /// <summary>A Sensor Console's own radar (m): half a Sensor Mast's, so a mast or a Long Range Sensor still pays.</summary>
+    public const int ConsoleRadar = 10_000;
+
+    /// <summary>A Comms Console's longest send (m) and its default: far past a Wireless Sender's 100 m.</summary>
+    public const int CommsReach = 50_000, CommsDefault = 20_000;
+
+    /// <summary>The designer's Desk (DesignFurnishings.Desk) with an operator's stool in front: the body, its top, its upright and its screen.</summary>
+    private static void Desk(Part p, string screen)
+    {
+        Solid(p, -0.6, 0, -0.4, 0.6, 0.78, 0.1, Gun, "painted steel"); // its desk body
+        Solid(p, -0.6, 0.776, -0.4, 0.6, 0.84, 0.4, Armour, "dirty steel"); // the desk top, over the knees
+        Solid(p, -0.6, 0.836, -0.4, 0.6, 1.4, -0.3, Gun, "painted steel"); // its upright
+        Look(p, -0.5, 0.92, -0.3, 0.5, 1.33, -0.288, Black, "steel"); // the screen's bezel
+        Look(p, -0.46, 0.95, -0.288, 0.46, 1.3, -0.28, screen, "", glow: true);
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Sock("wall", [0, 0.125, -0.4], "-z");
+    }
+
+    /// <summary>An operator's stool in front of a desk (the sitter faces the screen, -z).</summary>
+    private static void Stool(Part p)
+    {
+        Solid(p, -0.04, 0, 0.71, 0.04, 0.44, 0.79, Steel, "steel"); // its post
+        Solid(p, -0.2, 0.42, 0.55, 0.2, 0.48, 0.95, Black, "rubber"); // its seat
+        Look(p, -0.22, 0.004, 0.53, 0.22, 0.03, 0.97, Armour, "dirty steel"); // its foot plate
+    }
+
+    /// <summary>The Sensor Console (the designer's sensor desk): a seat at a sweep screen with a radar of its own that locks without a Fire Director.</summary>
+    private static Part SensorConsole()
+    {
+        var p = Fitting("Sensor Console", $"A sensor operator's desk and stool. Sit at it for the craft's radar scope; its own set reaches {ConsoleRadar / 1000} km, and further with a Sensor Mast or a Long Range Sensor aboard. Its operator can lock a contact for the missiles with no Fire Director.",
+            role: "seat", color: Gun);
+        Desk(p, Green);
+        for (var k = 0; k < 3; k++) // the sweep's rings on its screen
+        {
+            var r = 0.06 + k * 0.05;
+            Look(p, -r, 1.125 - 0.004, -0.28, r, 1.125 + 0.004, -0.274, White, "", glow: true);
+        }
+        Look(p, -0.004, 0.98, -0.28, 0.004, 1.27, -0.274, White, "", glow: true); // its sweep line
+        WeaponLook.Cyl(p, 1, [0.3, 0, 0.15], 0.12, 0.84, 0.86, Glow, "", segments: 12, glow: true); // a track ball
+        Stool(p);
+        p.Set(("seat", Kw(("at", Py.L(0, -0.07, 0.75)))), ("radar", Kw(("range", ConsoleRadar))), ("power", 400));
+        return p.Stats(90, 220, 3, 2.0);
+    }
+
+    /// <summary>The Comms Console (the designer's comms desk): a long-range radio sender, its input sent on a channel out to 50 km.</summary>
+    private static Part CommsConsole()
+    {
+        var p = Fitting("Comms Console", $"A comms desk with a handset and its dials: a long-range radio sender. Wire a signal into it and it sends it on its channel out to {CommsReach / 1000} km; a Wireless Receiver on that channel, on any craft or base, hears it.",
+            role: "logic", color: Gun);
+        Desk(p, Green);
+        Look(p, 0.12, 0.95, -0.284, 0.46, 1.3, -0.272, Pale, "painted steel"); // its dial panel
+        for (var k = 0; k < 3; k++)
+            WeaponLook.Cyl(p, 2, [0.2 + k * 0.1, 1.15, 0], 0.035, -0.272, -0.25, Black, "rubber", segments: 10); // a dial's knob
+        Solid(p, -0.45, 0.84, 0.05, -0.2, 0.9, 0.18, Black, "rubber"); // the handset's cradle
+        Look(p, -0.44, 0.9, 0.07, -0.21, 0.95, 0.16, Black, "rubber"); // the handset
+        var channel = Kw(("key", "channel"), ("label", "Channel"), ("group", "General"), ("min", 1), ("max", 99), ("step", 1), ("default", 1), ("tooltip", "A sender and a receiver on the same channel talk."));
+        var reach = Kw(("key", "radius"), ("label", "Range"), ("group", "General"), ("unit", "m"), ("min", 5), ("max", CommsReach), ("step", 100), ("default", CommsDefault), ("tooltip", "How far it carries."));
+        p.Set(("logic", Kw(("kind", "radiotx"))), ("config", Py.L(channel, reach)), ("power", 250));
+        return p.Stats(80, 200, 2, 2.0);
+    }
+
+    /// <summary>
+    /// The Utilities Console (the designer's): a slim wall cabinet with two rows of four guarded buttons, 1 to 4 over 5 to 8. Each button
+    /// flips its own output (Data out 1 to 8) and works the design's stand-off armour plates set to its number (LogicInputs.cs).
+    /// </summary>
+    private static Part UtilitiesConsole()
+    {
+        var p = Fitting("Utilities Console", "A wall console of eight numbered buttons, 1 to 4 over 5 to 8. Each press flips its button's own output, on or off; wire them to whatever a ship should switch. On a ship from the Ship Designer each also works the armour plates set to its number: a press pushes them out, the next lets them go.",
+            role: "logic", color: Gun);
+        const double Hx = 0.6, Hz = 0.15, H = 1.6;
+        Solid(p, -Hx, 0, -Hz, Hx, H, Hz, Gun, "painted steel");
+        Look(p, -0.52, 0.85, Hz, 0.52, 1.5, Hz + 0.006, Armour, "dirty steel"); // the button panel
+        Look(p, -0.52, 0.2, Hz, 0.52, 0.75, Hz + 0.006, Steel, "steel"); // its service hatch
+        Look(p, -Hx - 0.004, H - 0.04, -Hz - 0.004, Hx + 0.004, H + 0.004, Hz + 0.02, Amber, "hazard paint"); // the hazard band on top
+        for (var k = 0; k < 8; k++)
+        {
+            double x = -0.39 + (k % 4) * 0.26, y = k < 4 ? 1.25 : 0.98;
+            Look(p, x - 0.1, y - 0.1, Hz + 0.006, x + 0.1, y + 0.1, Hz + 0.02, Black, "rubber"); // its guard ring
+            p.Add(Box(P(x - 0.065, y - 0.065, Hz + 0.02), P(x + 0.065, y + 0.065, Hz + 0.06), k < 4 ? "#c0392b" : Amber, detail: true,
+                shape: Kw(("use", true), ("key", ((char)('1' + k)).ToString())))); // the button, its number its key
+        }
+        FloorSockets(p, Hx, Hz, H);
+        var bits = Kw(("key", "value"), ("label", "Buttons on"), ("group", "General"), ("min", 0), ("max", 255), ("step", 1), ("default", 0), ("hidden", true), ("tooltip", "Which buttons are on, a bit each."));
+        p.Set(("logic", Kw(("kind", "utilities"))), ("config", Py.L(bits)));
+        return p.Stats(50, 200, 3, 2.0);
+    }
+
     public void Make(PartOutput o)
     {
         var parts = new List<(string, Part)>();
@@ -234,6 +326,9 @@ public sealed class ShipFittingParts : IPartGenerator
         parts.Add(("", RetroPod()));
         parts.Add(("", CrewConsole()));
         parts.Add(("", CrewBench()));
+        parts.Add(("", SensorConsole()));
+        parts.Add(("", CommsConsole()));
+        parts.Add(("", UtilitiesConsole()));
         WriteParts(o, Out, parts);
     }
 }

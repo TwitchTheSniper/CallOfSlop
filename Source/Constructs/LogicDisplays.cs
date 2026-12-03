@@ -351,6 +351,8 @@ public static class LogicDisplays
     /// <summary>The look line's state for a display part (exact on every peer; the pose's signal is in tenths).</summary>
     public static string Look(in CPart p, ConstructPartDef d)
     {
+        if (d.Logic == CLogic.Utilities)
+            return LogicInputs.UtilityLook((int)p.Reading);
         if (d.Logic == CLogic.Numpad)
             return p.Reading < 0 ? AnalogLever.Text(ConstructConfig.Get(p, d, CfgKey.Value, 0)) : "typing " + ((int)p.Reading).ToString(System.Globalization.CultureInfo.InvariantCulture);
         return d.Logic == CLogic.CodeLock ? p.Reading > 0 ? "typing" : (p.Out >= 0.5f) != (ConstructConfig.Get(p, d, CfgKey.Invert, 0) >= 0.5f) ? "open" : "locked" : p.Reading.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);

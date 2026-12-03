@@ -50,7 +50,7 @@
     { "group": "Ship", "section": "Ship fittings", "name": ["Cabinet"], "to": ["Storage and Logistics", "Cabinets"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Ship Fuel Tank"], "to": ["Power and Fuel", "Fuel tanks"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Retro Pod"], "to": ["Drivetrain and Engines", "Drive works"] },
-    { "group": "Ship", "section": "Ship fittings", "name": ["Air Scrubber", "Sensor Mast", "Crew Console", "Crew Hiring Bench"], "to": ["Seats and Logic", "Ship systems"] },
+    { "group": "Ship", "section": "Ship fittings", "name": ["Air Scrubber", "Sensor Mast", "Crew Console", "Crew Hiring Bench", "Sensor Console", "Comms Console", "Utilities Console"], "to": ["Seats and Logic", "Ship systems"] },
     { "section": "Wings", "to": ["Flight", "Wings"] },
     { "section": "Control surfaces", "to": ["Flight", "Control surfaces"] },
     { "section": "Rotors", "to": ["Flight", "Rotors"] },
