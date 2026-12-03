@@ -323,6 +323,22 @@ public sealed class PitPlanSet
     }
 
     /// <summary>
+    /// Is a round cut (a wheel's slice: its line <see cref="DigOp.At"/> to <see cref="DigOp.To"/> and its radius) within reach of a guarded
+    /// plan? A rig there cuts its bench box, which <see cref="KeepBench"/> keeps to the plan; the disc can reach past the box.
+    /// </summary>
+    public bool Guarded(in DigOp op)
+    {
+        if (Count == 0)
+            return false;
+        var mid = (op.At + op.To) * 0.5f;
+        var reach = Vector3.Distance(op.At, op.To) * 0.5f + op.Radius;
+        for (var k = 0; k < Count; k++)
+            if (Plans[k].Guard && Vector3.DistanceSquared(mid, Plans[k].Middle) <= Sq(Plans[k].Reach + reach + 1f))
+                return true;
+        return false;
+    }
+
+    /// <summary>
     /// A bench cut (a cutter chain's, a bucket wheel's) whose middle is over a guarded plan: its run cut back to the plan's rectangle, its
     /// half-width narrowed so its corners stay inside, and its floor raised to the highest design under it. False when nothing of it is left.
     /// </summary>

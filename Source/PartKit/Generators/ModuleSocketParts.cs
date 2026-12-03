@@ -200,10 +200,10 @@ public sealed partial class ModuleSocketParts : IPartGenerator
         // The index ticks across the line at each side's middle, reaching out over the bolt row's line.
         double mx = Cm((w - 1) * 0.5), mz = Cm((l - 1) * 0.5);
         var clear = new List<(double U, double V)> { (mx, lz0), (mx, lz1), (lx0, mz), (lx1, mz) };
-        SocketLook.Tick(p, f, mx, lz0, 0, -1, 0.01);
-        SocketLook.Tick(p, f, mx, lz1, 0, 1, 0.01);
-        SocketLook.Tick(p, f, lx0, mz, -1, 0, 0.01);
-        SocketLook.Tick(p, f, lx1, mz, 1, 0, 0.01);
+        SocketLook.Tick(p, f, mx, lz0, 0, -1, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, mx, lz1, 0, 1, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, lx0, mz, -1, 0, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, lx1, mz, 1, 0, 0.01, Math.Max(w, l));
         // The size pips on the bolt row from the keyed (-x -z) corner: W's along -z, L's along -x when it is another size.
         var (fw, ow) = SocketLook.Tally(w);
         clear.AddRange(SocketLook.Pips(p, f, -0.5 + PipFrom, -0.5 + BoltIn, 1, 0, fw, ow));

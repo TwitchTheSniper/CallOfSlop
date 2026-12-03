@@ -125,8 +125,8 @@ public static class DesignStats
                 continue;
             }
             f.PieceKg += DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : DesignRealParts.Of(p.Kind) is { } rp && DesignRealParts.Kg(p) is var rkg and > 0 ? (rkg + (rp.Skin ? DesignRealParts.PadKg(d, p) : 0)) * copies : pieceKg(p); // (a real part's own mass, and a skin one's pad: DesignRealParts) // (an engine is the game's parts: their own masses)
-            if (PieceWeapons.MountOf(p.Kind) is not null)
-                f.Guns += copies;
+            if (PieceWeapons.IsModuleSocket(p.Kind) && p.Module.Length > 0)
+                f.Guns += copies; // (a socket with its weapon module: an empty mount or socket is no gun)
             if (p.Kind == "Life support unit")
                 f.LifeSupport += copies;
             else if (p.Kind == "Oxygen tanks")

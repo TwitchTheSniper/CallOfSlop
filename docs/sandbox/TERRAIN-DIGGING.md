@@ -381,6 +381,24 @@ them changes nothing on every peer.
   world that is far under every ore body's foot (levite pipes included): the least room is 78 m on Mille (a hollow world: its bedrock is
   the cavity's roof), 88 m on Crumb, 393 m on Redrock and over 1.5 km on the big worlds. `BedrockDepth` is unchanged.
 
+## Wheel cuts
+
+`DigKind.WheelCut` (protocol 567, terrain brief M; `GroundBore.cs`, so `TerrainEditsBore.cs` and `PlanetEditsBore.cs` cut it) is a bucket
+wheel's slewed slice: the wheel's disc, its radius round, swept along the straight line `At` to `To` (the way its axle went since its last cut,
+the slab its buckets cover either side included), its ends flat. So the floor across the slice and the toe of the face it leaves are the
+rim's arc, where a bench box left a square corner; slices side by side leave the shallow cusps a real wheel does. It is a bore with flat ends
+and no floor plane: the same closed form, a roof thinner than `MinRoof` over it falls in, its ore through `ResourceField.OreCutBore`, its far
+end on the wire and in a save (`GroundShape.HasTo`; `GroundShape.IsRound` is a bore or a wheel cut). Limits (`GroundBore.Fits`): radius 0.25 to
+`WheelMaxRadius` (20 m, a 40 m wheel), at most 32 m end to end. Only a rig lays one (`ConstructCutters.Slice`):
+
+- A whole wheel (a Bucket Wheel, or Rim Arcs that make all four quarters) moved within about 37 degrees of along its axle since its last cut
+  (`SlewShare`) cuts a slice. Crowded or lowered in its own plane, a wheel short of a whole, or one past 40 m cuts the bench box as before.
+- Within reach of a guarded pit plan (`PitPlans.Guarded`: the disc could pass the box the plan checks), it lays the bench box kept to the
+  plan instead, so a wheel still stops at the plan's floor and walls.
+- `--wheel-check` counts the round slices and reads the floor across the last one against the rim's arc: on 2026-12-03 the stock 6 m wheel
+  read 0.34 m up 1.3 m either side of 0.02 m under its centre (the arc: 0.32 m), the 12 m Rim Arc wheel 0.65 / 0.01 / 0.65 (0.63), a 22 m
+  wheel 1.10 / 0.00 / 1.15 (1.15), on the Proving Ground and on Tangle alike.
+
 ## Dark underground
 
 Mining brief K2 (Sean, 2026-12-02): a mine is dark until the player lights it. There is no free light under ground: past a portal's

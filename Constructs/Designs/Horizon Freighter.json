@@ -434,7 +434,7 @@
     },
     {
       "deck": 0,
-      "x0": -4.5,
+      "x0": -3.5,
       "x1": -1,
       "z0": 15,
       "z1": 27,
@@ -464,11 +464,11 @@
     {
       "deck": 0,
       "x0": 1,
-      "x1": 4.5,
+      "x1": 3.5,
       "z0": 15,
       "z1": 27,
       "kind": "Armoury",
-      "label": "Torpedo room",
+      "label": "Missile room",
       "toHull": false,
       "runOn": false,
       "runAft": false,
@@ -966,7 +966,7 @@
       "id": 25
     },
     {
-      "kind": "Railgun socket",
+      "kind": "Hardpoint socket M",
       "surface": "skin",
       "z": 22,
       "t": 1,
@@ -986,9 +986,10 @@
       "depth": 0.2,
       "double": true,
       "feed": 0,
-      "fit": "Railgun",
+      "fit": "",
       "hull": 0,
-      "id": 26
+      "id": 26,
+      "module": "Module Hardpoint M Cannons"
     },
     {
       "kind": "Sensor mast",
@@ -1016,9 +1017,9 @@
       "id": 27
     },
     {
-      "kind": "Gun sponson",
+      "kind": "Missile box socket",
       "surface": "skin",
-      "z": 24,
+      "z": 25.2,
       "t": 0.5177,
       "u": 0,
       "v": 0,
@@ -1036,12 +1037,13 @@
       "depth": 0.2,
       "double": true,
       "feed": 0,
-      "fit": "Torpedo sponson",
+      "fit": "",
       "hull": 0,
-      "id": 28
+      "id": 28,
+      "module": "Module Missile Box 2x3"
     },
     {
-      "kind": "PDC socket",
+      "kind": "Module socket S",
       "surface": "skin",
       "z": 11,
       "t": 0.6857,
@@ -1066,7 +1068,7 @@
       "id": 29
     },
     {
-      "kind": "PDC socket",
+      "kind": "Module socket S",
       "surface": "skin",
       "z": 39,
       "t": 0.2586,
