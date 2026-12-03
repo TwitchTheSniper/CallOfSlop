@@ -29,6 +29,8 @@ public static class ReactorCheck
         var ci = CultureInfo.InvariantCulture;
         string? Arg(string n) => args.SkipWhile(a => !a.Equals(n, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
         var size = (Arg("--size") ?? "S").ToUpperInvariant();
+        if (args.Any(a => a.Equals("--damage", StringComparison.OrdinalIgnoreCase)))
+            return Damage(size);
         var seconds = int.TryParse(Arg("--seconds"), out var s) ? s : 30;
         var d = size switch { "M" => 1.5f, "L" => 2.4f, _ => 1.0f };
         var core = ConstructReactor.CoreMwPerM3 * d * d * d;
@@ -156,6 +158,207 @@ public static class ReactorCheck
         }
         Console.WriteLine(fails == 0 ? "reactor check: works" : $"reactor check: {fails} failure(s)");
         return fails;
+    }
+
+    /// <summary>
+    /// <c>--reactor-check --damage [--size S|M|L]</c>: the damage rule (scram, relight, critical, burst) on a turbine stack with an exchanger,
+    /// with and without a Scram Valve and a Control Collar: its core hurt to a share of its health by hand, mended, or destroyed, and the
+    /// stack's state, output and the world's events read; a joined client's copy of a critical stack.
+    /// </summary>
+    private static int Damage(string size)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var fails = 0;
+        void Say(bool ok, string what)
+        {
+            Console.WriteLine($"  {(ok ? "ok  " : "FAIL")} {what}");
+            fails += ok ? 0 : 1;
+        }
+        var d = size switch { "M" => 1.5f, "L" => 2.4f, _ => 1.0f };
+        var core = ConstructReactor.CoreMwPerM3 * d * d * d;
+        string[] Stack(bool valve, bool collar)
+        {
+            var l = new List<string> { "End Dome", "Core Segment", "Reactor Injector" };
+            if (valve)
+                l.Add("Scram Valve");
+            if (collar)
+                l.Add("Control Collar");
+            l.AddRange(["Turbine Section", "Alternator Section", "Reactor Exchanger"]);
+            return l.ToArray();
+        }
+        (string Name, bool Valve, bool Collar, Action<Run> Do)[] cases =
+        [
+            ("valve: hurt to 50%, mended", true, false, r =>
+            {
+                r.Hit(0.5f);
+                r.Go(1);
+                r.Say(r.State == ReactorState.Scrammed && r.Out < 1, $"scrams ({r.State}, gives {r.Out:0} kW, relight {r.S.Timer:0} s)");
+                r.Go(35);
+                r.Say(r.State == ReactorState.Scrammed, $"not mended: still scrammed after 35 s ({r.State})");
+                r.Mend();
+                r.Go(ConstructReactor.RelightValve + 1);
+                r.Say(r.State == ReactorState.Run, $"mended: may light {ConstructReactor.RelightValve:0} s on ({r.State})");
+                r.Go(12);
+                r.Say(r.Out > 0.9f * r.Rated, $"relit: gives {r.Out / 1000:0.##} of {r.Rated / 1000:0.##} MW");
+            }),
+            ("no valve: hurt to 50%, mended at once: a cold start", false, false, r =>
+            {
+                r.Hit(0.5f);
+                r.Go(1);
+                r.Mend();
+                r.Say(r.State == ReactorState.Scrammed && r.S.Timer > ConstructReactor.RelightValve, $"scrams, relight {r.S.Timer:0} s");
+                r.Go(ConstructReactor.RelightValve + 2);
+                r.Say(r.State == ReactorState.Scrammed, "not lit after the valve's 30 s");
+                r.Go(ConstructReactor.ColdStart - ConstructReactor.RelightValve);
+                r.Say(r.State == ReactorState.Run, $"may light after the {ConstructReactor.ColdStart:0} s cold start ({r.State})");
+            }),
+            ("forced, no valve: runs hurt, goes critical, bursts", false, true, r =>
+            {
+                r.Force(true);
+                r.Hit(0.5f);
+                r.Go(3);
+                r.Say(r.State == ReactorState.Run && r.Out > 0.5f * r.Rated, $"forced at 50%: still gives {r.Out / 1000:0.##} MW");
+                r.Hit(0.2f);
+                r.Go(1);
+                r.Say(r.State == ReactorState.Critical, $"at 20%: {r.State}, bursts in {r.S.Timer:0} s");
+                r.Client();
+                r.Go(ConstructReactor.AlarmSeconds + 1);
+                r.Say(r.Burst && !r.Lit, $"burst after its alarm ({r.Events})");
+            }),
+            ("forced with a valve: the valve trips", true, true, r =>
+            {
+                r.Force(true);
+                r.Hit(0.2f);
+                r.Go(ConstructReactor.AlarmSeconds + 2);
+                r.Say(!r.Burst && r.State == ReactorState.Scrammed, $"scrammed, no burst ({r.State}; {r.Events})");
+            }),
+            ("forced, the Force taken off mid-alarm", false, true, r =>
+            {
+                r.Force(true);
+                r.Hit(0.2f);
+                r.Go(5);
+                r.Say(r.State == ReactorState.Critical, $"critical ({r.State})");
+                r.Force(false);
+                r.Go(ConstructReactor.AlarmSeconds + 2);
+                r.Say(!r.Burst && r.State == ReactorState.Scrammed, $"shut down, no burst ({r.State}; {r.Events})");
+            }),
+            ("destroyed outright while lit", false, false, r =>
+            {
+                r.Hit(0f);
+                r.Go(1);
+                r.Say(r.Burst, $"bursts at once ({r.Events})");
+            }),
+            ("destroyed while scrammed (cold)", true, false, r =>
+            {
+                r.Hit(0.5f);
+                r.Go(1);
+                r.Hit(0f);
+                r.Go(2);
+                r.Say(!r.Burst, $"no burst ({r.Events})");
+            }),
+        ];
+        foreach (var k in cases)
+        {
+            Console.WriteLine($"{k.Name} ({size}):");
+            var bp = ConstructBuild.ParseBlueprint(Blueprint(new Case(k.Name, [new(Stack(k.Valve, k.Collar))], Rads.Near, (_, _, _) => null), size, (int)MathF.Ceiling(core / 15.5f)), "reactor check");
+            if (bp == null)
+            {
+                Say(false, "the blueprint reads");
+                continue;
+            }
+            var place = VehicleDriveCheck.Place(1);
+            var w = new ConstructWorld { PowerRequired = true };
+            var job = new ConstructBuild.GroundJob(w, bp, null);
+            while (!job.Step(2))
+            {
+            }
+            Construct? c;
+            string? why;
+            using (place.In())
+                c = job.Join(Vector3.Zero, 0, out why);
+            if (c == null || c.StackCount != 1)
+            {
+                Say(false, $"it builds as one stack ({c?.StackCount}{(why != null ? $": {why}" : "")})");
+                continue;
+            }
+            var run = new Run(w, c, place, Say);
+            run.Go(12);
+            Say(run.Out > 0.9f * run.Rated, string.Create(ci, $"lit: gives {run.Out / 1000:0.##} of {run.Rated / 1000:0.##} MW"));
+            k.Do(run);
+            Console.WriteLine($"  look: {ConstructReactor.Look(c, run.CoreAt)}");
+        }
+        Console.WriteLine(fails == 0 ? "reactor damage check: works" : $"reactor damage check: {fails} failure(s)");
+        return fails;
+    }
+
+    /// <summary>One damage case's world: steps it under a load of the stack's rating, hurts and mends its core, reads its state.</summary>
+    private sealed class Run(ConstructWorld w, Construct c, VehicleDriveCheck.CheckPlace place, Action<bool, string> say)
+    {
+        private readonly SelfTest.DriveWorld _q = new();
+        public readonly int CoreAt = Enumerable.Range(0, c.PartCount).First(i => c.Parts[i].D.ReactorKind == ReactorPiece.Core);
+        public ref CStack S => ref c.Stacks[0];
+        public ReactorState State => c.Stacks[0].State;
+        public float Out => c.PlantOut;
+        public float Rated => c.Stacks[0].Rated * 1000;
+        public bool Lit => c.Stacks[0].Level > 0;
+        public bool Burst => w.Events.Any(e => e.Contains("BURSTS"));
+        public string Events => string.Join("; ", w.Events.Where(e => e.Contains("reactor")).Select(e => e[(e.IndexOf(':') + 2)..]));
+
+        public void Say(bool ok, string what) => say(ok, what);
+
+        public void Go(float seconds)
+        {
+            using (place.In())
+                for (var t = 0; t < seconds * World.TickRate; t++)
+                {
+                    c.MotorWork = c.Stacks[0].Rated * 1000 * 1000 * ConstructPower.MotorEfficiency;
+                    w.Step(_q, World.TickDt);
+                }
+        }
+
+        public void Hit(float share)
+        {
+            ref var p = ref c.Parts[CoreAt];
+            var full = p.D.Health;
+            w.DamagePart(c, CoreAt, MathF.Max(0.01f, p.Health - share * full), out _, raw: true);
+        }
+
+        public void Mend()
+        {
+            c.Parts[CoreAt].Health = c.Parts[CoreAt].D.Health;
+        }
+
+        public void Force(bool on)
+        {
+            for (var i = 0; i < c.PartCount; i++)
+                if (c.Parts[i].D.ReactorKind == ReactorPiece.Collar)
+                    ConstructConfig.Put(ref c.Parts[i], c.Parts[i].D, CfgKey.Latched, on ? 1 : 0);
+        }
+
+        /// <summary>A joined client's copy, then a pose: its stack's state and look line.</summary>
+        public void Client()
+        {
+            var client = new ConstructWorld();
+            var pw = new PacketWriter(1 << 18);
+            ConstructNet.WriteFull(pw, c);
+            var r = new PacketReader(pw.Span[1..]);
+            ConstructNet.Read(ref r, client, 0);
+            var copy = client.Get(c.Id);
+            if (copy == null)
+            {
+                say(false, "a joined client's copy");
+                return;
+            }
+            c.Asleep = false;
+            var cursor = 0;
+            uint last = 0;
+            pw = new PacketWriter(1 << 16);
+            ConstructNet.WritePoses(pw, w, 100, ref cursor);
+            var pr = new PacketReader(pw.Span[1..]);
+            ConstructNet.ReadPoses(ref pr, client, 1.0, ref last);
+            var look = ConstructReactor.Look(copy, CoreAt);
+            say(copy.StackCount == 1 && copy.Stacks[0].State == State && look.Contains("CRITICAL"), $"a joined client's copy: {copy.Stacks[0].State}, look \"{look}\"");
+        }
     }
 
     /// <summary>MW a Hull Radiator sheds on the check's ground, in full air (twice its 7.75 in space).</summary>

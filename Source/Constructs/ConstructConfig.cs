@@ -1003,7 +1003,7 @@ public static class ConstructConfig
                 CfgKey.Factor => d.Logic == CLogic.Scale,
                 CfgKey.Offset => d.Logic is CLogic.Scale or CLogic.MathBlock,
                 CfgKey.Low or CfgKey.High => d.Logic is CLogic.Scale or CLogic.AnalogLever or CLogic.Display or CLogic.Instrument or CLogic.Filter or CLogic.RandomPulse,
-                CfgKey.Latched => d.Logic is CLogic.Button or CLogic.Switch,
+                CfgKey.Latched => d.Logic is CLogic.Button or CLogic.Switch || d.ReactorKind == ReactorPiece.Collar, // (a reactor Control Collar's Force relight: ConstructReactor.cs)
                 CfgKey.SeatFn => d.Logic is CLogic.Button or CLogic.Switch,
                 CfgKey.Pushable => d.Role == PartRole.Hinge,
                 CfgKey.DoorOpen or CfgKey.DoorLocked => d.Door != null,

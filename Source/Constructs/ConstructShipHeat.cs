@@ -43,8 +43,8 @@ public static class ConstructShipHeat
     /// <summary>m from the nearest Reactor Exchanger a Hull Radiator sheds without a Coolant Pump aboard (the page: 20 m of pipe).</summary>
     public const float PumpReach = 20f;
 
-    /// <summary>Exchangers the pump rule measures from at most (more are rare: a body holds 8 stacks).</summary>
-    private const int MaxExchangers = 32;
+    /// <summary>Exchangers the pump rule measures from at most: every piece of every stack a body may hold, so none is ever left out.</summary>
+    private const int MaxExchangers = Construct.MaxStacks * ConstructReactor.MaxPieces;
 
     private static bool Within(Vector3 at, ReadOnlySpan<Vector3> near)
     {
@@ -98,7 +98,7 @@ public static class ConstructShipHeat
             if (c.Stacks[k].OnLoop)
             {
                 // A reactor stack with an exchanger is on the loop on any body: 1 MW of heat per MW it gives (ConstructReactor.cs).
-                pieces += c.Stacks[k].Pieces;
+                pieces += c.Stacks[k].PlantPieces; // (a plant's head: every stack steam pipes join to it)
                 reactors += c.Stacks[k].Rated;
             }
         // A reactor's exchangers pump its loop only so far (the page's outboard pod): a radiator further than PumpReach from every one

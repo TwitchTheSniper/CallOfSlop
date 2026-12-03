@@ -121,6 +121,7 @@ public sealed unsafe partial class PlanetRenderer
         pl.DirOf(bf, i0 + DigBlocks.Cells / 2.0, j0 + DigBlocks.Cells / 2.0, out var ox, out var oy, out var oz);
         double cx = pl.Cx + ox * pl.Radius, cy = pl.Cy + oy * pl.Radius, cz = pl.Cz + oz * pl.Radius;
         var origin = new Vector3((float)cx, (float)cy, (float)cz);
+        e.SkyBegin();
         _dugVerts.Clear();
         _dugIdx.Clear();
         var sub = (double)e.Sub;
@@ -144,11 +145,12 @@ public sealed unsafe partial class PlanetRenderer
             if (Vector3.Dot(Vector3.Cross(cc - a, d - b), n) < 0)
                 (b, d) = (d, b);
             var col = new Vector4(0.1f, 0.25f, 0.3f, -1f - depth); // (the shader draws the water from its depth: the rgb is unused)
+            var sky = DugSkyOff ? 1f : e.SkyAt(origin + (a + cc) * 0.5f, n); // (water down a mine is as dark as its walls: PlanetEdits.SkyAt)
             var b0 = (uint)_dugVerts.Count;
-            _dugVerts.Add(new DugVertex { Pos = a, Normal = n, Color = col });
-            _dugVerts.Add(new DugVertex { Pos = b, Normal = n, Color = col });
-            _dugVerts.Add(new DugVertex { Pos = cc, Normal = n, Color = col });
-            _dugVerts.Add(new DugVertex { Pos = d, Normal = n, Color = col });
+            _dugVerts.Add(new DugVertex { Pos = a, Normal = n, Color = col, Sky = sky });
+            _dugVerts.Add(new DugVertex { Pos = b, Normal = n, Color = col, Sky = sky });
+            _dugVerts.Add(new DugVertex { Pos = cc, Normal = n, Color = col, Sky = sky });
+            _dugVerts.Add(new DugVertex { Pos = d, Normal = n, Color = col, Sky = sky });
             _dugIdx.Add(b0);
             _dugIdx.Add(b0 + 1);
             _dugIdx.Add(b0 + 2);
@@ -182,7 +184,9 @@ public sealed unsafe partial class PlanetRenderer
         Native.glVertexAttribPointer(0, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)0);
         Native.glVertexAttribPointer(1, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)12);
         Native.glVertexAttribPointer(2, 4, GL_FLOAT, false, sizeof(DugVertex), (void*)24);
-        for (uint a = 0; a < 3; a++)
+        Native.glVertexAttribPointer(3, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)40);
+        Native.glVertexAttribPointer(4, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)44); // (its sky: mining brief K2)
+        for (uint a = 0; a < 5; a++)
             EnableVertexAttribArray(a);
         _vao.Bind();
     }

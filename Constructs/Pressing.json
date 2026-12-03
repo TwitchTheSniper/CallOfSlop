@@ -1726,6 +1726,26 @@
      "body": "like",
      "along": "z",
      "dieFeatures": false
+    },
+    {
+     "id": "minelamp",
+     "like": "Mine Lamp",
+     "label": "mine lamp",
+     "preset": "hollow 30x20x30 metal",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
+    },
+    {
+     "id": "caplamp",
+     "like": "Cap Lamp",
+     "label": "cap lamp",
+     "preset": "hollow 20x15x20 metal",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
     }
    ]
   },
@@ -4084,6 +4104,16 @@
       "round"
      ],
      "dieFeatures": false
+    },
+    {
+     "id": "mineprop",
+     "like": "Mine Prop",
+     "label": "mine prop",
+     "preset": "round 30x30x300 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
     }
    ]
   },
@@ -6091,6 +6121,17 @@
       "hollow"
      ],
      "dieFeatures": false
+    },
+    {
+     "id": "archset",
+     "like": "Arch Set",
+     "label": "arch set",
+     "preset": "i-beam 560x560x1200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false,
+     "uniform": "z"
     }
    ]
   },
@@ -13217,6 +13258,30 @@
    "die": "housing",
    "pattern": "stackerhead",
    "blank": "hollow 150x150x200 steel"
+  },
+  {
+   "part": "Arch Set",
+   "die": "beam",
+   "pattern": "archset",
+   "blank": "i-beam 560x560x1200 steel"
+  },
+  {
+   "part": "Mine Prop",
+   "die": "shaft",
+   "pattern": "mineprop",
+   "blank": "round 30x30x300 steel"
+  },
+  {
+   "part": "Mine Lamp",
+   "die": "housing",
+   "pattern": "minelamp",
+   "blank": "hollow 30x20x30 metal"
+  },
+  {
+   "part": "Cap Lamp",
+   "die": "housing",
+   "pattern": "caplamp",
+   "blank": "hollow 20x15x20 metal"
   }
  ]
 }
