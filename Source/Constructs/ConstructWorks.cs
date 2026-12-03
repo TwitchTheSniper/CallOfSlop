@@ -934,9 +934,9 @@ public static class ConstructWorks
     {
         taken = false;
         var (at, dir) = ThrustLine(c, head);
-        // A bell welded straight to its train (an engine module on a Round Module Plug, Sean 2026-11-24): the piece welded to its back.
-        // Only a bell fed through an injector looks there, so older bells find their pieces as they always did.
-        for (var e = InjectorFedHead(c.Parts[head].D) ? c.FirstLink(head) : -1; e >= 0; e = c.NextLink(e))
+        // A bell welded straight to its train (an engine module on a Round Module Plug, Sean 2026-11-24; every bell size on a ship design's
+        // engine socket, 2026-12-03): the piece welded to its back. A bell on a Hull Mount has none there, and finds its pieces on the mount.
+        for (var e = c.FirstLink(head); e >= 0; e = c.NextLink(e))
         {
             var o = c.OtherEnd(e);
             if (!IsDrivePiece(c.Parts[o].D) || !OnLine(c, o, at, dir))

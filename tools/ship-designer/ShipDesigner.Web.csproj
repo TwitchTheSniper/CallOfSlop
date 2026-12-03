@@ -73,5 +73,7 @@
     <!-- The module sockets' parts (PieceWeapons: a module socket draws the game's Round Module Socket or Module Socket WxL). -->
     <EmbeddedResource Include="../../Constructs/Parts/Modules/ModuleSocket1x3.json;../../Constructs/Parts/Modules/ModuleSocket2x3.json;../../Constructs/Parts/Modules/ModuleSocket3x3.json" LogicalName="parts/Modules/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Modules/Round/RoundModuleSocket*.json" LogicalName="parts/Modules/Round/%(Filename)%(Extension)" />
+    <!-- An engine piece stands in a Round Module Socket, its engine a module on a Round Module Plug (DesignEngines). -->
+    <EmbeddedResource Include="../../Constructs/Parts/Modules/Round/RoundModulePlug*.json" LogicalName="parts/Modules/Round/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

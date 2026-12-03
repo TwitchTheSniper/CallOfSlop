@@ -1029,6 +1029,7 @@ public sealed class ShipWorksParts : IPartGenerator
         }
         Hidden(p, -r0, -r0, 0, r0, r0, len);
         p.Sock("mount", P(0, 0, 0), "-z");
+        p.Sock("train", P(0, 0, 0), "-z"); // (its train welded straight to its back, through a Round Module Plug's hole: an engine module on a ship design's engine socket, Sean 2026-12-03)
         p.Set(("thruster", Kw(("force", f), ("spool", NozSpool[s]), ("exhaust", "+z"), ("at", Py.L(0, 0, len)), ("burnRate", Py.Round(f / 1e6 * HullBurn, 4)), ("gimbal", 3), ("gimbalRate", 10))),
             ("ports", Py.L(BigDriveParts.PipePort("Fuel in", "in", [Py.Round(r0, 3), 0, 0.06], "+x", "fuel"))));
         p.Set(("flame", Py.L(Kw(("at", Py.L(0, 0, len)), ("dir", "+z"), ("radius", Py.Round(mouth * 0.9, 3)), ("length", Py.Round(mouth * 4, 3)), ("kind", "Rocket")))));

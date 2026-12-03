@@ -44,6 +44,7 @@ public static partial class DesignParts
         for (var i = 0; i < els.Count; i++)
             switch (els[i].Fn)
             {
+                case ModSockFn when els[i].SocketTakes == EngineTakes: break; // (an engine's socket: no guns, no rounds)
                 case ModSockFn: guns.Add(i); socks++; break; // (a module socket's plate: its Data 1 passes the director's order into the turret's guns, DesignParts.Turrets.cs)
                 case "lamp": lamps.Add(i); break;
                 case "breach": breaches.Add(i); break;

@@ -230,7 +230,7 @@ public static partial class DesignParts
     /// <summary>A module socket's kind and style for the module it takes: a missile battery's socket takes any module (a battery reads as a
     /// missile one, not a turret), every gun's a turret's; a hardpoint's guns stand Proud, the rest go back through the plate (Opening).</summary>
     private static (ModKind Kind, ModStyle Style) SocketSet(string takes) =>
-        (takes == "launcher" ? ModKind.Generic : ModKind.Turret, takes == "hardpoint" ? ModStyle.Proud : ModStyle.Through);
+        (takes switch { "launcher" => ModKind.Generic, EngineTakes => ModKind.Engine, _ => ModKind.Turret }, takes == "hardpoint" ? ModStyle.Proud : ModStyle.Through); // (an engine's: DesignParts.Engines.cs)
 
     /// <summary>A module socket's part: its module socket, ports and settings moved into the element's frame (its turn is the part's).</summary>
     private static void ModSockFinish(Element e, ConstructPartDef def)

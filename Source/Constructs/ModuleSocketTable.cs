@@ -52,7 +52,7 @@ public sealed class ModuleSocketTable
 
     public int Most = MostSide;
     public List<(int W, int L)> Built = [(1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)];
-    public float MassPerM2 = 3000, ThrustPerM2 = 250_000;
+    public float MassPerM2 = 3000, ThrustPerM2 = 750_000; // (thrust 750 kN a m2 since 2026-12-03: a Drive Nozzle L, 10 MN, goes in a 4 m engine socket on a ship design)
     public float DepthStep = 0.25f, DepthMost = 2f; // depth: steps, and at most this x the short side
     // An Opening's hole runs on behind the plate (Sean, 2026-12-03: a welded engine's long train passes back through it): at most this x
     // the short side, and never less than ThroughLeast m, up to ThroughCap m (a well's floor holds its module; an opening's hole only clears room).
