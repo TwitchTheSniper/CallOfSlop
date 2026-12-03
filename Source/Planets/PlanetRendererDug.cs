@@ -19,6 +19,8 @@ public sealed unsafe partial class PlanetRenderer
     private const int DugSide = PageCells + 2;
     /// <summary>--no-dug-strata: dug walls take no rock layers or bedding (a before picture).</summary>
     public static bool DugStrataOff;
+    /// <summary>--no-dug-dark: dug ground takes the open sky everywhere, as before mining brief K2 (a before picture, a bench).</summary>
+    public static bool DugSkyOff;
 
     private const int DugUnit = 8; // (0: the box texture array, 5-7 and 9: other renderers, 10-11: the pages, 12-14: the light grid)
 
@@ -28,6 +30,7 @@ public sealed unsafe partial class PlanetRenderer
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor; // colour, rockiness
         layout(location = 3) in float aLoose; // 1: a fill or an ore face (no rock layers)
+        layout(location = 4) in float aSky;   // the share of the sky that reaches it (PlanetEdits.SkyAt)
         uniform mat4 uViewProj;
         uniform vec3 uCenter;
         uniform vec3 uTexOrigin;
@@ -38,6 +41,7 @@ public sealed unsafe partial class PlanetRenderer
         out vec3 vUp;
         out vec4 vColor;
         out float vLoose;
+        out float vSky;
 
         void main()
         {
@@ -48,6 +52,7 @@ public sealed unsafe partial class PlanetRenderer
             vUp = normalize(world - uCenter);
             vColor = aColor;
             vLoose = aLoose;
+            vSky = aSky;
             gl_Position = uViewProj * vec4(world, 1.0);
         }
         """;
@@ -67,12 +72,13 @@ public sealed unsafe partial class PlanetRenderer
         public Vector3 Pos, Normal;
         public Vector4 Color;
         public float Loose; // 1: a fill or an ore face, which takes no rock layers (PlanetEdits.LooseShade, decoded per vertex: Of)
+        public float Sky; // the share of the sky that reaches it (PlanetEdits.SkyAt; mining brief K2: mines are dark)
 
         /// <summary>A dug vertex from a face's colour, whose rockiness over 1.5 carries <see cref="PlanetEdits.LooseShade"/>: split into the two.</summary>
-        public static DugVertex Of(Vector3 pos, Vector3 normal, Vector4 c)
+        public static DugVertex Of(Vector3 pos, Vector3 normal, Vector4 c, float sky)
         {
             var loose = c.W > 1.5f;
-            return new DugVertex { Pos = pos, Normal = normal, Color = new Vector4(c.X, c.Y, c.Z, Math.Clamp(loose ? c.W - PlanetEdits.LooseShade : c.W, 0f, 1f)), Loose = loose ? 1 : 0 };
+            return new DugVertex { Pos = pos, Normal = normal, Color = new Vector4(c.X, c.Y, c.Z, Math.Clamp(loose ? c.W - PlanetEdits.LooseShade : c.W, 0f, 1f)), Loose = loose ? 1 : 0, Sky = sky };
         }
     }
 
@@ -88,6 +94,7 @@ public sealed unsafe partial class PlanetRenderer
     private readonly Dictionary<int, int> _dugSeen = new();
     private int _dugVersion = -1, _dugGeneration = -1, _maskVersion = -1, _maskMade = -1;
     private bool _dugLeft;
+    private int _dugNext; // (the block list's place the next frame's making starts at: UpdateDug)
     private readonly List<DugVertex> _dugVerts = new();
     private readonly List<uint> _dugIdx = new();
 
@@ -145,8 +152,13 @@ public sealed unsafe partial class PlanetRenderer
         var built = 0;
         _dugLeft = false;
         var keys = e.Blocks.Keys;
-        for (var k = 0; k < keys.Count; k++)
+        // From where the last frame stopped, round the list: a block that changes every tick (a slumping wall, a flood's edge) can't take
+        // every frame's time and leave the blocks after it unmade (their cells already cut out of the ground: holes to the sky).
+        var count = keys.Count;
+        var from = count > 0 ? _dugNext % count : 0;
+        for (var n = 0; n < count; n++)
         {
+            var k = (from + n) % count;
             var key = keys[k];
             var v = e.Blocks.Version(key);
             if (_dugSeen.TryGetValue(key, out var seen) && seen == v)
@@ -154,6 +166,7 @@ public sealed unsafe partial class PlanetRenderer
             if (built > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= DugRebuildMs)
             {
                 _dugLeft = true;
+                _dugNext = k;
                 break;
             }
             RebuildDugBlock(pl, e, key);
@@ -217,7 +230,8 @@ public sealed unsafe partial class PlanetRenderer
         var origin = new Vector3((float)(pl.Cx + x * pl.Radius), (float)(pl.Cy + y * pl.Radius), (float)(pl.Cz + z * pl.Radius));
         _dugVerts.Clear();
         _dugIdx.Clear();
-        var sink = new DugSink { Verts = _dugVerts, Idx = _dugIdx };
+        e.SkyBegin();
+        var sink = new DugSink { Verts = _dugVerts, Idx = _dugIdx, E = e, O = origin, Lit = !DugSkyOff };
         var n = pl.N;
         for (var j = j0; j < Math.Min(j0 + DigBlocks.Cells, n); j++)
         for (var i = i0; i < Math.Min(i0 + DigBlocks.Cells, n); i++)
@@ -251,7 +265,8 @@ public sealed unsafe partial class PlanetRenderer
         Native.glVertexAttribPointer(1, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)12);
         Native.glVertexAttribPointer(2, 4, GL_FLOAT, false, sizeof(DugVertex), (void*)24);
         Native.glVertexAttribPointer(3, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)40);
-        for (uint a = 0; a < 4; a++)
+        Native.glVertexAttribPointer(4, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)44);
+        for (uint a = 0; a < 5; a++)
             EnableVertexAttribArray(a);
         _vao.Bind();
     }
@@ -396,15 +411,20 @@ public sealed unsafe partial class PlanetRenderer
     {
         public List<DugVertex> Verts;
         public List<uint> Idx;
+        public PlanetEdits E;
+        public Vector3 O; // the block's origin (vertices are relative to it)
+        public bool Lit;  // work out the sky (off: --no-dug-dark, every face takes the open sky)
 
         public bool Shaded => true;
+
+        private DugVertex V(Vector3 p, Vector3 n, Vector4 c) => DugVertex.Of(p, n, c, Lit ? E.SkyAt(O + p, n) : 1f);
 
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Vector4 ca, Vector4 cb, Vector4 cc)
         {
             var b0 = (uint)Verts.Count;
-            Verts.Add(DugVertex.Of(a, na, ca));
-            Verts.Add(DugVertex.Of(b, nb, cb));
-            Verts.Add(DugVertex.Of(c, nc, cc));
+            Verts.Add(V(a, na, ca));
+            Verts.Add(V(b, nb, cb));
+            Verts.Add(V(c, nc, cc));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);
@@ -413,10 +433,10 @@ public sealed unsafe partial class PlanetRenderer
         public void Smooth(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Vector4 ca, Vector4 cb, Vector4 cc, Vector4 cd)
         {
             var b0 = (uint)Verts.Count;
-            Verts.Add(DugVertex.Of(a, na, ca));
-            Verts.Add(DugVertex.Of(b, nb, cb));
-            Verts.Add(DugVertex.Of(c, nc, cc));
-            Verts.Add(DugVertex.Of(d, nd, cd));
+            Verts.Add(V(a, na, ca));
+            Verts.Add(V(b, nb, cb));
+            Verts.Add(V(c, nc, cc));
+            Verts.Add(V(d, nd, cd));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);
@@ -429,10 +449,10 @@ public sealed unsafe partial class PlanetRenderer
         {
             var b0 = (uint)Verts.Count;
             var col = new Vector4(color, rock); // (over 1.5: no rock layers: PlanetEdits.LooseShade)
-            Verts.Add(DugVertex.Of(a, n, col));
-            Verts.Add(DugVertex.Of(b, n, col));
-            Verts.Add(DugVertex.Of(c, n, col));
-            Verts.Add(DugVertex.Of(d, n, col));
+            Verts.Add(V(a, n, col));
+            Verts.Add(V(b, n, col));
+            Verts.Add(V(c, n, col));
+            Verts.Add(V(d, n, col));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);
