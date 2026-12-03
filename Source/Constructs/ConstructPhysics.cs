@@ -294,7 +294,7 @@ public static partial class ConstructPhysics
                     using (Perf.Measure(PerfArea.CPhysWheels))
                         GearFeet(c, query, _invI[i], dt); // (landing legs' springs: ConstructPhysicsGear.cs)
                 if (c.ShoeCount > 0 && c.GrabbedBy == 255)
-                    ApplyImpulse(c, _invI[i], Vector3.Zero, ConstructRigs.Step(c, query, weight, dt)); // (a dragline's walking shoes: ConstructRigs.cs)
+                    ConstructRigs.Step(c, query, _invI[i], weight, dt); // (a dragline's walking shoes: ConstructRigs.cs)
                 if (c.ShaftRider && c.GrabbedBy == 255)
                     ConstructShaft.Step(world, c); // (a Skip or a Cage rides a shaft's guides: ConstructShaft.cs)
                 if (c.LegCount > 0 && c.GrabbedBy == 255)
@@ -1441,7 +1441,7 @@ public static partial class ConstructPhysics
         return c.InvMass + Vector3.Dot(rn, Construct.Mul(invI, rn));
     }
 
-    private static void ApplyImpulse(Construct c, in Matrix4x4 invI, Vector3 r, Vector3 j)
+    internal static void ApplyImpulse(Construct c, in Matrix4x4 invI, Vector3 r, Vector3 j)
     {
         c.Vel += j * c.InvMass;
         c.AngVel += Construct.Mul(invI, Vector3.Cross(r, j));

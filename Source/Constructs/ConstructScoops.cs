@@ -24,6 +24,7 @@ public sealed class ScoopDef
     public bool Door; // "door": a point (a Dipper's): its back is a door, and its Trip wire high opens it, so it empties straight down from there however it is held
     public Vector3 DoorAt; // ...the door's middle (part frame)
     public bool Pair; // "pair": true (a Clamshell Half's): while another such half's edge meets its edge (the grab is shut), it holds its load at any angle
+    public bool Drag; // "drag": true (a Dragline Bucket's): lying on the ground and pulled edge first, it bites (a flat scoop otherwise rides on its boxes until its edge is EngageDepth in)
 
     /// <summary>A pressed bucket's numbers (Pressed.SizeScoop): this one grown by <paramref name="g"/>, with its cut force, and its pour rate times <paramref name="pour"/> (its capacity over this one's, so it pours in the same seconds).</summary>
     public ScoopDef Sized(float g, float cutForce, float pour)
@@ -63,6 +64,8 @@ public struct CScoop
     public float Bits0, Bits1, Bits2, BitsOre; // what its bites gave short of a whole unit, by ground kind and ore (a mixed load: each kind is kept)
     public byte BitsOreMat; // ...the ore those are
     public float Hard; // it found nothing it can cut: its boxes meet the ground for this long
+    public Vector3 Heel; // a drag scoop's (ScoopDef.Drag) heel, the back of its floor: engaged, the ground holds it up there too (ConstructPhysics ScoopRows)
+    public float HeelGap; // ...how far over the ground it is (below 0: in it); NaN: no heel row this tick
 }
 
 /// <summary>What scoops need of the ground (the game; null in a world with none, and no scoop digs or pours onto it).</summary>
@@ -108,7 +111,7 @@ public sealed partial class Construct
             else if (ScoopCount < MaxScoops && Parts[i].D.IsScoop)
             {
                 Scoops ??= new CScoop[MaxScoops];
-                Scoops[ScoopCount++] = new CScoop { Part = (ushort)i };
+                Scoops[ScoopCount++] = new CScoop { Part = (ushort)i, HeelGap = float.NaN };
             }
             else if (AugerCount < MaxScoops && Parts[i].D.IsAuger)
             {
@@ -178,6 +181,9 @@ public static class ConstructScoops
     private const float CutAlong = 0.2f; // the share of its motion that must go the way the edge points
     private const int MaxBacklog = 4; // swept ground waits for this many bites; past that the ground holds as hard as for a full scoop
     private const float BusyLinger = 0.4f;
+    private const float HeelReach = 0.1f; // a drag scoop's heel row stands in once its heel is this near the ground (m)
+    private const float DragBite = 0.4f;
+    private const float DragLift = 0.35f; // a drag scoop with its edge pointing more than this (a sine, about 20 degrees) above level is on its boxes, not in the ground // a drag scoop (ScoopDef.Drag) pulled edge first cuts at least this share of its reach deep
     private const float PourReach = 80f; // metres down that a pour looks for somewhere to land
     private const float RayStart = 0.03f;
     private const float HardSeconds = 0.5f;
@@ -198,7 +204,7 @@ public static class ConstructScoops
     {
         if (b.ValueKind != JsonValueKind.Object || !d.IsBin || d.IsVolumeStore || d.BulkMaterial != ConstructStorage.Any)
             throw new ConstructPartException($"{file}: storage \"scoop\" is an object on a bin that takes \"{ConstructStorage.Any}\" material");
-        ConstructParts.Known(b, ["edge", "rim", "cuts", "mouth", "reach", "cutForce", "biteRadius", "bites", "flat", "spillDegrees", "pourSeconds", "stoneRate", "keep", "door", "pair"], $"{bw}.scoop");
+        ConstructParts.Known(b, ["edge", "rim", "cuts", "mouth", "reach", "cutForce", "biteRadius", "bites", "flat", "spillDegrees", "pourSeconds", "stoneRate", "keep", "door", "pair", "drag"], $"{bw}.scoop");
         var s = new ScoopDef();
         void Pair(string key, out Vector3 x, out Vector3 y)
         {
@@ -259,6 +265,7 @@ public static class ConstructScoops
             d.DataIn = [TripPort]; // (its Trip wire: high opens the door)
         }
         s.Pair = ConstructParts.Opt(b, "pair") is { ValueKind: JsonValueKind.True };
+        s.Drag = ConstructParts.Opt(b, "drag") is { ValueKind: JsonValueKind.True };
         if (s.Pair && s.Door)
             throw new ConstructPartException($"{file}: storage.scoop is a door's or a pair's, not both");
         s.BiteVolume = ScoopDef.BiteVolumeOf(s.Bites, s.BiteRadius, s.Flat);
@@ -391,7 +398,11 @@ public static class ConstructScoops
         var sunk = depth < -(sd.Reach + sd.Width) ? depth : Sunk(query, in p, d, q, t); // (well clear of the ground: nothing to feel)
         var full = BulkLoads.Used(d, st) >= d.BulkCapacity - 1; // (by volume: loose ground packs a quarter of a bin's units, and a mixed load counts each kind)
         s.Engaged = s.Engaged ? MathF.Max(depth, sunk) > -Slack
-            : MathF.Max(depth, sunk) > EngageDepth || !full && depth > -Slack && Vector3.Dot(cuts, up) < -0.1f || sunk > -StallReach && Stalled(c, p.Seg);
+            : MathF.Max(depth, sunk) > EngageDepth || !full && depth > -Slack && (Vector3.Dot(cuts, up) < -0.1f || sd.Drag && Dragged(move, cuts, up, dt))
+              || sunk > -StallReach && Stalled(c, p.Seg);
+        if (sd.Drag && Vector3.Dot(cuts, up) > DragLift)
+            s.Engaged = false; // (a drag scoop reared up on its heel, or landing heel first, is on its boxes: the ground lays it on its floor)
+        s.HeelGap = float.NaN;
         if (!s.Engaged)
         {
             s.Cut = 0;
@@ -414,7 +425,8 @@ public static class ConstructScoops
         var hold = 1f;
         if (cutting)
         {
-            s.Cut += sd.Width * Math.Clamp(depth + Slack, 0.02f, sd.Reach) * along * dt * rate;
+            var cutDepth = sd.Drag ? MathF.Max(depth + Slack, sd.Reach * DragBite) : depth + Slack; // (a dragged bucket's teeth dig in as it is pulled: it fills over a drag, not only where the ground already rises in front of it)
+            s.Cut += sd.Width * Math.Clamp(cutDepth, 0.02f, sd.Reach) * along * dt * rate;
             s.Cut = MathF.Min(s.Cut, sd.BiteVolume * MaxBacklog);
             s.Linger = BusyLinger;
             if (s.Cut >= sd.BiteVolume && s.Cool <= 0 && world.ScoopOps < table.ScoopOpsPerStep)
@@ -435,9 +447,24 @@ public static class ConstructScoops
             hold = table.ScoopFullForce;
         s.Row = Depth(query, a) > Depth(query, b) ? a : b;
         s.Row = (s.Row + mid) * 0.5f;
+        if (sd.Drag)
+        {
+            // A drag scoop lies on its floor: with only the edge's row it would pivot on its lip and its back sink into the ground.
+            var rim = (At(p, q, t, sd.RimA) + At(p, q, t, sd.RimB)) * 0.5f;
+            s.Heel = mid + cuts * Vector3.Dot(rim - mid, cuts);
+            var heel = Depth(query, s.Heel);
+            s.HeelGap = heel > -HeelReach ? -heel : float.NaN;
+        }
         s.Up = s.Hold == Vector3.Zero ? up : s.Hold;
         s.Drag = force;
         s.Cap = force * hold;
+    }
+
+    /// <summary>A drag scoop on the ground pulled the way its edge points, the edge not lifting out (a dragline's bucket lying flat as its drag chains pull it in).</summary>
+    private static bool Dragged(Vector3 move, Vector3 cuts, Vector3 up, float dt)
+    {
+        var speed = move.Length() / dt;
+        return speed >= MinSpeed && speed <= MaxSpeed && Vector3.Dot(move, cuts) >= CutAlong * move.Length() && Vector3.Dot(cuts, up) < 0.1f;
     }
 
     /// <summary>Is a joint this part hangs on pushing past its rating? Against the ground, that is a scoop wedged in the columns it dug: the ground gives way to it, or an arm could never bring a full one back out.</summary>
@@ -482,7 +509,8 @@ public static class ConstructScoops
         var kind = sd.Flat ? DigKind.Crater : DigKind.Scoop;
         var r = sd.BiteRadius;
         Span<float> vol = stackalloc float[(int)GroundKind.COUNT];
-        var centre = BiteAt(mid, motion, up, r);
+        var under = sd.Drag ? -up * (sd.Reach * DragBite) : Vector3.Zero; // (a dragged bucket's teeth go under its lip: the ground it is pulled over)
+        var centre = BiteAt(mid, motion, up, r) + under;
         var probe = new DigOp(kind, centre, r).Quantised;
         var guarded = !world.PitPlans.KeepBall(ref probe); // (a guarded pit plan's floor and walls hold a bucket as hard ground: PitPlans.cs)
         if (guarded || g.Measure(in probe, vol) <= 0)
@@ -524,7 +552,7 @@ public static class ConstructScoops
         for (var n = 0; n < sd.Bites; n++)
         {
             var off = (n - (sd.Bites - 1) * 0.5f) * (sd.Width / sd.Bites);
-            var op = new DigOp(kind, BiteAt(mid + along * off, motion, up, r), r).Quantised;
+            var op = new DigOp(kind, BiteAt(mid + along * off, motion, up, r) + under, r).Quantised;
             if (!world.PitPlans.KeepBall(ref op))
                 continue; // (by a guarded pit plan's wall)
             var total = g.Measure(in op, vol);
