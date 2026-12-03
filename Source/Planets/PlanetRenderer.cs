@@ -418,6 +418,7 @@ public sealed unsafe partial class PlanetRenderer
                 vec3 v = vWorld - uCam;
                 float dist = length(v);
                 vec3 d = v / max(dist, 1e-4);
+                vec3 unfogged = lit; // (under ground the air holds no sky light: the haze fades with the sky's share, lighting brief L2)
                 float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax * FogHeight(d, dist);
                 if (uSkyFog > 0.5 && AerialApply(lit, v, dist)) // (the haze volume: AerialFog.cs)
                     f = 0.0;
@@ -426,6 +427,8 @@ public sealed unsafe partial class PlanetRenderer
                     vec3 fogCol = uSkyFog > 0.5 ? GradientLocal(uToLocal * d, d) : uFog;
                     lit = mix(lit, fogCol, f);
                 }
+                if (gUnderSky >= 0.0)
+                    lit = mix(unfogged, lit, clamp(gUnderSky, 0.0, 1.0));
             }
             FragColor = vec4(lit, 1.0);
         }

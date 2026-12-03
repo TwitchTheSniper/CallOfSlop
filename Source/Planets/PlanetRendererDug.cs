@@ -222,8 +222,42 @@ public sealed unsafe partial class PlanetRenderer
         }
     }
 
+    /// <summary>Bumps whenever a dug block's mesh is made again or dropped (LampShadows draws the dug ground near a lamp again).</summary>
+    public int DugStamp { get; private set; }
+
+    /// <summary>Does a drawn dug block come within <paramref name="reach"/> of world point <paramref name="at"/> (a lamp's maps take the ground)?</summary>
+    public bool DugNear(Vector3 at, float reach)
+    {
+        foreach (var m in _dug.Values)
+            if (m.IndexCount > 0 && m.Vao.Id != 0 && SphereTouchesBox(at, reach, m.Min, m.Max))
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Draws the dug blocks within <paramref name="reach"/> of <paramref name="at"/> with the bound program, whose
+    /// <paramref name="offLoc"/> takes each block's origin less <paramref name="at"/> (a lamp's cube maps: LampShadows.cs). The blocks drawn.
+    /// </summary>
+    public int DrawDugNear(Vector3 at, float reach, int offLoc)
+    {
+        var n = 0;
+        foreach (var m in _dug.Values)
+        {
+            if (m.IndexCount == 0 || m.Vao.Id == 0 || !SphereTouchesBox(at, reach, m.Min, m.Max))
+                continue;
+            var off = m.Origin - at;
+            Native.glUniform3f(offLoc, off.X, off.Y, off.Z);
+            m.Vao.Bind();
+            PerfCounters.Draw(m.IndexCount);
+            Native.glDrawElements(GL_TRIANGLES, m.IndexCount, GL_UNSIGNED_INT, (void*)0);
+            n++;
+        }
+        return n;
+    }
+
     private void RebuildDugBlock(Planetoid pl, PlanetEdits e, int key)
     {
+        DugStamp++;
         e.BlockOf(key, out var face, out var i0, out var j0);
         // The block's origin: its middle on the sphere (float exactly; every vertex is worked out relative to it in doubles).
         pl.DirOf(face, i0 + DigBlocks.Cells / 2.0, j0 + DigBlocks.Cells / 2.0, out var x, out var y, out var z);
@@ -389,6 +423,7 @@ public sealed unsafe partial class PlanetRenderer
 
     private void FreeDug()
     {
+        DugStamp++;
         foreach (var m in _dug.Values)
             FreeDugMesh(m);
         _dug.Clear();
