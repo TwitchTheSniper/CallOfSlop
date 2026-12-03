@@ -55,7 +55,7 @@ public sealed class RoadHeaderParts : IPartGenerator
 
     private static Part Drum()
     {
-        var c = Medium;
+        var c = Small; // (small sockets: it welds to square beams and rails)
         var p = new Part(DrumName, c, Section, "A road header's cutting head: a conical drum set with carbide picks, on its own gearbox. Weld its base to a boom's tip. With power it turns, and swept through a face it cuts its way, a bore its own size at a time with a flat floor, 0.25 D^3 cubic metres a second in dirt (slower in rock); what it cuts falls to a Gathering Apron on its body. Pressed at any size on the Bit die.",
             role: "storage", color: Body, group: Group);
         // What it collides as: the neck, and the head (solid, hidden).
@@ -106,7 +106,7 @@ public sealed class RoadHeaderParts : IPartGenerator
 
     private static Part Apron()
     {
-        var c = Medium;
+        var c = Small; // (small sockets: it welds to square beams and rails)
         var p = new Part(ApronName, c, Section, "A road header's loading apron: weld its back (+z) to the carrier's front so its lip lies on the floor under the face. Two gathering arms sweep what the Cutter Drum cuts onto the chain conveyor up its middle, which hands it to a bulk belt or chute linked from its Out, or drops it off its lip. Pressed at any width on the Bucket die.",
             role: "storage", color: Body, group: Group);
         const double hw = ApronHalfW, back = ApronL - 0.6;

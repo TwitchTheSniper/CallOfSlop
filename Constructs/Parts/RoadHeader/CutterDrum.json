@@ -6,7 +6,6 @@
   "section": "Road headers",
   "role": "storage",
   "tool": "welder",
-  "sizeClass": "medium",
   "mass": 1400.0,
   "health": 6000,
   "armour": 14,
