@@ -376,6 +376,7 @@ them changes nothing on every peer.
   tunnel on a flat map.
 - **What it costs** (cloud box, 2026-12-02, warm): a machine's 1 m advance 6 m round 0.08 ms; a 32 m bore 8 m round 1.8-2.4 ms; the biggest
   (32 m, 12 m round) 3.3 ms. The first bores of a map pay for making its columns and the JIT (10-24 ms once), as any first dig does.
+- **Machine shafts** (brief K5): a drill rig whose bit is 1 m or more digs its shaft as flat-footed bores, 1 m an op, held through the top 6 m (`Digging.json` `"shaft"`; gathering-and-salvage.md "Shafts and hoists"). `--shaft-check` sinks a 6 m shaft 120 m on Tangle; on a flat map bedrock (below) stops it 24 m under the lowest ground.
 - **Bedrock is deep enough** (measured 2026-12-02, `--bore-check`): bedrock is 24 m under a world's lowest ground, and on every Frostreach
   world that is far under every ore body's foot (levite pipes included): the least room is 78 m on Mille (a hollow world: its bedrock is
   the cavity's roof), 88 m on Crumb, 393 m on Redrock and over 1.5 km on the big worlds. `BedrockDepth` is unchanged.
