@@ -134,6 +134,39 @@ A fuelled engine as a station's or a base's power plant (the user, 2026-11-17; n
   output's share and a byte of the draw (0 to twice what it gives). Nothing is saved: the set's state comes back from the batteries and the
   demand on the first tick after a load.
 
+### Modular reactor stacks
+
+A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modular Ship Reactors" page, brief D). Code:
+`Source/Constructs/ConstructReactor.cs`; parts `Constructs/Parts/ReactorKit`, written by the part kit (`--gen-parts reactor_kit`,
+`Source/PartKit/Generators/ReactorKitParts.cs`); a part file's `"reactorPiece": {"kind", "rating", "bore"}`.
+
+- **Pieces** in three bores, S (1.0 m across), M (1.5 m) and L (2.4 m), welded front to back; pieces of one bore welded together are
+  a stack (at most 16 pieces, 8 stacks a body). Each stands on a deck by its small "bottom" socket.
+  - **Core Segment**: the burn, 1.5 MW for each metre of length times diameter squared: 1.5 MW (S), 5.06 (M), 20.7 (L). Both its ends
+    must be welded to pieces of its stack, or the stack won't light ("a core's end is open").
+  - **End Dome**: closes a stack's hot end.
+  - **Reactor Injector**: every stack needs one, fed with fuel (a pipe to its Fuel in, a tank welded on, a design's plumbed tanks).
+    A stack burns 0.025 L/s for each MW it gives.
+  - **Turbine Section** with an **Alternator Section**: turn the core's rating to power (the less of the two counts); spools in 8 s.
+  - **Direct Converter**: turns two thirds of a core's rating for its size, follows the load at once (0.5 s).
+  - **Reactor Exchanger**: carries the stack's rating into the body's heat loop (`ConstructShipHeat.cs`, Hull Radiators shed it). With
+    none the stack holds at a tenth of what its cores make (what it sheds by itself).
+- **What it gives** is the least of what its cores make, its converters turn and its exchangers carry. It is a power plant on the
+  body's circuit (`ConstructPlant.Step`): it follows what the circuit asks (the draw and what the batteries lack), so a body needs a
+  battery as with any plant. A piece broken to "disabled" drops out of its sum.
+- **Heat**: a stack with an exchanger puts 1 MW of heat in the loop for each MW it gives, on any body (a hand-built one too); its pieces
+  add 2 MJ each to the loop's store. Too few radiators fill the store and cut it back to what they shed.
+- **The look line** (host and joined client, from the parts alone): "Core Segment M: makes 5.06, turns 5.06, carries 5.06 MW - gives up
+  to 5.06 MW, 100% of the ship's plants", or why it can't light.
+- **Network (protocol 563)**: stacks are rebuilt from the parts on each peer; a body with a stack carries the plants' share in its pose
+  (as plants do), so a joined client's look line reads it. Nothing is saved: the level comes back from the circuit after a load. No hum
+  yet (the machine and engine sounds walk plant parts only).
+- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds six stacks headless (turbine with radiators, the same with none,
+  a converter, no exchanger, an open core end, no injector), fuels and runs each against its rating, and checks the fuel burnt and a
+  joined client's copy.
+- Still to come (brief D's later parts): steam pipes and the six layouts, the Coolant Pump, add-ons, scram and relight, the Reactor
+  Designer screen, and the Ship Designer's Reactor S/M/L built as stacks.
+
 ### Joint reactions
 
 A joint's motion pushes back on the body it is mounted on: what the joint gained this tick (its speed against the last
