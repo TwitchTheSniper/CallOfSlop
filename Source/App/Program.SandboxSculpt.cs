@@ -71,6 +71,7 @@ public static partial class Program
     private static readonly SculptStroke _sculpt = new();
     internal static readonly SandboxSculptWheel SculptWheel = new();
     private static long _sculptHintKey = -1;
+    private static float _sculptHard = 1; // (the last scoop's hardness: the next waits this many repeats, as the server charges: hard rock)
 
     internal static SculptStroke Sculpt => _sculpt;
 
@@ -79,7 +80,8 @@ public static partial class Program
     {
         _sculpt.End();
         _slopeHave = false;
-        ConnectorRender.ShapeOn = false;
+        _boreHave = false;
+        ConnectorRender.ShapeOn = ConnectorRender.ShapeBore = false;
         SurveyIdle(); // (the pit plans' ghosts: Program.SandboxPitPlans.cs)
         PitPlanRender.Show = false;
     }
@@ -130,10 +132,10 @@ public static partial class Program
         {
             _sculptMode = mode;
             _sculpt.End();
-            _slopeHave = _flatHave = false; // (a new mode starts clean)
+            _slopeHave = _flatHave = _boreHave = false; // (a new mode starts clean)
             SurveyIdle();
         }
-        ConnectorRender.ShapeOn = false;
+        ConnectorRender.ShapeOn = ConnectorRender.ShapeBore = false;
         PitPlanRender.Show = true; // (the pit plans show while the drill is out, in every mode)
         if (mode == SandboxSculptWheel.DrillMode.Survey)
         {
@@ -227,9 +229,18 @@ public static partial class Program
                 }
                 break;
             }
+            case SandboxSculptWheel.DrillMode.Bore:
+                why = SandboxBoreInput(g, eye, dir, have, at, up, creative);
+                break;
             default:
-                if (_sculpt.Step(lmb, rmb, have, at, g.SculptRadius(table, me.Id, creative), repeat, now, up, out var fill))
+                if (_sculpt.Step(lmb, rmb, have, at, g.SculptRadius(table, me.Id, creative), repeat * (lmb ? _sculptHard : 1), now, up, out var fill))
+                {
+                    if (!fill)
+                        _sculptHard = MathF.Min(MathF.Max(1, g.SculptHardness(at, g.SculptRadius(table, me.Id, creative))), 1 + Game.MaxSculptDebt); // (hard rock: the next scoop waits as the server's rate does, GameSandboxSculpt.cs)
                     g.SandboxSculpt(fill ? DigKind.FillDirt + (byte)kind : DigKind.Scoop, at);
+                }
+                else if (!lmb)
+                    _sculptHard = 1;
                 else if ((lmb || rmb) && !have)
                     why = "Aim at bare ground in reach";
                 break;
@@ -240,6 +251,8 @@ public static partial class Program
         var key = ((long)dirt << 40) | ((long)stone << 26) | ((long)sand << 12) | ((long)kind << 2) | (inv.Infinite ? 1L : 0L);
         key = key * 31 + ((long)mode << 1) + (_slopeHave ? 1 : 0);
         key = key * 31 + (long)MathF.Round(slopeLen * 10) * 4099 + (long)MathF.Round(slopeRise * 10);
+        key = key * 31 + (long)MathF.Round(_boreLength * 4) * 4099 + (long)MathF.Round(_boreRadius * 4) * 7 + _boreOption * 2 + (_boreHave ? 1 : 0);
+        key = key * 31 + (long)MathF.Round(_sculptHard * 10);
         if (key != _sculptHintKey || g.SandboxSculptHint.Length == 0)
         {
             _sculptHintKey = key;
@@ -250,11 +263,69 @@ public static partial class Program
                 SandboxSculptWheel.DrillMode.Clean => $"{SandboxKeys.Fire}: fill holes and dig marks with {name}",
                 SandboxSculptWheel.DrillMode.Slope when _slopeHave => $"Slope {slopeLen:0.0} m, rises {slopeRise:0.0} m: {SandboxKeys.Fire}: the other end, {SandboxKeys.Aim}: cancel, fills with {name}",
                 SandboxSculptWheel.DrillMode.Slope => $"{SandboxKeys.Fire}: the slope's first end, fills with {name}",
+                SandboxSculptWheel.DrillMode.Bore => BoreHint(creative),
+                _ when _sculptHard >= 1.2f => $"{SandboxKeys.Fire}: dig (hard ground, {_sculptHard:0.0} x slower), {SandboxKeys.Aim}: put back {name}",
                 _ => $"{SandboxKeys.Fire}: dig, {SandboxKeys.Aim}: put back {name}",
             };
             g.SandboxSculptHint = $"{what} (wheel: modes and material), carrying dirt {dirt}, stone {stone}, sand {sand}";
         }
     }
+
+    // The Bore mode (Creative): its start, length, radius and options (0 plain, 1 flat floor, 2 held, 3 both: GroundBore.Kind).
+    private static bool _boreHave;
+    private static Vector3 _boreA;
+    private static float _boreLength = 8f, _boreRadius = 3f;
+    private static int _boreOption;
+    private static readonly string[] BoreOptions = ["plain", "flat floor", "held", "held, flat floor"];
+
+    /// <summary>
+    /// The Bore mode's frame: LMB on the ground starts a bore, then LMB again cuts it from there along the crosshair, as long as set; the
+    /// next starts where it ended, so a shaft or a tunnel goes on a click at a time. RMB lets go. The build-plane keys set the length (1 m,
+    /// 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m), R the options. Returns why nothing happened, or "".
+    /// </summary>
+    private static string SandboxBoreInput(Game g, Vector3 eye, Vector3 dir, bool have, Vector3 at, Vector3 up, bool creative)
+    {
+        var fast = Down(GameAction.Sprint);
+        if (Pressed(GameAction.BuildPlaneUp))
+            _boreLength = Math.Clamp(_boreLength + (fast ? 4f : 1f), 1f, GroundBore.MaxLength);
+        if (Pressed(GameAction.BuildPlaneDown))
+            _boreLength = Math.Clamp(_boreLength - (fast ? 4f : 1f), 1f, GroundBore.MaxLength);
+        if (Pressed(GameAction.RotateUp))
+            _boreRadius = Math.Clamp(_boreRadius + (fast ? 1f : 0.25f), GroundBore.MinRadius, GroundBore.MaxRadius);
+        if (Pressed(GameAction.RotateDown))
+            _boreRadius = Math.Clamp(_boreRadius - (fast ? 1f : 0.25f), GroundBore.MinRadius, GroundBore.MaxRadius);
+        if (Pressed(GameAction.Reload))
+            _boreOption = (_boreOption + 1) % BoreOptions.Length;
+        if (Pressed(GameAction.Aim))
+            _boreHave = false;
+        var click = Pressed(GameAction.Fire) && !_swallowClick;
+        if (!creative)
+            return click ? "the Bore mode is for Creative worlds" : "";
+        if (!_boreHave)
+        {
+            if (have)
+            {
+                ShapePreview(at, at + dir * _boreLength, _boreRadius, up, true);
+                ConnectorRender.ShapeBore = true;
+            }
+            if (click && have)
+                (_boreA, _boreHave) = (at, true);
+            return click && !have ? "Aim at bare ground in reach" : "";
+        }
+        var b = _boreA + dir * _boreLength;
+        ShapePreview(_boreA, b, _boreRadius, up, true);
+        ConnectorRender.ShapeBore = true;
+        if (click)
+        {
+            g.SandboxSculpt(GroundBore.Kind((_boreOption & 1) != 0, (_boreOption & 2) != 0), _boreA, b, _boreRadius);
+            _boreA = b; // (the next goes on from here)
+        }
+        return "";
+    }
+
+    private static string BoreHint(bool creative) =>
+        !creative ? "Bore: Creative worlds only"
+        : $"Bore {_boreLength:0} m long, {_boreRadius * 2:0.##} m across, {BoreOptions[_boreOption]}: {SandboxKeys.Fire}: {(_boreHave ? "cut it along the crosshair" : "its start on the ground")}, {SandboxKeys.Aim}: let go, {SandboxKeys.Reload}: options, {SandboxKeys.PlaneUp}/{SandboxKeys.PlaneDown}: length, {SandboxKeys.TurnUp}/{SandboxKeys.TurnDown}: size";
 
     /// <summary>The outline of what a shaping stroke changes: a ring at each end and the ramp's sides (ConnectorRender's overlay).</summary>
     private static void ShapePreview(Vector3 a, Vector3 b, float radius, Vector3 up, bool ok)

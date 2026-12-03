@@ -18,11 +18,56 @@
     <!-- The engines' part files (DesignEngines.PartText): drawn from the game's own parts, as the game draws them. -->
     <EmbeddedResource Include="../../Constructs/Parts/EngineTrain/*.json" LogicalName="parts/EngineTrain/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/ShipWorks/DriveNozzle*.json;../../Constructs/Parts/ShipWorks/DriveCore*.json;../../Constructs/Parts/ShipWorks/FuelPump*.json;../../Constructs/Parts/ShipWorks/CoolantExchanger*.json;../../Constructs/Parts/ShipWorks/HullMount*.json;../../Constructs/Parts/ShipWorks/TurretRing*.json" LogicalName="parts/ShipWorks/%(Filename)%(Extension)" />
-    <!-- The pieces built as game parts (DesignRealParts.Table): drawn from the parts' own files. -->
-    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/Locker.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <!-- The pieces built as game parts (DesignRealParts.Table): drawn from the parts' own files, one line a file (a folder's LogicalName keeps its path). -->
+    <EmbeddedResource Include="../../Constructs/Parts/Body/CrateStack.json" LogicalName="parts/Body/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Bunk.json" LogicalName="parts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Containers/ContainerCradle2x2.json" LogicalName="parts/Containers/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Containers/StandardContainer1m.json" LogicalName="parts/Containers/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Containers/StandardContainer2m.json" LogicalName="parts/Containers/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Containers/StandardContainer3m.json" LogicalName="parts/Containers/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/CrewFittings/CrashCouch.json" LogicalName="parts/CrewFittings/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../Constructs/Parts/Containers/StandardContainer?m.json" LogicalName="parts/Containers/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/CrewFittings/GalleyCoffeeStation.json" LogicalName="parts/CrewFittings/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/CrewFittings/GunneryConsole.json" LogicalName="parts/CrewFittings/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Eva/LifeSupportUnit.json" LogicalName="parts/Eva/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Eva/MMUDock.json" LogicalName="parts/Eva/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Eva/OxygenTank.json" LogicalName="parts/Eva/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Eva/SpaceSuitLocker.json" LogicalName="parts/Eva/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/FluidTanks/FluidTank.json" LogicalName="parts/FluidTanks/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Gravity/GravityGenerator.json" LogicalName="parts/Gravity/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/ChartTable.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/EngineersPanel.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/GunRack.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/Locker.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/MedicalStation.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/MedicineCabinet.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/PowerBoard.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/RepairStation.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/ToolRack.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Shelves/Medium/MediumShelfBay1.json" LogicalName="parts/Shelves/Medium/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Shelves/Medium/MediumShelfBay2.json" LogicalName="parts/Shelves/Medium/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Shelves/Medium/MediumShelfBay4.json" LogicalName="parts/Shelves/Medium/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Shelves/Small/ShelfBay0p5.json" LogicalName="parts/Shelves/Small/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Shelves/Small/ShelfBay1.json" LogicalName="parts/Shelves/Small/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Shelves/Small/TallShelfBay1.json" LogicalName="parts/Shelves/Small/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Shelves/SmartTerminal.json" LogicalName="parts/Shelves/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Ship/ShipBasin.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Ship/ShipGalleyRange.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Ship/ShipMessTable.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Ship/ShipToilet.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Ship/ShowerStall.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/ShipPower/ShipBatteryBank.json" LogicalName="parts/ShipPower/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Space/JumpDrive.json" LogicalName="parts/Space/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Systems/Control/BridgeHelm.json" LogicalName="parts/Systems/Control/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Systems/Control/CrewStation.json" LogicalName="parts/Systems/Control/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Systems/Control/LongRangeSensor.json" LogicalName="parts/Systems/Control/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Systems/Lights/Floodlight*.json" LogicalName="parts/Systems/Lights/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/TowEye.json;../../Constructs/Parts/TowHitch.json" LogicalName="parts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Systems/Launch/DockingClamp*.json;../../Constructs/Parts/Systems/Launch/MagneticLock*.json" LogicalName="parts/Systems/Launch/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Boarding/HullGrapple.json;../../Constructs/Parts/Boarding/BreachingCutter.json" LogicalName="parts/Boarding/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Ammo/AmmoSocket.json" LogicalName="parts/Ammo/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Systems/Weapons/ShellMagazineMedium.json;../../Constructs/Parts/Systems/Weapons/ShellMagazineLarge.json;../../Constructs/Parts/Systems/Weapons/AmmoHoistMedium8m.json;../../Constructs/Parts/Systems/Weapons/AmmoHoistLarge8m.json" LogicalName="parts/Systems/Weapons/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Weapons/AmmoCrate.json" LogicalName="parts/Weapons/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/ShipFittings/*.json" LogicalName="parts/ShipFittings/%(Filename)%(Extension)" />
     <!-- The module sockets' part (PieceWeapons: a Module socket draws the game's Round Module Socket). -->
     <EmbeddedResource Include="../../Constructs/Parts/Modules/Round/RoundModuleSocket*.json" LogicalName="parts/Modules/Round/%(Filename)%(Extension)" />
   </ItemGroup>

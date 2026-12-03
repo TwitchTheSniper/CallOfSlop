@@ -9,7 +9,7 @@ The approach comes from Peytavie et al., "Arches: a Framework for Modeling Compl
 Forsbach (2001). Untouched ground stays the map's heightfield (with its holes and caves) and costs nothing. The first dig
 in a terrain cell turns that cell into columns about 0.5 m wide (`TerrainEdits.Sub` per cell side). Each column is a short
 list of solid spans (bottom, top), read off the heightfield at the column's middle. The lowest span reaches down for
-ever, and bedrock is 24 m under the map's lowest ground. A dig takes an interval out of every column it covers. Craters,
+ever, and bedrock is 24 m under the map's lowest ground (on every Frostreach world far under the deepest ore: see "Bores"). A dig takes an interval out of every column it covers. Craters,
 overhangs, tunnels and caves above caves are all just spans.
 
 - **Queries.** `TerrainData.Sample`, `GroundBelow`, `CeilingAbove`, `SolidAt`, `NormalBelow` and the ray cast answer
@@ -174,6 +174,37 @@ towards dirt. A change marks the coarse pages over it, made again two a frame wh
 the old page is drawn until the new one is in. Reading tops costs at most `FarDugMs` (1 ms) a frame. `--no-far-dug`
 leaves the coarse pages as built (a before picture). Window verb `crater R [TARGET]` (host) digs a crater to look at:
 `crater 60 geo 30,30; view geo 30,30|1000,400,0`. Flat streamed terrain still shows dug ground only near the camera.
+### Rock in dug walls
+
+(2026-12-02, terrain brief L.) A dug face on a planetoid takes the world's rock layers where its own ground is rocky: the dug
+program sets the same strata uniforms as the ground (`PlanetRenderer.SetStrata`), and the shader mixes the bands in by the face's
+rockiness, which grows with depth under the surface as built (`TerrainEdits.DugShade`: from 0.25 at the top to all of it by about
+2 m). So a well, a crater's side or a bench wall on Tangle cuts through the same 8 m bands its gorges and cliffs show, and the
+bands line up with them. Steep dug faces also show their bedding: thin layers by height (by distance from the world's middle, so
+they never move with the texture origin), faded out on floors and where they would be under a pixel apart (`uDugWalls`).
+
+- **Fills and ore faces take neither.** `PlanetEdits.Shade` adds `LooseShade` (2) to their rockiness; the dug mesh splits it off
+  into a loose flag of its own per vertex (`DugVertex.Of`, a fourth attribute), so the GPU blends the flag and the rockiness
+  apart, and a corner a fill shares with the world's own ground (`TopVertex`) goes to whichever most of its columns are.
+  Rubble, a dirt heap or a sand fill keeps its own grain and colour; an ore body's face keeps its outcrop tint.
+- `--no-dug-strata`: dug faces as before (a before picture). Flat maps have no strata (no flat map has a `strata` block), so
+  nothing changed there. Costs a few shader instructions a dug pixel; no mesh or tick cost.
+
+### Material per span
+
+(2026-12-02, terrain brief L.) Each dug column keeps its laid ground as fill bands (`FillBands.cs`): a short list of (bottom, top,
+kind), lowest first, never overlapping, at most 8 (past that the thinnest goes and its ground reads as the column's own). A fill
+adds a band for each stretch of air it closed, over whatever a band said was there; a dig cuts its interval out of the bands, so
+a band only ever covers solid ground. Ground outside every band is the world's own and reads by its depth, as before.
+
+- **What it changes.** `Measure` (what a scoop, chain or wheel gives, and the hard rock table's loose share) and the faces'
+  colours read the kind at each height: stone laid under dirt digs back as stone and dirt, a sand heap tipped on a dirt fill
+  keeps both, and natural ground under a fill is the world's own again (it was read as the fill from the fill's lowest point
+  up). Before this a column remembered one fill, the last, from its lowest point up.
+- **Kept, sent and saved** with the column: the bands go in pit blocks (layout 3), so a joiner and a save get them; a world
+  save's ground section is unchanged otherwise. `StateDigest` hashes them.
+- **Cost:** 24 floats for a column that has been filled (made on its first fill); a lookup walks a handful of bands.
+
 ### Water in dug ground
 
 A pit dug below a sea's or a lake's level and joined to it by dug ground floods to that level (terrain brief H,
@@ -243,7 +274,7 @@ the columns are the ground, so the water there is worked out as a **flood**:
 
 The ground drill (tool wheel; `ConstructTool.GroundDrill`, wire byte 7; held model `Constructs/Tools/HandDrill.json`) digs and
 fills with the crosshair. The numbers are in `Constructs/Digging.json` (`DiggingTable`, ConstructDigging.cs): 5 m reach, a
-ball of 0.8 m radius, one every 0.3 s while held, 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
+ball of 0.8 m radius, one every 0.3 s while held (slower in hard ground: [Hard rock](#hard-rock)), 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
 
 - **LMB digs** a `DigKind.Scoop` at the aimed ground through `Game.Dig`. Bedrock holds; the drill module's 1.5 m limit doesn't
   apply. The tool stays on while held and bores deeper at the rate; digging has nothing of its own to act on, and it stops
@@ -260,9 +291,8 @@ ball of 0.8 m radius, one every 0.3 s while held, 100 units a cubic metre both w
   dot on the pick), then the modes: **Dig** (the default, in the middle of the arc: the ring's marker), Flatten, Clean holes
   and Fill slope ("Shaping" below). When none of the pick is carried it uses the first of dirt, stone, sand that is. The HUD line
   shows the mode, the material and what is carried.
-- **A fill draws as what it was made of**, in the map's own dirt, rock or sand colour. A column remembers one fill, the last,
-  from the lowest ground it added up (`_fillKind`, `_fillLo`): a stone fill with dirt laid over it digs and draws as dirt.
-  Per-span materials would be exact and cost a list per column.
+- **A fill draws as what it was made of**, in the map's own dirt, rock or sand colour, and digs back as it: each column keeps
+  its fills by kind ("Material per span" below), so a stone fill with dirt laid over it digs and draws as stone under dirt.
 - **The server's rate.** A bucket of 3 actions refilling at the repeat time (`Game.SculptBurst`): a client that asks
   faster is ignored, one that keeps the rate survives bunched packets.
 
@@ -314,6 +344,42 @@ to 32 m, height from a sliver to 16 m; an op past them changes nothing on every 
 grade does (`GroundShape.HasTo`), measures what it gives like any dig (`Measure`), and only the server's own code asks for one (`Game.Dig`):
 the rigs, and the ground drill's Bench mode inside a pit plan (below). A 24 m x 4 m x 2 m bench is about 0.2 ms on a planetoid, 0.03 ms on flat ground (`--bench-dig`).
 
+## Bores
+
+`DigKind.Bore` (protocol 560; `GroundBore.cs`, `TerrainEditsBore.cs`, `PlanetEditsBore.cs`) cuts a shaft, a decline or a tunnel in one op, for
+underground mining (design: https://claude.ai/artifact/8kEhhhcDpwAbVZcjocLtVK). The op is a round cut of its radius along the straight line
+`At` to `To`, any way at all (down: a shaft; sloped: a decline; level: a tunnel), its ends round (a capsule), so bores laid end to end along a
+turning line leave no wedge between them. Each column is a line (vertical on flat ground, out from the centre on a planetoid) and a capsule
+cuts a line in one interval, found in closed form with products and square roots only, so every peer cuts the same; on a planetoid a bore
+cuts both faces' columns across a cube face's seam. Limits (`GroundBore.Fits`): radius 0.25 to 6 m, at most 32 m end to end; an op past
+them changes nothing on every peer.
+
+- **Four kinds:** `Bore`, `BoreFlat`, `BoreHeld`, `BoreHeldFlat` (`GroundBore.Kind(flat, held)`).
+- **Flat floor.** The floor is a plane along the line `FloorDrop` (0.6) of the radius under it, level across with the ground's up (a 6 m
+  bore's floor is 4.8 m wide). A line within about 11 degrees of straight up or down has no floor along it: its floor is level that far
+  under its lower end (a shaft's flat foot).
+- **Held.** A held bore's roof never falls in, whatever is over it: a portal into a hillside, a lined collar through the top 6 m. Any
+  other bore follows `MinRoof` as a scoop does (Sean, 2026-12-02: depth is the only roof rule): a roof thinner than 6 m over it falls in.
+- It carries its far end on the wire and in a save as a grade does (`GroundShape.HasTo`), measures what it gives like any dig (`Measure`),
+  its ore through `ResourceField.OreCutBore` (6 along its line by 12 across its round), wakes bodies along its line, and folds into pit
+  blocks like every op.
+- **The drill's Bore mode** (Creative only, to try it by hand; the second row of the drill's ring): LMB on the ground is its start, LMB
+  again cuts it from there along the crosshair, as long as set, and the next starts where it ended, so a shaft or a tunnel goes on a click
+  at a time (the server takes a bore whose start is within the drill's reach plus a bore's length of the eye). RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
+  R cycles plain, flat floor, held, held and flat. The outline is a ring across the line at each end and four lines along it. Pit plans
+  don't stop it.
+- **Window verb** `digbore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `digbore drift R LEN [held]`
+  (a level tunnel along the facing), host only, through `Game.Dig`.
+- **`--bore-check [--map Tangle] [--at LAT,LON] [--flat NAME]`** (headless, `borecheck.log`): every planetoid's bedrock against its deepest
+  ore body; on the planetoid a 6 m shaft 100 m down, a 1 in 7 decline held beside one not held (the held roof stands 3.4 m thin, the other
+  falls in), a level tunnel over a cube seam, op timings, the ground given back as pit blocks and a bore over the wire; then a shaft and a
+  tunnel on a flat map.
+- **What it costs** (cloud box, 2026-12-02, warm): a machine's 1 m advance 6 m round 0.08 ms; a 32 m bore 8 m round 1.8-2.4 ms; the biggest
+  (32 m, 12 m round) 3.3 ms. The first bores of a map pay for making its columns and the JIT (10-24 ms once), as any first dig does.
+- **Bedrock is deep enough** (measured 2026-12-02, `--bore-check`): bedrock is 24 m under a world's lowest ground, and on every Frostreach
+  world that is far under every ore body's foot (levite pipes included): the least room is 78 m on Mille (a hollow world: its bedrock is
+  the cavity's roof), 88 m on Crumb, 393 m on Redrock and over 1.5 km on the big worlds. `BedrockDepth` is unchanged.
+
 ## Pit plans
 
 A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends dig to it (protocol 553; `PitPlans.cs`,
@@ -349,8 +415,9 @@ A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends
 ## Pit blocks
 
 The dug ground is kept as state by drawing block (`DigBlocks`, 8 x 8 cells; `PitBlocks.cs`, `TerrainEditsPits.cs`, `PlanetEditsPits.cs`).
-A `DigKind.PitBlock` holds one block's columns as they stand: for each dug cell its columns' spans, fill kind and fill start, bit for
-bit, deflated. A column still as the map made it is one byte (blob layout 2; layout 1, from protocol 538, is still read). Applied to
+A `DigKind.PitBlock` holds one block's columns as they stand: for each dug cell its columns' spans and fill bands, bit for
+bit, deflated. A column still as the map made it is one byte. Blob layout 3 (protocol 558) keeps the fill bands; layouts 2 and 1
+(one fill a column, from protocol 555 and 538) are still read, their fill as one band from where it started to the column's top. Applied to
 the map's own ground in any order, the pit blocks of every block that ever held dug ground give the same ground (`StateDigest`, by
 place, not by the order cells were dug).
 
@@ -405,6 +472,55 @@ Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`,
   about 5 minutes; a 30 m crater's rim is still sliding after 15 minutes. `movesPerStep` speeds it up at the cost of the scoops'
   budget. `"on": false` turns it off.
 
+## Hard rock
+
+Terrain brief G (2026-12-02). How hard ground is to dig is one table, the `hardness` block of `Constructs/Digging.json`
+(`DiggingTable.Hardness`, `LooseHardness`, `OreHardness`, `Layers`), and every digger reads it through `GroundHardness.cs`:
+
+- **The kinds.** Dirt 1, stone 3, sand 0.7: a factor on the time a dig takes (1 is dirt's pace).
+- **Rock layers.** Stone is harder or softer by the world's rock band at that depth: the same bands the dug walls draw
+  (`TerrainData.StrataRock`; a flat map's bands by height with a noise warp, a planetoid's by altitude with `StrataWarp`). The band's
+  shade picks a factor from `layers` (1, 1.5, 0.8, 2, 1.25, 1.75 as shipped), so a pit meets softer and harder beds as it goes down.
+- **Loose ground** (anything a fill laid: a pour, the drill's RMB, blast rubble) digs at `loose` (1) whatever it is made of.
+  The measure tells laid ground from native (`IDigGround.Loose`, summed in `CutVolume` beside the kinds).
+- **Ore** digs at `ore` (2), weighted by the share of the cut that is ore (`OreCut`).
+
+A cut's hardness is its measured volume's mean of these (`GroundHardness.Of`). Who reads it:
+
+- **The ground drill.** A scoop in hard ground leaves a debt on the server's rate bucket (`hardness - 1` actions, at most
+  `Game.MaxSculptDebt`, 8), and the client paces its next scoop by the same measure (`Game.SculptHardness`, both sides), so it
+  slows rather than being refused. The HUD says "dig (hard ground, 2.4 x slower)" from 1.2 up. Bench mode does the same per strip
+  (`BenchHardness`).
+- **Scoops.** A bucket's cut force and bite rate fall with hardness past dirt's by its `stoneRate`: a Rock Bucket feels it least
+  (CONSTRUCTS.md, gathering-and-salvage.md "Scoops").
+- **Chains and wheels** (trenchers, bucket wheels, ladders). A cut's energy is dirt's times its hardness (`ConstructCutters`).
+- **Drill rigs.** A bore's pace in stone is the stone hardness times the layer at its tip (`ConstructDrillRig`).
+
+## Blasting
+
+A blast in rock leaves most of what it broke in its crater's floor as loose rubble (`Game.CraterDig`,
+`GameSandboxBlasting.cs`). The crater's op is dug as before; then a `FillStone` lens holding `blasting.rubble` (0.6) of the stone
+the crater measured is laid in its floor: a fill ball sunk half its radius under the floor, sized from a flat floor's cap and
+corrected with up to three measures. Both are ordinary ops through `Game.Dig`, so they are logged, sent and saved, and nothing
+new is on the wire. Rubble is laid ground, so a bucket or the drill loads it at loose ground's ease. Dirt and sand are thrown out.
+Craters under `minCrater` (1 m) or over 8 m (`Game.RubbleMaxCrater`; the measures would cost a tick too much) leave none, and
+rubble that would bury a player or a body is left out with a `[dig] rubble ... left out` line. Ore in a blast stays in the
+deposit's count: digging the rubble over an ore body gives ore as any dig there does. Sizing a lens costs 0.02-2 ms (a rare
+7 ms on Tangle); a 6 m crater's own dig costs about 10 ms, as before.
+
+**Drill and blast.** The drill kit's **Blast Charge** (`Constructs/Parts/DrillKit/BlastCharge.json`, `DrillKitParts.Charge`;
+logic kind `blastcharge`, an `explosive` part) fires on a rising wire input: a Switch or any logic on its body, or across bodies.
+A Rotary Head notes each hole it bores (`ConstructWorld.NoteHole`: collar, way down, depth; 64 kept, server only, not saved: a
+rig notes its hole again when it next bores). A fired charge whose foot is within `holeReach` (1.2 m) of a collar takes that
+hole: it sits down it as far as `burden` (0.8) of its crater, the blast's effects (players, parts, props, fireball) come out at
+the collar, and its crater is dug at the charge, leaving `holeRubble` (0.9) of the stone as rubble: rock broken in place for a
+shovel. Away from a hole it blasts where it stands, as any blast. Shot or burnt it cooks off like any warhead. A charge is used
+up (`ConstructBlastCharges.cs`; a fire is queued in the logic and done after it, like drops and decouples).
+
+**Try it headless:** `--blast-check [--map NAME] [--no-net]` (Proving Ground by default, `--map Tangle` for a round world)
+prints the hardness down a line and the layers met, open blasts and their rubble and sizing time, a charge down a 5 m hole fired by a
+wired Switch, one in the open, and on a flat map whether a joined client ends with the host's ground.
+
 ## Zombies at earthworks
 
 A ditch, a bank or a pit holds the zombies on a round world by how each type moves (walkers stop at a 2 m drop, wall
@@ -413,5 +529,7 @@ or kills it: docs/sandbox/WILDS.md "Earthworks".
 
 ## Next slices
 
-1. Nav patches around craters, foliage removed over dug ground, rock that digs slower.
-2. Artillery.
+1. Nav patches around craters, foliage removed over dug ground.
+2. Underground mining on bores (briefs K2-K6): lamps and dark voids, the road header and decline, the boring machine and lining, the shaft
+   and its hoist, core logs.
+3. Artillery.

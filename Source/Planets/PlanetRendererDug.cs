@@ -17,6 +17,9 @@ public sealed unsafe partial class PlanetRenderer
     public const double DugRebuildMs = 2.0;
 
     private const int DugSide = PageCells + 2;
+    /// <summary>--no-dug-strata: dug walls take no rock layers or bedding (a before picture).</summary>
+    public static bool DugStrataOff;
+
     private const int DugUnit = 8; // (0: the box texture array, 5-7 and 9: other renderers, 10-11: the pages, 12-14: the light grid)
 
     private const string DugVertexSrc = """
@@ -24,6 +27,7 @@ public sealed unsafe partial class PlanetRenderer
         layout(location = 0) in vec3 aPos;   // from the chunk's origin
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor; // colour, rockiness
+        layout(location = 3) in float aLoose; // 1: a fill or an ore face (no rock layers)
         uniform mat4 uViewProj;
         uniform vec3 uCenter;
         uniform vec3 uTexOrigin;
@@ -33,6 +37,7 @@ public sealed unsafe partial class PlanetRenderer
         out vec3 vNormal;
         out vec3 vUp;
         out vec4 vColor;
+        out float vLoose;
 
         void main()
         {
@@ -42,6 +47,7 @@ public sealed unsafe partial class PlanetRenderer
             vNormal = aNormal;
             vUp = normalize(world - uCenter);
             vColor = aColor;
+            vLoose = aLoose;
             gl_Position = uViewProj * vec4(world, 1.0);
         }
         """;
@@ -52,6 +58,7 @@ public sealed unsafe partial class PlanetRenderer
     private uint _dugTex;
 
     private GlProgram _dugProgram;
+    private int _dlStrata, _dlStrataP, _dlStrataM, _dlStrataR, _dlDugWalls;
     private int _dlViewProj, _dlCenter, _dlTexOrigin, _dlOrigin, _dlTex, _dlGround, _dlRock, _dlFog, _dlFogRange, _dlToLocal, _dlDip, _dlCam;
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -59,6 +66,14 @@ public sealed unsafe partial class PlanetRenderer
     {
         public Vector3 Pos, Normal;
         public Vector4 Color;
+        public float Loose; // 1: a fill or an ore face, which takes no rock layers (PlanetEdits.LooseShade, decoded per vertex: Of)
+
+        /// <summary>A dug vertex from a face's colour, whose rockiness over 1.5 carries <see cref="PlanetEdits.LooseShade"/>: split into the two.</summary>
+        public static DugVertex Of(Vector3 pos, Vector3 normal, Vector4 c)
+        {
+            var loose = c.W > 1.5f;
+            return new DugVertex { Pos = pos, Normal = normal, Color = new Vector4(c.X, c.Y, c.Z, Math.Clamp(loose ? c.W - PlanetEdits.LooseShade : c.W, 0f, 1f)), Loose = loose ? 1 : 0 };
+        }
     }
 
     private sealed class DugMesh
@@ -235,7 +250,8 @@ public sealed unsafe partial class PlanetRenderer
         Native.glVertexAttribPointer(0, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)0);
         Native.glVertexAttribPointer(1, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)12);
         Native.glVertexAttribPointer(2, 4, GL_FLOAT, false, sizeof(DugVertex), (void*)24);
-        for (uint a = 0; a < 3; a++)
+        Native.glVertexAttribPointer(3, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)40);
+        for (uint a = 0; a < 4; a++)
             EnableVertexAttribArray(a);
         _vao.Bind();
     }
@@ -257,6 +273,12 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform1i(_dlTex, 0);
         Native.glUniform1f(_dlGround, (float)Material.Dirt);
         Native.glUniform1f(_dlRock, (float)Material.Dirt); // (dug ground is loose: the rock layer's slab lines ran across every crater)
+        // The world's rock layers run on through its dug walls (the strata, as on its cliffs), with their bedding on steep faces;
+        // fills and ore faces don't take them (PlanetEdits.LooseShade). --no-dug-strata: as before (a before picture).
+        SetStrata(pl, _dlStrata, _dlStrataP, _dlStrataM, _dlStrataR);
+        if (DugStrataOff)
+            Native.glUniform4f(_dlStrataM, 0, 0, 0, 0);
+        Native.glUniform1f(_dlDugWalls, DugStrataOff ? 0f : 1f);
         var fog = gfx.FogColor;
         Native.glUniform3f(_dlFog, fog.X, fog.Y, fog.Z);
         Native.glUniform2f(_dlFogRange, gfx.FogRange.X, gfx.FogRange.Y);
@@ -308,7 +330,7 @@ public sealed unsafe partial class PlanetRenderer
         _maskVersion = -1;
 
         var vs = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(DugVertexSrc)).Compile();
-        var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(FragmentSrc)).Compile();
+        var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(FragmentSrc.Replace("#version 460 core\n", "#version 460 core\n#define DUG_FACES\n"))).Compile();
         _dugProgram = CreateProgram();
         Native.glAttachShader(_dugProgram, vs);
         Native.glAttachShader(_dugProgram, fs);
@@ -337,6 +359,11 @@ public sealed unsafe partial class PlanetRenderer
         _dlFogRange = Uniform(_dugProgram, "uFogRange\0"u8);
         _dlToLocal = Uniform(_dugProgram, "uToLocal\0"u8);
         _dlDip = Uniform(_dugProgram, "uDip\0"u8);
+        _dlStrata = Uniform(_dugProgram, "uStrata\0"u8);
+        _dlStrataP = Uniform(_dugProgram, "uStrataP\0"u8);
+        _dlStrataM = Uniform(_dugProgram, "uStrataM\0"u8);
+        _dlStrataR = Uniform(_dugProgram, "uStrataR\0"u8);
+        _dlDugWalls = Uniform(_dugProgram, "uDugWalls\0"u8);
         Lighting.Upload(_dugProgram);
         // Chunks built headless (before GL) are built again with buffers.
         _dugSeen.Clear();
@@ -375,9 +402,9 @@ public sealed unsafe partial class PlanetRenderer
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Vector4 ca, Vector4 cb, Vector4 cc)
         {
             var b0 = (uint)Verts.Count;
-            Verts.Add(new DugVertex { Pos = a, Normal = na, Color = ca });
-            Verts.Add(new DugVertex { Pos = b, Normal = nb, Color = cb });
-            Verts.Add(new DugVertex { Pos = c, Normal = nc, Color = cc });
+            Verts.Add(DugVertex.Of(a, na, ca));
+            Verts.Add(DugVertex.Of(b, nb, cb));
+            Verts.Add(DugVertex.Of(c, nc, cc));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);
@@ -386,10 +413,10 @@ public sealed unsafe partial class PlanetRenderer
         public void Smooth(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Vector4 ca, Vector4 cb, Vector4 cc, Vector4 cd)
         {
             var b0 = (uint)Verts.Count;
-            Verts.Add(new DugVertex { Pos = a, Normal = na, Color = ca });
-            Verts.Add(new DugVertex { Pos = b, Normal = nb, Color = cb });
-            Verts.Add(new DugVertex { Pos = c, Normal = nc, Color = cc });
-            Verts.Add(new DugVertex { Pos = d, Normal = nd, Color = cd });
+            Verts.Add(DugVertex.Of(a, na, ca));
+            Verts.Add(DugVertex.Of(b, nb, cb));
+            Verts.Add(DugVertex.Of(c, nc, cc));
+            Verts.Add(DugVertex.Of(d, nd, cd));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);
@@ -401,11 +428,11 @@ public sealed unsafe partial class PlanetRenderer
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector3 color, float rock)
         {
             var b0 = (uint)Verts.Count;
-            var col = new Vector4(color, Math.Clamp(rock, 0f, 1f));
-            Verts.Add(new DugVertex { Pos = a, Normal = n, Color = col });
-            Verts.Add(new DugVertex { Pos = b, Normal = n, Color = col });
-            Verts.Add(new DugVertex { Pos = c, Normal = n, Color = col });
-            Verts.Add(new DugVertex { Pos = d, Normal = n, Color = col });
+            var col = new Vector4(color, rock); // (over 1.5: no rock layers: PlanetEdits.LooseShade)
+            Verts.Add(DugVertex.Of(a, n, col));
+            Verts.Add(DugVertex.Of(b, n, col));
+            Verts.Add(DugVertex.Of(c, n, col));
+            Verts.Add(DugVertex.Of(d, n, col));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);

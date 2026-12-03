@@ -1,0 +1,238 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Comms Console",
+  "description": "A comms desk with a handset and its dials: a long-range radio sender. Wire a signal into it and it sends it on its channel out to 50 km; a Wireless Receiver on that channel, on any craft or base, hears it.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "logic",
+  "tool": "wrench",
+  "logic": {
+    "kind": "radiotx"
+  },
+  "config": [
+    {
+      "key": "channel",
+      "label": "Channel",
+      "group": "General",
+      "min": 1,
+      "max": 99,
+      "step": 1,
+      "default": 1,
+      "tooltip": "A sender and a receiver on the same channel talk."
+    },
+    {
+      "key": "radius",
+      "label": "Range",
+      "group": "General",
+      "unit": "m",
+      "min": 5,
+      "max": 50000,
+      "step": 100,
+      "default": 20000,
+      "tooltip": "How far it carries."
+    }
+  ],
+  "power": 250,
+  "mass": 80.0,
+  "health": 200,
+  "armour": 2,
+  "material": "steel",
+  "color": "#4b5058",
+  "attachSeconds": 2.0,
+  "boxes": [
+    {
+      "min": [
+        -0.598,
+        0.0,
+        -0.4
+      ],
+      "max": [
+        0.598,
+        0.78,
+        0.1
+      ],
+      "color": "#4b5058",
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.596,
+        0.776,
+        -0.396
+      ],
+      "max": [
+        0.596,
+        0.84,
+        0.4
+      ],
+      "color": "#2f3237",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.6,
+        0.836,
+        -0.398
+      ],
+      "max": [
+        0.6,
+        1.4,
+        -0.3
+      ],
+      "color": "#4b5058",
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.5,
+        0.92,
+        -0.3
+      ],
+      "max": [
+        0.5,
+        1.33,
+        -0.288
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.46,
+        0.95,
+        -0.292
+      ],
+      "max": [
+        0.46,
+        1.3,
+        -0.276
+      ],
+      "color": "#4f9a5a",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.12,
+        0.952,
+        -0.284
+      ],
+      "max": [
+        0.458,
+        1.298,
+        -0.272
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        0.165,
+        1.115,
+        -0.272
+      ],
+      "max": [
+        0.235,
+        1.185,
+        -0.25
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 10,
+      "front": "+z",
+      "finish": "rubber",
+      "paintable": false
+    },
+    {
+      "min": [
+        0.265,
+        1.115,
+        -0.272
+      ],
+      "max": [
+        0.335,
+        1.185,
+        -0.25
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 10,
+      "front": "+z",
+      "finish": "rubber",
+      "paintable": false
+    },
+    {
+      "min": [
+        0.365,
+        1.115,
+        -0.272
+      ],
+      "max": [
+        0.435,
+        1.185,
+        -0.25
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 10,
+      "front": "+z",
+      "finish": "rubber",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.45,
+        0.84,
+        0.05
+      ],
+      "max": [
+        -0.2,
+        0.9,
+        0.18
+      ],
+      "color": "#16181b",
+      "finish": "rubber"
+    },
+    {
+      "min": [
+        -0.44,
+        0.9,
+        0.07
+      ],
+      "max": [
+        -0.21,
+        0.95,
+        0.16
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "finish": "rubber"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "wall",
+      "at": [
+        0.0,
+        0.125,
+        -0.4
+      ],
+      "dir": "-z"
+    }
+  ]
+}

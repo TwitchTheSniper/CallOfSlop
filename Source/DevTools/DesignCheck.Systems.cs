@@ -90,12 +90,12 @@ public static partial class DesignCheck
         c.WorldFrame(0, out var q, out var t0);
 
         // 1. The floodlights: lit from the spawn by the helm's switch, aimed as drawn, out when it is thrown.
-        var lamp = Find(x => DesignParts.IsDesign(x) && x.Logic == CLogic.Lamp && x.LightRange > 0 && x.Breach == BreachKind.None);
+        var lamp = Find(x => x.Logic == CLogic.Lamp && x.LightRange > 0 && x.LightCone > 0 && x.Breach == BreachKind.None); // (a Floodlight piece is the game's Floodlight: brief C)
         var sw = Find(x => DesignParts.IsDesign(x) && x.Logic == CLogic.Switch);
         if (lamp >= 0 && sw >= 0)
         {
             var ld = c.DefOf(lamp);
-            var beam = Vector3.Transform(Rot24.Apply(c.Parts[lamp].Rot, ld.LightDir), q);
+            var beam = Vector3.Transform(Rot24.Apply(c.Parts[lamp].Rot, ConstructLamps.Aimed(c.Parts[lamp], ld)), q);
             Say(ConstructLamps.Lit(c, lamp), $"the {ld.Name.Split(' ').Last()}'s floodlight is lit from the helm's switch: {ld.LightRange:0} m, a {ld.LightCone:0} degree cone, beam {V(beam)} (up {Vector3.Dot(beam, Vector3.UnitY):0.00}), colour #{(int)ConstructConfig.Get(c.Parts[lamp], ld, CfgKey.Colour, 0):x6}");
             c.Parts[sw].State ^= 1; c.Wake(); // (as F on it: ConstructEdits.Use)
             Tick(20);
@@ -107,7 +107,7 @@ public static partial class DesignCheck
             r.Fail($"--systems: no floodlight (lamp {lamp}) or no lights switch ({sw})");
 
         // 2. The tow hitch: a loose Tow Eye brought to its ball couples, and stays coupled.
-        var hitch = Find(x => DesignParts.IsDesign(x) && x.Role == PartRole.Hitch);
+        var hitch = Find(x => x.Role == PartRole.Hitch && x.Name != "Tow Eye"); // (a ball or hook: the tow eye below couples to it; a Tow eye piece is the game's Tow Eye, brief C)
         Construct? eye = null;
         if (hitch >= 0)
         {
@@ -129,8 +129,8 @@ public static partial class DesignCheck
             r.Fail("--systems: no tow hitch");
 
         // 3. The docking clamp: turned on, it catches a beam let go in its box.
-        var clamp = Find(x => DesignParts.IsDesign(x) && x.IsDock && x.Name.Length > 0 && x.DockChute);
-        clamp = clamp >= 0 ? clamp : Find(x => DesignParts.IsDesign(x) && x.IsDock);
+        var clamp = Find(x => x.IsDock && x.Name.Length > 0 && x.DockChute);
+        clamp = clamp >= 0 ? clamp : Find(x => x.IsDock);
         Construct? caught = null;
         if (clamp >= 0)
         {
@@ -144,11 +144,11 @@ public static partial class DesignCheck
         }
         else
             r.Fail("--systems: no docking clamp");
-        Say(Find(x => DesignParts.IsDesign(x) && x.IsDock && !x.DockChute) >= 0, "the magnetic lock is a dock");
+        Say(Find(x => x.IsDock && !x.DockChute) >= 0, "the magnetic lock is a dock");
 
         // 4. The grapple: the helm's hook key toggles it.
-        var helm = c.DriveSeat >= 0 ? c.DriveSeat : Find(x => DesignParts.IsDesign(x) && x.Role == PartRole.Seat && x.Helm);
-        var grapple = Find(x => DesignParts.IsDesign(x) && x.Breach != BreachKind.None);
+        var helm = c.DriveSeat >= 0 ? c.DriveSeat : Find(x => x.Role == PartRole.Seat && x.Helm);
+        var grapple = Find(x => x.Breach != BreachKind.None);
         if (helm < 0)
         {
             r.Fail("--systems: no helm");

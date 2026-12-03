@@ -314,7 +314,7 @@ public sealed class Assembling : IPartGenerator
 
     private static readonly string[] SkipFolders = ["Spawn", "Components", "Press/Dies", "Wings", "Lore", "ShipWorks", "FixedMounts", "MissileBatteries", "Shells/Spares", "SpaceStations", "Service"]; // (dies come from a Die Lathe, or the start kit; the colony's lore items are its own; Service: a level part is never built, its Filter Cassette is pressed; FixedMounts: the casemate parts are pressed)
     // (the old ammo modules: a box's setting does it now) (a data centre's terminal is found, never made: the removed story (docs/removals-notes.md))
-    private static readonly string[] SkipNames = ["Material Bundle", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds", .. ArmKitParts.PressedPieces]; // (the arm kit's chain pieces: pressed on the Arm die)
+    private static readonly string[] SkipNames = ["Material Bundle", "Crew Hiring Bench", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds", .. ArmKitParts.PressedPieces]; // (the arm kit's chain pieces: pressed on the Arm die)
     private const int MaxUnits = 2000;
     // The lowest Assembler for a size class; a part's cost tops out at MaxUnits, its time at 600 s.
     private static readonly Dictionary<string, int> ClassTier = new() { ["small"] = 1, ["medium"] = 2, ["large"] = 3, ["capital"] = 4 };
@@ -776,6 +776,18 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Works Generator", 600, 2, m: [("steel", 2000), ("copper", 120)], p: [("Copper Coil", 20), ("Circuit Board", 2)])),
         // (the Small Ballast Slab, a small digger's counterweight, terrain brief C 2026-12-02: BigDriveParts; cast steel, as the Medium block's)
         (null, null, Rec("Small Ballast Slab", 30, 1, m: [("steel", 220)])),
+        // (the Blast Charge, drill and blast, terrain brief G 2026-12-02: DrillKitParts; a Light Bomb's makings, a twentieth of them, and its detonator's copper; after everything: AfterCloche)
+        (null, null, Rec("Blast Charge", 2, 2, m: [("steel", 1), ("concrete", 1), ("copper", 1)])),
+        // (Ship Designer pieces made real parts, brief D 2026-12-02: ShipFittingParts; the Crew Hiring Bench is Creative-only and has no row; after everything: AfterCloche)
+        (null, null, Rec("Ship Fuel Tank S", 40, 1, m: [("steel", 180), ("rubber", 10)])),
+        (null, null, Rec("Ship Fuel Tank L", 90, 2, m: [("steel", 760), ("rubber", 30)])),
+        (null, null, Rec("Air Scrubber", 20, 2, m: [("steel", 12), ("copper", 2), ("rubber", 2)], p: [("Circuit Board", 1), ("Wiring Loom", 1)])),
+        (null, null, Rec("Sensor Mast", 30, 2, m: [("steel", 50), ("copper", 6), ("glass", 2)], p: [("Circuit Board", 1), ("Lens", 1)])),
+        (null, null, Rec("Retro Pod", 40, 1, m: [("steel", 220)])),
+        (null, null, Rec("Crew Console", 6, 2, m: [("steel", 20), ("copper", 4), ("glass", 1)], p: [("Circuit Board", 1)])),
+        (null, null, Rec("Sensor Console", 20, 2, m: [("steel", 40), ("copper", 12), ("glass", 2)], p: [("Circuit Board", 2), ("Lens", 1)])),
+        (null, null, Rec("Comms Console", 15, 2, m: [("steel", 35), ("copper", 14), ("glass", 1)], p: [("Circuit Board", 2), ("Wiring Loom", 1)])),
+        (null, null, Rec("Utilities Console", 6, 1, m: [("steel", 30), ("copper", 6)], p: [("Circuit Board", 1)])),
     ];
 
     /// <summary>
@@ -961,7 +973,7 @@ public sealed class Assembling : IPartGenerator
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
         "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console",
         "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod", .. CabinetParts.Names,
-        "Weapon Designer Console", "Works Generator", .. ScoopParts.RigNames, .. RigParts.Names, "Small Ballast Slab"];
+        "Weapon Designer Console", "Works Generator", .. ScoopParts.RigNames, .. RigParts.Names, "Small Ballast Slab", DrillKitParts.ChargeName];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i

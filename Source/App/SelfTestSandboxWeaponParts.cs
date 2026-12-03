@@ -556,7 +556,7 @@ public static partial class SelfTest
         var pack = a.SandboxHands.Pack(pa.Id);
         var packed = pack.Def.Take(pack.SlotCount).Contains(item.Id);
         // Creative-only parts: refused with infinite parts off (survival).
-        var upgrade = ConstructParts.All.First(d => d.CreativeOnly);
+        var upgrade = ConstructParts.All.First(d => d.Generated && d.CreativeOnly); // (a weapon upgrade, not a creative-only construct part: the Crew Hiring Bench)
         var hands = server.SandboxHands;
         var inf = hands.InfiniteParts;
         hands.InfiniteParts = false;

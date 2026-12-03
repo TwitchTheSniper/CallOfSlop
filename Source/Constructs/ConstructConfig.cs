@@ -43,7 +43,7 @@ public enum CfgKey : byte
     Colour, // lamp
     Brightness, // lamp
     Blink, // lamp: flashes a second (0: steady)
-    Pitch, // horn
+    Pitch, // horn; a spot lamp (a Floodlight): its beam turned up from its part's own way, degrees (ConstructLamps.Aimed; the enum is full, 2026-12-02)
     Volume, // horn
     Min, // joints: the near limit (degrees; a piston's metres)
     Max, // joints: the far limit
@@ -151,7 +151,7 @@ public enum CfgKey : byte
     Autopilot, // Flight Stabilizer: the autopilot is on
     ApMode, // Flight Stabilizer: what the autopilot holds (FlightMode)
     TargetAlt, // Flight Stabilizer: the height held, m (0: where it was when engaged)
-    TargetHeading, // Flight Stabilizer: the heading held, degrees (below 0: where it pointed when engaged)
+    TargetHeading, // Flight Stabilizer: the heading held, degrees (below 0: where it pointed when engaged); a spot lamp: its beam turned round its +y, degrees (ConstructLamps.Aimed; the enum is full, 2026-12-02)
     WaypointX, // Flight Stabilizer: the point it flies to
     WaypointZ,
     HomeX, // Flight Stabilizer: where it took off from (not on the panel)
@@ -958,6 +958,7 @@ public static class ConstructConfig
                 CfgKey.FanBlades => d.Rotor != null || d.IsFanFormer,
                 CfgKey.FanKind or CfgKey.FanDiameter => d.IsFanFormer,
                 CfgKey.WingKind or CfgKey.WingChord or CfgKey.WingSpan => d.IsAirframeFormer,
+                CfgKey.TargetHeading when d.Logic == CLogic.Lamp && d.LightCone > 0f => true, // (a spot lamp's Aim round)
                 (>= CfgKey.Keys and <= CfgKey.HomeZ) or CfgKey.InvertPitch or (>= CfgKey.PitchRate and <= CfgKey.ThrustLimit) or CfgKey.HomeY or CfgKey.WaypointY or CfgKey.AiCrew or CfgKey.Dampeners => d.Logic == CLogic.FlightStabilizer,
                 CfgKey.Throw or CfgKey.Expo => d.Surface is { Control: > 0 } || d.ThrustGimbal > 0,
                 CfgKey.Grain => d.ThrustKind == ThrustKind.Solid,
@@ -1015,7 +1016,7 @@ public static class ConstructConfig
                 CfgKey.Units => d.Logic is CLogic.Speed or CLogic.Instrument,
                 CfgKey.Snap or CfgKey.Spring => d.Logic == CLogic.AnalogLever,
                 CfgKey.ValueY or CfgKey.RestY => d.Logic == CLogic.AnalogLever && d.Stick,
-                CfgKey.Value => d.Logic is CLogic.AnalogLever or CLogic.Counter or CLogic.Memory or CLogic.Numpad or CLogic.RandomPulse,
+                CfgKey.Value => d.Logic is CLogic.AnalogLever or CLogic.Counter or CLogic.Memory or CLogic.Numpad or CLogic.RandomPulse or CLogic.Utilities,
                 CfgKey.Code or CfgKey.Invert => d.Logic == CLogic.CodeLock,
                 CfgKey.Decimals => d.Logic is CLogic.Numpad or CLogic.Display or CLogic.Instrument,
                 CfgKey.Unit => d.Logic is CLogic.Display or CLogic.Instrument,
@@ -1027,7 +1028,7 @@ public static class ConstructConfig
                 CfgKey.OrbitX or CfgKey.OrbitY or CfgKey.OrbitZ or CfgKey.OrbitDist or CfgKey.ZoomMin or CfgKey.ZoomMax or CfgKey.FollowYaw => d.Role == PartRole.Seat,
                 CfgKey.Colour or CfgKey.Brightness => d.Logic is CLogic.Lamp or CLogic.Toggle, // (a toggle: a design room's light switch, DesignParts.Switches.cs)
                 CfgKey.Blink => d.Logic == CLogic.Lamp,
-                CfgKey.Pitch => d.Logic == CLogic.Horn,
+                CfgKey.Pitch => d.Logic == CLogic.Horn || d.Logic == CLogic.Lamp && d.LightCone > 0f, // (a spot lamp's Aim up)
                 CfgKey.Volume => d.Logic == CLogic.Horn || d.IsMedia || d.IsSpeaker,
                 CfgKey.SpeakerMode or CfgKey.HearRange or CfgKey.Rolloff or CfgKey.Curve or CfgKey.ConeInner or CfgKey.ConeOuter or CfgKey.ConeGain => d.IsSpeaker,
                 CfgKey.Loop => d.IsMedia,

@@ -267,14 +267,41 @@ piece kind to the game parts it may be, each with its file under `Constructs/Par
 `tools/ship-designer/ShipDesigner.Web.csproj`). A kind in the table keeps its name, palette group and placing; only its route changes: the
 game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
 the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
-The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS.md).
+Brief C's skin systems (2026-12-02): Floodlight S, M, L (Floodlight, Medium, Large), Tow eye and Tow hitch, Docking clamp S, M, L and
+Capital, Magnetic lock (Lock or Lock Medium), Hull grapple, Breaching cutter, Ammo socket, Shell magazine (Large or Medium) and Ammo hoist
+(Medium or Large 8 m). Brief B adds the rooms' furniture (below).
+Brief D made new parts where the game had none
+(`ShipFittingParts` in the part kit, `Constructs/Parts/ShipFittings`): Fuel tank S and L are the Ship Fuel Tank S and L (2,000 and
+12,000 L; a pick between the two; a design's drives and the game's own engines on it burn from them with no pipes, as before:
+`Construct.DesignTankWorking`, `DesignParts.IsShipTank`), Air scrubber the Air Scrubber (a Life Support Unit with a quarter of its
+reserve, 1 kW), Sensor mast the Sensor Mast (on the skin; a 20 km radar with the Long Range Sensor's proximity output), Crew console the
+Crew Console (F opens the Crew panel: `DesignParts.IsCrewConsole` reads the part) and Crew hiring bench the Crew Hiring Bench (a part
+file's `"creativeOnly": true`: offered only with infinite parts). The Retro Pod (a skin housing whose front plate is a mount for a Drive
+Nozzle XS, its train inside) is a part only: the Retro drive piece converts to it with the drives (brief E).
+Brief D's consoles: Sensor console is the Sensor Console (a seat at a radar desk with its own 10 km set; its operator locks a contact
+for the missiles with no Fire Director: `ConstructRadar.CanLock`), Comms console the Comms Console (a radio sender out to 50 km on its
+channel, `radiotx`), and Utilities console the Utilities Console (logic kind `utilities`: eight keyed buttons, each flipping its own Data
+out, 1 to 8, kept in its Value setting; a press also works the design's armour plates set to that number, `DesignParts.ArmourPlates`).
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
   nearest square turn. Welded to the hull band it stands over, as every piece is (the band and the room's shell are one body).
 - **On the skin.** The part stands square to the ship on a designer-drawn pad (`DesignRealParts.Pad`) from the curved skin up to a flat
   top; the pad is the piece's element, the part an element of its own welded to it. Past 15 degrees between the skin and the square turn
-  the checks warn and the build logs the pad's depth.
+  the checks warn and the build logs the pad's depth. A row's `Out` names the part's own axis that points out of the skin: `+y` stands on
+  the pad, `-y` hangs from it (the grapple and the cutter grip out of their -y), `-x` lies along the ship's up (a hoist's trunk). An
+  `Inside` row has no pad: the part goes under the skin, its face towards the skin 3 cm under the skin's lowest point over its footprint,
+  and the piece's element is the part, as in a room (the magazines, hoists and the ammo socket). `DesignRealParts.Stand` is the one place
+  that works this out, for the page's drawing and the game's build alike.
+- **Systems.** A floodlight is on the helm's lights switch and takes the piece's beam colour and aim as its own settings: the Floodlight
+  parts are spots out of their lens (S 30 m in a 30 degree half cone, M 60 m in 24, L 160 m in 18) with Aim up and Aim round settings
+  (`ConstructLamps.Aimed`; the settings use `CfgKey.Pitch` and `TargetHeading`, the enum being full). A grapple or cutter is on the helm's
+  hook key. A Shell magazine that feeds a module socket still holds that socket's hidden store (`SocketMagazines`); the magazine part
+  itself comes empty.
+- **Cargo hatch.** Each cargo hatch carries the game's Cargo Port's rules on a small hidden box in its frame (`DesignParts.CargoPortIn`):
+  held by a Docking Clamp with the hatch within 8 m of a Cargo Dock, the dock loads and unloads the ship's stores (`LinkDocks`), and the
+  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs go to brief E, mounts and rings to F; the light
+  switch and the docking hatch lids stay designer-built (Sean, 2026-12-02).
 - **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
   always 1, and an old design's Size is put back to 1 on load.
 - **Mirror and Pair.** A copy is the part turned. A part that isn't the same across its own x (details aside: `DesignRealParts.Symmetric`)
@@ -282,6 +309,28 @@ The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS
 - **Power and light.** A part that draws power is on the ship's circuit by its welds (ConstructPower walks links), with nothing wired by
   hand. Real parts are not in the design's merged mesh, so they cast no shadow in the rooms' baked light (`ShipLightBake`).
 - **Checking.** `--design-check` lists each real part on the body (`real part: N x NAME`, and whether it is on the circuit).
+
+### Brief B: the rooms' furniture (2026-12-02)
+
+Every room piece with a game part is that part: the seat, Battery bank (Ship Battery Bank, 24 MJ in place of the drawn bank's 60), Power
+board, Life support unit, Oxygen tanks, Gravity generator, Water tank (Fluid Tank), Container cradle, Crate stack, the Shelf bays and Store
+racks (each a pick of its family's three sizes), Smart terminal, Bunk, Suit locker, MMU dock, Chart table, Engineer's panel, Gunnery console,
+the galley, hygiene and medical pieces, Repair bench, Tool rack, Gun rack, Ammo crates and Jump drive. Their drawings are gone: the designer
+draws the part.
+
+- **Seat.** Its part follows its role, not a pick: the Helm is the Bridge Helm, every other role a Crew Station set to the role's Station
+  (`DesignSeats.StationOf`, `Element.RealSetting`). The part faces its -z (`DesignRealParts.Real.Back`), so it is turned half round. It stays
+  the systems' seat (`Fn` "seat" and its role on the real element): the hidden flight computer and Fire Directors hang on it as before. It
+  turns in square steps, as every real part does; the drawn seat's free yaw is gone.
+- **Stores.** A real Shelf bay, Store rack or Smart terminal keeps `Fn` "store:PART", so `StoreChutes` still chutes every terminal to every
+  store aboard; the chutes stay hidden on a design body (`Construct.HasDesign`; a player's own Network chute there is hidden too), and a terminal with no battery or reactor aboard still works unpowered (`ConstructBeacons`). The Storage bin stays
+  the designer's walled Storage Volume (its box is set from the piece; a real part has its file's defaults).
+- **Bunk.** A real Bunk on a design body is a berth (`DesignParts.IsBerth`, read by `GameCrewMuster`); a Bunk on any other body isn't.
+- **Boarding.** F on the hull sits you in the helm (`BoardSeat` takes any seat on a design body); a real seat or store in reach takes F instead.
+- **Old saves.** A body saved before keeps its other parts and loses these pieces (logged as REFUSED with the part they are now): spawn the design again.
+- **Engineer's panel.** The real part reads the circuit's charge. The Services map the drawn one opened is shelved with the service network.
+- **Retired.** Cargo racks: a design that has them loads them as Store rack 2 (`DesignRealParts.Retired`).
+- Left for brief D: Air scrubber, Sensor and Comms consoles, the Crew console and bench, the Utilities console, the reactors and fuel tanks.
 
 ## Engines: thrusters and their add-ons (Karl, 2026-12-01)
 
@@ -412,6 +461,27 @@ is in `DesignParts.cs` (the bill of materials):
   the CPU's tracer runs, and it stays the reference: `--light-bake --gpu` bakes in a hidden window and compares the GPU's whole
   bake with the CPU's cell by cell (Light Test, a Zero Day copy: the same rays, 0.2% of lit cells a rounding apart, 1 by more than
   2%); `--bake-budget MS` and `--frame-ms MS` (0: straight on) set the pace.
+- **Baked sky** (dark-first lighting L1, Sean 2026-12-02: option B, dark where unknown, a 3% floor; `ShipLightBake.Sky.cs`): the
+  same bake stores how open the sky is at every cell, so a design's own pixels no longer ask the dark interiors' camera-centred maps
+  (`RoomShade`, which gave the dark bubble, the hull X and black hull sides). The grid now spans the whole mesh and 40 cm round it
+  (a design with no lamp gets one too). A traced cell casts 48 rays over the sphere against the design's mesh (windows and open
+  doors let them by); twice the share that leaves, capped at 1 and eased as `RoomShade` eased its share, is the share of the half a
+  surface a cell and a half away faces, so a flat hull side reads 1. The 20 cm voxels are flooded from the grid's edge through air
+  (the outside) and through air and glass (where the sky gets to): a cell no sky can reach is 0 with no ray, a cell of the outside
+  more than a voxel from any surface is 1 with no ray, other far air takes one trace a voxel, and every cell near a surface is traced.
+  The value is the w of the light atlas's direction texel; a brick with no light and a mixed sky goes into a byte-a-cell atlas of its
+  own (index top bit), one all open is marked open in the index (`ShipLightBake.Open`) and one all shut is left out: the shader reads
+  that as the floor. `Lighting.Glsl` `ShipRead` reads the grid once a pixel, the sky 4 cells off the surface (the share steps from
+  open to none at the skin, and a cell and a half out a sloped side's filter reached back into it: dark patches on the Grafter's
+  nose); sky ambient is `mix(Floor, 1, share)`, 1 past the grid,
+  and `gLitAmb` follows it. The sun stays on its shadow maps. A door's bake traces the sky again within 6 m of the door's old and new
+  places (`SkyReach`); a part shot off still bakes the whole body, the next whole bake waiting as long as the last took and a
+  second at least (`ConstructRender.FullBakeGap`). The first-person gun reads the share at the eye, a ray to the sun through the
+  still parts and the baked lamps' light there (they are no live lamps), from the smallest design's grid holding the eye, so a
+  craft in a ship's bay lights the gun as its own walls (`ConstructRender.EyeSky`, `ShipLightBake.SampleLight`). Other
+  bodies' pixels inside a design (a docked craft, loose parts, people) keep `RoomShade`. On the cloud's 4 cores the Horizon Freighter's
+  sky takes 64 million rays, about 7 s, and its grid 38.7 MB (32.5 MB lamps alone); `--design-check NAME --light-bake` compares the
+  door bakes' sky with a whole bake's too.
 - **Room light switches** (Karl, 2026-11-28; `DesignParts.Switches.cs`, `DesignLightSwitches.cs`): each lit room (its ceiling
   strips, its room light bars) gets a light switch on the wall inside its first door, on the latch side 1.25 m up (a room with no
   door: its first wall), and a button by each other door wired into it. The switch is a Toggle, on at the spawn: F flips it, a

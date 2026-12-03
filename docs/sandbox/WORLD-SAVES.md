@@ -127,7 +127,9 @@ was `(0, -radius, 0)`, so those worlds come back where they were.
 - When a new per-part or per-construct state matters across a restart, add it to `WriteBody` / `ReadBody`
   (`WorldSaveBodies.cs`), and to `BodySnap` / `CaptureInto` if it isn't in `CPart`. Changing a section's layout bumps
   `WorldFile.Format` and keeps reading the old layout. Format 2 (2026-12-02): the ground section is the dug ground as pit blocks,
-  their blobs layout 2 (TERRAIN-DIGGING.md "Pit blocks"); a format 1 ground section (ops, layout 1 blobs) reads as before.
+  their blobs layout 2 (TERRAIN-DIGGING.md "Pit blocks"); a format 1 ground section (ops, layout 1 blobs) reads as before. Since
+  protocol 558 the blobs are layout 3 (fills by kind: TERRAIN-DIGGING.md "Material per span"); the section's own layout and the
+  format are unchanged, and layout 1 and 2 blobs still read.
 
 ## Choices made (the developer may change them)
 
