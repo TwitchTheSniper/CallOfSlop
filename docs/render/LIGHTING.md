@@ -257,6 +257,13 @@ The bake format is version 3 (`MapBake.FormatVersion`): stale bakes are rebuilt.
 (the Cathedral's pictures before and after differ only at walls and props); both GL paths draw the same pictures (under
 llvmpipe, at most 1/255 apart). The bake costs about the same (the links are a lookup, about 3% of it).
 
+### Under ground on planetoids (2026-12-03)
+
+Dug ground on a planetoid is dark where little sky reaches it (`PlanetEdits.SkyAt`, baked into the dug blocks' vertices), and so is
+everything standing in it and the air there (`UnderSky.cs`, `UnderAt` in `Lighting.Glsl`, texture unit 33); lamps near dug ground
+take it as a caster. The 3% floor every unlit place keeps (`RoomShade.Floor`) holds there too. docs/sandbox/TERRAIN-DIGGING.md
+"Dark underground" has the rules and costs.
+
 ## 6. Destruction and moving things
 
 Destroyed boxes keep the light they had: the grid is not re-lit at run time (a wall blown open leaves its shadow on the

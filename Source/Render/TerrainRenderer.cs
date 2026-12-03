@@ -157,6 +157,9 @@ public sealed unsafe partial class TerrainRenderer
     /// <summary>The planetoid's dug ground in the drawing: level-0 pages masked, chunks of blocks, their triangles (PlanetRendererDug.cs).</summary>
     public (int MaskedPages, int Chunks, int Triangles) PlanetDugStats => _planet?.DugStats ?? default;
 
+    /// <summary>The planetoid renderer while it draws <paramref name="planet"/> (lamps under ground take its dug blocks as casters: LampShadows.cs).</summary>
+    public PlanetRenderer? PlanetDrawing(Planetoid? planet) => !_failed && planet != null && _planet is { } p && ReferenceEquals(p.Planet, planet) ? p : null;
+
     /// <summary>Bumps when the planet's ground in the world shadow map could change (WorldShadows.cs).</summary>
     public int PlanetShadowVersion => _planet?.ShadowVersion ?? 0;
 

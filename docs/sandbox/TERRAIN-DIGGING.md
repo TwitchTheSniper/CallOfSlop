@@ -416,7 +416,25 @@ daylight only the 3% floor every unlit place keeps (`RoomShade.Floor`) is left, 
   foot 100 m down and a tunnel a few metres past its portal 0.
 - **The shader** (`Lighting.cs`): the dug faces set `gUnderSky`; `ApplyLightAt` then takes the sky's ambient down to
   `mix(0.03, 1, sky)` and the sun with it (`smoothstep(0.05, 0.45, sky)`, whatever the sun's shadow map holds). Lamps are added as before.
-  Brief L2 (constructs, players and fog under ground) sets the same `gUnderSky` for its pixels.
+  Everything else under ground takes the same answer through the below-ground map (next).
+- **Bodies, players, zombies and the air** (lighting brief L2, `UnderSky.cs`). A 128 m map round the camera on a planetoid, a texel a
+  metre on the tangent plane, holds each dug column's covered hollow: the bottom of its top solid span (the roof: what is under it has
+  rock over it), the floor of the hollow under that roof, the sky share there and the least share in any hollow lower down (`SkyAt`
+  at a person's middle over the floor). A column of one span (untouched ground, a pit, a crater, a trench) has no roof: what stands
+  there is in the open. `Lighting.Glsl`'s `UnderAt` reads the four texels round a pixel and filters their answers, so a body falls
+  dark from a portal into a tunnel as the dug walls round it do; `ApplyLightAt` takes it as `gUnderSky` for any pixel that has none
+  (constructs over their own dark interiors' share: the lower wins), `ApplyFog` and the planet ground's fog fade the haze with it
+  (the air under ground holds no sky light), the lit fog (`VolumeFog`) takes the eye's share for its sun and sky, and the first-person
+  gun takes the share at the eye. Made on the CPU a slice a frame (`UnderSky.BudgetMs`, 0.35 ms) into a second array, sent whole when
+  done: again when the camera moves 24 m from its middle, or when a chunk it read changed (at most every half second while a machine
+  digs). Off planetoids, with no dug chunk within reach of the map, or no covered hollow on it, nothing runs and the shaders skip it on
+  one uniform (open ground's whole cost: that test, and an altitude for pixels under the map's highest roof).
+- **Lamps under ground** (lighting brief L2, `LampShadows.cs`). A shadowed lamp near drawn dug blocks takes them as casters in its
+  cube maps (`PlanetRenderer.DrawDugNear`, its own small program), so a lamp in one tunnel doesn't light the next through the rock;
+  a slot is drawn again when a dug block near it is made again (`DugNearStamp`), inside the lamp maps' budget of four slots a frame. Lamps past the
+  shadowed ones (`LightGrid.MaxShadowed`) and a carried light (the Cap Lamp, the flashlight) aren't shadowed and still reach through.
+- **`--no-under-dark`** draws bodies, players, the air and lamps under ground as before L2 (a before picture, a bench); `--no-dug-dark`
+  turns the dug faces' sky off too, and with it the map.
 - **Limits.** A dig redoes only the blocks it changed, so opening a shaft over an old tunnel lights that tunnel's blocks when their own
   ground next changes. Flat maps' dug ground isn't darkened (their caves are: `TerrainVoids.Light`). `--no-dug-dark` draws dug ground as
   before (a before picture, a bench).

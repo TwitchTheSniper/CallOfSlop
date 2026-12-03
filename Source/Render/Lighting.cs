@@ -167,6 +167,11 @@ public static unsafe class Lighting
             mat4 uWorldVP;   // world less uWorldC to the world shadow map's u, v and stored depth (WorldShadows.cs: a planet's ground and trees)
             vec4 uWorldC;    // xyz: the map's centre; w: the normal offset (m)
             vec4 uWorldQ;    // x: 1 while the map is live; y: the soft edge's radius (uv); z: the depth sign; w: the depth bias
+            vec4 uUnderC;    // xyz: the below-ground map's middle (UnderSky.cs); w: its altitude
+            vec4 uUnderE;    // xyz: its east axis; w: 1 / a texel's side
+            vec4 uUnderN;    // xyz: its north axis; w: texels along a side
+            vec4 uUnderU;    // xyz: its up; w: 1 / (2 x its radius from the planet's centre)
+            vec4 uUnderQ;    // x: 1 while the map is live; y: the highest roof on it; z: 1 in the gun's pass (read at the eye); w: the share at the eye
         };
         // The frame's dynamic lights (LightGrid.cs: up to LightGrid.MaxDynamic, four vec4s each: position and range; colour * intensity
         // and the lamp shadow slot + 1; a spot's direction and the cosine of its half angle, w under -1 all round, over 1 a strip with xyz
@@ -216,6 +221,39 @@ public static unsafe class Lighting
         float gLitAmb = 1.0;     // the ambient factor the last ApplyLightAt used (the box shaders scale their rim light by it)
         #define UNDER_FLOOR 0.03 // (RoomShade.Floor: the 3% every unlit place keeps, Sean 2026-12-02)
         float gUnderSky = -1.0;  // under ground: the share of the sky that reaches p (dug ground: PlanetEdits.SkyAt), set before ApplyLightAt; under 0: not known
+        uniform sampler2D uUnder; // the below-ground map round the camera (UnderSky.cs; read only while uUnderQ.x is 1): roof, its hollow's sky, its floor, the sky lower down
+
+        // How much of the sky reaches world point p under dug ground on a planetoid (UnderSky.cs, lighting brief L2): 1 in the open, the
+        // share in a covered hollow (a tunnel, a shaft's foot) where some texel round p has a roof over it, filtered over the four.
+        float UnderOne(ivec2 ij, float alt)
+        {
+            int n = int(uUnderN.w);
+            if (ij.x < 0 || ij.y < 0 || ij.x >= n || ij.y >= n)
+                return 1.0;
+            vec4 c = texelFetch(uUnder, ij, 0);
+            if (alt >= c.x)
+                return 1.0;
+            return alt > c.z - 0.5 ? c.y : c.w;
+        }
+
+        float UnderAt(vec3 p)
+        {
+            if (uUnderQ.x < 0.5)
+                return 1.0;
+            if (uUnderQ.z > 0.5)
+                return uUnderQ.w; // (the first-person gun: the share at the eye)
+            vec3 q = p - uUnderC.xyz;
+            float u = dot(q, uUnderE.xyz), v = dot(q, uUnderN.xyz);
+            float alt = uUnderC.w + dot(q, uUnderU.xyz) + (u * u + v * v) * uUnderU.w;
+            if (alt >= uUnderQ.y)
+                return 1.0; // (over every roof on the map: the open ground's whole cost is this test)
+            vec2 t = vec2(u, v) * uUnderE.w + uUnderN.w * 0.5 - 0.5;
+            ivec2 i0 = ivec2(floor(t));
+            vec2 f = t - vec2(i0);
+            float a = mix(UnderOne(i0, alt), UnderOne(i0 + ivec2(1, 0), alt), f.x);
+            float b = mix(UnderOne(i0 + ivec2(0, 1), alt), UnderOne(i0 + ivec2(1, 1), alt), f.x);
+            return mix(a, b, f.y);
+        }
         float gSunVis = 1.0;     // ...how much of the sun it let through (materials: the sun's highlight)
         vec3 gLitDir = vec3(0.0); // ...the baked light's direction and colour there (the same)
         vec3 gLitCol = vec3(0.0);
@@ -605,6 +643,12 @@ public static unsafe class Lighting
             }
             else
                 RoomShade(p, n, room, roomSun);
+            if (gUnderSky < 0.0 && uUnderQ.x > 0.5) // (anything else under dug ground: a body, a player or a zombie in a tunnel; UnderSky.cs)
+            {
+                float under = UnderAt(p);
+                if (under < 0.999)
+                    gUnderSky = under;
+            }
             if (gUnderSky >= 0.0) // (a mine: the sky's light falls to the 3% floor every unlit place keeps, and the sun with it: RoomShade.Floor)
             {
                 room = min(room, mix(UNDER_FLOOR, 1.0, gUnderSky));
@@ -747,12 +791,8 @@ public static unsafe class Lighting
             return true;
         }
 
-        vec3 ApplyFog(vec3 col, vec3 world)
+        vec3 ApplyFogOpen(vec3 col, vec3 world, vec3 v, float dist)
         {
-            if (uFogRange.y <= uFogRange.x)
-                return col;
-            vec3 v = world - uCam;
-            float dist = length(v);
             if (uSkyFog > 0.5 && AerialApply(col, v, dist))
                 return col;
             float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax * FogHeight(v / max(dist, 1e-4), dist);
@@ -764,6 +804,22 @@ public static unsafe class Lighting
             }
             vec3 fogCol = uSkyFog > 0.5 ? FogGradient(v / max(dist, 1e-4)) : uFog;
             return mix(col, fogCol, f);
+        }
+
+        vec3 ApplyFog(vec3 col, vec3 world)
+        {
+            if (uFogRange.y <= uFogRange.x)
+                return col;
+            vec3 v = world - uCam;
+            float dist = length(v);
+            // Under ground the air holds no sky light (lighting brief L2): the haze fades with the share of the sky there.
+            float sky = gUnderSky >= 0.0 ? gUnderSky : UnderAt(world);
+            if (sky < 0.999)
+            {
+                vec3 open = ApplyFogOpen(col, world, v, dist);
+                return mix(col, open, clamp(sky, 0.0, 1.0));
+            }
+            return ApplyFogOpen(col, world, v, dist);
         }
         """;
 

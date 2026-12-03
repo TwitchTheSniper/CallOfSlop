@@ -122,6 +122,11 @@ public static unsafe class LightGrid
         public Matrix4x4 WorldVP; // world (less WorldC) to the world shadow map's u, v and stored depth (WorldShadows.cs)
         public Vector4 WorldC;    // xyz: the map's centre; w: the normal offset (m)
         public Vector4 WorldQ;    // x: 1 while the map is live; y: the soft edge's radius (uv); z: the depth sign; w: the depth bias
+        public Vector4 UnderC;    // xyz: the below-ground map's middle (UnderSky.cs); w: its altitude
+        public Vector4 UnderE;    // xyz: its east axis; w: 1 / a texel's side
+        public Vector4 UnderN;    // xyz: its north axis; w: texels along a side
+        public Vector4 UnderU;    // xyz: its up; w: 1 / (2 x its radius from the planet's centre), the curve under the tangent plane
+        public Vector4 UnderQ;    // x: 1 while the map is live; y: the highest roof on it; z: 1 in the gun's pass (read at the eye); w: the share at the eye
     }
 
     /// <summary>Settings > Video > Materials: 0 Low (the classic light), 1 Medium, 2 High.</summary>
@@ -137,7 +142,7 @@ public static unsafe class LightGrid
     public static bool MarkGlow;
 
     private static float _lastMark;
-    private static bool _shadowSent, _worldSent, _roomSent, _lampSent;
+    private static bool _shadowSent, _worldSent, _roomSent, _lampSent, _underSent, _gunPass;
 
     private static FrameBlock _block;
     // (the lights as they go to the storage buffer: position and range, colour and shadow slot + 1, spot or strip face, a strip's half length)
@@ -200,6 +205,7 @@ public static unsafe class LightGrid
         SetSampler(program, "uRoomShade\0"u8, RoomShade.Unit);
         SetSampler(program, "uRoomFar\0"u8, RoomShade.FarUnit);
         SetSampler(program, "uLampShadow\0"u8, LampShadows.Unit);
+        SetSampler(program, "uUnder\0"u8, UnderSky.Unit);
     }
 
     private static void SetSampler(GlProgram program, ReadOnlySpan<byte> nameZ, int unit)
@@ -565,7 +571,9 @@ public static unsafe class LightGrid
         }
         FillProbe(ref _block, bake, eye, view, time);
         FillProbeLamps(ref _block, light, ldir, view);
+        _gunPass = true; // (under ground: the share at the eye, UnderSky.Eye)
         Send();
+        _gunPass = false;
         _eyeSky = Vector2.Zero;
     }
 
@@ -576,12 +584,16 @@ public static unsafe class LightGrid
         WorldShadows.EndWorld();
         RoomShade.EndWorld();
         LampShadows.EndWorld();
-        if (!_ready || (_lastMode == 0f && _lastMark == 0f && !_shadowSent && !_worldSent && !_roomSent && !_lampSent))
+        if (!_ready || (_lastMode == 0f && _lastMark == 0f && !_shadowSent && !_worldSent && !_roomSent && !_lampSent && !_underSent))
             return;
         _block.Mode = Vector4.Zero;
         MarkGlow = false;
+        _menuPass = true; // (menus and pictures: no ground under them)
         Send();
+        _menuPass = false;
     }
+
+    private static bool _menuPass;
 
     /// <summary>
     /// The material swatches (SurfaceThumbs): the classic light like any picture, but with the materials drawn at Medium at least
@@ -596,7 +608,9 @@ public static unsafe class LightGrid
         var keep = SurfaceLevel;
         if (on)
             SurfaceLevel = MathF.Max(keep, 1f);
+        _menuPass = true;
         Send();
+        _menuPass = false;
         SurfaceLevel = keep;
     }
 
@@ -648,6 +662,17 @@ public static unsafe class LightGrid
         else
             _block.LampQ = Vector4.Zero;
         _lampSent = _block.LampQ.X > 0f;
+        if (UnderSky.Live && !_menuPass) // (dark below ground: UnderSky.cs; Lighting.Glsl's UnderAt)
+        {
+            _block.UnderC = new Vector4(UnderSky.Centre, UnderSky.CentreAlt);
+            _block.UnderE = new Vector4(UnderSky.East, 1f / UnderSky.Cell);
+            _block.UnderN = new Vector4(UnderSky.North, UnderSky.Texels);
+            _block.UnderU = new Vector4(UnderSky.Up, UnderSky.Bend);
+            _block.UnderQ = new Vector4(1f, UnderSky.MaxRoof, _gunPass ? 1f : 0f, UnderSky.Eye);
+        }
+        else
+            _block.UnderQ = Vector4.Zero;
+        _underSent = _block.UnderQ.X > 0f;
         Native.glBindBuffer(GL_UNIFORM_BUFFER, _ubo);
         fixed (FrameBlock* p = &_block)
             Native.glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(FrameBlock), p);

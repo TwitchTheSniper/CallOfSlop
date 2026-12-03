@@ -581,6 +581,8 @@ public static unsafe partial class Program
             PlanetRenderer.DugStrataOff = true; // dug walls on a planet take no rock layers or bedding, as before (a before picture)
         if (args.Any(a => a.Equals("--no-dug-dark", StringComparison.OrdinalIgnoreCase)))
             PlanetRenderer.DugSkyOff = true; // dug ground on a planet takes the open sky everywhere, as before mining brief K2 (a before picture, a bench)
+        if (args.Any(a => a.Equals("--no-under-dark", StringComparison.OrdinalIgnoreCase)))
+            UnderSky.ForcedOff = true; // bodies, players, zombies, lamps and fog under dug ground as before lighting brief L2 (a before picture, a bench)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-eye-adjust", StringComparison.OrdinalIgnoreCase)))
@@ -1338,6 +1340,7 @@ public static unsafe partial class Program
             SunShadows.EndWorld();
             RoomShade.EndWorld();
             LampShadows.EndWorld();
+            UnderSky.Frame(World.Map, Gfx.CameraPosition);
             return;
         }
         using (Perf.Measure(PerfArea.ConstructDraw))
@@ -1348,9 +1351,12 @@ public static unsafe partial class Program
                 WorldShadows.Render(Gfx, World.Map, TerrainGfx, FoliageGfx, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33)); // a planet's ground and trees shade the sun too (Source/Render/WorldShadows.cs)
             }
             using (Perf.Measure(PerfArea.CDrawRooms))
-                RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer); // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)
+            {
+                RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer);
+                UnderSky.Frame(World.Map, Gfx.CameraPosition); // under dug ground bodies, players, zombies and the air lose the sky's light (Source/Render/UnderSky.cs)
+            } // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)
             using (Perf.Measure(PerfArea.CDrawLamps))
-                LampShadows.Render(Gfx, g.Constructs, g.TickAlpha, g.IsServer); // walls keep the frame's lamps' light in (Source/Render/LampShadows.cs)
+                LampShadows.Render(Gfx, g.Constructs, g.TickAlpha, g.IsServer, TerrainGfx.PlanetDrawing(World.Map.Planetoid)); // walls keep the frame's lamps' light in (Source/Render/LampShadows.cs)
         }
     }
 
