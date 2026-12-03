@@ -19,8 +19,8 @@ public static partial class DesignParts
 
     private static void RegisterPower(KindTable k)
     {
-        // (the old Reactor S, M and L are a Ship reactor since 2026-12-03, its design's own stacks: DesignParts.Reactor.cs; the "plant" function
-        // stays for nothing new, so a body saved with one still reads)
+        // (the old Reactor S, M and L are a Ship reactor since 2026-12-03, its design's own stacks: DesignParts.Reactor.cs; a body saved with
+        // one loses it on load, as with every piece that became the game's parts: spawn the design again. Nothing makes a "plant" element now.)
         // (the Battery bank is the game's Ship Battery Bank: DesignRealParts, DesignParts.Real.cs)
         k.Fn("plant", e =>
         {

@@ -2120,7 +2120,7 @@ public static partial class DesignScene
               .Append(",\"recessClad\":").Append(p.RecessClad ? "true" : "false").Append(",\"cladHull\":").Append(p.CladHull ? "true" : "false").Append(",\"revealClad\":").Append(p.RevealClad ? "true" : "false")
               .Append(",\"gap\":").Append(ShipDesign.S(p.Gap)).Append(",\"hole\":").Append(ShipDesign.S(p.Hole)).Append(",\"depth\":").Append(ShipDesign.S(p.Depth)).Append(",\"double\":").Append(p.Double ? "true" : "false")
               .Append(",\"feed\":").Append(p.Feed).Append(",\"feeds\":").Append(PieceWeapons.IsFeeder(p.Kind) && PieceDocking.FeedOf(d, p) is { } fg ? fg.Id : 0)
-              .Append(",\"mountClass\":").Append(PieceWeapons.MountOf(p.Kind)?.Class ?? 0).Append(",\"module\":").Append(Q(p.Module))
+              .Append(",\"mountClass\":").Append(PieceWeapons.MountOf(p.Kind)?.Class ?? 0).Append(",\"module\":").Append(Q(p.Module)).Append(",\"moduleDesign\":").Append(DesignReactors.Is(p.Kind) ? Q(p.ModuleDesign) : "\"\"")
               .Append(",\"moduleSocket\":").Append(PieceWeapons.MountOf(p.Kind) is { } mm && PieceWeapons.SocketName(mm) is { } msn ? Q(msn) : "null")
               .Append(",\"moduleTakes\":").Append(Q(PieceWeapons.MountOf(p.Kind)?.Takes ?? ""))
               .Append(",\"moduleOffers\":[").Append(PieceWeapons.MountOf(p.Kind) is { } mo ? string.Join(',', PieceWeapons.Offers(mo).Select(Q)) : "").Append(']')

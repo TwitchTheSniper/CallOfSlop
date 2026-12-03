@@ -565,7 +565,10 @@ is in `DesignParts.cs` (the bill of materials):
   out), its steam pipes laid along the design's nodes and its wing radiators on. Its injectors take the ship's fuel (a design's tanks are
   plumbed to them, `Construct.FuelReaches`). The retired Reactor S, M and L are read as a Ship reactor taking Turbine Stack S, M or L.
   The panel lists the ready designs and the kept ones with the design's MW, size and mass. `--design-check` prints a "reactor stack" line
-  per stack (fed, rated, its look line). The web page has no reactor kit and draws the old Reactor S in its place.
+  per stack (fed, rated, its look line). The web page has no reactor kit and draws the old Reactor S in its place. A mirrored or
+  paired copy is built turned, not mirrored (its parts are real parts, which only turn), so an off-centre layout comes out the other
+  way round in its footprint. The first ship that takes a design builds its plan in that step (about 30 ms for a three-stack design),
+  once a process. A ship spawned before 2026-12-03 with a Reactor S, M or L loads without it (spawn the design again).
 - **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
   wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its RCS Thrusters are RCS by name
   (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong

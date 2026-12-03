@@ -71,8 +71,10 @@ public static partial class DesignParts
                 return have;
             if (ReactorPlans.Count >= MaxReactorPlans)
                 ReactorPlans.Clear();
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var plan = MakeReactorPlan(name, text);
             ReactorPlans[key] = plan;
+            Console.WriteLine($"[design] the reactor design \"{name}\" built for ships in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms: {plan.Parts.Count} parts, {plan.Pipes.Count} steam pipes");
             if (plan.Shape.Refused.Length > 0)
                 Console.WriteLine($"[design] REFUSED the reactor design \"{name}\": {plan.Shape.Refused}");
             return plan;
