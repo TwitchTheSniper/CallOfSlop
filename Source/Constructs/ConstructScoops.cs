@@ -764,7 +764,7 @@ public static class ConstructScoops
     /// <summary>
     /// A lump of a pour goes on the ground as a fill, on the lowest spot within reach of where it lands, so what is poured in one
     /// place spreads into a heap. When the spot is taken (the fill would bury the rig pouring it, a bundle lying there or a person:
-    /// <see cref="IScoopGround.MayFill"/>), the heap goes beside it, a ring of spots further out each way. Returns the units it took
+    /// <see cref="IScoopGround.MayFill"/>), the heap goes beside it, on two rings of spots further out each way, a few tried a lump in turn. Returns the units it took
     /// out of the scoop, or -1 when there is no room for it.
     /// </summary>
     private static int Fill(ConstructWorld world, IScoopGround g, Construct c, int part, IWorldQuery query, Vector3 at, Vector3 down, int kind, int units, bool last)
@@ -775,9 +775,12 @@ public static class ConstructScoops
         Span<Vector2> ring = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
         var side = Vector3.Normalize(Vector3.Cross(down, MathF.Abs(down.Y) > 0.5f ? Vector3.UnitX : Vector3.UnitY));
         var side2 = Vector3.Cross(down, side);
-        for (var far = 1; far <= SpreadRings; far++)
-            foreach (var w in ring)
+        for (var t = 0; t < SpreadTries; t++)
             {
+                // (a few of the rings' spots a try, taken in turn from call to call: a rig pouring over itself pays at most this many body scans a lump)
+                var k = _spread++ % (SpreadRings * 4);
+                var far = 1 + k / 4;
+                var w = ring[k % 4];
                 var spot = at + (side * w.X + side2 * w.Y) * (MathF.Max(r, MinFill) * (1 + 1.5f * far));
                 var dip = Depth(query, spot);
                 if (!float.IsFinite(dip) || MathF.Abs(dip) > 4 * far * MathF.Max(r, MinFill))
@@ -789,8 +792,10 @@ public static class ConstructScoops
         return -1;
     }
 
-    /// <summary>Rings of spots a refused fill tries beside its own (<see cref="Fill"/>).</summary>
-    private const int SpreadRings = 2;
+    /// <summary>Rings of spots a refused fill tries beside its own (<see cref="Fill"/>), and how many of them one refused lump tries.</summary>
+    private const int SpreadRings = 2, SpreadTries = 2;
+
+    private static int _spread; // (the next ring spot a refused fill tries: the server's tick only)
 
     /// <summary><see cref="Fill"/> at one spot; <paramref name="refused"/>: something there may not be buried (its spot is taken).</summary>
     private static int FillAt(ConstructWorld world, IScoopGround g, Construct c, int part, IWorldQuery query, Vector3 at, Vector3 down, int kind, int units, bool last, out bool refused, out float r)
