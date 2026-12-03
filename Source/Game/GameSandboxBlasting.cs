@@ -126,9 +126,12 @@ public sealed partial class Game
         }
         if (_craterWarm is { IsCompleted: false })
             return;
-        var at = head.At;
-        _craterWarm = Task.Run(() => pl.MakeTilesAround(at, reach)); // (Planetoid.MakeTile is safe from any thread)
+        _craterWarm = WarmTiles(pl, head.At, reach);
     }
+
+    /// <summary>A worker making <paramref name="pl"/>'s tiles round <paramref name="at"/> (Planetoid.MakeTile is safe from any thread). Its own
+    /// method: a lambda in <see cref="CraterWaitTick"/> would capture its locals and allocate on every tick, waiting or not.</summary>
+    private static Task WarmTiles(Planetoid pl, Vector3 at, float reach) => Task.Run(() => pl.MakeTilesAround(at, reach));
 
     /// <summary>
     /// Every waiting crater dug now (a check that reads the ground straight after a blast): its ground made by a worker while
@@ -141,7 +144,7 @@ public sealed partial class Game
         {
             var c = _craterWait[k];
             if (World.Map.Planetoid is { } pl)
-                Task.Run(() => pl.MakeTilesAround(c.At, CraterReach(c.Radius))).Wait();
+                WarmTiles(pl, c.At, CraterReach(c.Radius)).Wait();
             CratersWaited++;
             CraterDigNow(c.At, c.Radius, c.Share);
         }
