@@ -449,8 +449,8 @@ public sealed partial class Game
                 c.DriverSeat = seat;
                 ConstructEdits.DriveInput(c, b, World.TickDt);
                 c.RollInput = ConstructEdits.RollOf(h.SeatKeys);
-                if (c.RollInput != 0 && c.LegCount > 0)
-                    c.Wake(); // (a walker strafes on the roll keys: ConstructWalk.cs)
+                if (c.RollInput != 0)
+                    c.Wake(); // (a walker strafes on the roll keys, ConstructWalk.cs; a Driving Module's Roll out reaches its wire only on an awake body's logic tick: Q and E on a parked excavator slewed nothing)
             }
             else if (c.Driver == p.Id)
                 SandboxHands.StopDriving(c); // (the link from their seat to the drivetrain went)
