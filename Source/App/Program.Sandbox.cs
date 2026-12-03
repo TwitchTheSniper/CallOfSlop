@@ -1259,8 +1259,8 @@ public static unsafe partial class Program
             return _sbStoreText = ConstructPress.Look(hit.Body, hit.Part, st, near, held, _game?.Local is { } pm ? _game.TickEye(pm) : Gfx.CameraPosition); // (the nearest bay to the eye: bodies at the tick)
         if (cd.IsExtruder)
             return _sbStoreText = ConstructExtruder.Look(hit.Body, hit.Part, st, near, inv);
-        if (cd.Trench is TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute or TrenchPiece.FaceWheel)
-            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st, _game?.Constructs); // (a trencher's chain or spoil auger, a bucket wheel or ladder chain, a ring chute, a boring machine's face wheel: ConstructCutters.cs)
+        if (ConstructCutters.HasBin(cd.Trench))
+            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st, _game?.Constructs); // (a trencher's chain or spoil auger, a bucket wheel or ladder chain, a ring chute, a boring machine's face wheel, a cutter drum or gathering apron: ConstructCutters.cs)
         if (cd.Stockpile != StockpilePiece.None)
             return _sbStoreText = ConstructStockpiles.Look(hit.Body, hit.Part, cd, st, near && st.Amount > 0 ? SandboxKeys.Do(SandboxKeys.Use, $"take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {RecyclingTable.Current.NameOf(st.Material)}") : null); // (a Stockpile Pad's heap, a Stacker Head: ConstructStockpiles.cs)
         if (cd.IsScoop)
@@ -1433,6 +1433,7 @@ public static unsafe partial class Program
         ConstructRender.ShellRigs = ScenePresentation.Enabled; // (robot shells nobody wears: drawn as worn ones, below)
         GatherModulePulls(g, now); // (a module the physics gun pulls on shakes: ModulePullLook.cs)
         ConstructRender.Draw(Gfx, g.Constructs, g.TickAlpha, blendTicks: g.IsServer);
+        ConstructRender.DrawSocketBlanks(Gfx, g.Constructs); // (empty sockets' blanking covers, solid: ConstructRenderSockets.cs)
         ConstructRender.ShellRigs = false;
         var perf = Perf.Measure(PerfArea.CDrawRigs); // (the F9 window's rows under "Constructs (draw)")
         if (ConstructRender.ShellRigCount > 0)

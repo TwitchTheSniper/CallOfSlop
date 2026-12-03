@@ -485,6 +485,7 @@ public sealed partial class Game
             Constructs.Step(World.Query, World.TickDt);
         AllocProfile.Mark("sandbox: after constructs");
         MegaDigTick(); // (a big crater's next band: GameSandboxMegaBlast.cs)
+        CraterWaitTick(); // (a crater whose ground a worker was making: GameSandboxBlasting.cs)
         SlumpTick(); // (loose ground near recent digs slumps to its angle of repose: GameSandboxSlump.cs)
         World.Map.Planetoid?.EditsIfMade?.FloodStep(); // (water in dug ground near a sea, for the zombies: PlanetEditsWater.cs)
         PitPlansTick(now); // (pit plans: their measure and their list to every peer, GameSandboxPitPlans.cs)

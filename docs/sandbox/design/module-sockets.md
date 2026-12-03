@@ -94,6 +94,17 @@ key, not new code.
   controls. A module socket's lamp is an unlit lens that `ConstructRender.Sockets` lights by state, within `SocketRange`, beside the
   lock knob (`ModuleSockets.LampAt`), and again on the side past the lock's track, since a proud socket's plug covers the face's lens: off empty, amber fitted and free, green locked, red with something in its room. It is drawn
   there, not as a lit part box, so the plate stays in the static batch. A mount's and a ring's lamp is a plain amber glow.
+- **The blanking cover** (socket visuals brief S2, Sean's choice 2, 2026-12-02): an empty socket shows a bolted lid of the flange
+  metal across its open middle, so nothing behind it (a hull's paint, the deck under a ring) shows through. A Module Socket in the
+  Opening style (`Through`) while no module is seated, a Turret Ring while nothing stands on its `top`, a Hull Mount while nothing is
+  on its `out` face. It is the part file's `"blank"` (written by `SocketLook.Blank`: its lid's top middle, its way, round `r` or `w`
+  by `l`, `depth`, `bolts`, `boltR`, the `socket` that hides it, or `"module"`), read into `ConstructPartDef.Blank` and drawn only:
+  no box, no collider, nothing on the wire. `ConstructRender.DrawSocketBlanks` draws it in the opaque pass, straight after the
+  constructs and at each part's drawn pose, within `SocketRange` (the parts that have one listed per body shape on the body,
+  allocating nothing a frame); the Ship Designer draws the same lid from the same numbers (`SocketBlank`, `DesignEngines.DrawBlank`).
+  A ship design's module sockets take the part's blank into their element (`DesignParts.ModSockFinish`, 8 mm up, where the designer
+  draws the plate's face over the skin), so in game it goes as soon as a module is fitted; the designer page bakes it into the
+  piece's mesh while the piece names no module, the game's element mesh leaves it out (`PieceMesh(..., blanks: false)`).
 
 ### 2.2 Kinds
 

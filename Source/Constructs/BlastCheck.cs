@@ -106,11 +106,13 @@ public static class BlastCheck
             Array.Clear(g.Loose);
             g.Measure(in crater, t.Ground, t.StoneDepth, vol);
             var stone = vol[(int)GroundKind.Stone];
-            var sw = Stopwatch.StartNew();
+            var cpu0 = SelfTest.ThreadCpu.NowMs(); // (this thread's CPU, less the JIT's: a round world's ground is made by a worker meanwhile)
+            var jit0 = System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds;
             server.BlastCraterSized(openAt, 3);
-            var ms = sw.Elapsed.TotalMilliseconds;
+            server.FinishWaitingCraters(); // (a round world's ground where nothing stood yet: made by a worker first, GameSandboxBlasting.cs)
+            var ms = SelfTest.ThreadCpu.NowMs() - cpu0 - (System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds - jit0);
             var laid = server.RubbleVolume - rubble0;
-            Console.WriteLine($"  open blast 3 m crater 4 m down: {stone:0.0} m3 of stone broken, {laid:0.0} m3 of rubble laid ({laid / MathF.Max(stone, 0.01f):0%}), {g.Ops.Count - ops0} ops, {ms:0.00} ms");
+            Console.WriteLine($"  open blast 3 m crater 4 m down: {stone:0.0} m3 of stone broken, {laid:0.0} m3 of rubble laid ({laid / MathF.Max(stone, 0.01f):0%}), {g.Ops.Count - ops0} ops, {ms:0.00} ms of CPU less JIT");
             Say(g.Ops.Count - ops0 == 2, "the crater and its rubble are two ops");
             Say(MathF.Abs(laid - stone * t.RubbleShare) < stone * t.RubbleShare * 0.35f, $"the rubble is about {t.RubbleShare:0%} of the stone");
             var floorHard = server.SculptHardness(openAt - up * (3 * TerrainEdits.CraterDepth) + up * 0.3f, t.ScoopRadius);
@@ -120,7 +122,11 @@ public static class BlastCheck
                 server.RubbleWorstMs = 0;
                 var v0 = server.RubbleVolume;
                 var c0 = SelfTest.ThreadCpu.NowMs();
+                var waited0 = server.CratersWaited;
                 server.BlastCraterSized(site - side * (10 + r * 4) - up * (r * 0.5f + 3), r);
+                server.FinishWaitingCraters();
+                if (server.CratersWaited > waited0)
+                    Console.WriteLine($"  (the {r:0} m crater waited for its ground to be made by a worker)");
                 Console.WriteLine($"  open blast {r:0} m crater {r * 0.5f + 3:0} m down: {SelfTest.ThreadCpu.NowMs() - c0:0.00} ms of CPU in all, its rubble's sizing {server.RubbleWorstMs:0.00} ms, {server.RubbleVolume - v0:0.0} m3 laid");
                 Say(server.RubbleWorstMs < 8, $"the {r:0} m crater's rubble sizing is under a tick's 8 ms");
             }

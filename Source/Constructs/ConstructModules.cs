@@ -26,6 +26,9 @@ public static class ConstructModules
     public static readonly string[] DrivePorts = [Bus, "steer", "throttle", "brake", "reverse", "handbrake", "run", "gear up", "gear down", "lift", "left", "right", "roll"]; // (add at the end: a link names its port by index)
     public static readonly string[] TurretPorts = ["guns", "fire", "yaw", "pitch", "aim", "reload"];
     private const int PortThrottle = 2, PortBrake = 3, PortReverse = 4, PortHandbrake = 5, PortRun = 6, PortUp = 7, PortDown = 8, PortLift = 9, PortLeft = 10, PortRight = 11, PortRoll = 12;
+
+    /// <summary>The Driving Module's Lift and Roll ports (<see cref="DrivePorts"/>), for the seat panel's RIG rows.</summary>
+    public const int DrivePortLift = PortLift, DrivePortRoll = PortRoll;
     private const int PortYaw = 2, PortPitch = 3, PortAim = 4, PortReload = 5;
 
     /// <summary>The input port a drive link ends at on this part, or -1: it isn't part of a drivetrain.</summary>

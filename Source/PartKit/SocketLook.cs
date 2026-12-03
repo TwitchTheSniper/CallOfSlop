@@ -89,15 +89,22 @@ public static class SocketLook
     }
 
     /// <summary>
-    /// An index tick across the line at (u, v): <see cref="TickL"/> long along (<paramref name="du"/>, <paramref name="dv"/>), the line's
-    /// normal in the face, 2 cm wide; <paramref name="outward"/> shifts it that far along the normal (off something inside the line).
+    /// An index tick's length (across the line) and width (along it) for a socket <paramref name="span"/> metres across: 5 by 2 cm on a
+    /// small one, growing so the ticks still read from a few metres off on a big one (brief F's look check, 2026-12-03), at most 10 by 3.5 cm.
     /// </summary>
-    public static void Tick(Part p, Face f, double u, double v, double du, double dv, double outward = 0)
+    public static (double L, double W) TickSize(double span) => (Math.Round(Math.Clamp(TickL + 0.015 * span, TickL, 0.1), 3), Math.Round(Math.Clamp(TickW + 0.004 * span, TickW, 0.035), 3));
+
+    /// <summary>
+    /// An index tick across the line at (u, v): <see cref="TickSize"/> long along (<paramref name="du"/>, <paramref name="dv"/>), the line's
+    /// normal in the face, and wide; <paramref name="outward"/> shifts it that far along the normal (off something inside the line).
+    /// </summary>
+    public static void Tick(Part p, Face f, double u, double v, double du, double dv, double outward = 0, double span = 0)
     {
         var len = Math.Sqrt(du * du + dv * dv);
         (du, dv) = (du / len, dv / len);
+        var (tl, tw) = TickSize(span);
         double mu = u + du * outward, mv = v + dv * outward;
-        double hu = Math.Abs(du) * TickL * 0.5 + Math.Abs(dv) * TickW * 0.5, hv = Math.Abs(dv) * TickL * 0.5 + Math.Abs(du) * TickW * 0.5;
+        double hu = Math.Abs(du) * tl * 0.5 + Math.Abs(dv) * tw * 0.5, hv = Math.Abs(dv) * tl * 0.5 + Math.Abs(du) * tw * 0.5;
         p.Add(f.Box(mu - hu, mv - hv, TickTop - Deep, mu + hu, mv + hv, TickTop, Hazard, Fin(HazardFinish)));
     }
 
@@ -144,6 +151,36 @@ public static class SocketLook
         }
         p.Add(bezel);
         p.Add(lens);
+    }
+
+    /// <summary>
+    /// The blanking cover an empty socket shows (socket visuals brief S2, Sean's choice 2, 2026-12-02): a lid of the flange metal across
+    /// the socket's open middle, its top <paramref name="top"/> over the face at (u, v), round (<paramref name="r"/>) or <paramref name="w"/>
+    /// by <paramref name="l"/> along u and v, <paramref name="depth"/> thick, with a ring of <paramref name="bolts"/> bolt heads. Written as
+    /// the part's <c>"blank"</c> (ConstructParts, PartBlank), not as boxes: it is drawn only, and only while <paramref name="socket"/> is
+    /// unused ("module": while no module is seated in an Opening socket), by ConstructRender.Sockets in game and by the Ship Designer
+    /// (DesignEngines.DrawBlank). No collider, nothing on the wire. u and v are the two axes besides the face's normal, in x, y, z order.
+    /// </summary>
+    public static void Blank(Part p, Face f, double u, double v, double top, double depth, string socket, double r = 0, double w = 0, double l = 0)
+    {
+        var span = r > 0 ? 2 * r : Math.Min(w, l);
+        var br = Math.Round(Math.Min(BoltR(span) * 0.8, 0.03), 4);
+        var bolts = r > 0 ? Math.Clamp((int)Math.Round(2 * Math.PI * r / 0.3 / 4) * 4, 8, 32) : Math.Clamp((int)Math.Round((w + l) / 0.3 / 2) * 2, 4, 32);
+        var at = f.At(u, v, top);
+        var o = new PyDict { ["at"] = Py.L(Py.Round(at[0], 4), Py.Round(at[1], 4), Py.Round(at[2], 4)), ["dir"] = f.Front };
+        if (r > 0)
+            o["r"] = Py.Round(r, 4);
+        else
+        {
+            o["w"] = Py.Round(w, 4);
+            o["l"] = Py.Round(l, 4);
+        }
+        o["depth"] = Py.Round(depth, 4);
+        o["bolts"] = bolts;
+        o["boltR"] = br;
+        o["socket"] = socket;
+        o["color"] = Flange;
+        p.Set(("blank", o));
     }
 
     /// <summary>Is (u, v) within <paramref name="clear"/> of any of <paramref name="marks"/>?</summary>

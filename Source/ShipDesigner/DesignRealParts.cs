@@ -24,7 +24,7 @@ namespace CallOfSlop.ShipDesigner;
 /// refuses them until a left and a right exist.</item>
 /// </list>
 /// </summary>
-public static class DesignRealParts
+public static partial class DesignRealParts
 {
     /// <summary>
     /// A kind built as a game part: the parts it may be (the first the default), each its name and file under Constructs/Parts; on the skin or
@@ -33,7 +33,8 @@ public static class DesignRealParts
     /// "-y" hangs from it: a grapple, a cutter; "-x" a hoist's trunk going in along +x), and <paramref name="Inside"/> puts it under the skin
     /// with no pad (a magazine, a hoist, an ammo socket: the part's face towards the skin just under the skin's lowest point over its footprint).
     /// </summary>
-    public sealed record Real(string Kind, (string Part, string File)[] Sizes, bool Skin, bool Back = false, string Out = "+y", bool Inside = false);
+    /// <paramref name="Kit"/>: a kind made of several parts (brief E, DesignRealParts.Kits.cs): an RCS quad's four jets round a block, a leg pod's moving parts.
+    public sealed record Real(string Kind, (string Part, string File)[] Sizes, bool Skin, bool Back = false, string Out = "+y", bool Inside = false, KitKind Kit = KitKind.None);
 
     private static readonly (string, string)[] Containers =
     [
@@ -158,6 +159,10 @@ public static class DesignRealParts
         new(DesignFurnishings.CommsConsole, [("Comms Console", "ShipFittings/CommsConsole.json")], false),
         new(DesignArmour.Console, [("Utilities Console", "ShipFittings/UtilitiesConsole.json")], false),
         new("Radiator", [("Hull Radiator", "ShipFittings/HullRadiator.json")], true),
+        // Brief E (Sean, 2026-12-02): the RCS quads and the landing legs, the game's own parts (DesignRealParts.Kits.cs).
+        new("RCS quad", [("RCS Thruster", "Ship/RCSThruster.json")], true, Kit: KitKind.Quad),
+        new("Heavy RCS", [("Heavy RCS Thruster", "Ship/HeavyRCSThruster.json")], true, Kit: KitKind.Quad),
+        new("Landing leg", [.. LegPodSizes.Select(z => ($"Leg Pod Housing {z}", $"LegPods/LegPodHousing{z}.json"))], true, Out: "-y", Kit: KitKind.LegPod),
     ];
 
     /// <summary>Kinds retired by brief B, and the kind an old design's piece becomes on load (Cargo racks: the Store racks hold, list and chute; Sean, 2026-12-02).</summary>
@@ -209,6 +214,10 @@ public static class DesignRealParts
             foreach (var s in r.Sizes)
                 if (s.Part == part)
                     return s.File;
+        foreach (var z in LegPodSizes) // (a leg pod's moving parts: DesignRealParts.Kits.cs)
+            foreach (var k in PodKit(z))
+                if (k.Part == part)
+                    return k.File;
         return null;
     }
 
@@ -217,7 +226,7 @@ public static class DesignRealParts
         PartOf(p) is { } part && Bounds(part) is { } b ? ((b.Max[0] - b.Min[0]) * 0.5, (b.Max[2] - b.Min[2]) * 0.5, b.Max[1] - b.Min[1]) : null;
 
     /// <summary>A piece's mass, kg (its part's; a skin part's pad is weighed as drawn surface by the caller). 0: unknown.</summary>
-    public static double Kg(Piece p) => PartOf(p) is { } part && Bounds(part) is { } b ? b.Kg : 0;
+    public static double Kg(Piece p) => PartOf(p) is { } part && Bounds(part) is { } b ? b.Kg + KitKg(p, Of(p.Kind)!, part) : 0;
 
     private static readonly Dictionary<(string, int), bool> Symmetry = new();
 
@@ -253,8 +262,9 @@ public static class DesignRealParts
     }
 
     /// <summary>Why a piece can't be mirrored or paired (its part isn't the same across its x), or null.</summary>
+    /// A leg pod is exempt (brief E): its turned copy works as it does, its nose aft, its canopies and leg hung on its own sockets.
     public static string? NoMirror(Piece p) =>
-        PartOf(p) is { } part && !Symmetric(part, Of(p.Kind) is { Out: "-x" or "+x" } ? 1 : 0) ? $"the {part} is not the same on both sides: a mirrored copy would be it turned, so mirror and pair wait for a left and a right one" : null;
+        Of(p.Kind) is not { Kit: KitKind.LegPod } && PartOf(p) is { } part && !Symmetric(part, Of(p.Kind) is { Out: "-x" or "+x" } ? 1 : 0) ? $"the {part} is not the same on both sides: a mirrored copy would be it turned, so mirror and pair wait for a left and a right one" : null;
 
     // ---- the pad on the skin
 
@@ -327,8 +337,11 @@ public static class DesignRealParts
     {
         if (Of(p.Kind) is not { Skin: true, Inside: false } r || PartOf(p) is not { } part || Bounds(part) is not { } b || d.Hull(p.Hull) is not { } h)
             return 0;
-        var pad = Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad;
+        var where = DesignScene.Where(h, p);
+        var pad = Stand(r, where, b.Min, b.Max).Pad;
         double w = 2 * pad.Hx, l = 2 * pad.Hz, t = pad.Top - pad.Bottom;
+        if (Quad(p, where) is { } q)
+            (w, l, t) = (2 * q.Half, 2 * q.Half, q.Pad.Top + q.H - q.Pad.Bottom); // (a quad's block)
         return 2 * (w * l + w * t + l * t) * DesignStats.PieceKgPerM2;
     }
 
@@ -341,6 +354,8 @@ public static class DesignRealParts
             return (0.05, 0.05, false); // (under the skin: nothing on it to keep cladding off)
         // (a place with no slope: the part's turn on it gives its footprint's half sizes)
         var flat = new DesignScene.Place([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
+        if (Quad(p, flat) is { } q)
+            return (q.Half + 0.05, q.Half + 0.05, false); // (a quad's block: its jets stand out over the cladding)
         var pad = Stand(r, flat, b.Min, b.Max).Pad;
         return (pad.Hx + 0.05, pad.Hz + 0.05, false);
     }
@@ -363,10 +378,17 @@ public static class DesignRealParts
             return true;
         }
         double[] foot = [(b.Min[0] + b.Max[0]) * 0.5, b.Min[1], (b.Min[2] + b.Max[2]) * 0.5];
+        if (r.Kit == KitKind.Quad && DrawQuad(p, w, m, part, b.Min, b.Max))
+            return true;
         if (r.Skin)
         {
             var st = Stand(r, w, b.Min, b.Max);
-            void Part() => m.Within(0, st.Lift, 0, In(st.X), In(st.Y), In(st.Z), () => DrawPart(m, part, st.Foot));
+            void Part() => m.Within(0, st.Lift, 0, In(st.X), In(st.Y), In(st.Z), () =>
+            {
+                DrawPart(m, part, st.Foot);
+                if (r.Kit == KitKind.LegPod)
+                    DrawPodKit(m, part, st.Foot); // (its moving parts, stowed, in the housing's frame)
+            });
             if (r.Inside)
                 Part(); // (under the skin, no pad: in the game the piece's element is the part, as in a room)
             else
@@ -417,6 +439,7 @@ public static class DesignRealParts
         if (Of(p.Kind) is not { } r)
             return p;
         p.Part = !ByRole(r) && (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
+        ReadOld(o, p); // (a Landing leg saved before brief E: the pod nearest its old size)
         p.Size = 1;
         return p;
     }

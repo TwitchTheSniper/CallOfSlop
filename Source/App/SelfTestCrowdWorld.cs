@@ -139,14 +139,18 @@ public static partial class SelfTest
             var t0 = Stopwatch.GetTimestamp();
             var dug = CrowdDigRing(g, pl, me.Position, out var banks);
             var digMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-            var worst = 0.0;
+            double worst = 0, worstJit = 0;
             for (var k = 0; k < 30; k++)
             {
-                var tk = Stopwatch.GetTimestamp();
+                // (this thread's CPU less the JIT's: the first tick on dug ground compiles the code that reads it, 50 ms on the 2-core box, once a run)
+                var j0 = System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds;
+                var c0 = SelfTest.ThreadCpu.NowMs();
                 g.Update(now += 1 / 60.0, 1 / 60f);
-                worst = Math.Max(worst, Stopwatch.GetElapsedTime(tk).TotalMilliseconds);
+                var jit = System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds - j0;
+                worst = Math.Max(worst, SelfTest.ThreadCpu.NowMs() - c0 - jit);
+                worstJit += jit;
             }
-            Line($"  earthworks: a ditch {_cwDitch:F0} m round the host ({dug} scoops) and a bank inside ({banks} fills) in {digMs:F0} ms; the window patched {g.Crowd.WindowDugPatches - patches0} digs ({g.Crowd.WindowDugCells} cells), worst tick after {worst:F1} ms");
+            Line($"  earthworks: a ditch {_cwDitch:F0} m round the host ({dug} scoops) and a bank inside ({banks} fills) in {digMs:F0} ms; the window patched {g.Crowd.WindowDugPatches - patches0} digs ({g.Crowd.WindowDugCells} cells), worst tick after {worst:F1} ms of CPU less JIT ({worstJit:F0} ms of JIT in those ticks)");
             if (g.Crowd.WindowDugPatches == patches0)
                 Bad("the crowd window wasn't patched for the ditch");
             var cutOff = 0;
@@ -198,8 +202,6 @@ public static partial class SelfTest
                 g.ZAiMs = 0;
                 g.ZAiTicks = 0;
                 alloc0 = GC.GetAllocatedBytesForCurrentThread();
-                AllocProfile.Reset();
-                AllocProfile.On = true;
                 crowdMs = 0;
             }
             var ms0 = g.Crowd.TickMs;
@@ -224,9 +226,15 @@ public static partial class SelfTest
             }
         }
         var alloc = (GC.GetAllocatedBytesForCurrentThread() - alloc0) / Math.Max(1, ticks - warm);
+        // Where it allocates, by mark: a second of ticks after the measure (the marks' own clocks cost the movers a share of a
+        // tick, terrain brief P: they were on while the ticks above were timed).
+        AllocProfile.Reset();
+        AllocProfile.On = true;
+        for (var k = 0; k < World.TickRate; k++)
+            g.Update(now += 1 / 60.0, 1 / 60f);
         AllocProfile.Stop();
         AllocProfile.On = false;
-        Line($"  B a tick by mark: {AllocProfile.Top(6, ticks - warm)}");
+        Line($"  B a tick by mark: {AllocProfile.Top(6, World.TickRate)}");
         var sorted = tickMs.Skip(warm).OrderBy(x => x).ToArray();
         var nearest = CrowdNearest(g, me.Position);
         var alive = g.Horde.Count(z => z.State != ZState.Dead);

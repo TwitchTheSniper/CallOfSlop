@@ -1062,6 +1062,8 @@ public static partial class ConstructRender
         var d = p.D;
         if (d.Cutter is { IsWheel: true } w)
             return ConstructCutters.WheelRimSpeed / MathF.Max(w.Half, 0.1f);
+        if (d.Cutter is { IsDrum: true } dr)
+            return ConstructCutters.DrumPickSpeed / MathF.Max(dr.Half, 0.1f); // (a road header's drum: its picks at their cutting speed)
         if (d.Trench == TrenchPiece.Tumbler)
             return ConstructCutters.ChainSpeed / MathF.Max((d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f, 0.05f);
         foreach (var i in c.Specials)
@@ -1077,7 +1079,7 @@ public static partial class ConstructRender
             return;
         switch (box.Work)
         {
-            case BoxWork.Spin when p.D.Trench is TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler or TrenchPiece.FaceWheel or TrenchPiece.Erector:
+            case BoxWork.Spin when p.D.Trench is TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler or TrenchPiece.FaceWheel or TrenchPiece.Erector or TrenchPiece.Drum:
             {
                 // A bucket wheel's rim, spokes and buckets, its hub's flange, a ladder's tumbler: about the part's own axle (its origin), the
                 // wheel at its rim speed, a tumbler at the chain's (ConstructCutters.WheelRimSpeed, ChainSpeed); a boring machine's Face Wheel and

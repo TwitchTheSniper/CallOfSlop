@@ -39,14 +39,15 @@ public static class ConstructPower
             ref var p = ref c.Parts[i];
             p.Powered = false;
             caps |= p.D.CapacitorKJ > 0;
-            if (p.D.Role is not (PartRole.Battery or PartRole.Generator))
+            var turner = p.D.ReactorKind is ReactorPiece.Alternator or ReactorPiece.Converter; // (a reactor stack's power side: a plant on the circuit, as a generator is, so a ship whose only source is a reactor is electrical: DesignParts.Reactor.cs)
+            if (p.D.Role is not (PartRole.Battery or PartRole.Generator) && !turner)
                 continue;
             c.HasBattery = true;
             if (p.D.Role == PartRole.Battery && c.RoutesInto(i, RouteType.Data) > 0)
                 c.MainsWired = true;
             if (p.Broken)
                 continue;
-            c.ChargeCapacity += p.D.Role == PartRole.Generator ? p.D.PlantBuffer : p.D.BatteryCapacity; // (a plant holds a little: it feeds the circuit with no battery fitted)
+            c.ChargeCapacity += turner ? p.D.ReactorRating * 2_000f : p.D.Role == PartRole.Generator ? p.D.PlantBuffer : p.D.BatteryCapacity; // (a turner holds 2 s of its MW, as a plant's buffer) // (a plant holds a little: it feeds the circuit with no battery fitted)
             p.Powered = true;
             queue[tail++] = (ushort)i;
         }

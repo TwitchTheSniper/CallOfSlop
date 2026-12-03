@@ -128,7 +128,7 @@ public sealed partial class ModuleSocketParts
         var clear = new List<(double U, double V)>();
         foreach (var (x, z) in Circle(c, c, lineR, 4))
         {
-            SocketLook.Tick(p, f, x, z, x - c, z - c, 0.012);
+            SocketLook.Tick(p, f, x, z, x - c, z - c, 0.012, d);
             clear.Add((c + (x - c) * (r - 0.077) / lineR, c + (z - c) * (r - 0.077) / lineR));
         }
         // The size pips on the bolt circle from the keyed side (-x -z), one a whole metre, stepping towards -z.
@@ -169,6 +169,7 @@ public sealed partial class ModuleSocketParts
         Controls(p, (double z, out double x) => x = c + Math.Sqrt(Math.Max(0, r * r - (z - c) * (z - c))) - 0.004); // (on the side's circle, a little in)
         var lamp = ModuleSockets.LampAt(true, d, d);
         SocketLook.Lamp(p, FaceOf(PlateTop - Drawn), lamp.X, lamp.Z, glow: false); // (on the bolt circle at +x -z, by the side controls: lit by its state, ConstructRender.Sockets)
+        SocketLook.Blank(p, FaceOf(PlateTop - Drawn), c, c, BlankTop, BlankDepth, "module", r: r - 0.13 + BlankLap); // (the blanking cover an empty Opening socket shows, 3 mm under the face, its edge under the rim: brief S2)
         RoundBackSockets(p, d, Back, "-y");
         p.Sock("bc", [c, Back, c], "-y", Small); // (the back's middle, so a plate goes centred on a Small mount)
         var area = Math.PI / 4 * d * d;

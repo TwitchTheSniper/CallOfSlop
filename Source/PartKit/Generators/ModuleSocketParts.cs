@@ -34,6 +34,7 @@ public sealed partial class ModuleSocketParts : IPartGenerator
 
     private static string Size(double w, double l) => $"{Fmt(w)}x{Fmt(l)}";
 
+    private const double BlankTop = -0.003, BlankDepth = 0.012, BlankLap = 0.01; // an empty Opening socket's blanking cover: its top 3 mm under the drawn face, its edge 1 cm in under the rim, so no gap shows round it (SocketLook.Blank)
     private const double FrameW = 0.12; // a plate's or plug's frame round the hole it shows in an Opening socket (the hazard rim's width)
 
     /// <summary>A box inside the frame (<c>"middle"</c>): left undrawn while the plate is an Opening socket, or the plug is on one (ModuleSockets.FrameLook).</summary>
@@ -200,10 +201,10 @@ public sealed partial class ModuleSocketParts : IPartGenerator
         // The index ticks across the line at each side's middle, reaching out over the bolt row's line.
         double mx = Cm((w - 1) * 0.5), mz = Cm((l - 1) * 0.5);
         var clear = new List<(double U, double V)> { (mx, lz0), (mx, lz1), (lx0, mz), (lx1, mz) };
-        SocketLook.Tick(p, f, mx, lz0, 0, -1, 0.01);
-        SocketLook.Tick(p, f, mx, lz1, 0, 1, 0.01);
-        SocketLook.Tick(p, f, lx0, mz, -1, 0, 0.01);
-        SocketLook.Tick(p, f, lx1, mz, 1, 0, 0.01);
+        SocketLook.Tick(p, f, mx, lz0, 0, -1, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, mx, lz1, 0, 1, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, lx0, mz, -1, 0, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, lx1, mz, 1, 0, 0.01, Math.Max(w, l));
         // The size pips on the bolt row from the keyed (-x -z) corner: W's along -z, L's along -x when it is another size.
         var (fw, ow) = SocketLook.Tally(w);
         clear.AddRange(SocketLook.Pips(p, f, -0.5 + PipFrom, -0.5 + BoltIn, 1, 0, fw, ow));
@@ -231,6 +232,7 @@ public sealed partial class ModuleSocketParts : IPartGenerator
         Controls(p, (z, out x) => x = w - 0.5);
         var lamp = ModuleSockets.LampAt(false, w, l);
         SocketLook.Lamp(p, FaceOf(PlateTop - Drawn), lamp.X, lamp.Z, glow: false); // (on the frame at the +x end, the -z side, by the side controls: lit by its state, ConstructRender.Sockets)
+        SocketLook.Blank(p, FaceOf(PlateTop - Drawn), Cm((w - 1) * 0.5), Cm((l - 1) * 0.5), BlankTop, BlankDepth, "module", w: w - 2 * (FrameW - BlankLap), l: l - 2 * (FrameW - BlankLap)); // (the blanking cover an empty Opening socket shows, 3 mm under the face, its edge under the rim: brief S2)
         BackSockets(p, GridOf(w, l, g => 2 + g.Mediums + g.SmallCount), Back, "-y");
         p.Sock("bc", [Cm((w - 1) * 0.5), Back, Cm((l - 1) * 0.5)], "-y", Small); // (phase 6: the back's middle, so a plate goes centred on a Small mount: after every older socket)
         var area = w * l;

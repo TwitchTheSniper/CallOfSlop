@@ -8,8 +8,8 @@ namespace CallOfSlop.ShipDesigner;
 /// scene's <c>"flight"</c> (<see cref="Json"/>), so both show the same.
 /// <para>
 /// <b>The same figures as the game.</b> The mass densities and the drives' thrusts live here and nowhere else: the game's
-/// <c>DesignParts</c> (which turns a design into the parts a spawned ship is made of) takes its constants from this class, and its drives
-/// and RCS nozzles from <see cref="DriveOf"/> and <see cref="RcsNozzles"/>. The mass here is the sum the game makes (skin bands by area,
+/// <c>DesignParts</c> (which turns a design into the parts a spawned ship is made of) takes its constants from this class; its engines and
+/// RCS are the game's own parts, whose thrust both read from the part files (DesignEngines, DesignRealParts.JetForce). The mass here is the sum the game makes (skin bands by area,
 /// joins, pieces, room floors, seats), less the small parts it adds on its own (door leaves, ladders, lamps, hidden logic: a few percent);
 /// <c>--design-check NAME</c> prints both, so a drift shows.
 /// </para>
@@ -24,17 +24,8 @@ public static class DesignStats
     public const float DoorKgPerM2 = 40f; // a door leaf's drawn surface (both its faces: about 1 cm of steel)
     public const float SeatKg = 80f, FlightKg = 50f; // a seat with its console; the flight computer
 
-    // ---- Flight (step 3, Karl 2026-11-26): what the design's drives and RCS push; DesignParts reads these ----
-    // Thrust at Size 1, growing with the square of a piece's size (its bell's mouth). The drives and the RCS run on nothing for now: a
-    // design carries no tanks yet, so its thrusters are unfed (EngineFuel.None) in Creative and Survival alike.
-    public const float MainDriveN = 3.0e6f; // a 4 m bell
-    public const float SmallDriveN = 0.8e6f; // a 2 m bell
-    public const float RetroDriveN = 1.5e6f; // a retro drive's 1 m bell: New Horizon's pair brake it at about 9 m/s2 (from 37 m/s in 4 s)
-    public const float LiftDriveN = 3.0e6f; // a lift drive's short 3 m bell on the belly: New Horizon's four lift its 333 t at the game's 18 m/s2 twice over
-    // Each of an RCS quad's four nozzles (the Heavy RCS: its scale squared more): 5% of a main drive (Karl, 2026-11-29: ships to feel their mass; at 5 MN
-    // each, more than a main drive, a ship hovered, braked and turned on its RCS and never had to turn its drive to stop).
-    public const float RcsNozzleN = 0.15e6f;
-    public const float MainDriveBell = 3.4f, SmallDriveBell = 1.8f, LiftDriveBell = 1.4f, RetroDriveBell = 1.9f; // m from the skin to a bell's mouth (PieceKinds' drawings)
+    // ---- Flight (step 3, Karl 2026-11-26; brief E, 2026-12-03): a design's thrust is its engines' (DesignEngines: the game's bells, their trains
+    // and the Retro pods) and its RCS quads' (four of the game's RCS Thrusters each: DesignRealParts.Kits.cs), all the game's own parts.
 
     /// <summary>The game's standard gravity (World.Gravity: the Proving Ground, and every map without a planet of its own), m/s2.</summary>
     public const double StandardG = 18;
@@ -53,29 +44,6 @@ public static class DesignStats
         if (w.Length > 0)
             Worlds = w;
     }
-
-    /// <summary>A drive piece's bell (m from the skin to its mouth), thrust at Size 1 (N) and mouth radius (m); null: not a drive. Its exhaust is its place's Y (out of the skin).</summary>
-    public static (float Bell, float Force, float Mouth)? DriveOf(string kind) => kind switch
-    {
-        "Main drive" => (MainDriveBell, MainDriveN, 2.0f),
-        "Lift drive" => (LiftDriveBell, LiftDriveN, 1.5f),
-        "Small drive" => (SmallDriveBell, SmallDriveN, 1.0f),
-        _ => null,
-    };
-
-    /// <summary>An RCS quad's scale (its size, times <see cref="DesignFittings.HeavyRcs"/> for the Heavy RCS); 0: not one. Each of its four nozzles pushes <see cref="RcsNozzleN"/> times its square.</summary>
-    public static float RcsScale(string kind, double size) => kind switch
-    {
-        "RCS quad" => (float)size,
-        "Heavy RCS" => (float)(DesignFittings.HeavyRcs * size),
-        _ => 0,
-    };
-
-    /// <summary>
-    /// An RCS quad's four nozzles as the drawing has them (DesignFittings.Rcs): which of its place's axes each points along (0 +X, 1 -X, 2 +Z, 3 -Z)
-    /// and how far out its mouth is (at scale 1).
-    /// </summary>
-    public static ReadOnlySpan<float> RcsNozzleOut => [0.55f, 0.55f, 0.6f, 0.6f];
 
     // ---- What the view shows ----------------------------------------------------------------------------------------------------
 
@@ -124,9 +92,9 @@ public static class DesignStats
                     f.Gunners += copies;
                 continue;
             }
-            f.PieceKg += DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : DesignRealParts.Of(p.Kind) is { } rp && DesignRealParts.Kg(p) is var rkg and > 0 ? (rkg + (rp.Skin ? DesignRealParts.PadKg(d, p) : 0)) * copies : pieceKg(p); // (a real part's own mass, and a skin one's pad: DesignRealParts) // (an engine is the game's parts: their own masses)
-            if (PieceWeapons.MountOf(p.Kind) is not null)
-                f.Guns += copies;
+            f.PieceKg += DesignReactors.Kg(p) is var xkg and > 0 ? xkg * copies : DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : DesignRealParts.Of(p.Kind) is { } rp && DesignRealParts.Kg(p) is var rkg and > 0 ? (rkg + (rp.Skin ? DesignRealParts.PadKg(d, p) : 0)) * copies : pieceKg(p); // (a real part's own mass, and a skin one's pad: DesignRealParts) // (an engine is the game's parts: their own masses)
+            if (PieceWeapons.IsModuleSocket(p.Kind) && p.Module.Length > 0)
+                f.Guns += copies; // (a socket with its weapon module: an empty mount or socket is no gun)
             if (p.Kind == "Life support unit")
                 f.LifeSupport += copies;
             else if (p.Kind == "Oxygen tanks")
@@ -140,7 +108,8 @@ public static class DesignStats
                 // An engine (DesignEngines): the game's bell, held back as its train's works let it be, pushing out of the skin, square to the ship.
                 thrust = true;
                 f.Drives += copies;
-                var ey = DesignCatalogue.Axes(DesignScene.Where(h, p)).Y;
+                var ax = DesignCatalogue.Axes(DesignScene.Where(h, p));
+                var ey = DesignEngines.IsPod(p.Kind) ? ax.Z : ax.Y; // (a Retro pod's bell faces the piece's Z, the bow's way: it pushes astern)
                 var push = DesignEngines.Thrust(p).Force;
                 for (var c = 0; c < copies; c++)
                 {
@@ -149,32 +118,23 @@ public static class DesignStats
                 }
                 continue;
             }
-            var drive = DriveOf(p.Kind);
-            var rcs = RcsScale(p.Kind, p.Size);
-            if (drive is null && rcs <= 0 && p.Kind != "Retro drive")
+            // An RCS quad (DesignRealParts.Kits.cs): four of the game's jets on its block's sides, square to the ship, along its frame's X and Z.
+            var jet = DesignRealParts.JetForce(p);
+            if (jet <= 0)
                 continue;
             thrust = true;
-            if (rcs > 0) f.Rcs += copies; else f.Drives += copies;
-            // Each copy's place: its own, its mirror across its body's centreline, and the pair's across the ship (each flips x).
-            var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);
+            f.Rcs += copies;
+            var (qx, _, qz) = DesignCatalogue.Axes(DesignScene.Where(h, p));
             for (var c = 0; c < copies; c++)
             {
                 // (copy 0 is the piece; a mirror's twin flips x, and the pair's copies flip each of those again: DesignParts.Pieces.cs sets)
                 var flip = (p.Mirror && (c & 1) == 1) != (c >= (p.Mirror ? 2 : 1));
                 double[] X(double[] v) => flip ? [-v[0], v[1], v[2]] : v;
-                if (drive is { } dv)
-                    Push(d, f, X(w.Y), dv.Force * p.Size * p.Size, false);
-                else if (p.Kind == "Retro drive")
-                    Push(d, f, X(w.Z), RetroDriveN * p.Size * p.Size, false);
-                else
-                {
-                    var n = RcsNozzleN * rcs * rcs;
-                    var (x, z) = (X(w.X), X(w.Z));
-                    Push(d, f, x, n, true);
-                    Push(d, f, [-x[0], -x[1], -x[2]], n, true);
-                    Push(d, f, z, n, true);
-                    Push(d, f, [-z[0], -z[1], -z[2]], n, true);
-                }
+                var (x, z) = (X(qx), X(qz));
+                Push(d, f, x, jet, true);
+                Push(d, f, [-x[0], -x[1], -x[2]], jet, true);
+                Push(d, f, z, jet, true);
+                Push(d, f, [-z[0], -z[1], -z[2]], jet, true);
             }
         }
         if (thrust && f.Seats > 0)
@@ -312,7 +272,7 @@ public static class DesignStats
         l.Add(new("Takeoff", take, $"Lift over weight, on each world: {string.Join(", ", Worlds.Select(w => $"{w.Name} {w.G:0.#} m/s2 {(kg > 1 ? Accel(f.Up, kg) / w.G : 0):0.0}x"))}; "
             + $"the Proving Ground {StandardG:0} m/s2 {(kg > 1 ? Accel(f.Up, kg) / StandardG : 0):0.0}x. Over 1x it can lift off; the host's gravity setting scales them all.", ok ? "ok" : "bad"));
         l.Add(new("Lift", f.Up > 0 ? $"{Force(f.Up)}, {Accel(f.Up, kg):0.0} m/s2" : "none",
-            f.Up > 0 ? $"Everything that pushes up: drives {Force(f.UpDrives)}, RCS {Force(f.Up - f.UpDrives)}. Lift drives on the belly do most of it." : "No drive or RCS nozzle pushes up: add Lift drives on the belly.", f.Up > 0 ? "" : "bad"));
+            f.Up > 0 ? $"Everything that pushes up: drives {Force(f.UpDrives)}, RCS {Force(f.Up - f.UpDrives)}. Engines on the belly do most of it." : "No drive or RCS nozzle pushes up: add Lift drives on the belly.", f.Up > 0 ? "" : "bad"));
         if (f.Ahead > 0 || f.Astern > 0 || f.Drives > 0)
         {
             l.Add(new("Ahead", $"{Force(f.Ahead)}, {Accel(f.Ahead, kg):0.0} m/s2", "Full thrust forward (main and small drives, and the RCS)."));

@@ -434,7 +434,7 @@
     },
     {
       "deck": 0,
-      "x0": -4.5,
+      "x0": -3.5,
       "x1": -1,
       "z0": 15,
       "z1": 27,
@@ -464,11 +464,11 @@
     {
       "deck": 0,
       "x0": 1,
-      "x1": 4.5,
+      "x1": 3.5,
       "z0": 15,
       "z1": 27,
       "kind": "Armoury",
-      "label": "Torpedo room",
+      "label": "Missile room",
       "toHull": false,
       "runOn": false,
       "runAft": false,
@@ -841,7 +841,7 @@
   ],
   "pieces": [
     {
-      "kind": "Main drive",
+      "kind": "Drive Nozzle M",
       "surface": "aft",
       "z": 0,
       "t": 0,
@@ -862,11 +862,15 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Drive Core M",
+        "Fuel Pump M"
+      ],
       "hull": 0,
       "id": 21
     },
     {
-      "kind": "Main drive",
+      "kind": "Drive Nozzle M",
       "surface": "aft",
       "z": 0,
       "t": 0,
@@ -887,11 +891,15 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Drive Core M",
+        "Fuel Pump M"
+      ],
       "hull": 0,
       "id": 22
     },
     {
-      "kind": "Main drive",
+      "kind": "Drive Nozzle M",
       "surface": "aft",
       "z": 0,
       "t": 0,
@@ -912,11 +920,15 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Drive Core M",
+        "Fuel Pump M"
+      ],
       "hull": 0,
       "id": 23
     },
     {
-      "kind": "Small drive",
+      "kind": "Drive Nozzle S",
       "surface": "aft",
       "z": 0,
       "t": 0,
@@ -937,11 +949,14 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Drive Core S"
+      ],
       "hull": 0,
       "id": 24
     },
     {
-      "kind": "Small drive",
+      "kind": "Drive Nozzle S",
       "surface": "aft",
       "z": 0,
       "t": 0,
@@ -962,11 +977,14 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Drive Core S"
+      ],
       "hull": 0,
       "id": 25
     },
     {
-      "kind": "Railgun socket",
+      "kind": "Hardpoint socket M",
       "surface": "skin",
       "z": 22,
       "t": 1,
@@ -986,7 +1004,8 @@
       "depth": 0.2,
       "double": true,
       "feed": 0,
-      "fit": "Railgun",
+      "fit": "",
+      "module": "Module Hardpoint M Cannons",
       "hull": 0,
       "id": 26
     },
@@ -1016,9 +1035,9 @@
       "id": 27
     },
     {
-      "kind": "Gun sponson",
+      "kind": "Missile box socket",
       "surface": "skin",
-      "z": 24,
+      "z": 25.2,
       "t": 0.5177,
       "u": 0,
       "v": 0,
@@ -1036,12 +1055,13 @@
       "depth": 0.2,
       "double": true,
       "feed": 0,
-      "fit": "Torpedo sponson",
+      "fit": "",
+      "module": "Module Missile Box 2x3",
       "hull": 0,
       "id": 28
     },
     {
-      "kind": "PDC socket",
+      "kind": "Module socket S",
       "surface": "skin",
       "z": 11,
       "t": 0.6857,
@@ -1066,7 +1086,7 @@
       "id": 29
     },
     {
-      "kind": "PDC socket",
+      "kind": "Module socket S",
       "surface": "skin",
       "z": 39,
       "t": 0.2586,
@@ -1116,7 +1136,7 @@
       "id": 31
     },
     {
-      "kind": "RCS quad",
+      "kind": "Heavy RCS",
       "surface": "skin",
       "z": 4,
       "t": 0.6128,
@@ -1141,7 +1161,7 @@
       "id": 32
     },
     {
-      "kind": "RCS quad",
+      "kind": "Heavy RCS",
       "surface": "skin",
       "z": 44.5,
       "t": 0.6573,
@@ -1169,7 +1189,7 @@
       "kind": "Landing leg",
       "surface": "skin",
       "z": 18.2,
-      "t": 0.2,
+      "t": 0.25,
       "u": 0,
       "v": 0,
       "side": 1,
@@ -1194,7 +1214,7 @@
       "kind": "Landing leg",
       "surface": "skin",
       "z": 35.4,
-      "t": 0.2,
+      "t": 0.25,
       "u": 0,
       "v": 0,
       "side": 1,
@@ -1216,9 +1236,9 @@
       "id": 35
     },
     {
-      "kind": "Lift drive",
+      "kind": "Drive Nozzle M",
       "surface": "skin",
-      "z": 10,
+      "z": 6.5,
       "t": 0.12,
       "u": 0,
       "v": 0,
@@ -1237,11 +1257,15 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Drive Core M",
+        "Fuel Pump M"
+      ],
       "hull": 0,
       "id": 36
     },
     {
-      "kind": "Lift drive",
+      "kind": "Drive Nozzle M",
       "surface": "skin",
       "z": 38,
       "t": 0.12,
@@ -1262,11 +1286,15 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Drive Core M",
+        "Fuel Pump M"
+      ],
       "hull": 0,
       "id": 37
     },
     {
-      "kind": "Retro drive",
+      "kind": "Retro pod",
       "surface": "skin",
       "z": 10.5,
       "t": 0.3621,
@@ -1287,6 +1315,11 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "train": [
+        "Reaction Chamber XS",
+        "Fuel Injector XS",
+        "Igniter XS"
+      ],
       "hull": 0,
       "id": 38
     },
@@ -1428,7 +1461,7 @@
       "copy": 0,
       "mirror": false,
       "pair": false,
-      "size": 0.9,
+      "size": 1,
       "recess": 0,
       "clad": 0,
       "turn": 0,
@@ -1458,7 +1491,7 @@
       "copy": 0,
       "mirror": false,
       "pair": false,
-      "size": 0.9,
+      "size": 1,
       "recess": 0,
       "clad": 0,
       "turn": 0,
@@ -1568,7 +1601,7 @@
       "id": 48
     },
     {
-      "kind": "Reactor S",
+      "kind": "Ship reactor",
       "surface": "skin",
       "z": 39,
       "t": 1,
@@ -1656,6 +1689,146 @@
       ],
       "hull": 0,
       "id": 51
+    },
+    {
+      "kind": "Retro pod",
+      "surface": "skin",
+      "z": 15.5,
+      "t": 0.3621,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "train": [
+        "Reaction Chamber XS",
+        "Fuel Injector XS",
+        "Igniter XS"
+      ],
+      "hull": 0,
+      "id": 52
+    },
+    {
+      "kind": "Retro pod",
+      "surface": "skin",
+      "z": 27.5,
+      "t": 0.3621,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "train": [
+        "Reaction Chamber XS",
+        "Fuel Injector XS",
+        "Igniter XS"
+      ],
+      "hull": 0,
+      "id": 53
+    },
+    {
+      "kind": "Retro pod",
+      "surface": "skin",
+      "z": 32.5,
+      "t": 0.3621,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "train": [
+        "Reaction Chamber XS",
+        "Fuel Injector XS",
+        "Igniter XS"
+      ],
+      "hull": 0,
+      "id": 54
+    },
+    {
+      "kind": "Heavy RCS",
+      "surface": "skin",
+      "z": 6,
+      "t": 0.3843,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "hull": 0,
+      "id": 55
+    },
+    {
+      "kind": "Heavy RCS",
+      "surface": "skin",
+      "z": 44.5,
+      "t": 0.3793,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "hull": 0,
+      "id": 56
     }
   ],
   "doors": [],

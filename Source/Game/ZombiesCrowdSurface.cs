@@ -29,6 +29,8 @@ public sealed partial class Game
         CrowdGround.Terrain = World.Map.Terrain; // (a terrain map: the surface rises from the ground under it)
         if (IsServer && CrowdOn && Crowd.Ready)
         {
+            if (Crowd.Frame.On)
+                CrowdGround.Terrain = Crowd.Terrain; // (a round world's window: its cells and its ground are in the window's tangent frame, not the map's)
             if (Crowd.Total == 0 || _crowdCount.Length == 0)
                 return false;
             var cell = t.NetCell;
@@ -41,6 +43,8 @@ public sealed partial class Game
         var pic = CrowdSeen; // (a client's picture)
         if (pic.Round < 0 || pic.Total == 0)
             return false;
+        if (pic.Frame.On)
+            CrowdGround.Terrain = pic.Ground?.Ground; // (the window's ground once laid; till then its floor, the window's own plane)
         CrowdGround.Bind(pic.Cols, pic.Rows, pic.Cell, pic.MinX, pic.MinZ, pic.Y, pic.Count);
         return CrowdGround.Bound;
     }

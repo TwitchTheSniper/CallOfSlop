@@ -594,6 +594,7 @@ public sealed partial class Construct
     public int AmbStamp = -1; // (PartAmbience.cs: AmbParts was gathered at this RebuildStamp)
     public int[] AmbParts = []; // the parts with something about them that moves or sounds (a chimney's smoke, a valve's steam, a searchlight, a tannoy)
     public int[] MainsFeed = []; // (interiors phase 11) by part, for mains lamps: the part whose wire switches it (-1: none, lit from the circuit alone); gathered with LampParts
+    public int BlankStamp = -1; public int[] BlankParts = []; // (ConstructRender.DrawBlanks: its parts with a blanking cover, listed at this StructStamp)
     public int LiftStamp = -1, LiftPartCount = -1; // (ConstructLifters.Scan: its lifter parts were looked for at this RebuildStamp and part count)
     public int PadStamp = -1, PadPartCount = -1; // (ConstructLifters.NotePads, server: its Lay-down Pads were looked for at this RebuildStamp and part count)
     public int RadarStamp = -1, RadarPartCount = -1; // (ConstructRadar.Range: its radar parts were looked for at this RebuildStamp and part count)
@@ -2309,6 +2310,8 @@ public sealed partial class Construct
             return AnyTankWorking(); // (a ship design's drives and plants: its tanks are plumbed to them, no pipes to lay: DesignParts.Power.cs)
         if (modular < 0 && Parts[engine].D.Role == PartRole.Thruster && DesignTankWorking())
             return true; // (the game's own engine on a design, an engine piece's bell: the design's tanks are plumbed to it too, DesignParts.Engines.cs)
+        if (modular < 0 && Parts[engine].D.ReactorKind == ReactorPiece.Injector && HasDesign && DesignTankWorking())
+            return true; // (a Ship reactor's injector: the design's tanks are plumbed to it as to its drives, DesignParts.Reactor.cs)
         if (modular < 0 && ConstructRoutes.PipeFeeds(this, engine))
             return true;
         using var scratch = Scratch.Begin();

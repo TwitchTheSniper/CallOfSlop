@@ -368,6 +368,10 @@ them changes nothing on every peer.
   at a time (the server takes a bore whose start is within the drill's reach plus a bore's length of the eye). RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
   R cycles plain, flat floor, held, held and flat. The outline is a ring across the line at each end and four lines along it. Pit plans
   don't stop it.
+- **The road header** (brief K3): a Cutter Drum lays a flat-floored, unheld bore of its head each time it moves a share of its radius
+  (`DigKind.BoreFlat` through `Game.Dig`, `ConstructCutters.Drum.cs`), so a drum swept over a face a row at a time cuts a tunnel of any
+  section its boom reaches; its rate follows the drum's size and the ground's hardness (brief G's table). It never stops for supports: by
+  the roof rule a cut under 6 m of cover falls in. See gathering-and-salvage.md "Road headers" and `--header-check`.
 - **Window verb** `digbore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `digbore drift R LEN [held]`
   (a level tunnel along the facing), host only, through `Game.Dig`.
 - **`--bore-check [--map Tangle] [--at LAT,LON] [--flat NAME]`** (headless, `borecheck.log`): every planetoid's bedrock against its deepest
@@ -553,8 +557,17 @@ corrected with up to three measures. Both are ordinary ops through `Game.Dig`, s
 new is on the wire. Rubble is laid ground, so a bucket or the drill loads it at loose ground's ease. Dirt and sand are thrown out.
 Craters under `minCrater` (1 m) or over 8 m (`Game.RubbleMaxCrater`; the measures would cost a tick too much) leave none, and
 rubble that would bury a player or a body is left out with a `[dig] rubble ... left out` line. Ore in a blast stays in the
-deposit's count: digging the rubble over an ore body gives ore as any dig there does. Sizing a lens costs 0.02-2 ms (a rare
-7 ms on Tangle); a 6 m crater's own dig costs about 10 ms, as before.
+deposit's count: digging the rubble over an ore body gives ore as any dig there does. Sizing a lens costs 0.02-2 ms.
+
+**Within a tick (terrain brief P, 2026-12-03).** On a round world the planet makes its ground in cached tiles (64 m, a few ms
+each to make) the first time anything asks for them, so a blast where nobody stood paid for its tiles in the tick that dug it
+(9.6 ms for a 6 m blast on the Windows PC). Now `CraterDig` asks first (`Planetoid.TilesMadeAround`, the crater's reach and its
+rubble's): if any tile is missing, the crater waits (`CraterWaitTick`, at most 16 waiting, one dug a tick) while a worker makes
+them (`MakeTilesAround`); after `CraterWaitMax` (2 s) it is dug anyway, with a `[dig]` line. And a crater with more columns than
+a band of a big one (`MegaDigColumnsPerTick`, a planetoid's `MegaDigPlanetColumnsPerTick`) goes a band a tick through the big
+craters' queue, whatever made it (a bomb prop's 60 m crater was one op). On the 2-core box a 6 m blast on Tangle is now 2 ms of
+CPU with its rubble, an 8 m one 3-4 ms. `--blast-check` waits for the worker (`FinishWaitingCraters`) and times only the
+digging thread's CPU, less the JIT.
 
 **Drill and blast.** The drill kit's **Blast Charge** (`Constructs/Parts/DrillKit/BlastCharge.json`, `DrillKitParts.Charge`;
 logic kind `blastcharge`, an `explosive` part) fires on a rising wire input: a Switch or any logic on its body, or across bodies.

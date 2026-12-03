@@ -326,6 +326,20 @@ worst (the crowd's flow refresh, as main); with `--mix --fill` (300 individuals 
 inside, 930 stands at the edge, 25 leaps, 113,100 mover steps skipped standing, the tick 11.6 ms mean (main's same run
 without a ditch: 8.3-9.3 ms on this 2-core box).
 
+**Tick budget (terrain brief P, 2026-12-03).** The Windows PC found the earthworks crowd at p95 8.4 ms, worst 9.0, and the
+tick after the ditch at 33 ms. What changed: the fields lay and patch by ground probes, not cells (a cell on dug ground is five:
+`CurvedFlow.DugCellProbes`), and patch a big note a row at a time; a solve does the walk's way at once and the climb's and the
+leap's one a tick after (`Field.Pending`), and a field only patched (its target cell unchanged) is solved again at most every
+`DirtyResolveTicks` (0.5 s); the crowd window patches a note in 8 m strips; a planet's rock gather asks the world's height sum
+once, not once per cube face (it was most of a zombie's ground gather), and shares it with the trunks; dug cells whose faces the
+query box misses are passed whole. The check itself had its allocation marks on while it timed ticks: they cost the movers about
+a third, so its ticks are now timed with them off and the marks taken over a second after. The tick after the ditch is 50-65 ms
+of JIT on its first run (the code that reads dug ground compiled) and about 9 ms of CPU less JIT on the 2-core box. On the 2-core
+box (2026-12-03, `--mix --fill`): plain 5.8 ms mean, p95 7.5; with the ditch 10-11 ms mean, p95 13-15 (before: 15 and 20). A
+move on dug ground still costs about twice one on plain ground (five times the contact shapes). Left over: 450 B a tick from
+the pit blocks' upkeep (`PitBlocks.Upkeep` writing the blobs of a slumping ditch's blocks), and now and then one zombie in the
+ring at the end (a stalker or a dropper; seen before these changes too).
+
 `--check-planetoid FILE --png OUT.png [--zoom LAT,LON,KM]` also writes `OUT-threat.png` (and a threat picture per zoom)
 for a map with wilds: grey quiet ground (blue grey water), yellow to red the count round a person standing there.
 

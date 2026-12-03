@@ -154,7 +154,7 @@ public sealed class ShipWorksParts : IPartGenerator
         var open = bore + 0.01; // (the drawn race's inner edge, a centimetre clear of the bore)
         // The look (Neon's styling, Sean 2026-11-30): a dark stepped flange on the deck, a warm brass race recessed between dark lips, a
         // tread-plate turning deck with an index bar (its leaf: it turns with the head, ConstructRender's turntable leaf), round bolt bosses
-        // round the flange, modelled yellow and black bumper blocks on the fixed rim, and a motor junction box with an amber slew pip.
+        // round the flange, the socket kit's thin hazard line and ticks on the fixed rim, and a motor junction box with an amber slew pip.
         // Each band's bore is 3 mm wider than the one under it, so the inner walls of bands that overlap in height never share a plane.
         double In(double rr, double k) => Math.Round((open + 0.003 * k) / rr, 4);
         Up(p, 0, 0, r, 0.003, 0.08, SocketLook.Flange, SocketLook.FlangeFinish, inner: In(r, 0), segments: 24); // (the flange on the deck: the socket kit's metal)
@@ -168,50 +168,51 @@ public sealed class ShipWorksParts : IPartGenerator
         WeaponLook.Add(p, P(-0.02, h - 0.01, -r * 0.84), P(0.02, h + 0.012, -r * 0.805), LeafSteel, "steel", side: "leaf");
         WeaponLook.Add(p, P(r * 0.805, h - 0.01, -0.03), P(r * 0.835, h + 0.016, 0.03), LeafSteel, "steel", side: "leaf");
         WeaponLook.Add(p, P(-r * 0.835, h - 0.01, -0.03), P(-r * 0.805, h + 0.016, 0.03), LeafSteel, "steel", side: "leaf");
-        // (bumper blocks round the fixed rim, outside the lips: four, six or eight, striped up their height)
-        var blocks = 4 + 2 * s;
-        var bw = Math.Max(0.06, r * 0.1);
-        var angles = new List<double>();
-        for (var k = 0; k < blocks; k++)
-        {
-            var a = (k + 0.25) * 2 * Math.PI / blocks;
-            angles.Add(a);
-            var (x, z) = (r * 0.955 * Math.Cos(a), r * 0.955 * Math.Sin(a));
-            var half = Math.Min(bw / 2, r * 0.03);
-            WeaponLook.HazardStripes(p, P(x - half, 0.077, z - half), P(x + half, 0.077 + 0.054, z + half), 1, 0.018);
-        }
-        // (the size pips on the flange from the keyed side (-x -z), one per size class, stepping back towards -x: the socket kit's, brief S1)
+        // (the socket kit's thin hazard line round the flange's outer edge, and three index ticks across it at -z (ahead), +x and -x; the
+        // junction box stands at +z, the fourth way: brief F's look check, 2026-12-03, in place of the striped bumper blocks)
         var flange = new SocketLook.Face((u, v, hh) => P(u, 0.08 + hh, v), "+y");
+        var lineR = Math.Round(r - SocketLook.Line * 0.5 - 0.003, 4);
+        SocketLook.LineRing(p, flange, 0, 0, lineR, 24);
+        var angles = new List<double>();
+        foreach (var a in new[] { -Math.PI / 2, 0, Math.PI })
+        {
+            angles.Add(a);
+            SocketLook.Tick(p, flange, lineR * Math.Cos(a), lineR * Math.Sin(a), Math.Cos(a), Math.Sin(a), 0, 2 * r);
+        }
+        SocketLook.Blank(p, flange, 0, 0, -0.003, 0.012, "top", r: open + 0.01); // (the blanking cover across the bore of an empty ring, 3 mm under the flange's top, its edge 1 cm in under the flange: brief S2)
+        var bw = SocketLook.TickSize(2 * r).W;
+        // (the pips and bolts on a circle between the race's lip and the line)
+        var bc = Math.Round((r * 0.92 + lineR - SocketLook.Line * 0.5) * 0.5, 4);
+        // (the size pips on the flange from the keyed side (-x -z), one per size class, stepping back towards -x: the socket kit's, brief S1)
         var pipAngles = new List<double>();
         for (var k = 0; k <= s; k++)
         {
-            var a = Math.PI * 1.25 - (k + 0.6) * SocketLook.PipPitch / (r * 0.96);
+            var a = Math.PI * 1.25 - (k + 0.6) * SocketLook.PipPitch / bc;
             pipAngles.Add(a);
-            SocketLook.Pips(p, flange, r * 0.96 * Math.Cos(a) - SocketLook.PipW * 0.5, r * 0.96 * Math.Sin(a), 1, 0, 0, 1);
+            SocketLook.Pips(p, flange, bc * Math.Cos(a) - SocketLook.PipW * 0.5, bc * Math.Sin(a), 1, 0, 0, 1);
         }
-        // (round bolts round the flange, one about every 35 cm, none where a bumper block, a pip or the junction box stands)
+        // (round bolts round the flange, one about every 35 cm, none where a tick, a pip or the junction box stands)
         var bolts = Math.Clamp((int)Math.Round(2 * Math.PI * r / 0.35), 8, 24);
         var boltR = Math.Min(SocketLook.BoltR(r * 2), r * 0.03);
         for (var k = 0; k < bolts; k++)
         {
             var a = k * 2 * Math.PI / bolts;
-            var near = angles.Any(b => Math.Abs(Math.IEEERemainder(a - b, 2 * Math.PI)) * r < bw * 0.75) || Math.Abs(Math.IEEERemainder(a - Math.PI / 2, 2 * Math.PI)) * r < 0.12
-                || pipAngles.Any(b => Math.Abs(Math.IEEERemainder(a - b, 2 * Math.PI)) * r < 0.05);
+            var near = angles.Any(b => Math.Abs(Math.IEEERemainder(a - b, 2 * Math.PI)) * bc < bw * 0.5 + boltR + 0.01) || Math.Abs(Math.IEEERemainder(a - Math.PI / 2, 2 * Math.PI)) * r < 0.12
+                || pipAngles.Any(b => Math.Abs(Math.IEEERemainder(a - b, 2 * Math.PI)) * bc < 0.05);
             if (near)
                 continue;
-            SocketLook.BoltAt(p, flange, r * 0.96 * Math.Cos(a), r * 0.96 * Math.Sin(a), boltR, 0.018);
+            SocketLook.BoltAt(p, flange, bc * Math.Cos(a), bc * Math.Sin(a), boltR, 0.018);
         }
         // (the training motor's junction box on the fixed rim at +z (behind the guns), the socket kit's lamp on its outer face)
         var jb = Math.Max(0.07, r * 0.09);
         WeaponLook.Add(p, P(-jb, 0.077, r * 0.93), P(jb, 0.077 + jb * 1.1, r * 0.995), WeaponLook.Frame, "dirty steel");
         SocketLook.Lamp(p, new SocketLook.Face((u, v, hh) => P(u, v, r * 0.995 - 0.004 + hh), "+z"), 0, 0.077 + jb * 0.55, glow: true);
-        // (the Ammo in's feed pipe: from the coupling out past the trunk's swept well and up to the deck under the ring, so the pad
-        // doesn't hang in the air: drawn only, a dark pipe with feed collars at its ends)
-        var pr = TrunkR[s] + 0.06;
-        WeaponLook.Add(p, P(-0.015, -td + 0.015, 0.115), P(0.015, -td + 0.045, pr + 0.015), WeaponLook.Frame, "dirty steel");
-        WeaponLook.Add(p, P(-0.015, -td + 0.045, pr - 0.015), P(0.015, -0.02, pr + 0.015), WeaponLook.Frame, "dirty steel");
-        WeaponLook.Add(p, P(-0.025, -0.03, pr - 0.025), P(0.025, -0.004, pr + 0.025), WeaponLook.Ordnance, "worn paint");
-        WeaponLook.Add(p, P(-0.025, -td + 0.01, 0.1), P(0.025, -td + 0.05, 0.13), WeaponLook.Ordnance, "worn paint");
+        // (the Ammo in's feed pipe: a short stub straight down from the coupling on the turret's axis, where the ship's feed comes up to it,
+        // with a collar at its end: drawn only. On the axis, under the trunk's foot, it is clear of everything that turns with the trunk;
+        // a riser to the deck beside the trunk crossed the swept circle of an Autoloader bolted to it: brief F's look check, 2026-12-03)
+        var stub = Math.Round(Math.Min(0.25, td * 0.4), 3);
+        WeaponLook.Add(p, P(-0.03, -td - stub, -0.03), P(0.03, -td - 0.004, 0.03), WeaponLook.Frame, "dirty steel");
+        WeaponLook.Add(p, P(-0.05, -td - stub - 0.004, -0.05), P(0.05, -td - stub + 0.03, 0.05), WeaponLook.Ordnance, "worn paint");
         Solid(p, -0.12, -td, -0.12, 0.12, -td + Coupling, 0.12, WeaponLook.Frame, "dirty steel"); // (the Ammo in's rotary coupling on the axis, under the trunk's foot: the still side, solid so the port leaves its face)
         foreach (var b in p.Boxes)
             if (!b.Has("side"))
@@ -985,13 +986,14 @@ public sealed class ShipWorksParts : IPartGenerator
         // class) from the -x -y corner along x, and the lamp (a plain glow: a mount has no fitted state) at the +x -y corner.
         var li = hw - 0.03; // (over the bevel: clear of the S's ring, whose edge is 6 cm in from the plate's)
         SocketLook.LineRect(p, fc, -li, li, -li, li);
-        SocketLook.Tick(p, fc, 0, -li, 0, -1);
-        SocketLook.Tick(p, fc, 0, li, 0, 1);
-        SocketLook.Tick(p, fc, -li, 0, -1, 0);
-        SocketLook.Tick(p, fc, li, 0, 1, 0);
+        SocketLook.Tick(p, fc, 0, -li, 0, -1, span: 2 * hw);
+        SocketLook.Tick(p, fc, 0, li, 0, 1, span: 2 * hw);
+        SocketLook.Tick(p, fc, -li, 0, -1, 0, span: 2 * hw);
+        SocketLook.Tick(p, fc, li, 0, 1, 0, span: 2 * hw);
         var pin = li - 0.06;
         SocketLook.Pips(p, fc, -pin, -pin, 1, 0, 0, s + 1);
         SocketLook.Lamp(p, fc, pin - 0.01, -pin + 0.01, glow: true);
+        SocketLook.Blank(p, fc, 0, 0, 0.003, 0.008, "out", r: ring + 0.01); // (the blanking cover inside the ring of a mount with nothing through it, 3 mm proud of the face, its edge 1 cm in under the ring: brief S2)
         p.Sock("out", P(0, 0, 0), "+z");
         // The inner face's grid (half a metre apart) for works side by side; the ribs stand clear of it.
         var n = (int)Math.Floor((hw - 0.25) / 0.5 + 1e-6);
@@ -1197,8 +1199,12 @@ public sealed class ShipWorksParts : IPartGenerator
         var cx = -Math.Sqrt(r * r - cy * cy) - 0.02;
         Look(p, cx - 0.035, cy - 0.035, -d + 0.16, cx + 0.035, cy + 0.035, -0.44, Cable, "rubber");
         SectionHull(p, r, d);
+        // The steam inlet (brief D's layout F): a solid boss on top between the feed pipes, its Steam in for a reactor's Hot Tap.
+        var (bw, top) = (Math.Round(Math.Min(0.08, r * 0.3 - pr - 0.02), 3), Math.Round(r + 0.12, 3));
+        p.Add(Box([-bw, Math.Floor(r * Inside * 100) / 100, Math.Round(-d * 0.4 - 0.06, 3)], [bw, top, Math.Round(-d * 0.4 + 0.06, 3)], Dark, shape: Kw(("finish", "dirty steel"))));
         PieceSockets(p, r, d);
-        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "core"), ("serves", CoreServes[s]))));
+        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "core"), ("serves", CoreServes[s]))),
+            ("ports", Py.L(BigDriveParts.PipePort("Steam in", "in", [0, top, Math.Round(-d * 0.4, 3)], "+y", "steam"))));
         return p.Stats(CoreMass[s], CoreHealth[s], 30);
     }
 

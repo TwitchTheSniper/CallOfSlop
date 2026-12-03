@@ -17,7 +17,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// <item>Coolant Pump (a layout add-on, its rows after the Scram Valve's and Control Collar's): radiators past 20 m from every exchanger shed only with one aboard.</item>
 /// </list>
 /// A core's Steam out (on its top) piped to a turner's Steam in in another stack joins the two into one plant; an End Dome's "foot"
-/// stands a stack upright.
+/// stands a stack upright. A Hot Tap (layout F) pipes core heat to a drive's chamber.
 /// Frame (as an engine train's): a piece's origin is the middle of its front face (+z), its body along -z, sockets "front" (+z, at 0)
 /// and "back" (-z, at its length), and "bottom" (-y) on its cradle's foot so a stack stands on a deck. A piece's front flange is 3 mm in
 /// from its face and a little wider than its back flange, so two welded pieces' flanges never share a face. Writes Constructs/Parts/ReactorKit.
@@ -73,6 +73,13 @@ public sealed class ReactorKitParts : IPartGenerator
     [
         ("Coolant Pump", "Pump", 0.6, 0, 800, 50, 20, 25,
             "Drives a ship's heat loop past its exchangers' reach: with a working one in any stack aboard, Hull Radiators further than 20 m from every Reactor Exchanger shed too (an outboard pod, wings on a far pylon)."),
+    ];
+
+    /// <summary>The drive-coupled add-on (brief D, 2026-12-03: the page's layout F). Written after <see cref="LayoutAddOns"/> in every size, its rows after all of those.</summary>
+    public static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] DriveAddOns =
+    [
+        ("Hot Tap", "Tap", 0.6, CoreMw * 0.5, 900, 60, 10, 25,
+            "Pipes {0} MW of a reactor stack's core heat to a torch drive: run a pipe from its Steam out to the Steam in of a Drive Core or Reaction Chamber. While the reactor runs, that drive burns 30% less fuel above half throttle. The heat it takes makes no power."),
     ];
 
     private static double[] P(double x, double y, double z) => [x, y, z];
@@ -213,6 +220,12 @@ public sealed class ReactorKitParts : IPartGenerator
                 }
                 p.Add(Box(P(R(0.13 * d), R(0.25 * d), R(SteamZ(k.Kind, len) - 0.04 * d)), P(R(0.27 * d), R(body + 0.08 * d), R(SteamZ(k.Kind, len) + 0.04 * d)), Pipe, shape: Kw(("finish", "painted steel")))); // (the steam inlet, beside the top fin)
                 break;
+            case "Tap":
+                Cyl(p, R(body), R(z0), R(z1), Clad, "painted steel");
+                Cyl(p, R(body + 0.02 * d), R(-len * 0.2), R(-len * 0.32), Hazard, "hazard paint", inner: 0.95);
+                Cyl(p, R(body + 0.02 * d), R(-len * 0.68), R(-len * 0.8), Hazard, "hazard paint", inner: 0.95);
+                p.Add(Box(P(R(-0.09 * d), R(0.3 * d), R(-len * 0.5 - 0.09 * d)), P(R(0.09 * d), R(body + 0.1 * d), R(-len * 0.5 + 0.09 * d)), Pipe, shape: Kw(("finish", "painted steel")))); // (the tap's valve: solid, its Steam out on top)
+                break;
             case "Pump":
                 Cyl(p, R(body), R(z0), R(z1), Steel, "dirty steel");
                 Cyl(p, R(body + 0.015 * d), R(-len * 0.3), R(-len * 0.7), Pipe, "painted steel", inner: 0.93); // (the impeller casing)
@@ -255,6 +268,8 @@ public sealed class ReactorKitParts : IPartGenerator
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Fuel in", "in", [0, R(body + 0.08 * d), R(-len / 2)], "+y", "fuel"))));
         else if (k.Kind == "Core") // (steam pipes join stacks into one plant: a core's spare heat to another stack's turners)
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam out", "out", [0, R(body + 0.08 * d), R(-len / 2)], "+y", "steam"))));
+        else if (k.Kind == "Tap") // (to a drive's chamber: ConstructReactor.TapBurn)
+            p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam out", "out", [0, R(body + 0.1 * d), R(-len / 2)], "+y", "steam"))));
         else if (k.Kind is "Turbine" or "Converter")
             p.Set(("ports", Py.L(BigDriveParts.PipePort("Steam in", "in", [k.Kind == "Converter" ? R(0.2 * d) : 0, R(body + 0.08 * d), R(SteamZ(k.Kind, len))], "+y", "steam"))));
         var rx = Kw(("kind", k.Kind), ("bore", d));
@@ -264,10 +279,14 @@ public sealed class ReactorKitParts : IPartGenerator
         return p.Stats(Math.Round(k.Mass * d3 * k.Len), Math.Round(1500 * d * d), 30, k.Seconds);
     }
 
-    /// <summary>The kit's Assembling rows, S then M then L, piece by piece (amounts by D cubed, capped at the table's limit).</summary>
-    public static IEnumerable<(string Name, int Seconds, int Tier, (string, int)[] M)> Recipes()
+    /// <summary>
+    /// The kit's Assembling rows, S then M then L, piece by piece (amounts by D cubed, capped at the table's limit). <paramref name="late"/>:
+    /// only the rows added after the Reactor Designer Console's (the Hot Tap on), which go after that row; otherwise only those before it.
+    /// </summary>
+    public static IEnumerable<(string Name, int Seconds, int Tier, (string, int)[] M)> Recipes(bool late = false)
     {
         foreach (var (s, k) in All())
+            if (DriveAddOns.Any(a => a.Name == k.Name) == late)
             {
                 var d3 = s.D * s.D * s.D;
                 var m = new List<(string, int)> { ("steel", Math.Min(2000, (int)Math.Round(k.Steel * d3))) };
@@ -289,10 +308,15 @@ public sealed class ReactorKitParts : IPartGenerator
         foreach (var s in Sizes)
             foreach (var k in LayoutAddOns)
                 yield return (s, k);
+        foreach (var s in Sizes)
+            foreach (var k in DriveAddOns)
+                yield return (s, k);
     }
 
-    /// <summary>The kit's part names in its recipes' order (Assembling's AfterCloche: its rows go at the table's end).</summary>
+    /// <summary>The kit's part names in its recipes' order (Assembling's AfterCloche: its rows go at the table's end), before or after the console's.</summary>
     public static string[] Names => Recipes().Select(r => r.Name).ToArray();
+
+    public static string[] LateNames => Recipes(late: true).Select(r => r.Name).ToArray();
 
     public void Make(PartOutput o)
     {

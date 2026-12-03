@@ -21,7 +21,7 @@ public static class ReactorCheck
     private enum Rads { Near, None, Wings, Far }
 
     /// <summary>A case: its stacks, its steam pipes (stack, piece) to (stack, piece), its radiators and what the rule says.</summary>
-    private sealed record Case(string Name, Stack[] Stacks, Rads Radiators, Func<CStack, Construct, float[], string?> Expect, (int S, int P, int T, int Q)[]? Steam = null);
+    private sealed record Case(string Name, Stack[] Stacks, Rads Radiators, Func<CStack, Construct, float[], string?> Expect, (int S, int P, int T, int Q)[]? Steam = null, bool Drive = false);
 
     private static readonly string[] Plain = ["End Dome", "Core Segment", "Reactor Injector", "Turbine Section", "Alternator Section", "Reactor Exchanger"];
     public static int Cli(string[] args)
@@ -73,6 +73,9 @@ public static class ReactorCheck
                 (st, c, outs) => c.RadiatorArea > 0 ? $"{c.RadiatorArea:0} m2 sheds though over {ConstructShipHeat.PumpReach:0} m off" : c.HeatShare > 0.5f ? $"its heat never cut it (share {c.HeatShare:0.##})" : null),
             new("far radiators, pump", [new(["End Dome", "Core Segment", "Reactor Injector", "Turbine Section", "Alternator Section", "Coolant Pump", "Reactor Exchanger"])], Rads.Far,
                 (st, c, outs) => c.RadiatorArea <= 0 ? "its radiators shed nothing with a pump" : Full(st, core, outs)),
+            // F, hot tap: half the core's heat piped to a drive's chamber (an XS train stood on the slab), the rest turned.
+            new("hot tap", [new(["End Dome", "Core Segment", "Reactor Injector", "Hot Tap", "Turbine Section", "Alternator Section", "Reactor Exchanger"])], Rads.Near,
+                (st, c, outs) => HotTap(st, c, outs, core), Drive: true),
         ];
         foreach (var k in cases)
         {
@@ -361,6 +364,31 @@ public static class ReactorCheck
         }
     }
 
+    /// <summary>The hot tap case: the stack gives what the tap leaves, the drive knows its tap, and burns less only above half load.</summary>
+    private static string? HotTap(CStack st, Construct c, float[] outs, float core)
+    {
+        var rating = 0f;
+        for (var i = 0; i < c.PartCount; i++)
+            rating += c.Parts[i].D.ReactorKind == ReactorPiece.Tap ? c.Parts[i].D.ReactorRating : 0;
+        var left = core - MathF.Min(rating, core);
+        if (MathF.Abs(st.Tapped - (core - left)) > 0.02f * core || MathF.Abs(st.Rated - left) > 0.02f * core)
+            return $"taps {st.Tapped:0.##} and rated {st.Rated:0.##} MW, not {core - left:0.##} and {left:0.##}";
+        if (outs[^1] < 0.95f * left * 1000)
+            return $"gives {outs[^1] / 1000:0.##} MW at the end";
+        if (c.ThrusterCount != 1 || c.Thrusters[0].Tap < 0)
+        {
+            var tap = -1;
+            for (var i = 0; i < c.PartCount; i++)
+                tap = c.Parts[i].D.ReactorKind == ReactorPiece.Tap ? i : tap;
+            return $"{c.ThrusterCount} drive(s), the first's tap {(c.ThrusterCount > 0 ? c.Thrusters[0].Tap : -1)} (works heads {c.WorksHeadCount}, assembly {(c.WorksHeadCount > 0 ? c.WorksHeads[0].Asm : -1)}, pieces {c.WorksPieceCount}; the tap pipes to part {ConstructReactor.TapsDrive(c, tap)})";
+        }
+        var hi = ConstructReactor.TapBurn(c, c.Thrusters[0].Tap, 0.8f);
+        if (!c.Stacks[st.Head].TapDrawn)
+            return "a drive drawing on the tap isn't burnt for";
+        var lo = ConstructReactor.TapBurn(c, c.Thrusters[0].Tap, 0.4f);
+        return MathF.Abs(hi - (1 - ConstructReactor.TapSaving)) > 0.001f || lo != 1 ? $"burn share {hi:0.##} at 80%, {lo:0.##} at 40%" : null;
+    }
+
     /// <summary>MW a Hull Radiator sheds on the check's ground, in full air (twice its 7.75 in space).</summary>
     private const float RadiatorMw = 15.5f;
 
@@ -397,6 +425,23 @@ public static class ReactorCheck
                     exchanger = at[s][i];
             }
         }
+        int chamber = -1, tap = -1;
+        if (k.Drive)
+        {
+            // An XS drive on a Hull Mount S stood on its edge beside the stack, nozzle out +z, its chamber and injector behind it: the
+            // injector fed from the tank, the chamber from the tap.
+            steps.Add("{\"part\": \"Hull Mount S\", \"on\": 0, \"socket\": \"t62\", \"by\": \"edge-y\"}");
+            var mount = steps.Count - 1;
+            steps.Add($"{{\"part\": \"Drive Nozzle XS\", \"on\": {mount}, \"socket\": \"out\", \"by\": \"mount\"}}");
+            steps.Add($"{{\"part\": \"Reaction Chamber XS\", \"on\": {mount}, \"socket\": \"in\", \"by\": \"front\"}}");
+            chamber = steps.Count - 1;
+            steps.Add($"{{\"part\": \"Fuel Injector XS\", \"on\": {chamber}, \"socket\": \"back\", \"by\": \"front\"}}");
+            injectors.Add(steps.Count - 1);
+            for (var s = 0; s < k.Stacks.Length; s++)
+                for (var i = 0; i < k.Stacks[s].Pieces.Length; i++)
+                    if (k.Stacks[s].Pieces[i] == "Hot Tap")
+                        tap = at[s][i];
+        }
         steps.Add("{\"part\": \"Fuel Tank\", \"on\": 1, \"socket\": \"t35\", \"by\": \"-y\"}");
         var tank = steps.Count - 1;
         steps.Add("{\"part\": \"Ship Battery S\", \"on\": 1, \"socket\": \"t61\", \"by\": \"bottom\"}"); // (a circuit: a body with no battery is never on)
@@ -409,6 +454,8 @@ public static class ReactorCheck
         var links = injectors.Select(j => $"{{\"type\": \"pipe\", \"from\": {tank}, \"to\": {j}, \"toPort\": \"Fuel in\", \"laid\": true}}").ToList();
         foreach (var (s, p, t, q) in k.Steam ?? [])
             links.Add($"{{\"type\": \"pipe\", \"from\": {at[s][p]}, \"fromPort\": \"Steam out\", \"to\": {at[t][q]}, \"toPort\": \"Steam in\", \"laid\": true}}");
+        if (chamber >= 0 && tap >= 0)
+            links.Add($"{{\"type\": \"pipe\", \"from\": {tap}, \"fromPort\": \"Steam out\", \"to\": {chamber}, \"toPort\": \"Steam in\", \"laid\": true}}");
         var sb = new StringBuilder("{\"format\": \"call-of-slop-construct-blueprint/1\", \"name\": \"Reactor check\", \"steps\": [\n  ");
         sb.AppendJoin(",\n  ", steps).Append("\n]");
         if (links.Count > 0)

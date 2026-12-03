@@ -21,6 +21,7 @@ public sealed partial class PressParts
         ("auger", "Auger Head", "auger head", "round 25x25x60 steel"),
         ("core", "Core Crown", "core crown", "round 25x25x30 steel"),
         ("pick", "Cutter Pick", "cutter pick", "round 10x10x15 steel"),
+        ("drum", RoadHeaderParts.DrumName, "cutter drum", "round 100x100x120 steel"), // (the road header's head, terrain brief K3: appended)
     ];
 
     /// <summary>The die (after every older one).</summary>
@@ -28,7 +29,7 @@ public sealed partial class PressParts
         SizedDie("Bit", ["round", "pipe"], ["steel", "metal"], [10, 600], [10, 1200], [0.5, 4], 3, 0.01, Py.L(),
             BitPatterns.Select(b =>
             {
-                var p = Pattern(b.Id, b.Like, b.Label, b.Blank, bay2: b.Id == "pick" ? null : Kit("bronze", false, 1, 0.02, "mass", 99), along: "y"); // (bronze for the carbide and the cones' bearings)
+                var p = Pattern(b.Id, b.Like, b.Label, b.Blank, bay2: b.Id is "pick" or "drum" ? null : Kit("bronze", false, 1, 0.02, "mass", 99), along: "y", auto: b.Id != "drum"); // (the drum is never Auto's: appended after the die shipped) // (bronze for the carbide and the cones' bearings)
                 p["dieFeatures"] = false;
                 return (object?)p;
             }).ToList());
@@ -64,7 +65,8 @@ public sealed partial class PressParts
     private static IEnumerable<(string Part, string Die, string Pattern, string Blank)> DrillPresets()
     {
         foreach (var b in BitPatterns)
-            yield return (b.Like, BitDieId, b.Id, b.Blank);
+            if (b.Id != "drum") // (the road header's drum is a preset of its own, after every other: RoadHeaderPresets)
+                yield return (b.Like, BitDieId, b.Id, b.Blank);
         yield return (DrillKitParts.RodName, "shaft", "drillrod", "round 10x10x300 steel");
         yield return (DrillKitParts.HeadName, "drive", "rotaryhead", "solid 50x50x70 steel");
         yield return (DrillKitParts.MastName, "beam", "drillmast", "hollow 40x40x400 steel");

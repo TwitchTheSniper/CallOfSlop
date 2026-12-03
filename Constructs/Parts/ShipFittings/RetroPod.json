@@ -6,6 +6,10 @@
   "section": "Ship fittings",
   "role": "frame",
   "tool": "welder",
+  "worksPiece": {
+    "kind": "mount",
+    "service": "outside"
+  },
   "mass": 260.0,
   "health": 900,
   "armour": 30,

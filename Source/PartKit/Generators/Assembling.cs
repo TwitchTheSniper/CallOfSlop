@@ -793,6 +793,8 @@ public sealed class Assembling : IPartGenerator
         .. ReactorKitParts.Recipes().Select(r => ((string?)null, (string?)null, Rec(r.Name, r.Seconds, r.Tier, m: r.M))),
         // (the Reactor Designer Console, the Weapon Designer Console's desk with the Reactor Designer, Sean 2026-12-02: ShipDockParts; after everything: AfterCloche)
         (null, null, Rec("Reactor Designer Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
+        // (the reactor kit's later rows, the Hot Tap on (brief D layout F, 2026-12-03): after the console's, so its index stays)
+        .. ReactorKitParts.Recipes(late: true).Select(r => ((string?)null, (string?)null, Rec(r.Name, r.Seconds, r.Tier, m: r.M))),
     ];
 
     /// <summary>
@@ -978,7 +980,7 @@ public sealed class Assembling : IPartGenerator
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
         "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console",
         "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod", .. CabinetParts.Names,
-        "Weapon Designer Console", "Works Generator", .. ScoopParts.RigNames, .. RigParts.Names, "Small Ballast Slab", DrillKitParts.ChargeName, .. ReactorKitParts.Names, "Reactor Designer Console"];
+        "Weapon Designer Console", "Works Generator", .. ScoopParts.RigNames, .. RigParts.Names, "Small Ballast Slab", DrillKitParts.ChargeName, .. ReactorKitParts.Names, "Reactor Designer Console", .. ReactorKitParts.LateNames];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i
@@ -1011,7 +1013,7 @@ public sealed class Assembling : IPartGenerator
 
     /// <summary>A recipe that leaves the plain Assembler for a press: one of <see cref="Moved"/>; a Barrel or Engine die preset with at most one kind of part input (sized parts phase 6: every barrel, the plain three and the builder ones, and every engine piece but the Capital Smokestack, past the dies; receivers are assemblies by the sort and keep theirs beside their presets); or a Housing (the Housing die presses all 21). A tool row goes too where its part is a ToPress one (the Decoupler, retiring the Assembler phase 4).</summary>
     private static bool PressedNow(string output, PyDict r, HashSet<string> sized) =>
-        (r.Get("machine") == null || ToPress.Contains(output)) && (ArmKitParts.PressedPieces.Contains(output) || DrillKitParts.Pieces.Contains(output) || TrencherParts.Pieces.Contains(output) || BucketWheelParts.Pieces.Contains(output) || StockpileParts.Pieces.Contains(output) || BoringMachineParts.Pieces.Contains(output) || MineParts.Pieces.Contains(output) || Moved.Contains(output) || ToPress.Contains(output) || sized.Contains(output) && ((r.Get("parts") as PyDict)?.Count ?? 0) <= 1 ||output.EndsWith(" m", StringComparison.Ordinal) && output.Contains("Housing ", StringComparison.Ordinal));
+        (r.Get("machine") == null || ToPress.Contains(output)) && (ArmKitParts.PressedPieces.Contains(output) || DrillKitParts.Pieces.Contains(output) || TrencherParts.Pieces.Contains(output) || BucketWheelParts.Pieces.Contains(output) || RoadHeaderParts.Pieces.Contains(output) || StockpileParts.Pieces.Contains(output) || BoringMachineParts.Pieces.Contains(output) || MineParts.Pieces.Contains(output) || Moved.Contains(output) || ToPress.Contains(output) || sized.Contains(output) && ((r.Get("parts") as PyDict)?.Count ?? 0) <= 1 ||output.EndsWith(" m", StringComparison.Ordinal) && output.Contains("Housing ", StringComparison.Ordinal));
 
     /// <summary>The weapon builder's parts (Parts/*/*.json outside _*, Builds and Tables): made into Sandbox items at load, so a hand
     /// recipe may name one with no file in Constructs/Parts.</summary>

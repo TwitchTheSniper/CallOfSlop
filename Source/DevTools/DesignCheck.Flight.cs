@@ -530,7 +530,7 @@ public static partial class DesignCheck
         var hover = Leg("hover", 0, 3);
         var ahead = Leg("ahead", Buttons.Forward, 4); // (4 s, not 5: a ship now stops on its retros, 60 m from 37 m/s, and 5 s ahead left it landing on the ground's edge)
         Leg("stop", 0, 4);
-        var coast = c.Vel.Length(); // (a design brakes on its Retro drive pieces since 2026-11-29; with none it drifts on, off the proving ground)
+        var coast = c.Vel.Length(); // (a design brakes on its Retro pods (Retro drive pieces from 2026-11-29); with none it drifts on, off the proving ground)
         var turn = Leg("turn", Buttons.Right, 5);
         Leg("hold", 0, 3);
         Leg("land", Buttons.Crouch, 12);
@@ -542,8 +542,8 @@ public static partial class DesignCheck
         c.Parts[seat].SitterPlus1 = 0;
         c.Driver = 255;
         c.DriverSeat = -1;
-        return up < 10 ? $"Shift for 6 s lifted it {up:0.0} m (at least 10){(up < 1 ? ": it hovers on Lift drive pieces on its belly" : "")}" : hover < 0.5f * up ? $"let go, it sank to {hover:0.0} m" : ahead < 30 ? $"W for 4 s took it {ahead:0.0} m (at least 30)" : sank > 0.5f ? $"W for 4 s let it sink {sank:0.00} m (at most 0.5)"
-            : coast > 10 ? $"let go after W, it still made {coast:0.0} m/s 4 s on (at most 10): it brakes on Retro drive pieces, facing ahead"
+        return up < 10 ? $"Shift for 6 s lifted it {up:0.0} m (at least 10){(up < 1 ? ": it hovers on engines on its belly, facing down" : "")}" : hover < 0.5f * up ? $"let go, it sank to {hover:0.0} m" : ahead < 30 ? $"W for 4 s took it {ahead:0.0} m (at least 30)" : sank > 0.5f ? $"W for 4 s let it sink {sank:0.00} m (at most 0.5)"
+            : coast > 10 ? $"let go after W, it still made {coast:0.0} m/s 4 s on (at most 10): it brakes on Retro pods, facing ahead"
             : turn < 30 ? $"D for 5 s turned it {turn:0} degrees (at least 30)" : rest > 1 ? $"Ctrl for 12 s left it {rest:0.0} m up" : rest < -1 ? $"it came down {-rest:0.0} m under where it rose from (off the proving ground's edge, or through it)" : worst > 8 ? $"a step took {worst:0.0} ms (at most 8)" : null;
     }
 }

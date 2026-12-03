@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace CallOfSlop;
 
@@ -977,14 +978,15 @@ public sealed class PhysicsWorld : IWorldQuery
         }
         if ((layers & QueryLayers.Trunks) != 0)
             Forest?.GatherTrunks(min, max, into);
+        var rough = float.NaN; // (the box's middle over the planet's ground: asked once for the trunks and the rocks, it runs the world's height sum)
         if ((layers & QueryLayers.Trunks) != 0 && Planet?.Flora is { } trees)
-            trees.GatherTrunks(min, max, into); // (a planet's tree trunks: solid to people and zombies, Karl 2026-11-30; the construct contacts ask them themselves)
+            trees.GatherTrunks(min, max, into, rough: rough = Planet.RoughAltitude((min + max) * 0.5f)); // (a planet's tree trunks: solid to people and zombies, Karl 2026-11-30; the construct contacts ask them themselves)
         if ((layers & QueryLayers.Terrain) != 0 && Terrain != null && !filter.Ignores(ShapeKind.Terrain, 0))
             AddTerrain(min, max, into);
         if ((layers & QueryLayers.Terrain) != 0 && Planet != null && !filter.Ignores(ShapeKind.Terrain, 0))
             Planet.Gather(min, max, into);
         if ((layers & QueryLayers.Trunks) != 0 && Planet?.Flora is { } flora && !filter.Ignores(ShapeKind.Terrain, 0))
-            flora.GatherRocks(min, max, into); // (a planet's pillars and arches, PlanetFlora.cs: with the trunks, so the
+            flora.GatherRocks(min, max, into, rough); // (a planet's pillars and arches, PlanetFlora.cs: with the trunks, so the
                                                // construct contacts, whose filters leave trunks out, ask them once themselves)
         if ((layers & QueryLayers.Movers) != 0 && HasMovers)
         {
@@ -1157,7 +1159,7 @@ public sealed class PhysicsWorld : IWorldQuery
     }
 
     /// <summary>Dug terrain cells under min..max (TerrainEdits.cs): every face of their blocks, two-sided.</summary>
-    private static void AddDug(TerrainEdits dug, TerrainData d, int i0, int i1, int j0, int j1, Vector3 min, Vector3 max, List<ContactShape> into)
+    private void AddDug(TerrainEdits dug, TerrainData d, int i0, int i1, int j0, int j1, Vector3 min, Vector3 max, List<ContactShape> into)
     {
         var sink = new DugContacts { Into = into, Min = min, Max = max };
         for (var j = j0; j <= j1; j++)
@@ -1165,10 +1167,128 @@ public sealed class PhysicsWorld : IWorldQuery
             {
                 if (!dug.Touched(i, j))
                     continue;
-                sink.Cell = j * d.CountX + i;
+                var cell = j * d.CountX + i;
+                if (DugFacesCached(dug, i, j, cell, out var start, out var count, out var lo, out var hi))
+                {
+                    if (!(hi.X < min.X || lo.X > max.X || hi.Y < min.Y || lo.Y > max.Y || hi.Z < min.Z || lo.Z > max.Z))
+                        EmitDugFaces(start, count, cell, min, max, into);
+                    continue;
+                }
+                sink.Cell = cell;
                 sink.Sub = 0;
                 dug.CellFaces(i, j, ref sink);
             }
+    }
+
+    // ---- Collision's cache of dug cells' faces (terrain brief P) ------------------------------------------------------
+    // As the planetoid's (Planetoid.DugFacesCached): working a dug cell's faces out again for every query cost a 5 m boring
+    // machine in its bore 7-8 ms of each tick on the 2-core box (its whole group's ground gathered every step, 1,600 faces).
+    // They change only when the ground does, so they are kept per cell until the chunks round it change, and filtered by the
+    // query box on the way out exactly as DugContacts does (the same triangles, in the same order, with the same sub ids).
+    // Only the thread that filled the cache uses it (the game's).
+
+    private struct DugPrim
+    {
+        public Vector3 A, B, C, D, Lo, Hi;
+        public bool Quad;
+    }
+
+    private TerrainEdits? _dfEdits;
+    private int _dfThread = -1;
+    private readonly Dictionary<int, (int Start, int Count, int Stamp, int Room, Vector3 Lo, Vector3 Hi)> _dfCells = new();
+    private readonly List<DugPrim> _dfPrims = new();
+
+    /// <summary>The change counts of the chunks round a cell (2 cells either way), summed: they only grow, so its faces are good while it is the same.</summary>
+    private static int DugStamp(TerrainEdits dug, int i, int j)
+    {
+        var cx = dug.ChunksX;
+        int a0 = Math.Max(0, i - 2) / TerrainEdits.ChunkCells, a1 = Math.Min(cx * TerrainEdits.ChunkCells - 1, i + 2) / TerrainEdits.ChunkCells;
+        int b0 = Math.Max(0, j - 2) / TerrainEdits.ChunkCells, b1 = Math.Min(dug.ChunksZ * TerrainEdits.ChunkCells - 1, j + 2) / TerrainEdits.ChunkCells;
+        var stamp = 0;
+        for (var b = b0; b <= b1; b++)
+            for (var a = a0; a <= a1; a++)
+                stamp += dug.ChunkVersion[b * cx + a];
+        return stamp;
+    }
+
+    /// <summary>The cell's faces from the cache, and their bounds (worked out again where the ground round it changed, back in their old place if they fit). False: not this thread's cache, use the plain path.</summary>
+    private bool DugFacesCached(TerrainEdits dug, int i, int j, int cell, out int start, out int count, out Vector3 lo, out Vector3 hi)
+    {
+        start = count = 0;
+        lo = hi = default;
+        var me = Environment.CurrentManagedThreadId;
+        if (_dfThread == -1)
+            _dfThread = me;
+        else if (_dfThread != me)
+            return false;
+        if (!ReferenceEquals(_dfEdits, dug) || _dfPrims.Count > 1 << 18)
+        {
+            _dfEdits = dug;
+            _dfCells.Clear();
+            _dfPrims.Clear();
+        }
+        var stamp = DugStamp(dug, i, j);
+        var had = _dfCells.TryGetValue(cell, out var at);
+        if (had && at.Stamp == stamp)
+        {
+            (start, count, _, _, lo, hi) = at;
+            return true;
+        }
+        var end = _dfPrims.Count;
+        var rec = new DugRecord { Into = _dfPrims };
+        dug.CellFaces(i, j, ref rec);
+        count = _dfPrims.Count - end;
+        var room = count;
+        if (had && count <= at.Room)
+        {
+            var prims = CollectionsMarshal.AsSpan(_dfPrims);
+            prims.Slice(end, count).CopyTo(prims.Slice(at.Start, count));
+            _dfPrims.RemoveRange(end, count);
+            start = at.Start;
+            room = at.Room;
+        }
+        else
+            start = end;
+        lo = new Vector3(float.MaxValue);
+        hi = new Vector3(float.MinValue);
+        foreach (ref readonly var p in CollectionsMarshal.AsSpan(_dfPrims).Slice(start, count))
+        {
+            lo = Vector3.Min(lo, p.Lo);
+            hi = Vector3.Max(hi, p.Hi);
+        }
+        _dfCells[cell] = (start, count, stamp, room, lo, hi);
+        return true;
+    }
+
+    /// <summary>The cached faces that reach min..max, as <see cref="DugContacts"/> would have added them.</summary>
+    private void EmitDugFaces(int start, int count, int cell, Vector3 min, Vector3 max, List<ContactShape> into)
+    {
+        var sub = 0;
+        foreach (ref readonly var p in CollectionsMarshal.AsSpan(_dfPrims).Slice(start, count))
+        {
+            if (p.Hi.X < min.X || p.Lo.X > max.X || p.Hi.Y < min.Y || p.Lo.Y > max.Y || p.Hi.Z < min.Z || p.Lo.Z > max.Z)
+                continue;
+            into.Add(ContactShape.FromTriangle(p.A, p.B, p.C, new ShapeId(ShapeKind.Terrain, cell, sub++)));
+            if (p.Quad)
+                into.Add(ContactShape.FromTriangle(p.A, p.C, p.D, new ShapeId(ShapeKind.Terrain, cell, sub++)));
+        }
+    }
+
+    /// <summary>Records a dug cell's faces for the cache, unfiltered (the same calls <see cref="DugContacts"/> takes).</summary>
+    private struct DugRecord : IDigFaceSink
+    {
+        public List<DugPrim> Into;
+
+        public void Smooth(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Vector4 ca, Vector4 cb, Vector4 cc, Vector4 cd) =>
+            Quad(a, b, c, d, default, default, 0);
+
+        public void Tri(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Vector4 ca, Vector4 cb, Vector4 cc) =>
+            Into.Add(new DugPrim { A = a, B = b, C = c, Lo = Vector3.Min(Vector3.Min(a, b), c), Hi = Vector3.Max(Vector3.Max(a, b), c) });
+
+        public bool Shaded => false;
+
+        public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector3 color, float rock) =>
+            Into.Add(new DugPrim { A = a, B = b, C = c, D = d, Quad = true, Lo = Vector3.Min(Vector3.Min(a, b), Vector3.Min(c, d)), Hi = Vector3.Max(Vector3.Max(a, b), Vector3.Max(c, d)) });
     }
 
     private struct DugContacts : IDigFaceSink

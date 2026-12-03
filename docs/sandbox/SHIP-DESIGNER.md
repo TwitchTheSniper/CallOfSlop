@@ -277,7 +277,8 @@ Brief D made new parts where the game had none
 reserve, 1 kW), Sensor mast the Sensor Mast (on the skin; a 20 km radar with the Long Range Sensor's proximity output), Crew console the
 Crew Console (F opens the Crew panel: `DesignParts.IsCrewConsole` reads the part) and Crew hiring bench the Crew Hiring Bench (a part
 file's `"creativeOnly": true`: offered only with infinite parts). The Retro Pod (a skin housing whose front plate is a mount for a Drive
-Nozzle XS, its train inside) is a part only: the Retro drive piece converts to it with the drives (brief E).
+Nozzle XS, its train inside) is the Engines group's **Retro pod** (brief E): a works mount, its bell ahead, its train (Reaction Chamber XS,
+Fuel Injector XS and an Igniter XS, so it lights at once) run back inside it.
 Brief D's consoles: Sensor console is the Sensor Console (a seat at a radar desk with its own 10 km set; its operator locks a contact
 for the missiles with no Fire Director: `ConstructRadar.CanLock`), Comms console the Comms Console (a radio sender out to 50 km on its
 channel, `radiotx`), and Utilities console the Utilities Console (logic kind `utilities`: eight keyed buttons, each flipping its own Data
@@ -308,7 +309,7 @@ reactor stacks"). Cooling Jackets and separate loops come later with the kit.
   itself comes empty.
 - **Cargo hatch.** Each cargo hatch carries the game's Cargo Port's rules on a small hidden box in its frame (`DesignParts.CargoPortIn`):
   held by a Docking Clamp with the hatch within 8 m of a Cargo Dock, the dock loads and unloads the ship's stores (`LinkDocks`), and the
-  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs go to brief E, mounts and rings to F; the light
+  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs are the game's parts since brief E (below), mounts and rings go to F; the light
   switch and the docking hatch lids stay designer-built (Sean, 2026-12-02).
 - **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
   always 1, and an old design's Size is put back to 1 on load.
@@ -410,17 +411,32 @@ is in `DesignParts.cs` (the bill of materials):
   facing the bow (turned by Turn). Its role is Helm, Captain, Gunner, Engineer, Navigation, Sensors, Comms or Passenger; in the
   game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one
   matches. The design checks warn when a ship with drives has no Helm. F on the hull sits you at the free helm.
-- **Module sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; `DesignWeaponMounts.cs`,
-  `DesignParts.Turrets.cs`): Module socket S and M (Weapons) are the game's Round Module Socket 2 m and 3 m, set to take a turret in
-  Opening style, their plate's face on the skin, square to the ship's nearest way (logged past 15 degrees), drawn as that part, its
-  face just proud of the skin (`PieceWeapons.GamePartOf`; Sean, 2026-12-02: "the real in-game sockets"). Hull mount S, M and L draw
-  the game's Hull Mount S, M and L and Turret ring S, M and L its Turret Ring S, M and L (the trunk under it stays the designer's,
-  short of a room); the gun sponson, the PDC and the railgun sockets have no game part and keep their drawing. The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
+- **Weapon sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; brief F, Sean 2026-12-02: the old
+  fitted guns, the PDC socket, the gun sponson, the railgun sockets and the torpedo sponson are retired; `DesignWeaponMounts.cs`,
+  `DesignParts.Turrets.cs`): every weapon piece is a game part. Module socket S and M are the game's Round Module Socket 2 m and
+  3 m, taking a turret in Opening style; Hardpoint socket S and M the square Module Socket 1x3 and 2x3, taking a fixed gun in Proud
+  style (its guns fire along the socket's -z, laid towards the piece's +Z); Missile box socket the Module Socket 2x3 and Missile
+  cells socket the 3x3, taking a launcher (Box or Cells) in Opening style; Spinal socket a Round Module Socket 2 m on the bow face
+  taking the Spinal Cradle module. Each plate's face lies on the skin, square to the ship's nearest way (logged past 15 degrees),
+  drawn as that part, its face just proud of the skin (`PieceWeapons.GamePartOf`). Hull mount S, M and L and Turret ring S, M and L
+  are the game's Hull Mount and Turret Ring parts themselves (`Element.Real`), with no gun and no designer trunk: a turret is a
+  module on a socket now. Old designs convert on load (`PieceWeapons.Migrate`, logged per piece): a PDC socket becomes an empty
+  Module socket S; a gun sponson, or a mount with a fitted gun, a Module socket S or M with the Module Turret of its size; a railgun
+  socket a Hardpoint socket M with the Module Hardpoint M Cannons; the spinal railgun socket a Spinal socket with the Spinal Cradle;
+  a torpedo sponson (or a fitted torpedo) a Missile box socket with the Missile Box. The text keeps `"fit": ""` so a design's hash
+  doesn't move. The shipped New Horizon and Horizon Freighter carry the converted pieces (their torpedo rooms shrank by 1 m to
+  take the box's 2.25 m; the 4.5 m Cells would need a room moved). The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
   size and the player's own Weapon Designer designs of its size (`WeaponDesignStore`); a player's design also carries its JSON
   (`Piece.ModuleDesign`, written only when set), so it travels with the ship's text to the host, which makes the turret's blueprint
   again from it (never a client's text). The designer reserves its trunk and works as a hologram (the shipped turret's depth for its
   size) and warns when a room or the skin clips it; in the game the socket's Opening takes the depth `WeaponDesignCheck` asks for,
-  and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut). When
+  and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut).
+  Socket visuals brief S2 (2026-12-03): an empty Opening socket, a Turret ring and a Hull mount show the part's blanking cover
+  (`PieceWeapons.Covered`, module-sockets.md 2.1 "The blanking cover"), a Hardpoint socket's Proud plate is drawn whole as the game
+  draws it, and the cladding round a round mount keeps clear on a circle just past its flange (`PieceWeapons.RoundClear` plus the
+  plates' own clearance, cut on a fine outline) with a trim ring of the flange metal over the plates' cut edge, laid on the skin's
+  curve (`PieceWeapons.TrimRing`). The old 16-sided designer trunk of a Turret ring went with brief F: the ring is the game's part,
+  its bore under the cover. When
   the body is built in Creative, each named turret is built and fitted by the socket's rules (`ConstructEdits.FitBody`), a step a
   turret (`--design-check FILE --creative` shows the sockets and what each holds); in Survival the socket stays empty for a works to
   supply (logged). Fed and wired (2026-12-01): the plate joins the systems pass as a gun, wired from its nearest Gunner seat's
@@ -529,25 +545,42 @@ is in `DesignParts.cs` (the bill of materials):
   (the mode `pieces`; usability step 5, 2026-11-30) is a gallery of what goes outside only: per-category filters, a search, picture cards
   under category headings. Furniture and windows between rooms are the Interior tab's Fit out; a floor piece's link to its room isn't
   drawn in Exterior, and R (Shift+R by 15 degrees) turns a picked piece there as in the plan views.
-- **Thrusters:** a drive pushes along its face's normal (`ThrustExhaust`, any direction, not only an axis), 3 MN for a Main
-  drive and 0.8 MN for a Small one at size 1, by size squared. A **Lift drive** (skin, the belly: a short 3 m bell, 3 MN) is what a
-  ship hovers and lands on, and a **Retro drive** (skin: a pod whose 1 m bell faces ahead, 1.5 MN) what it brakes on; both have a
-  drive's service socket, so each wants a room within 3 m behind it (Karl, 2026-11-29). An RCS quad is four nozzle elements (two
-  across, two along), 0.15 MN each at size 1, 5% of a main drive (Heavy RCS 1.6 times its size): it turns the ship and nudges it,
-  and no longer holds it up or stops it (it was 5 MN, more than a main drive). New Horizon has four lift drives (two mirrored pairs
-  under the airlock and Engineering, either side of its centre of mass, so their throttles hold it level) and two retros low on its
-  bow flanks. A design with no lift drives can't hover under gravity now. **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
-  Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every drive, lift drive, retro and RCS nozzle burns
-  `BurnPerMn` (2 L/s) per MN of its force at full, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
-  dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Reactor S, M or L
-  (1.5, 5, 20 MW, burning 0.04 to 0.4 L/s at full load) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
+- **Thrusters** (brief E, Sean 2026-12-02: the four stand-in drives retired): a design's drives are the Engines group's game engines
+  (below), and a saved Main, Small, Lift or Retro drive loads as one: Main as a Drive Nozzle M with its train, Small as a Drive Nozzle
+  S, Lift as a Drive Nozzle S on the belly, Retro as a Retro pod (`DesignEngines.Retired`, `DesignRealParts.Retired`). An **RCS quad**
+  or **Heavy RCS** is a block on the skin with four of the game's RCS Thrusters (80 kN) or Heavy RCS Thrusters (250 kN) on its sides,
+  their bells out across the skin (`DesignRealParts.Kits.cs`); their part files say `"rcs"`, so the flight computer turns on them
+  first, and the stats count their push. A **Landing leg** is the game's leg pod kit, S, M, L or XL (a pick; an old leg takes the
+  size nearest its old reach): the housing on a pad under the skin, its six moving parts hung on it, built shut and settled open as
+  the ship is made, worked by the helm's gear key as any leg pod. A pod hangs straight down, so it stands as far out as its pad: on
+  a sloping belly its pad is deep. New Horizon flies on three Drive Nozzle M and two S astern, four Drive Nozzle M lifts on its
+  belly (two mirrored pairs, before the rooms and under Engineering), eight Retro pods on its flanks at its centre of mass's height,
+  four Heavy RCS quads at each end, and four XL leg pods well out on the belly's slope (tipping past 28 degrees). **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
+  Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every engine, Retro pod and RCS jet burns as its
+  part file says, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
+  dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Ship reactor
+  (below) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
   draws 4 kW and stops with the charge (the vitals panel says NO POWER). Creative keeps a design's tanks full. Moored at a station that
   sells hydrogen, the station card's REFUEL fills the tanks off your tab (`Game/GameStationRefuel.cs`, 80 L a unit). `--design-check`'s
   sortie lines print the fuel, charge and plant output.
+- **Ship reactor** (Sean, 2026-12-03; `DesignReactors.cs`, game side `DesignParts.Reactor.cs`): one room piece (group Power) that takes
+  any Reactor Designer design, a ready one by name or the player's own (its blueprint's text carried in the piece, `Piece.ModuleDesign`,
+  as a module socket carries a weapon design). The game builds the design once in a world of its own and keeps its plan; the piece's
+  footprint, height, mass and drawing are the design's, square to the ship (quarter turns only). In a spawned ship it is the design's own
+  parts, welded as the design welds them, every part that stood on the design's deck welded to the room floor's band (the deck is left
+  out), its steam pipes laid along the design's nodes and its wing radiators on. Its injectors take the ship's fuel (a design's tanks are
+  plumbed to them, `Construct.FuelReaches`). The retired Reactor S, M and L are read as a Ship reactor taking Turbine Stack S, M or L.
+  The panel lists the ready designs and the kept ones with the design's MW, size and mass. `--design-check` prints a "reactor stack" line
+  per stack (fed, rated, its look line). The web page has no reactor kit and draws the old Reactor S in its place. A mirrored or
+  paired copy is built turned, not mirrored (its parts are real parts, which only turn), so an off-centre layout comes out the other
+  way round in its footprint. The first ship that takes a design builds its plan in that step (about 30 ms for a three-stack design),
+  once a process. A ship spawned before 2026-12-03 with a Reactor S, M or L loads without it (spawn the design again).
 - **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
-  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its nozzles are RCS by name
+  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its RCS Thrusters are RCS by name
   (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong
-  one and on the RCS the way it hasn't (`ConstructFlight.Mix`). Spin is lost only to the air (none in vacuum), and the speed the
+  one, and the way it hasn't on every jet that pushes that way by its force (`ConstructFlight.Mix`, `LeanPush`: by name the
+  retros, as strong as an RCS jet, took 2% of a stop). Let go on the way up, it holds the height where it stops (`CStab.Rising`):
+  the real bells take a second or more to spool down, and pulled back to the stop it was set for, it sank as W was pressed. Spin is lost only to the air (none in vacuum), and the speed the
   keys ask for rises as the air thins, to 2,000 m/s (2026-11-29). **Flip and burn** (Karl, 2026-11-29: retros near the ground
   and for docking, flip and burn at speed): dampened, S held above 60 m/s, 400 m or more over the ground or out in space, where
   turning its stern into the way it goes and stopping on the main drive is quicker than the retros, it turns (the nose on the way
