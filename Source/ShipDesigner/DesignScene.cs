@@ -328,7 +328,12 @@ public static partial class DesignScene
                 var lx = dx * w.X[0] + dy * w.X[1] + dz * w.X[2];
                 var lz = dx * w.Z[0] + dy * w.Z[1] + dz * w.Z[2];
                 if (poly is not null ? DesignWindowPieces.Inside(poly, lx, lz) : round ? lx * lx + lz * lz < hx * hx : Math.Abs(lx) < hx && Math.Abs(lz) < hz)
+                {
+                    // (a wrapped window's flat outline reaches round to skin it doesn't lie on: that keeps its cladding)
+                    if (holeSkin.TryGetValue(hi, out var onSkin) && !onSkin(lx, lz, ly))
+                        continue;
                     return true;
+                }
             }
             return false;
         }
@@ -572,9 +577,11 @@ public static partial class DesignScene
         {
             var l = Local(p);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (l.N < lo - 0.1 || l.N > hi + 0.1 || Past(l.N) || OnSkin is not null && !OnSkin(l.U, l.V, l.N))
+            if (l.N < lo - 0.1 || l.N > hi + 0.1 || Past(l.N))
                 return false;
             if (Math.Sqrt(l.U * l.U + l.V * l.V) > _reach + Margin)
+                return false;
+            if (OnSkin is not null && !OnSkin(l.U, l.V, l.N)) // (after the cheap tests: it casts onto the skin)
                 return false;
             double area = 0;
             for (var i = 0; i < poly.Count; i++)
@@ -633,7 +640,9 @@ public static partial class DesignScene
         {
             var l = Local(p);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (l.N < lo - margin || l.N > hi + margin || Past(l.N) || OnSkin is not null && !OnSkin(l.U, l.V, l.N))
+            if (l.N < lo - margin || l.N > hi + margin || Past(l.N))
+                return false;
+            if (l.U < _u0 - margin || l.U > _u1 + margin || l.V < _v0 - margin || l.V > _v1 + margin)
                 return false;
             // Convex: inside every edge (grown by the margin), whichever way round the outline runs.
             double area = 0;
@@ -647,7 +656,7 @@ public static partial class DesignScene
                 if (sg * (ex * (l.V - p0.V) - ey * (l.U - p0.U)) / el < -margin)
                     return false;
             }
-            return true;
+            return OnSkin is null || OnSkin(l.U, l.V, l.N); // (last: it casts onto the skin)
         }
 
         /// <summary>A convex polygon less the opening: the parts outside each of its edges in turn (each convex).</summary>

@@ -19,6 +19,7 @@ public static partial class DesignScene
 
     /// <summary>How far off the depth a wrapped window is projected to a piece of skin may lie and still be cut as the skin under it, metres.</summary>
     private const double WrapSkinTol = 0.12;
+    private const int WrapCellCap = 200_000; // (casts kept per map: a 13 m square at 3 cm)
 
     /// <summary>A wrapped window's glass's grid cell, metres (its panes are laid on a square grid over its flat outline).</summary>
     private const double WrapGlassCell = 0.04;
@@ -125,7 +126,11 @@ public static partial class DesignScene
                     t = 0;
             }
             lock (_t)
+            {
+                if (_t.Count >= WrapCellCap) // (capped like every static cache: a long session's edits start it again)
+                    _t.Clear();
                 _t[key] = (t, s);
+            }
             return (t, s);
         }
 
