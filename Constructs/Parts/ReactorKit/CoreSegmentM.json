@@ -9,6 +9,20 @@
   "sizeClass": "medium",
   "collider": "boxes",
   "onBreak": "disable",
+  "ports": [
+    {
+      "name": "Steam out",
+      "type": "pipe",
+      "dir": "out",
+      "fluid": "steam",
+      "at": [
+        0,
+        0.78,
+        -0.75
+      ],
+      "face": "+y"
+    }
+  ],
   "reactorPiece": {
     "kind": "Core",
     "bore": 1.5,
@@ -593,6 +607,20 @@
       "detail": true,
       "glow": true,
       "paintable": false
+    },
+    {
+      "min": [
+        -0.105,
+        0.45,
+        -0.855
+      ],
+      "max": [
+        0.105,
+        0.78,
+        -0.645
+      ],
+      "color": "#4a5a52",
+      "finish": "painted steel"
     }
   ],
   "sockets": [

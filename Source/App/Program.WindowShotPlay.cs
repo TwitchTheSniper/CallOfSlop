@@ -500,7 +500,7 @@ public static partial class Program
                     return true;
                 }
                 var speed = c.Vel.Length();
-                WsSay(string.Create(ci, $"seated: {c.DefOf(h.SeatPart).Name} (body {c.Id} part {h.SeatPart}){(c.Driver == me.Id ? ", driving" : "")}; at {c.WorldCom:0.00}, {speed:0.00} m/s; engine running {c.EngineRunning}, rpm {c.Rpm:0}, gear {c.Gear}, throttle {c.Throttle:0.00}, steer {c.Steer:0.00}; seat keys {c.Parts[h.SeatPart].Keys:x4}; look: {g.SandboxLookText}"));
+                WsSay(string.Create(ci, $"seated: {c.DefOf(h.SeatPart).Name} (body {c.Id} part {h.SeatPart}){(c.Driver == me.Id ? ", driving" : "")}; at {c.WorldCom:0.00}, {speed:0.00} m/s; engine running {c.EngineRunning}, rpm {c.Rpm:0}, gear {c.Gear}, throttle {c.Throttle:0.00}, steer {c.Steer:0.00}; seat keys {c.Parts[h.SeatPart].Keys:x4}, held {h.SeatKeys:x4} (sent {_sbSeatKeys}), roll {c.RollInput:0.0}; look: {g.SandboxLookText}"));
                 return true;
             }
             case "getout": // the key that gets out: E (roll right) in a Lifter Cab, the use key in any other seat
