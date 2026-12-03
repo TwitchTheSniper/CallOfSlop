@@ -35,8 +35,12 @@ public enum WeaponMount : byte
 /// launchers use, so the designer and the kit have one source. Saved as JSON (<see cref="Format"/>) in the save folder's WeaponDesigns
 /// (WeaponDesignStore.cs). Free of game state: a design check builds it (WeaponDesignCheck.cs).
 /// </summary>
-public sealed partial class WeaponDesign
+public sealed partial class WeaponDesign : IPreviewDesign
 {
+    string IPreviewDesign.Name => Name;
+
+    string IPreviewDesign.PreviewText() => Text(0); // (the Weapon Designer's picture: WeaponPreview)
+
     public const string Format = "call-of-slop-weapon-design/1";
 
     /// <summary>The guns a mount may carry: those with the bottom socket a trunnion takes, the right socket a twin pair joins by and the back a cradle takes.</summary>

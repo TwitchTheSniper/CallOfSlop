@@ -314,6 +314,20 @@
       "shape": "cylinder",
       "segments": 12,
       "finish": "steel"
+    },
+    {
+      "min": [
+        -0.21,
+        -0.21,
+        -0.735
+      ],
+      "max": [
+        0.21,
+        0.21,
+        -0.673
+      ],
+      "color": "#2e3134",
+      "finish": "dirty steel"
     }
   ],
   "sockets": [
@@ -334,6 +348,16 @@
         -0.3375
       ],
       "dir": "-y",
+      "class": "small"
+    },
+    {
+      "name": "foot",
+      "at": [
+        0.0,
+        0.0,
+        -0.735
+      ],
+      "dir": "-z",
       "class": "small"
     }
   ]

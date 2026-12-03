@@ -150,8 +150,21 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   - **Turbine Section** with an **Alternator Section**: turn the core's rating to power (the less of the two counts); spools in 8 s.
   - **Direct Converter**: turns two thirds of a core's rating for its size, follows the load at once (0.5 s).
   - **Reactor Exchanger**: carries the stack's rating into the body's heat loop (`ConstructShipHeat.cs`, Hull Radiators shed it). With
-    none the stack holds at a tenth of what its cores make (what it sheds by itself).
-- **What it gives** is the least of what its cores make, its converters turn and its exchangers carry. It is a power plant on the
+    none the stack holds at a tenth of what its cores make (what it sheds by itself). Its "left" and "right" side mounts (small
+    sockets) take a Hull Radiator each: an outboard pod's wings.
+  - **Coolant Pump**: a Hull Radiator further than 20 m (`ConstructShipHeat.PumpReach`) from every working Reactor Exchanger sheds
+    only while a working Coolant Pump is aboard; its look line says so ("sheds nothing: over 20 m ..."). A body with no exchanger
+    keeps every radiator.
+- **Steam pipes** join stacks into one plant (the page's layouts B and C): a pipe from a Core Segment's "Steam out" (on its top) to a
+  Turbine Section's or a Direct Converter's "Steam in" in another stack; several pipes may end at one Steam in. A plant gives what
+  each stack turns of its own cores' heat, plus nine tenths (`ConstructReactor.SteamCarry`) of the heat its stacks can't turn
+  themselves on the turners that have room, capped by what all its exchangers carry. It lights as one (an injector, a core, every
+  core closed and something that turns anywhere in it). Its first stack is its head: it holds the plant's sums and runs it, and the
+  look line of any piece reads "2 stacks on steam pipes: ...". So a twin loop (two cores, one turbine pair, the second core's steam
+  to a second leg) gives 1.9 cores, and a cluster (two core stacks piped into one stack of two turbine pairs) 1.8.
+- **Tower** (layout D): an End Dome's "foot" socket (small, on a pad round its vent boss) stands a stack upright on a deck.
+- **Outboard pod** (layout E): a stack on a pylon, its radiators on the exchanger's side mounts, or further out with a Coolant Pump.
+- **What it gives** (one stack) is the least of what its cores make, its converters turn and its exchangers carry. It is a power plant on the
   body's circuit (`ConstructPlant.Step`): it follows what the circuit asks (the draw and what the batteries lack), so a body needs a
   battery as with any plant. A piece broken to "disabled" drops out of its sum.
 - **Heat**: a stack with an exchanger puts 1 MW of heat in the loop for each MW it gives, on any body (a hand-built one too); its pieces
@@ -161,9 +174,10 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
 - **Network (protocol 563)**: stacks are rebuilt from the parts on each peer; a body with a stack carries the plants' share in its pose
   (as plants do), so a joined client's look line reads it. Nothing is saved: the level comes back from the circuit after a load. No hum
   yet (the machine and engine sounds walk plant parts only).
-- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds six stacks headless (turbine with radiators, the same with none,
-  a converter, no exchanger, an open core end, no injector), fuels and runs each against its rating, and checks the fuel burnt and a
-  joined client's copy. `--reactor-check --damage [--size S|M|L]` hurts, mends and destroys a stack's core with and without a Scram
+- **Check**: `--reactor-check [--size S|M|L] [--seconds N]` builds twelve cases headless (turbine with radiators, the same with none,
+  a converter, no exchanger, an open core end, no injector; then a twin loop, a cluster, a tower, a pod with wing radiators, and
+  radiators past the pump's reach without and with a Coolant Pump), fuels and runs each against its rating, and checks the fuel
+  burnt and a joined client's copy. `--reactor-check --damage [--size S|M|L]` hurts, mends and destroys a stack's core with and without a Scram
   Valve and a Control Collar (seven cases: scram and relight, cold start, forced to critical and burst, the valve tripping, the Force
   taken off, destroyed while lit, destroyed while scrammed) and reads a joined client's copy of a critical stack.
 - **Damage: scram, relight and burst** (Sean, 2026-12-02: "a combination of scramming and relighting the reactor, and if it's damaged
@@ -182,8 +196,28 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
     saved: a loaded stack starts lit-ready and scrams again on its first step if its cores are still hurt.
   - Not yet: a "run" wire on the Control Collar, the white glow and the alarm on panels and in sound, the Armour Collar halving a
     burst, a cold start drawing battery.
-- Still to come (brief D's later parts): steam pipes and the six layouts, the Coolant Pump, the other add-ons, the Reactor Designer
-  screen, and the Ship Designer's Reactor S/M/L built as stacks.
+- **The Reactor Designer** (Sean, 2026-12-02: "its own reactor design screen and hand building"; 2026-12-03). Code:
+  `Source/Constructs/ReactorDesign.cs` (the design, its blueprint, read back from a blueprint or a standing stack, and
+  `ReactorDesignCheck`), `Source/UI/UiReactorDesigner.cs`, `Source/App/Program.SandboxReactorDesigner.cs`.
+  - **Opened** with the use key at a **Reactor Designer Console** (the Weapon Designer Console's desk with a teal screen, Workbenches;
+    `"reactorDesigner": true`, ShipDockParts.cs) on the design last drawn, or at **any piece of a stack** standing in the world, on that
+    stack read from its welds (`ReactorDesign.FromBody`: straight stacks only, a branched one says so). It closes on Esc, a reset, death
+    and 6 m away. Built self-contained, so it can later become a Ship Designer tab or a pop-out from a placed piece.
+  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and two add-ons (Scram Valve, Control Collar) on the left, dragged onto the stack or double-clicked
+    onto its front (before an End Dome that closes it); the stack in 3D in the middle (`WeaponPreview`, through `IPreviewDesign`) and
+    under it a strip of the pieces from back to front, each as long as the piece, dragged to move, right-clicked to take off; on the
+    right what it gives, the three sums with the one (or the tie) that holds it back in amber, fuel and heat at full, the Hull Radiators
+    to shed that heat in space, length and mass, hints, and the order to weld it by hand. Undo and Redo (Ctrl+Z, Ctrl+Y).
+  - **The numbers** are the stack's own: the design is built in a scratch world (`ConstructBuild.Build`) and its `CStack` read, so the
+    designer and the game never disagree. An End Dome goes only at an end (it has no back): the designer refuses one in the middle.
+  - **Keep in my blueprints** writes it as a player blueprint (a held spawn in Creative); its description starts with
+    `ReactorDesign.Marker`, which "Start from" lists beside five ready stacks (Turbine S, Direct S, Turbine M, Twin Core M, Turbine L).
+    **Send to works** (at a console only) sends it to the nearest Building Station with a count, as the Weapon Designer Console does
+    (`Game.SandboxPlanBlueprintSend`; protocol 565 for the console part).
+  - **Check**: `--reactor-design` runs each ready stack's numbers against the rule, reads its blueprint back from its text and from each
+    piece of the body it builds, and tries the refusals and hints on a few bad stacks.
+- Still to come (brief D's later parts): layout F (a Hot Tap piping core heat into a drive's chamber), the other add-ons, the
+  Reactor Designer's Coolant Pump and steam pipes, and the Ship Designer's Reactor S/M/L built as stacks.
 
 ### Joint reactions
 
