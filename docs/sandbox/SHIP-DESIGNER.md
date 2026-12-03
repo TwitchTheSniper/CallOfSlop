@@ -225,14 +225,15 @@ fan and frame rim takes a convex outline round the window's middle, so `setWindo
 the middle, and the tool says why instead of sending it. Up to 12 corners.
 
 **Wrapped round the hull's bends (Sean, 2026-12-03).** A Hull window's "Wrap round the hull's bends" tick (`wrap` on the piece, off by
-default) lays it over the skin instead of casting it straight out (`DesignWindowWrap.cs`): each point of its outline is walked out
-from its middle over the skin, in the section through the window's normal and that point, so its size is measured along the skin and
-its glass, frame and reveal follow every crease and curve under it (a corner dragged past a nose's bend goes on round it instead of the
-glass going flat and the frame standing off). Its cut through the skin is a set of near-flat patches (5 deg, down to 8 cm), each a
-banded cutout as a room's glass wall's panes are; it opens into the rooms behind it by coarser patches (20 deg, 35 cm), each a
-doorway's form on its wall, with a sleeve per patch into a box room. The Corners handles sit on the wrapped glass and drag over the
-skin (unrolled back into the window's flat place). A wrapped window merged with others is laid as the merged panel, unwrapped. Not
-yet: the page has no tick, and a window wrapped past 90 deg from its middle's way out drags its far corners the wrong way.
+default) projects its flat outline onto the skin (`DesignWindowWrap.cs`; Sean: "you'll draw a 2D segment and then it's projected onto
+the surface and wrapped around"): each point of its flat place is cast down the window's normal onto the first skin it meets from
+outside, however far down a bend that is, through a grid of casts 3 cm apart whose depths and slopes are eased between, so its glass,
+frame and reveal lie on the skin and round each crease smoothly. A point past the skin's edge as seen from over the window takes the
+last skin on the line in to the middle. Its cut is its outline down that same way as one cutout, within the band of depths it reaches;
+it opens into the rooms behind it by near-flat patches (20 deg, 35 cm), each a doorway's form on its wall, with a sleeve per patch into a
+box room. Its outline is edited flat, as any window's: the Corners handles stay in its flat place. A wrapped window merged with others
+is laid as the merged panel, unwrapped. The first version (PR 1140) walked each point out over the skin from the middle; its creases came
+out jagged and its patch cuts left a sawtooth of skin. Not yet: the page has no tick.
 
 ## The right-click menu (Karl, 2026-11-30)
 

@@ -388,8 +388,35 @@ public static partial class DesignScene
         var gun = DesignMesh.Hex(PieceKinds.Gun);
         var armour = DesignMesh.Hex(PieceKinds.Armour);
         var depth = l.Depth;
+        // A wrapped window's pane (or plate) on a fine square grid over its flat outline (DesignWindowWrap.cs, Sean 2026-12-03): rings round
+        // its middle crossed its skin's creases at a slant, so each crease showed as a sawtooth of flat triangles.
+        void WrapFill(double back, (byte, byte, byte) col, Func<double, double, bool> keep)
+        {
+            var rm = rim.Select(q => (q.U * S, q.V * S)).ToList();
+            double u0 = rm.Min(q => q.Item1), u1 = rm.Max(q => q.Item1), v0 = rm.Min(q => q.Item2), v1 = rm.Max(q => q.Item2);
+            int nu = Math.Clamp((int)Math.Ceiling((u1 - u0) / WrapGlassCell), 1, 400), nv = Math.Clamp((int)Math.Ceiling((v1 - v0) / WrapGlassCell), 1, 400);
+            double du = (u1 - u0) / nu, dv = (v1 - v0) / nv;
+            for (var a = 0; a < nu; a++)
+                for (var b = 0; b < nv; b++)
+                {
+                    double cu0 = u0 + a * du, cv0 = v0 + b * dv;
+                    if (!keep((cu0 + du / 2) / S, (cv0 + dv / 2) / S) || wrap!.Off(cu0 + du / 2, cv0 + dv / 2))
+                        continue; // (past the skin's edge the window ends: nothing is laid in the air)
+                    var cell = ClipBox(rm, cu0, cu0 + du, cv0, cv0 + dv);
+                    if (cell.Count < 3)
+                        continue;
+                    var p0 = At(cell[0].U / S, cell[0].V / S, -back);
+                    for (var i = 1; i < cell.Count - 1; i++)
+                        m.Tri(p0, At(cell[i].U / S, cell[i].V / S, -back), At(cell[i + 1].U / S, cell[i + 1].V / S, -back), col, false);
+                }
+        }
         void Pane(double back) => m.Pane(() =>
         {
+            if (wrap is not null)
+            {
+                WrapFill(back, glass, (_, _) => true);
+                return;
+            }
             for (var k = 0; k < rim.Count; k++)
             {
                 var k1 = (k + 1) % rim.Count;
@@ -420,7 +447,9 @@ public static partial class DesignScene
         if (l.Opens.Q is null || l.Patches is { Count: > 0 })
         {
             var plate = DesignMesh.Hex(DesignRecess.RevealColour(null));
-            for (var k = 0; k < rim.Count; k++)
+            if (wrap is not null)
+                WrapFill(well, plate, Shut);
+            for (var k = 0; k < rim.Count && wrap is null; k++)
             {
                 var k1 = (k + 1) % rim.Count;
                 double cu = (rim[k].U + rim[k1].U) / (3 * (rings - 1)), cv = (rim[k].V + rim[k1].V) / (3 * (rings - 1));
@@ -448,6 +477,33 @@ public static partial class DesignScene
             if (!Seg(k, k1))
                 continue;
             double li = l.Proud, a0 = rimT[k], a1 = rimT[k1], b0 = outT[k], b1 = outT[k1];
+            if (wrap is not null)
+            {
+                // (wrapped: each segment in short pieces, along and across its band, so the frame rounds a crease with the glass)
+                double su = (rim[k1].U - rim[k].U) * S, sv = (rim[k1].V - rim[k].V) * S;
+                var n = Math.Clamp((int)Math.Ceiling(Math.Sqrt(su * su + sv * sv) / WrapGlassCell), 1, 16);
+                const int across = 4;
+                (double, double) Rp(double f) => (rim[k].U + (rim[k1].U - rim[k].U) * f, rim[k].V + (rim[k1].V - rim[k].V) * f);
+                (double, double) Op(double f) => (outer[k].U + (outer[k1].U - outer[k].U) * f, outer[k].V + (outer[k1].V - outer[k].V) * f);
+                (double, double, double) Band(double f, double g, double t)
+                {
+                    var (ru, rv) = Rp(f);
+                    var (ou, ov) = Op(f);
+                    return At(ru + (ou - ru) * g, rv + (ov - rv) * g, t);
+                }
+                for (var e = 0; e < n; e++)
+                {
+                    double f0 = (double)e / n, f1 = (double)(e + 1) / n;
+                    for (var c = 0; c < across; c++)
+                    {
+                        double g0 = (double)c / across, g1 = (double)(c + 1) / across;
+                        m.Quad(Band(f0, g0, li), Band(f1, g0, li), Band(f1, g1, li), Band(f0, g1, li), armour, false);
+                    }
+                    m.Quad(Band(f0, 1, li), Band(f1, 1, li), Band(f1, 1, -0.02), Band(f0, 1, -0.02), armour, false);
+                    m.Quad(Band(f1, 0, li), Band(f0, 0, li), Band(f0, 0, 0.02), Band(f1, 0, 0.02), armour, false);
+                }
+                continue;
+            }
             m.Quad(At(rim[k].U, rim[k].V, a0 + li), At(rim[k1].U, rim[k1].V, a1 + li), At(outer[k1].U, outer[k1].V, b1 + li), At(outer[k].U, outer[k].V, b0 + li), armour, false);
             m.Quad(At(outer[k].U, outer[k].V, b0 + li), At(outer[k1].U, outer[k1].V, b1 + li), At(outer[k1].U, outer[k1].V, b1 - 0.02), At(outer[k].U, outer[k].V, b0 - 0.02), armour, false);
             m.Quad(At(rim[k1].U, rim[k1].V, a1 + li), At(rim[k].U, rim[k].V, a0 + li), At(rim[k].U, rim[k].V, a0 + 0.02), At(rim[k1].U, rim[k1].V, a1 + 0.02), armour, false);
