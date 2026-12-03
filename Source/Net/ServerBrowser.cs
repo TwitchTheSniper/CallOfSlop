@@ -979,7 +979,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      console sends a stack's blueprint up as the Weapon Designer Console does (GameSandboxPlanBlueprint.cs).
     // 566: reactor steam pipes and layouts (brief D, 2026-12-03; ConstructReactor.Plants): 3 new part files (Coolant Pump S/M/L) move
     //      later part ids, and the kit's cores, turners, domes and exchangers gain ports and sockets.
-    public const ushort ProtocolVersion = 566;
+    // 567: curved wheel cuts (terrain brief M, 2026-12-03; TERRAIN-DIGGING.md "Wheel cuts"): DigKind.WheelCut after BoreHeldFlat, a bucket
+    //      wheel's slewed slice (its disc swept along its axle) carrying its far end as a bore does (Msg.TerrainDig, the world save's GNDS).
+    public const ushort ProtocolVersion = 567;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

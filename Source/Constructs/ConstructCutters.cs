@@ -114,7 +114,9 @@ public static partial class ConstructCutters
     public static long CutOre, CutGround; // units every cutter has cut since start-up, ore and ground (for --trench-check; never saved)
     public const float WheelRimSpeed = 3f; // m/s at a bucket wheel's rim, any size (design page): its look turns at this
     private const int WheelSamples = 16; // points round a wheel's rim that feel the ground
-    private const float WheelEdge = 0.6f; // where a wheel feels the ground either side of its plane, a share of its width (past the bench it last cut)
+    private const float WheelEdge = 0.6f;
+    private const float SlewShare = 0.8f; // a wheel moved this close to along its axle (the cosine) since its last cut was slewed: it cuts a round slice
+    public static long WheelCuts; // round slices (DigKind.WheelCut) laid since start-up (for --wheel-check; never saved) // where a wheel feels the ground either side of its plane, a share of its width (past the bench it last cut)
     private static readonly string[] Kinds = ["chain", "sprocket", "idler", "boom", "auger", "crumber", "pick", "wheel", "hub", "tumbler", "chute", "boxboom", "counterweight", "ladderframe"];
 
     // ---- The file ----------------------------------------------------------------------------------------------------
@@ -331,7 +333,7 @@ public static partial class ConstructCutters
     private static Vector3 Dir(in CPart p, Quaternion q, Vector3 v) => Vector3.Transform(Rot24.Apply(p.Rot, v), q);
 
     /// <summary>How far a point is under the ground (below 0: above it), through <see cref="TerrainData"/> or the planetoid.</summary>
-    private static float Depth(IWorldQuery query, Vector3 p)
+    internal static float Depth(IWorldQuery query, Vector3 p)
     {
         if (query.Terrain is { } t)
             return t.GroundBelow(p.X, p.Z, p.Y) - p.Y;
@@ -646,8 +648,30 @@ public static partial class ConstructCutters
         var mid = o + across * ((cmin + cmax) * 0.5f);
         var height = Math.Clamp(top + Headroom - floor, TerrainEdits.MinSpan + 0.05f, GroundShape.BenchMaxHeight);
         var len = MathF.Min(smax - smin, GroundShape.BenchMaxLength);
-        Cut(world, query, g, c, ref s, st, mid + line * (smax - len) + up * floor, mid + line * smax + up * floor, half, height, up, last);
+        Cut(world, query, g, c, ref s, st, mid + line * (smax - len) + up * floor, mid + line * smax + up * floor, half, height, up, last, Slice(in s, cd, centre, axis));
         s.Moved = Vector3.Zero;
+    }
+
+    /// <summary>
+    /// A whole wheel slewed (moved along its axle since its last cut, within <see cref="SlewShare"/>) cuts its disc swept that way
+    /// (<see cref="DigKind.WheelCut"/>, its buckets' width either side included), so the floor and the face's toe it leaves are its rim's arc;
+    /// crowded or lowered in its own plane, a wheel of Rim Arcs short of a whole or one past <see cref="GroundBore.WheelMaxRadius"/> cuts the
+    /// bench box (default: no slice).
+    /// </summary>
+    private static DigOp Slice(in CCutter s, CutterDef cd, Vector3 centre, Vector3 axis)
+    {
+        var moved = s.Moved.Length();
+        if (s.Arcs != 0 || cd.Half > GroundBore.WheelMaxRadius || cd.Half < GroundBore.MinRadius || moved < 0.01f)
+            return default;
+        var dir = s.Moved / moved;
+        if (MathF.Abs(Vector3.Dot(dir, axis)) < SlewShare)
+            return default;
+        var hw = WheelEdge * cd.Width + 0.05f; // (as far either side of its plane as its rim feels the ground)
+        var b = centre + dir * hw;
+        var a = centre - s.Moved - dir * hw;
+        if (Vector3.Distance(a, b) > GroundBore.MaxLength)
+            a = b - dir * GroundBore.MaxLength;
+        return new DigOp(DigKind.WheelCut, a, cd.Half, To: b);
     }
 
     /// <summary>Has the loop gone half a metre deeper than its last bench's floor (a boom lowered into the cut)?</summary>
@@ -727,17 +751,22 @@ public static partial class ConstructCutters
     /// A bench cut laid (both cutters): a level box from <paramref name="a"/> to <paramref name="b"/> (its floor's middle line),
     /// <paramref name="half"/> each side and <paramref name="height"/> up. What it measures, ore and ground, is owed to the cutter's bin.
     /// </summary>
-    private static void Cut(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CStore st, Vector3 a, Vector3 b, float half, float height, Vector3 up, bool last)
+    private static void Cut(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CStore st, Vector3 a, Vector3 b, float half, float height, Vector3 up, bool last, DigOp wheel = default)
     {
         var table = DiggingTable.Current;
         var op = new DigOp(DigKind.BenchCut, a, half, To: b + up * height).Quantised;
         var asked = op;
         var kept = world.PitPlans.KeepBench(ref op); // (a guarded pit plan's walls and floor: false, nothing of it may be cut; PitPlans.cs)
-        var (oa, ob) = kept && op != asked ? (op.At, PitPlan.AtHeight(op.To, PitPlan.HeightOf(op.At))) : (a, b); // (kept to the plan: the ore is looked for in what is cut)
+        var round = wheel.Kind == DigKind.WheelCut && kept && op == asked; // (a wheel's slice where no plan cuts its box back; kept to a plan, the box)
+        if (round)
+            op = wheel.Quantised;
+        var (oa, ob) = kept && op != asked && !round ? (op.At, PitPlan.AtHeight(op.To, PitPlan.HeightOf(op.At))) : (a, b); // (kept to the plan: the ore is looked for in what is cut)
         Span<float> vol = stackalloc float[(int)GroundKind.COUNT];
         var total = kept ? g.Measure(in op, vol) : 0;
         world.ScoopOps++;
-        (s.HasBench, s.BenchA, s.BenchB) = (true, a, b);
+        (s.HasBench, s.BenchA, s.BenchB) = round ? (true, op.At - up * op.Radius, op.To - up * op.Radius) : (true, a, b); // (a slice's floor under its line)
+        if (round)
+            WheelCuts++;
         s.Swept = 0;
         if (total <= 0.001f)
         {
@@ -746,7 +775,8 @@ public static partial class ConstructCutters
             return;
         }
         var ore = default(OreTake);
-        var hasOre = world.Resources is { } field && field.OreCutBox(oa, ob, op.Radius, kept && op != asked ? PitPlan.HeightOf(op.To) - PitPlan.HeightOf(op.At) : height, out ore);
+        var hasOre = world.Resources is { } field && (round ? field.OreCutBore(op.At, op.To, op.Radius, out ore)
+            : field.OreCutBox(oa, ob, op.Radius, kept && op != asked ? PitPlan.HeightOf(op.To) - PitPlan.HeightOf(op.At) : height, out ore));
         var share = hasOre ? ore.Share : 0f;
         var hard = g.Hardness(in op, vol, share); // (the measure above, before the dig: hard rock, GroundHardness.cs)
         if (g.Dig(op) == 0)
@@ -898,6 +928,19 @@ public static partial class ConstructCutters
         var down = pull > 0.01f ? gravity / pull : -GravityFrames.UpAt(from);
         var pour = (float)lump;
         ConstructScoops.Into(world, query, c, part, ref pour, lump, lump, true, st, from, down, lump);
+        if (force && st.Amount > 0 && !ConstructFar.Unwatched(world, c))
+        {
+            // (what one lump didn't take is set down beside it as one bundle, not lost: a bucket ladder's mixed load with no belt or chute
+            // that takes its kind, terrain brief Q)
+            var at = from + down * 0.2f;
+            var load = Math.Min(st.Amount, ushort.MaxValue);
+            if (world.SpillBundle(st.Material, load, at, c.PointVel(at)))
+            {
+                if (world.LastSpilled is { } spilt)
+                    spilt.Origin = $"set down by body {c.Id}'s {c.DefOf(part).Name} (part {part}): another material waits behind it";
+                world.Withdraw(c, part, load);
+            }
+        }
         if (force && st.Amount > 0)
         {
             Console.WriteLine($"[trench] body {c.Id}'s {c.DefOf(part).Name} (part {part}) dropped {st.Amount} {RecyclingTable.Current.NameOf(st.Material)}: nowhere to throw it");
