@@ -48,8 +48,14 @@
     {"part": "Fuel Tank", "on": 40, "socket": "+y", "by": "-y", "paint": "#4f5a3a"},
     {"part": "Battery", "on": 40, "socket": "-x", "by": "+x", "paint": "#26282a"},
     {"part": "Small Ballast Slab", "on": 40, "socket": "+z", "by": "-z", "paint": "#26282a"},
-    {"part": "Adapter Medium to Small", "on": 20, "socket": "+x1", "by": "front2.2"},
-    {"part": "Ring Chute", "on": 44, "socket": "back", "by": "-y", "spin": 2},
+    {"part": "Square Beam 1 m", "on": 20, "socket": "+x1", "by": "-x0", "spin": 1, "paint": "#26282a"},
+    {"part": "Square Beam 2 m", "on": 44, "socket": "+x3", "by": "-z", "paint": "#26282a"},
+    {"part": "Square Beam 2 m", "on": 45, "socket": "+z", "by": "-x0", "paint": "#26282a"},
+    {"part": "Square Beam 2 m", "on": 46, "socket": "+z", "by": "-z", "paint": "#26282a"},
+    {"part": "Square Beam 2 m", "on": 47, "socket": "+z", "by": "-z", "paint": "#26282a"},
+    {"part": "Square Beam 1 m", "on": 48, "socket": "+z", "by": "-z", "paint": "#26282a"},
+    {"part": "Square Beam 0.5 m", "on": 49, "socket": "-x0", "by": "-z", "paint": "#26282a"},
+    {"part": "Pressed Part (plate.ringchute plate 45x50x200 steel)", "on": 50, "socket": "+z", "by": "+x"},
     {"part": "Lamp", "on": 33, "socket": "-x6", "by": "-y", "paint": "#e8d890"}
   ],
   "wires": [[36, 37], [37, 17], [38, 30], [39, 34]],
@@ -58,6 +64,6 @@
     {"type": "data", "from": 37, "to": 27, "fromPort": "roll"},
     {"type": "pipe", "from": 41, "to": 40, "toPort": "Fuel in", "laid": true},
     {"type": "pipe", "from": 41, "to": 17, "laid": true},
-    {"type": "belt", "from": 21, "to": 45, "fromPort": "Out", "toPort": "In", "size": [0.8, 0]}
+    {"type": "belt", "from": 21, "to": 51, "fromPort": "Out", "toPort": "In", "nodes": [[0.25, 1.72, 3.5], [0.127, 3.285, 9.719]], "laid": true, "size": [0.8, 0]}
   ]
 }

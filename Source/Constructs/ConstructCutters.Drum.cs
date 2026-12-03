@@ -20,6 +20,7 @@ namespace CallOfSlop;
 public static partial class ConstructCutters
 {
     public const float DrumPickSpeed = 2.5f; // m/s at a drum's picks, any size: its look turns at this
+    private const byte TouchTicks = 30; // a touched drum's grace (half a second): long enough to go the 2 cm in at a crawl
     private const int DrumRing = 5; // points round the head at each of its three stations (its axis and four at its radius)
 
     /// <summary>A Cutter Drum's <c>"trencher"</c> block (its <c>"throw"</c> read): its head from root to nose, its axis, its radius.</summary>
@@ -112,6 +113,18 @@ public static partial class ConstructCutters
         var tipDep = Depth(query, nose + ax * (r * 0.3f));
         if (tipDep > 0.02f)
             inGround++;
+        var felt = inGround;
+        if (s.Touched)
+            s.TouchHold = TouchTicks;
+        s.Touched = false;
+        if (inGround == 0 && s.TouchHold > 0 && s.Running)
+        {
+            // Pushed against a face its feel points don't reach (the drawn skin of a dug side lies off the columns' face): the ground's
+            // contacts would hold it off for good and it would never bite (the header stalled at the face, 2026-12-03). Its picks take
+            // what they touch: it counts as a sliver in the ground, so it cuts there like any other, and the cut takes that skin away.
+            s.TouchHold--;
+            inGround = 1;
+        }
         if (inGround == 0)
         {
             if (s.Engaged && s.Swept > 0.02f && slow)
@@ -127,6 +140,8 @@ public static partial class ConstructCutters
         var across = (v - ax * along).Length();
         var rate = (across * 2 * r * MathF.Max(len, r) + MathF.Abs(along) * MathF.PI * r * r) * share;
         s.Engaged = true;
+        if (felt > 0)
+            s.TouchHold = 0; // (felt in the ground: the touch has done its work)
         var table = DiggingTable.Current;
         var energy = s.Energy > 0 ? s.Energy : DirtEnergy;
         var face = 2 * r * MathF.Max(len, r); // (m2: what a metre of sweep takes)

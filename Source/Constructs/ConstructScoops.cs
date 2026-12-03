@@ -713,8 +713,8 @@ public static class ConstructScoops
                     SetBlocked(world, st, PourInto);
                 return;
             }
-            if (hitWorld && body!.PartCount == 1 && body.DefOf(0).Name == ConstructStorage.MaterialBundle)
-                hitConstruct = false; // (a loose bundle lying under the lip takes nothing: the heap goes on the ground round it, or every later lump spills as another bundle)
+            if (hitWorld && (body == c || body!.PartCount == 1 && body.DefOf(0).Name == ConstructStorage.MaterialBundle))
+                hitConstruct = false; // (a loose bundle lying under the lip, or the pourer's own frame, takes nothing: the heap goes on the ground round it, or every later lump spills as another bundle)
         }
         if (!hitConstruct && hitWorld && rh.Shape.Kind == ShapeKind.Terrain && KindOf(mat) >= 0 && world.ScoopGround is { Live: true, LogRoom: true } g)
         {
