@@ -368,6 +368,10 @@ them changes nothing on every peer.
   at a time (the server takes a bore whose start is within the drill's reach plus a bore's length of the eye). RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
   R cycles plain, flat floor, held, held and flat. The outline is a ring across the line at each end and four lines along it. Pit plans
   don't stop it.
+- **The road header** (brief K3): a Cutter Drum lays a flat-floored, unheld bore of its head each time it moves a share of its radius
+  (`DigKind.BoreFlat` through `Game.Dig`, `ConstructCutters.Drum.cs`), so a drum swept over a face a row at a time cuts a tunnel of any
+  section its boom reaches; its rate follows the drum's size and the ground's hardness (brief G's table). It never stops for supports: by
+  the roof rule a cut under 6 m of cover falls in. See gathering-and-salvage.md "Road headers" and `--header-check`.
 - **Window verb** `digbore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `digbore drift R LEN [held]`
   (a level tunnel along the facing), host only, through `Game.Dig`.
 - **`--bore-check [--map Tangle] [--at LAT,LON] [--flat NAME]`** (headless, `borecheck.log`): every planetoid's bedrock against its deepest
