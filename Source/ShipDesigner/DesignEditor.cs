@@ -661,7 +661,7 @@ public sealed class DesignEditor
                 var p = P();
                 if (o["mirror"] is not null) p.Mirror = (bool)o["mirror"]!;
                 if (o["pair"] is not null) p.Pair = (bool)o["pair"]!;
-                if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind) && !DesignRealParts.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
+                if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind) && !DesignRealParts.Is(p.Kind) && !DesignReactors.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
                 var (gw, gh) = (p.GlassW, p.GlassH);
                 if (o["glassW"] is not null) gw = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
                 if (o["glassH"] is not null) gh = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
@@ -685,7 +685,9 @@ public sealed class DesignEditor
                 if (o["hole"] is not null) p.Hole = Math.Clamp(Snap(D(o, "hole"), 0.05), 0.5, 2.5);
                 if (o["depth"] is not null) p.Depth = Math.Clamp(Snap(D(o, "depth"), 0.01), 0.05, 1);
                 if (o["double"] is not null) p.Double = (bool)o["double"]!;
-                if ((string?)o["module"] is { } module)
+                if (DesignReactors.Set(p, o) is { Length: > 0 } xerr)
+                    return xerr;
+                if ((string?)o["module"] is { } module && !DesignReactors.Is(p.Kind))
                 {
                     if (module.Length > 0 && !PieceWeapons.IsModuleSocket(p.Kind))
                         return "only a module socket takes a weapon design";

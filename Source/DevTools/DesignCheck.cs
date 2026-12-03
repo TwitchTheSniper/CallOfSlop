@@ -161,6 +161,9 @@ public static partial class DesignCheck
         // The pieces built as the game's own parts (DesignRealParts, DesignParts.Real.cs): each with its power, on the ship's one circuit by its welds.
         foreach (var g in Enumerable.Range(0, scratch.PartCount).Where(i => !DesignParts.IsDesign(scratch.DefOf(i)) && DesignRealParts.Table.Any(r => r.Sizes.Any(z => z.Part == scratch.DefOf(i).Name))).GroupBy(i => scratch.DefOf(i).Name))
             Console.WriteLine($"[design] real part: {g.Count()} x {g.Key}, {(scratch.DefOf(g.First()).Electric ? $"electric, {g.Count(i => scratch.Parts[i].Powered)} on the circuit (the ship {(scratch.Electrical ? "is" : "isn't")} electrical)" : "needs no power")}");
+        // Its Ship reactors' stacks (DesignParts.Reactor.cs): each as its look line says it, and whether the ship's fuel reaches it.
+        for (var k = 0; k < scratch.StackCount; k++)
+            Console.WriteLine($"[design] reactor stack {k}: {scratch.Stacks[k].Pieces} pieces, head {scratch.Stacks[k].Head}, fed {scratch.Stacks[k].Fed}, rated {scratch.Stacks[k].Rated:0.##} MW, why {scratch.Stacks[k].Why}; {ConstructReactor.Look(scratch, scratch.Stacks[k].First)}");
         if (LinkDocks.PortOf(scratch) is var port and >= 0)
             Console.WriteLine($"[design] cargo port: part {port} at its cargo hatch (a Cargo Dock within {LinkDocks.PortReach:0} m of it loads the ship while a clamp holds it)");
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");

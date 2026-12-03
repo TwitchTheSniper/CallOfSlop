@@ -1860,7 +1860,7 @@ public static partial class DesignScene
             PieceWeapons.Draw(m, mk); // a weapon mount or module socket: the game's part (brief F, 2026-12-02)
         else if (kind.Socket == "shaft")
             PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
-        else if (!DesignRealParts.Draw(p, w, m) && !DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
+        else if (!DesignRealParts.Draw(p, w, m) && !DesignReactors.Draw(p, w, m) && !DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
             kind.Draw(m);
         if (p.RecessClad && p.Recess > 0)
         {

@@ -490,9 +490,10 @@ public sealed class Piece
     {
         var p = DesignEngines.Read(o, DesignRealParts.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id)))))))))))));
         PieceWeapons.Migrate(p, (string?)o["fit"] ?? ""); // (the retired weapon pieces and fitted weapons as module sockets: Ship Designer brief F)
+        DesignReactors.Migrate(p); // (the retired Reactor S, M and L as a Ship reactor taking a ready design: Sean 2026-12-03)
         if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))
             p.At = [ShipDesign.F(at[0], 0), ShipDesign.F(at[1], 0), ShipDesign.F(at[2], 0)];
-        if ((string?)o["module"] is { Length: > 0 and <= MaxModuleName } module && PieceWeapons.IsModuleSocket(p.Kind))
+        if ((string?)o["module"] is { Length: > 0 and <= MaxModuleName } module && (PieceWeapons.IsModuleSocket(p.Kind) || DesignReactors.Is(p.Kind)))
         {
             p.Module = module;
             if ((string?)o["moduleDesign"] is { Length: > 0 and <= MaxModuleDesign } md)

@@ -2,11 +2,11 @@ namespace CallOfSlop;
 
 /// <summary>
 /// Design parts, fuel and power (Karl, 2026-11-30: milestone 1, "The lap", step 2: a design ship burns fuel and draws power). The Ship
-/// Designer's Fuel tank S and L and Reactor S, M and L (DesignFurnishings, groups Tanks and Power) are working parts in game:
+/// Designer's Fuel tank S and L and its Ship reactor (DesignFurnishings, groups Tanks and Power) are working parts in game:
 /// <list type="bullet">
 /// <item>A fuel tank is the real Ship Fuel Tank S or L (2,000 and 12,000 L: DesignRealParts.Table, brief D), and comes full on a spawn (Construct.FinishRebuild).</item>
 /// <item>A design's engines, Retro pods and RCS (the game's own parts since brief E) burn fuel as their part files say, and a reactor
-/// burns a little all the time it runs (<see cref="Reactors"/>). A ship's plumbing is taken as laid: every working tank aboard feeds every one of
+/// stack's injector burns the design's fuel too (a Ship reactor is its design's own stacks since 2026-12-03: DesignParts.Reactor.cs). A ship's plumbing is taken as laid: every working tank aboard feeds every one of
 /// them, with no pipes (<see cref="ConstructPartDef.ShipPlumbed"/>, Construct.FuelReaches). With every tank dry or shot away, nothing pushes.</item>
 /// <item>A reactor or a battery bank makes the ship electrical (ConstructPower): its lamps, light switches, terminals and life support then
 /// work only while there is charge (its Life Support Unit, the game's own part since brief B, draws what that part draws; without charge it stops and the rooms' air is no longer made good). The Battery bank is the game's Ship Battery Bank (24 MJ: DesignRealParts). A reactor keeps the batteries up while it has fuel; a ship with neither runs as before, unpowered.</item>
@@ -15,20 +15,12 @@ namespace CallOfSlop;
 /// </summary>
 public static partial class DesignParts
 {
-    /// <summary>A reactor piece at size 1: kW it makes, litres of fuel a second at full (a share of a drive's: an hour at full is about a drive's minute).</summary>
-    private static readonly Dictionary<string, (float Kw, float Burn)> Reactors = new(StringComparer.Ordinal)
-    {
-        ["Reactor S"] = (1_500f, 0.04f),
-        ["Reactor M"] = (5_000f, 0.12f),
-        ["Reactor L"] = (20_000f, 0.4f),
-    };
-
     private static ConstructPartDef? _plantTemplate;
 
     private static void RegisterPower(KindTable k)
     {
-        foreach (var (kind, r) in Reactors)
-            k.Piece(kind, (in PieceAt a) => (a.E.Fn, a.E.PlantKw, a.E.PlantBurn) = ("plant", r.Kw * a.S * a.S * a.S, r.Burn * a.S * a.S * a.S));
+        // (the old Reactor S, M and L are a Ship reactor since 2026-12-03, its design's own stacks: DesignParts.Reactor.cs; the "plant" function
+        // stays for nothing new, so a body saved with one still reads)
         // (the Battery bank is the game's Ship Battery Bank: DesignRealParts, DesignParts.Real.cs)
         k.Fn("plant", e =>
         {

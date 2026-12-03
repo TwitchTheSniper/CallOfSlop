@@ -41,9 +41,9 @@ public static partial class DesignFurnishings
     public static readonly Fur[] All =
     [
         // ---- Power
-        new("Reactor S", "Power", 1.1, 1.1, 2.4, false, "A small fusion reactor (after the Medium Reactor): a 1.8 m core on its plinth. Give it a Reactor room.", m => Reactor(m, 0.9, 2.4)),
-        new("Reactor M", "Power", 1.6, 1.6, 3.2, false, "A fusion reactor (after the Large Reactor): a 2.8 m core with its coolant rings.", m => Reactor(m, 1.4, 3.2)),
-        new("Reactor L", "Power", 2.5, 2.5, 4.4, false, "A capital ship's reactor (after the Capital Reactor): a 4.4 m core. Needs a tall room.", m => Reactor(m, 2.2, 4.4)),
+        // (one Ship reactor takes any Reactor Designer design, sized by it, Sean 2026-12-03: DesignReactors; it replaces Reactor S, M and L,
+        // read as it on load. Its sizes here are the stand-in's, drawn where there is no game.)
+        new(DesignReactors.Kind, "Power", 1.1, 1.1, 2.4, false, "A modular reactor built from a Reactor Designer design: pick a ready design or one of your own in its panel. It is built as the design's own stacks, steam pipes and radiators, its size the design's. Give it a Reactor room.", StandIn),
         new("Battery bank", "Power", 0.8, 0.3, 1.8, true, "The game's Ship Battery Bank against the wall: 24 MJ for the ship's circuit, kept up by the reactor.", Real),
         new("Power board", "Power", 0.6, 0.18, 2.0, true, "A wall power board (the game's Power Board): breakers and bus bars for the ship's circuits.", Real),
         // ---- Life support
@@ -136,7 +136,7 @@ public static partial class DesignFurnishings
         {
             if (Of(p.Kind) is not { } f || DesignSeats.RoomOf(d, p) is not { } r)
                 continue;
-            if (DesignRealParts.Half(p) is { } rh)
+            if ((DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh)
                 f = f with { Hx = rh.Hx, Hz = rh.Hz, H = rh.H }; // (built as a game part: its own size, DesignRealParts)
             var b = d.Box(r);
             var sd = DesignScene.ShellDepth(r);
@@ -199,6 +199,9 @@ public static partial class DesignFurnishings
 
     /// <summary>A plate proud of a front face at z (6 mm out, its back 6 mm in).</summary>
     private static void Front(DesignMesh m, double x0, double y0, double x1, double y1, double z, string c) => m.Box(x0, y0, z - 0.006, x1, y1, z + 0.006, c);
+
+    /// <summary>A ship reactor drawn where its design isn't built (the web page has no reactor kit): the old Reactor S's drawing.</summary>
+    public static void StandIn(DesignMesh m) => Reactor(m, 0.9, 2.4);
 
     private static void Reactor(DesignMesh m, double r, double h)
     {
