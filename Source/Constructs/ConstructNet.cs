@@ -1501,18 +1501,22 @@ public static partial class ConstructNet
 
     private static byte CapByte(Construct c) => (byte)MathF.Round(ConstructPower.CapShare(c) * 255);
 
+    private static byte HeatByte(Construct c) => (byte)MathF.Round(ConstructShipHeat.Fill(c) * 255);
+
     /// <summary>
     /// A still body's fuel pool or charge moved since its last pose (a station or a pipe draining a parked tank, a battery
     /// charging): both ride only the pose, so it sends one, at most every <see cref="StateEvery"/> pose ticks.
     /// </summary>
     private static bool StateDue(Construct c, uint poseTick) =>
-        poseTick - c.StateSentAt >= StateEvery && (MathF.Abs(c.Fuel - c.FuelSent) >= 0.01f || c.Fuel != c.FuelSent && c.Fuel == 0 || ChargeByte(c) != c.ChargeSent || c.CapCapacity > 0 && CapByte(c) != c.CapSent || c.PlantCount > 0 && ShareOut(c.PlantShow) != c.PlantSent || c.GenHeads > 0 && GenChanged(c));
+        poseTick - c.StateSentAt >= StateEvery && (MathF.Abs(c.Fuel - c.FuelSent) >= 0.01f || c.Fuel != c.FuelSent && c.Fuel == 0 || ChargeByte(c) != c.ChargeSent || c.CapCapacity > 0 && CapByte(c) != c.CapSent || c.PlantCount > 0 && ShareOut(c.PlantShow) != c.PlantSent || c.GenHeads > 0 && GenChanged(c) || c.HeatOn && (HeatByte(c) != c.HeatSent || ShareOut(c.HeatShare) != c.HeatShareSent));
 
     private static void StateSent(Construct c, uint poseTick)
     {
         c.FuelSent = c.Fuel;
         c.ChargeSent = ChargeByte(c);
         c.CapSent = CapByte(c);
+        c.HeatSent = HeatByte(c);
+        c.HeatShareSent = ShareOut(c.HeatShare);
         c.PlantSent = ShareOut(c.PlantShow);
         c.GenSent = (byte)c.Gen;
         c.GenOutSent = GenOutByte(c);
@@ -1818,7 +1822,7 @@ public static partial class ConstructNet
             .U16(S16(Mrad(ang.X))).U16(S16(Mrad(ang.Y))).U16(S16(Mrad(ang.Z))) // (protocol 102: riders leave with the deck's turning speed too; ConstructRide.cs)
             .U8(unchecked((byte)(sbyte)Math.Clamp(MathF.Round(c.Steer * 100), -127, 127)))
             .U8(c.Driver)
-            .U8((byte)((c.Asleep ? PoseAsleep : 0) | (c.LegCount > 0 ? PoseWalker : 0) | (c.CapCapacity > 0 ? PoseCap : 0) | (c.PlantCount > 0 ? PosePlant : 0) | (framed ? PoseFrame : 0))) // (protocol 229: a walk block follows the rotors; 331: the capacitors' share after it; 335: the plants' share after that)
+            .U8((byte)((c.Asleep ? PoseAsleep : 0) | (c.LegCount > 0 ? PoseWalker : 0) | (c.CapCapacity > 0 ? PoseCap : 0) | (c.PlantCount > 0 ? PosePlant : 0) | (framed ? PoseFrame : 0) | (c.HeatOn ? PoseHeat : 0))) // (protocol 229: a walk block follows the rotors; 331: the capacitors' share after it; 335: the plants' share after that)
             .U8((byte)MathF.Round(ConstructPower.Share(c) * 255)).U8(PowerFlags(c)).U8(GearOut(c)).F32(c.Fuel) // (protocol 83; 117: a float, a capital tank holds millions of litres)
             .U16(RpmOut(c)).U8((byte)c.Note) // (protocol 86)
             .U8(ShareOut(c.ThrustShow)).U8(ShareOut(MathF.Max(c.SmokeLevel, c.BurnShow))); // (protocol 117)
@@ -1846,6 +1850,8 @@ public static partial class ConstructNet
             if (c.Gen != GenState.None)
                 w.F32(c.GenMax).U8(GenOutByte(c)).U8(GenDemandByte(c));
         }
+        if (c.HeatOn)
+            w.U8(HeatByte(c)).U8(ShareOut(c.HeatShare)); // (protocol 561: a design's heat loop, its store's fill and the share its sources give: ConstructShipHeat.cs)
         if (framed)
             w.U16(c.Frame); // (protocol 372: the frame whose pose this is)
         // The signal parts' values, in part order (only with logic: the client knows which parts they are): the first
@@ -1967,6 +1973,17 @@ public static partial class ConstructNet
                     c.GenMax = float.IsFinite(genMax) ? genMax : 0;
                     c.GenOut = genOut;
                     c.GenDemand = genDraw;
+                }
+            }
+            if ((sleepByte & PoseHeat) != 0)
+            {
+                var fill = r.U8() / 255f;
+                var heatShare = r.U8() / 255f;
+                if (c != null && !stale)
+                {
+                    c.HeatStore = fill * c.HeatCap;
+                    c.HeatShare = heatShare;
+                    c.HeatWantMj = c.HeatMadeMj = 0;
                 }
             }
             var frame = (sleepByte & PoseFrame) != 0 ? r.U16() : (ushort)0; // (protocol 372: the pose is in this construct's frame)

@@ -834,6 +834,7 @@ public sealed partial class Construct
         ConstructHydraulics.Build(this);
         ConstructSeal.Build(this);
         BuildSegments();
+        ConstructShipHeat.Build(this); // (a design's heat loop: after HasDesign)
         if (!_jPower && added < PartCount)
             PowerAdded(added);
         if (_jPower)

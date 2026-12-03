@@ -282,6 +282,13 @@ Brief D's consoles: Sensor console is the Sensor Console (a seat at a radar desk
 for the missiles with no Fire Director: `ConstructRadar.CanLock`), Comms console the Comms Console (a radio sender out to 50 km on its
 channel, `radiotx`), and Utilities console the Utilities Console (logic kind `utilities`: eight keyed buttons, each flipping its own Data
 out, 1 to 8, kept in its Value setting; a press also works the design's armour plates set to that number, `DesignParts.ArmourPlates`).
+Ship heat (Sean, 2026-12-02: designer ships first; `ConstructShipHeat.cs`): Radiator is the Hull Radiator (a skin part, `"radiator":
+{"area": 31}`). A design's body is one heat loop: each reactor makes 1 MW of heat per MW it gives, each drive of 1 MN or more 0.5 MW per
+MN it pushes (smaller bells and nozzles none). Radiators shed 0.25 MW a square metre, twice that in full air; with none, the sources shed
+a tenth of the reactors' rated heat and a quarter of the drives'. The rest fills a store of 2 MJ a piece on the loop; past 90% full
+every source is cut towards what is shed (all the way at full): the seat line says "HOT: output 86%", the vitals a SHIP HEAT row. The
+pose carries the fill and the share (protocol 561). Bodies with no design element (the Zero Day frigate, hand-built ships) have no
+heat. Cooling Jackets, Coolant Exchangers and separate loops come with the modular reactor kit.
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the

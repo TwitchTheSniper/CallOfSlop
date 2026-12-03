@@ -1920,6 +1920,7 @@
     {"output": "Sensor Console", "materials": {"steel": 40, "copper": 12, "glass": 2}, "parts": {"Circuit Board": 2, "Lens": 1}, "seconds": 20, "techTier": 2},
     {"output": "Comms Console", "materials": {"steel": 35, "copper": 14, "glass": 1}, "parts": {"Circuit Board": 2, "Wiring Loom": 1}, "seconds": 15, "techTier": 2},
     {"output": "Utilities Console", "materials": {"steel": 30, "copper": 6}, "parts": {"Circuit Board": 1}, "seconds": 6},
+    {"output": "Hull Radiator", "materials": {"steel": 90, "copper": 60}, "seconds": 30, "techTier": 2},
     {"output": "Capital Lift Cell", "materials": {"cloth": 2000, "steel": 500}, "seconds": 212.0, "techTier": 4},
     {"output": "Large Lift Cell", "materials": {"cloth": 900, "steel": 225}, "seconds": 29.0, "techTier": 3},
     {"output": "Lift Cell", "materials": {"cloth": 20, "steel": 5}, "seconds": 2.6},
