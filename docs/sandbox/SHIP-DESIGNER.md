@@ -287,7 +287,7 @@ Ship heat (Sean, 2026-12-02: designer ships first; `ConstructShipHeat.cs`): Radi
 MN it pushes (smaller bells and nozzles none). Radiators shed 0.25 MW a square metre, twice that in full air; with none, the sources shed
 a tenth of the reactors' rated heat and a quarter of the drives'. The rest fills a store of 2 MJ a piece on the loop; past 90% full
 every source is cut towards what is shed (all the way at full): the seat line says "HOT: output 86%", the vitals a SHIP HEAT row. The
-pose carries the fill and the share (protocol 561). Bodies with no design element (the Zero Day frigate, hand-built ships) have no
+pose carries the fill and the share (protocol 562). Bodies with no design element (the Zero Day frigate, hand-built ships) have no
 heat. Cooling Jackets, Coolant Exchangers and separate loops come with the modular reactor kit.
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's

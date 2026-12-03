@@ -488,6 +488,7 @@ public sealed partial class Game
         SlumpTick(); // (loose ground near recent digs slumps to its angle of repose: GameSandboxSlump.cs)
         World.Map.Planetoid?.EditsIfMade?.FloodStep(); // (water in dug ground near a sea, for the zombies: PlanetEditsWater.cs)
         PitPlansTick(now); // (pit plans: their measure and their list to every peer, GameSandboxPitPlans.cs)
+        CoreLogsTick(now); // (core logs that grew, to every peer: GameSandboxCoreLogs.cs)
         DigGroundIfMade?.Upkeep(); // (dug blocks' state kept ready for a save or a join, under half a millisecond: PitBlocks.cs)
         if (Constructs.ShellCount > 0)
             ShellTrails(); // (artillery in the air, as drawn here: GameSandboxShells.cs)
