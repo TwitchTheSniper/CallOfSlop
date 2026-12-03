@@ -43,6 +43,13 @@ public sealed class DiggingTable
     /// </summary>
     public float RubbleShare = 0.6f, HoleRubbleShare = 0.9f, RubbleMinCrater = 1f, HoleReach = 1.2f, ChargeBurden = 0.8f;
 
+    /// <summary>
+    /// Shafts (terrain brief K5; gathering-and-salvage.md "Shafts and hoists"): a drill rig whose bit it works at <see cref="ShaftMinBit"/> m or
+    /// more digs a real hole as it bores, a bore op each <see cref="ShaftStep"/> m down its string, held (lined) through the top
+    /// <see cref="ShaftHeldDepth"/> m, its spoil lifted into the Collar Hopper.
+    /// </summary>
+    public float ShaftMinBit = 1f, ShaftStep = 1f, ShaftHeldDepth = 6f;
+
     /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world.</summary>
     public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
     public int ScoopOpsPerStep = 4;
@@ -185,6 +192,17 @@ public sealed class DiggingTable
                                 case "holeReach": t.HoleReach = Num(q.Value, "blasting.holeReach", 0.2f, 5); break;
                                 case "burden": t.ChargeBurden = Num(q.Value, "blasting.burden", 0.1f, 2); break;
                                 default: throw new FormatException($"unknown key \"blasting.{q.Name}\"");
+                            }
+                        break;
+                    case "shaft":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "about": break;
+                                case "minBit": t.ShaftMinBit = Num(q.Value, "shaft.minBit", 0.5f, 12); break;
+                                case "step": t.ShaftStep = Num(q.Value, "shaft.step", 0.25f, GroundBore.MaxLength); break;
+                                case "heldDepth": t.ShaftHeldDepth = Num(q.Value, "shaft.heldDepth", 0, 40); break;
+                                default: throw new FormatException($"unknown key \"shaft.{q.Name}\"");
                             }
                         break;
                     case "units":

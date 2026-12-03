@@ -143,6 +143,8 @@ public static unsafe partial class Program
             return PlanetGen.Cli(args); // the planet generator (Source/Planets/PlanetGen.cs, Worlds/): writes Maps/Planetoids/NAME.json; --check compares only
         if (args.Any(a => a.Equals("--rig-check", StringComparison.OrdinalIgnoreCase)))
             return RigCheck.Run(args); // headless: a drum's rope over a sheave to a grab, and walking shoes (Source/Constructs/RigCheck.cs)
+        if (args.Any(a => a.Equals("--shaft-check", StringComparison.OrdinalIgnoreCase)))
+            return ShaftCheck.Run(args); // headless: a shaft sunk beside a levite pipe, a Skip wound up and tipped, a Cage down and up (Source/Constructs/ShaftCheck.cs)
         if (args.Any(a => a.Equals("--ore-check", StringComparison.OrdinalIgnoreCase)))
             return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
         if (args.Any(a => a.Equals("--flood-check", StringComparison.OrdinalIgnoreCase)))
@@ -360,6 +362,8 @@ public static unsafe partial class Program
             return ArmKitMigrate.Find(args); // the nearest place each blocked fixed arm's kit preset fits and keeps its jobs (ArmKit.cs)
         if (args.Any(a => a.Equals("--arm-swap-check", StringComparison.OrdinalIgnoreCase)))
             return ArmKitMigrate.Cli(args); // does each fixed arm's kit preset fit where the fixed arm stands (ArmKit.cs)
+        if (args.Any(a => a.Equals("--reactor-check", StringComparison.OrdinalIgnoreCase)))
+            return ReactorCheck.Cli(args); // modular reactor stacks headless: each kind of stack built, fuelled and run against its rating (ConstructReactor.cs)
         if (args.Any(a => a.Equals("--belt-check", StringComparison.OrdinalIgnoreCase)))
             return BeltCheck.Cli(args); // bulk belts headless: a hopper, a climbing belt, a sorter and two bins; the step's cost and the wire (BulkBelts.cs)
         if (args.Any(a => a.Equals("--pack-check", StringComparison.OrdinalIgnoreCase)))

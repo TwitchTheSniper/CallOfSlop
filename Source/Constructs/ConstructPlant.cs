@@ -185,6 +185,8 @@ public static class ConstructPlant
                 smoke = MathF.Max(smoke, level);
             }
         }
+        if (c.StackCount > 0)
+            ConstructReactor.Step(c, ref need, ref rated, dt); // (modular reactor stacks: what is still needed, ConstructReactor.cs)
         if (c.GenHeads > 0)
             ConstructGenset.Step(c, drawKw, ref need, ref rated, dt); // (engine generator sets: what is still needed, off the engine's shaft)
         if (c.EngineRunning && c.Engine >= 0 && c.Engine < c.PartCount && c.DefOf(c.Engine) is { FuelKind: EngineFuel.Fuel } e)
