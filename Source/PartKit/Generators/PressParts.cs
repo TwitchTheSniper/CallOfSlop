@@ -764,7 +764,7 @@ public sealed partial class PressParts : IPartGenerator
         housing.Add(Feature("seam", [0.97, 0.89, 0.1, 1.01, 0.91, 0.9], "dark", proud: "x", clamp: "y", min: 1, max: 4));
         foreach (var (x0, y0) in new[] { (-0.03, -0.03), (0.94, -0.03), (-0.03, 0.94), (0.94, 0.94) })
             housing.Add(Feature("boss", [x0, y0, 0.44, x0 + 0.09, y0 + 0.09, 0.56], "dark", proud: "xy"));
-        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing")).And(Late("housing")).And(Belt("housing")).And(StockpileDie("housing"));
+        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing")).And(Late("housing")).And(Belt("housing")).And(StockpileDie("housing")).And(MineDie("housing"));
         // Plate: a rolled lip round the rim (proud of both faces); per pattern a field of treads, rivets or ribs on its top face.
         var plate = Py.L(
             Feature("lip", [0, 0.3, 0, 0.04, 0.7, 1], "bare", proud: "y", clamp: "x", min: 1, max: 10),
@@ -1132,7 +1132,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("ujoint", "U Joint", "U joint", "round 15x15x25 steel", bay2: bearings, scale: shaftTorque, along: "x"),
             Pattern("cv", "CV Joint", "CV joint", "round 25x25x25 steel", bay2: bearings, scale: shaftTorque, along: "x"),
             Pattern("stub", "Stub Axle", "stub axle", "round 30x30x35 steel", bay2: bearings, along: "z"),
-            Pattern("hub", "Wheel Hub", "wheel hub", "round 30x30x35 steel", bay2: bearings, scale: shaftTorque, along: "z")).And(Belt("shaft")).And(Trench("shaft")).And(DrillPatterns("shaft")));
+            Pattern("hub", "Wheel Hub", "wheel hub", "round 30x30x35 steel", bay2: bearings, scale: shaftTorque, along: "z")).And(Belt("shaft")).And(Trench("shaft")).And(DrillPatterns("shaft")).And(MineDie("shaft")));
         // Actuator: a gland collar on the barrel and an eye under its base; Servo Motors by mass (powered) or Bearings by size (free).
         var actuator = Py.L(
             Feature("gland", [-0.05, -0.05, 0.3, 1.05, 1.05, 0.34], "dark", proud: "xy", clamp: "z", min: 0.5, max: 20),
@@ -1208,7 +1208,7 @@ public sealed partial class PressParts : IPartGenerator
                 Feature("base", [-0.2, -0.2, -0.03, 1.2, 1.2, 0], "dark", proud: "z", clamp: "z", min: 1, max: 30),
                 Feature("base", [-0.2, -0.2, 1, 1.2, 1.2, 1.03], "dark", proud: "z", clamp: "z", min: 1, max: 30))),
             Pattern("strut", "Frame Beam", "strut", "solid 20x20x100 steel", features: Py.L(
-                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")).And(DrillPatterns("beam")).And(WheelDie("beam")));
+                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")).And(DrillPatterns("beam")).And(WheelDie("beam")).And(MineDie("beam")));
         // Arm (the arm kit, ArmKitParts): each piece a like body of its catalogue piece, stretched to the order's blank; its rating comes from its size (ArmKit.cs).
         yield return SizedDie("Arm", ["solid", "hollow"], ["steel"], [20, 200], [10, 1600], [0.05, 64], 4, 0.01, Py.L(),
             ArmPatterns.Select(a => (object?)Pattern(a.Id, a.Part, a.Part.ToLowerInvariant(), a.Blank, blanks: [a.Blank.Split(' ')[0]], along: a.Id == "counterweight" ? "x" : "y")).ToList());
@@ -1318,6 +1318,9 @@ public sealed partial class PressParts : IPartGenerator
             Add(part, die, pattern, blank);
         // The stockpile's pieces (PressParts.Stockpile.cs): after the bucket wheel's.
         foreach (var (part, die, pattern, blank) in StockpilePresets())
+            Add(part, die, pattern, blank);
+        // The mine's supports and lights (PressParts.Mine.cs): after the stockpile's.
+        foreach (var (part, die, pattern, blank) in MinePresets())
             Add(part, die, pattern, blank);
         return r;
     }
