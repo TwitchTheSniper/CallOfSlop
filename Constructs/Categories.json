@@ -51,6 +51,7 @@
     { "group": "Ship", "section": "Ship fittings", "name": ["Ship Fuel Tank"], "to": ["Power and Fuel", "Fuel tanks"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Retro Pod"], "to": ["Drivetrain and Engines", "Drive works"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Air Scrubber", "Sensor Mast", "Crew Console", "Crew Hiring Bench", "Sensor Console", "Comms Console", "Utilities Console", "Hull Radiator"], "to": ["Seats and Logic", "Ship systems"] },
+    { "group": "Ship", "section": "Ship reactors", "name": ["Core Segment S", "End Dome S", "Reactor Injector S", "Turbine Section S", "Alternator Section S", "Direct Converter S", "Reactor Exchanger S", "Core Segment M", "End Dome M", "Reactor Injector M", "Turbine Section M", "Alternator Section M", "Direct Converter M", "Reactor Exchanger M", "Core Segment L", "End Dome L", "Reactor Injector L", "Turbine Section L", "Alternator Section L", "Direct Converter L", "Reactor Exchanger L"], "to": ["Power and Fuel", "Power plants"] },
     { "section": "Wings", "to": ["Flight", "Wings"] },
     { "section": "Control surfaces", "to": ["Flight", "Control surfaces"] },
     { "section": "Rotors", "to": ["Flight", "Rotors"] },
