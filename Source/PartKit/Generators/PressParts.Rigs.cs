@@ -27,7 +27,7 @@ public sealed partial class PressParts
     private static IEnumerable<object?> RigPatterns(string die) =>
         RigPatternList.Where(r => r.Die == die).Select(r =>
         {
-            var scale = r.Scales.Select(f => (object?)(f == "winchRating" ? Scale(f, "across", 2, true) : Scale(f, "length", 1, false))).ToList();
+            var scale = r.Scales.Select(f => (object?)(f == "winchRating" ? Scale(f, "across", 2, true) : f == "hitchChain" && r.Id == "hoistdrum" ? Scale(f, "volume", 1, false) : Scale(f, "length", 1, false))).ToList(); // (a drum holds rope by its volume: 32 m at the preset, 200 m at most for a mine shaft, terrain brief K5)
             var p = Pattern(r.Id, r.Like, r.Label, r.Blank, blanks: [r.Blank.Split(' ')[0]], scale: scale.Count > 0 ? scale : null, along: "z", auto: false); // (never Auto's: the Pattern setting or an order reaches them)
             if (r.Uniform != null)
                 p["uniform"] = r.Uniform; // (grown alike every way by the blank's across over the piece's size along this axis: a sheave's is its wheel)
@@ -35,7 +35,28 @@ public sealed partial class PressParts
             return (object?)p;
         });
 
-    /// <summary>Each rig piece's preset: its own pattern's blank.</summary>
+    /// <summary>Each rig piece's preset: its own pattern's blank (a mine shaft's Cage and Shaft Guide too).</summary>
     private static IEnumerable<(string Part, string Die, string Pattern, string Blank)> RigPresets() =>
-        RigPatternList.Select(r => (r.Like, r.Die, r.Id, r.Blank));
+        RigPatternList.Select(r => (r.Like, r.Die, r.Id, r.Blank)).Concat(ShaftPatternList.Select(r => (r.Like, r.Die, r.Id, r.Blank)));
+
+    /// <summary>
+    /// A mine shaft's Cage (Tank die, grown alike by its across) and Shaft Guide (Beam die, stretched up its y: its ladder's), terrain brief
+    /// K5 (ShaftParts). Appended at the very end of their dies' lists, after every older pattern (a Press saves its Pattern by place).
+    /// </summary>
+    private static readonly (string Die, string Id, string Like, string Label, string Blank, string? Uniform, string Along)[] ShaftPatternList =
+    [
+        ("tank", "cage", "Cage", "cage", "hollow 200x200x250 steel", "x", "y"),
+        ("beam", "shaftguide", "Shaft Guide", "shaft guide", "hollow 50x50x400 steel", null, "y"),
+    ];
+
+    /// <summary>A die's shaft patterns, to append at the very end of its list.</summary>
+    private static IEnumerable<object?> ShaftPatterns(string die) =>
+        ShaftPatternList.Where(r => r.Die == die).Select(r =>
+        {
+            var p = Pattern(r.Id, r.Like, r.Label, r.Blank, blanks: [r.Blank.Split(' ')[0]], along: r.Along, auto: false);
+            if (r.Uniform != null)
+                p["uniform"] = r.Uniform;
+            p["dieFeatures"] = false;
+            return (object?)p;
+        });
 }

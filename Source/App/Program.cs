@@ -143,6 +143,8 @@ public static unsafe partial class Program
             return PlanetGen.Cli(args); // the planet generator (Source/Planets/PlanetGen.cs, Worlds/): writes Maps/Planetoids/NAME.json; --check compares only
         if (args.Any(a => a.Equals("--rig-check", StringComparison.OrdinalIgnoreCase)))
             return RigCheck.Run(args); // headless: a drum's rope over a sheave to a grab, and walking shoes (Source/Constructs/RigCheck.cs)
+        if (args.Any(a => a.Equals("--shaft-check", StringComparison.OrdinalIgnoreCase)))
+            return ShaftCheck.Run(args); // headless: a shaft sunk beside a levite pipe, a Skip wound up and tipped, a Cage down and up (Source/Constructs/ShaftCheck.cs)
         if (args.Any(a => a.Equals("--ore-check", StringComparison.OrdinalIgnoreCase)))
             return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
         if (args.Any(a => a.Equals("--flood-check", StringComparison.OrdinalIgnoreCase)))

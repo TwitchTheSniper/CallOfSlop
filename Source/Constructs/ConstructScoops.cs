@@ -189,7 +189,7 @@ public static class ConstructScoops
     private static readonly List<Construct> _near = new(32);
 
     /// <summary>What <see cref="CStore.Blocked"/> says on a scoop (the look line; on the wire with the store).</summary>
-    public const byte BlockNone = 0, BlockOtherGround = 1, BlockHasOre = 2, BlockLogFull = 3, PourInto = 4, PourGround = 5, PourBundles = 6, PourNowhere = 7;
+    public const byte BlockNone = 0, BlockOtherGround = 1, BlockHasOre = 2, BlockLogFull = 3, PourInto = 4, PourGround = 5, PourBundles = 6, PourNowhere = 7, TipWaits = 8; // (8: a Skip at the top with no bin beside its door that takes its load, ConstructShaft.cs)
 
     // ---- The file --------------------------------------------------------------------------------------------------
 
@@ -607,6 +607,30 @@ public static class ConstructScoops
         var gravity = ConstructGravity.GravityFor(c, rimMid);
         var pull = gravity.Length();
         var cos = pull > 0.01f ? Vector3.Dot(mouth, -gravity / pull) : 1f; // (no gravity: nothing falls out)
+        if (d.Rig is { Kind: RigKind.Skip } && !p.Broken && ConstructShaft.AtTip(world, c, s.Part))
+        {
+            // A Skip wound up to its headframe's sheave tips: its door opens and its load goes into the bin or hopper beside it (ConstructShaft.cs).
+            var door = At(p, q, t, sd.DoorAt);
+            if (!ConstructShaft.TipInto(world, c, door, out var into, out var store))
+            {
+                SetBlocked(world, st, TipWaits);
+                return;
+            }
+            s.Pour = MathF.Min(s.Pour + sd.PourRate * RecyclingTable.Current.BinShare(st.Material) * Every / World.TickRate, d.BulkCapacity);
+            var tipped = Math.Min((int)s.Pour, st.Amount);
+            if (tipped <= 0)
+                return;
+            var put = Give(world, into!, store, tipped, st.Material);
+            if (put > 0)
+            {
+                world.Withdraw(c, s.Part, put);
+                s.Pour -= put;
+                SetBlocked(world, st, PourInto);
+            }
+            else
+                SetBlocked(world, st, TipWaits); // (the store beside it is full, or holds another material: it waits)
+            return;
+        }
         if (sd.Door && p.InCount > 0 && p.In >= 0.5f && pull > 0.01f && !p.Broken && !s.Engaged)
         {
             // A Dipper's door tripped open: it empties straight down from its door, however it is held (over a hopper or a truck).
@@ -863,6 +887,7 @@ public static class ConstructScoops
             BlockHasOre => $"it holds {tbl.NameOf(st.Material)}: tip it out first",
             BlockLogFull => "the ground has taken all the changes it can this match",
             PourNowhere => "nowhere for it to go: the world is full",
+            TipWaits => "at the top: no bin or hopper by its door with room for it",
             _ => BulkLoads.Used(d, st) >= d.BulkCapacity - 1 ? "full: tip it out" : null,
         };
         return SandboxKeys.Line(d.Name, SandboxKeys.Join(fill, state), problem, action);
