@@ -719,6 +719,13 @@ public static partial class ConstructPhysics
                     kept++;
                 }
                 n = kept;
+                if (kept > from && lf.Scoop && s.Id.Kind == ShapeKind.Terrain && c.CutterCount > 0)
+                    for (var j = from; j < kept; j++)
+                        if (_cand[j].Gap < 0.01f) // (met, not only near: a speculative point a few cm off is no touch)
+                        {
+                            ConstructCutters.Touch(c, lf.Part); // (a turning drum against a face: next step it bites, ConstructCutters.Drum)
+                            break;
+                        }
             }
         }
         return n;

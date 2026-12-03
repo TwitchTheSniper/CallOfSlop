@@ -24,6 +24,16 @@ public sealed class RoadHeader(FactionStyle style) : VehicleShape(style)
     /// <summary>The boom's beams, hinge to drum (m).</summary>
     public const float BoomLong = 4f;
 
+    /// <summary>The tail conveyor: its post's x (on a wing out right of the tail sill, right of the belt; an arm takes the chute in over the belt), the post's height over the tail sill and the boom's length back from it (m).</summary>
+    public const float TailX = 0.75f, TailPost = 2f, TailBoom = 7f;
+
+    /// <summary>How steeply the belt climbs the tail boom (degrees; a bulk belt climbs at most 20).</summary>
+    public const float TailClimbDeg = 19f;
+
+    /// <summary>The tail chute: a Ring Chute pressed at 0.6875 of its catalogue size (0.55 m across), and that scale.</summary>
+    public const string TailChute = "Pressed Part (plate.ringchute plate 45x50x200 steel)";
+    public const float TailChuteScale = 0.5625f;
+
     public override void Build(Vehicle v)
     {
         v.Description = "A road header: a tunnelling machine on tracks. A Cutter Drum on a boom cuts the face, a Gathering Apron at its nose takes what falls and a belt carries it back over the machine to the tail chute, which drops it into a hauler backed under it. "
@@ -96,10 +106,26 @@ public sealed class RoadHeader(FactionStyle style) : VehicleShape(style)
         var battery = v.Onto(genset, "-x", "Battery", "+x", 0);
         var ballast = v.Onto(genset, "+z", "Small Ballast Slab", "-z", 0);
 
-        // ---- The tail chute on the tail sill's back, its lip over the back, and the belt from the apron's Out to its In.
-        var adapter = v.Onto(tailSill, "+x1", "Adapter Medium to Small", "front2.2", 0); // (the chute is a medium part: an adapter plate face down on the sill)
-        var chute = v.Onto(adapter, "back", "Ring Chute", "-y", 2); // (its lip back, over the tail)
-        v.Link("belt", apron, chute, "Out", "In", null, false, new Vector2(0.8f, 0));
+        // ---- The tail conveyor: a post on a wing out of the tail sill's right end, a boom back from its top beside the belt, a short arm in from the
+        // boom's end and a pressed Ring Chute on the arm's tip, its lip back and its foot over an Ore Hauler's bed rim (2.35 m), so a
+        // hauler backs its bed under it. The belt runs from the apron's Out under the house to the tail, climbs the boom at 19 degrees
+        // (a bulk belt climbs at most 20) and drops off its head into the chute's In.
+        var sillZ = v.SocketPoint(tailSill, "+x1").Z;
+        var tailWing = v.Put("Square Beam 1 m", new Vector3(0.375f, Vehicle.SillTop(1) + Vehicle.Half, sillZ), Orient.Along(Vector3.UnitX), 0.05f, tailSill); // (on the tail sill, out to the right over the track's end)
+        var wingTop = Vehicle.SillTop(2);
+        var post = Run(v, tailWing, new Vector3(TailX, wingTop, sillZ), Vector3.UnitY, TailPost);
+        var tailBoom = Run(v, post[^1], new Vector3(TailX, wingTop + TailPost + Vehicle.Half, sillZ - Vehicle.Half), Vector3.UnitZ, TailBoom);
+        var end = tailBoom[^1];
+        var tailNode = new Vector3(0, 1.72f, sillZ - 0.5f); // (where the belt from the apron reached the tail chute's In before the conveyor: a straight run under the house)
+        var boomY = wingTop + TailPost + Vehicle.Half;
+        var inY = boomY - 0.7f * TailChuteScale + 1.3f * TailChuteScale; // (the chute's side socket is 0.7 up it, its In 1.3: both scaled)
+        var wantZ = tailNode.Z + (inY + 0.2f - tailNode.Y) / MathF.Tan(TailClimbDeg * MathF.PI / 180) + 0.5f * TailChuteScale; // (the chute far enough back that the belt climbs no steeper)
+        var inward = Enumerable.Range(0, 8).Select(k => $"{(v.SocketPoint(end, "-x0").X < TailX ? "-" : "+")}x{k}").Where(sk => Array.Exists(ConstructParts.Need(end.Name).Sockets, x => x.Name == sk)).First(sk => v.SocketPoint(end, sk).Z >= wantZ); // (on the end beam's side towards the belt)
+        var arm = v.Onto(end, inward, "Square Beam 0.5 m", "-z", 0);
+        var chute = v.Onto(arm, "+z", TailChute, "+x", SpinFor(v, arm, "+z", TailChute, "+x", Vector3.UnitZ, Vector3.UnitZ)); // (its lip back)
+        var chuteIn = v.SocketPoint(chute, "+x") + new Vector3(-TailChuteScale * 0.44f, TailChuteScale * (1.3f - 0.7f), -TailChuteScale * 0.5f); // (the In port, over its back)
+        var head = new Vector3(chuteIn.X, chuteIn.Y + 0.2f, chuteIn.Z); // (the belt's head over the In: it drops off into it)
+        v.Link("belt", apron, chute, "Out", "In", null, true, new Vector2(0.8f, 0), tailNode, head); // (laid as given: it runs under the turntable through its pedestal, as a road header's conveyor runs under its turret)
 
         v.Deck("house", deckY, new Vehicle.Rect(-1.125f, 1.125f, front - Vehicle.Half, rear - 0.25f), "deck",
             [new Vehicle.Rect(boomX - 0.5f, boomX + 0.5f, front - 0.75f, front + 0.25f), new Vehicle.Rect(-1.125f, 1.125f, seatZ - 0.25f, seatZ + 0.75f)]);
@@ -117,6 +143,7 @@ public sealed class RoadHeader(FactionStyle style) : VehicleShape(style)
         v.PaintAll([boomHinge, table, spine, cross, seatSill], "frame", paint);
         v.PaintAll([battery, genset, ballast], "frame", paint);
         v.PaintAll([houseTank], "body", paint);
+        v.PaintAll([tailWing, .. post, .. tailBoom, arm], "frame", paint);
     }
 
     /// <summary>Square beams end to end from <paramref name="from"/> along <paramref name="dir"/>, <paramref name="length"/> metres (2 m, then 1, 0.75, 0.5 m).</summary>
@@ -128,7 +155,7 @@ public sealed class RoadHeader(FactionStyle style) : VehicleShape(style)
         var last = on;
         while (left > 0.01f)
         {
-            var m = left >= 2 ? 2f : left >= 1 ? 1f : left >= 0.75f ? 0.75f : 0.5f;
+            var m = new[] { 2f, 1f, 0.75f, 0.5f }.First(b => b <= left + 0.01f && (left - b < 0.01f || left - b > 0.49f) || b == 0.5f); // (the longest that leaves a run still made of these: 2.25 is 1 + 0.75 + 0.5)
             if (left < 0.49f)
                 throw new VehicleKitException($"a beam run of {length} m can't be made of 2, 1, 0.75 and 0.5 m beams");
             var name = m switch { 2f => "Square Beam 2 m", 1f => "Square Beam 1 m", 0.75f => "Square Beam 0.75 m", _ => "Square Beam 0.5 m" };
