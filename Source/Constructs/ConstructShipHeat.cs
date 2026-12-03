@@ -34,6 +34,9 @@ public static class ConstructShipHeat
     /// <summary>With no radiator, the share of their rated heat reactors and drives shed by themselves.</summary>
     public const float ReactorSelfShed = 0.1f, DriveSelfShed = 0.25f;
 
+    /// <summary>m2 a designer-drawn Radiator piece sheds as, on a body saved before it became the Hull Radiator part (ShipFittingParts.RadiatorArea).</summary>
+    public const float OldRadiatorArea = 31f;
+
     /// <summary>The store's fill from which the sources are cut (all the way to the shed at full).</summary>
     public const float CutFrom = 0.9f;
 
@@ -50,6 +53,9 @@ public static class ConstructShipHeat
             return;
         }
         var pieces = 0;
+        var old = 0;
+        var real = 0;
+        var oldArea = 0f;
         var reactors = 0f;
         var drives = 0f;
         for (var i = 0; i < c.PartCount; i++)
@@ -59,8 +65,15 @@ public static class ConstructShipHeat
             if (d.RadiatorArea > 0)
             {
                 pieces++;
+                real++;
                 if (p.Working)
                     c.RadiatorArea += d.RadiatorArea;
+            }
+            else if (DesignParts.IsOldRadiator(d))
+            {
+                old++; // (a Radiator piece's element: the pad under a Hull Radiator, or a whole designer-drawn fin on a body saved before the part)
+                if (p.Working)
+                    oldArea += OldRadiatorArea;
             }
             else if (d.Role == PartRole.Generator && d.PlantShaft <= 0 && d.PlantRate > 0)
             {
@@ -72,6 +85,12 @@ public static class ConstructShipHeat
                 pieces++;
                 drives += d.ThrustForce * DriveMwPerN;
             }
+        }
+        if (real == 0)
+        {
+            // A body saved before the Hull Radiator part: its drawn fins shed as the part does (with real ones aboard, these are their pads).
+            c.RadiatorArea = oldArea;
+            pieces += old;
         }
         c.HeatOn = reactors + drives > 0;
         c.HeatRated = reactors * ReactorSelfShed + drives * DriveSelfShed;

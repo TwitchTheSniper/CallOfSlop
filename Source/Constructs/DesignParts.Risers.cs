@@ -272,6 +272,9 @@ public static partial class DesignParts
     /// <summary>Whether a design part is a hull band (a body's skin and cladding between two stations): what reentry heat glows on.</summary>
     public static bool IsBand(ConstructPartDef d) => ElementOf(d) is { Kind: "band" };
 
+    /// <summary>Whether a design part is a Radiator piece drawn by the designer (a body built before the Hull Radiator part, 2026-12-02): it sheds as one.</summary>
+    public static bool IsOldRadiator(ConstructPartDef d) => ElementOf(d) is { Kind: "piece", Name: "Radiator" };
+
     /// <summary>The element a design part is (null: not a design part).</summary>
     private static Element? ElementOf(ConstructPartDef d)
     {
