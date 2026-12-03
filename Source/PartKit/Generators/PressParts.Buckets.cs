@@ -41,11 +41,29 @@ public sealed partial class PressParts
                 p["uniform"] = "x";
                 p["dieFeatures"] = false;
                 return (object?)p;
-            }).ToList());
+            }).Append(ApronPattern()).ToList());
+
+    /// <summary>The road header's Gathering Apron (terrain brief K3; RoadHeaderParts.cs), appended: a like body grown alike by the plate's across (its width), never Auto's.</summary>
+    private const string ApronBlank = "plate 300x10x240 steel";
+
+    private static object? ApronPattern()
+    {
+        var p = Pattern("apron", RoadHeaderParts.ApronName, "gathering apron", ApronBlank, along: "z", auto: false);
+        p["uniform"] = "x";
+        p["dieFeatures"] = false;
+        return p;
+    }
 
     /// <summary>The die's presets: every knot from its own plate.</summary>
     private static IEnumerable<(string Part, string Die, string Pattern, string Blank)> BucketPresets() =>
         BucketPatterns.SelectMany(b => b.Knots.Select(k => (k, BucketDieId, b.Id, BucketBlank(k, b.Wall))));
+
+    /// <summary>The road header's presets (terrain brief K3): the drum from its Bit die pattern, the apron from its Bucket die one. Appended after every other preset.</summary>
+    private static IEnumerable<(string Part, string Die, string Pattern, string Blank)> RoadHeaderPresets() =>
+    [
+        (RoadHeaderParts.DrumName, BitDieId, "drum", "round 100x100x120 steel"),
+        (RoadHeaderParts.ApronName, BucketDieId, "apron", ApronBlank),
+    ];
 
     /// <summary>A knot's plate: as wide as the bucket, its wall thick (at least 10 cm, on the 5 cm lattice), as long as makes the part's mass.</summary>
     private static string BucketBlank(string part, double wall)

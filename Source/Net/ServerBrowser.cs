@@ -981,9 +981,12 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      later part ids, and the kit's cores, turners, domes and exchangers gain ports and sockets.
     // 567: curved wheel cuts (terrain brief M, 2026-12-03; TERRAIN-DIGGING.md "Wheel cuts"): DigKind.WheelCut after BoreHeldFlat, a bucket
     //      wheel's slewed slice (its disc swept along its axle) carrying its far end as a bore does (Msg.TerrainDig, the world save's GNDS).
-    // 568: the Hot Tap (brief D layout F, 2026-12-03): 3 new part files (Hot Tap S/M/L) move later part ids, and Drive Cores and the
+    // 568: the road header (underground brief K3, 2026-12-03; gathering-and-salvage.md "Road headers"): the Cutter Drum and Gathering Apron part
+    //      files came in (Constructs/Parts/RoadHeader) and the Ring Chute gained an In port, so part ids after them move; the Pressing table gained
+    //      the drum and apron patterns. No message changed.
+    // 569: the Hot Tap (brief D layout F, 2026-12-03): 3 new part files (Hot Tap S/M/L) move later part ids, and Drive Cores and the
     //      Reaction Chamber XS gain a "Steam in" port.
-    public const ushort ProtocolVersion = 568;
+    public const ushort ProtocolVersion = 569;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
