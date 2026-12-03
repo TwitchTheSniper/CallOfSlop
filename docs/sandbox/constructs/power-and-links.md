@@ -212,7 +212,7 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
     whole plant (`ReactorDesign.FromBody`: every stack steam pipes join to it, each walked from its welds, the pipes, the Hull Radiators
     on its exchangers and whether it stands upright; a stack that branches says so). It closes on Esc, a reset, death
     and 6 m away. Built self-contained, so it can later become a Ship Designer tab or a pop-out from a placed piece.
-  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and three add-ons (Scram Valve, Control Collar, Coolant Pump) on the left, dragged onto the stack or double-clicked
+  - **Laid out as the Weapon Designer**: the bore (S, M, L) and the seven pieces and four add-ons (Scram Valve, Control Collar, Coolant Pump, Hot Tap) on the left, dragged onto the stack or double-clicked
     onto its front (before an End Dome that closes it); the stack in 3D in the middle (`WeaponPreview`, through `IPreviewDesign`) and
     under it a row of its stacks (up to `ReactorDesign.MaxStacks`, 4: one picked, "+ Stack", "Take away") and a strip of the picked
     stack's pieces from back to front, each as long as the piece, dragged to move, right-clicked to take off, a white mark where a steam
@@ -230,14 +230,15 @@ A ship's reactor built the way an engine train is (Sean, 2026-12-02: the "Modula
   - **The numbers** are the stack's own: the design is built in a scratch world (`ConstructBuild.Build`) and its `CStack` read, so the
     designer and the game never disagree. An End Dome goes only at an end (it has no back): the designer refuses one in the middle.
   - **Keep in my blueprints** writes it as a player blueprint (a held spawn in Creative); its description starts with
-    `ReactorDesign.Marker`, which "Start from" lists beside nine ready designs (Turbine S, Direct S, Turbine M, Twin Core M, Turbine L;
-    then the layouts Twin Loop M, Cluster S, Tower S, Outboard Pod S).
+    `ReactorDesign.Marker`, which "Start from" lists beside ten ready designs (Turbine S, Direct S, Turbine M, Twin Core M, Turbine L;
+    then the layouts Twin Loop M, Cluster S, Tower S, Outboard Pod S, Hot Tap S). The designer has no drives, so a Hot Tap's numbers
+    are the plant's before it is piped; a note says how much its taps take once piped to a drive.
     **Send to works** (at a console only) sends it to the nearest Building Station with a count, as the Weapon Designer Console does
     (`Game.SandboxPlanBlueprintSend`; protocol 565 for the console part).
   - **Check**: `--reactor-design [--write DIR]` runs each ready design's numbers against the rule (a twin loop 1.9 cores, a cluster
     1.8), reads its blueprint back from its text and from each piece of the body it builds, and tries the refusals and hints on a few
     bad stacks and layouts; `--write DIR` also writes each ready design's blueprint there, to spawn one in a window run.
-- Still to come (brief D's later parts): the other add-ons, the Hot Tap in the Reactor Designer, and the
+- Still to come (brief D's later parts): the other add-ons, and the
   Ship Designer's Reactor S/M/L built as stacks.
 
 ### Joint reactions

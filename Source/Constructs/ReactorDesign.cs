@@ -71,9 +71,9 @@ public sealed class ReactorDesign : IPreviewDesign
     /// <summary>The kit's bores, smallest first (ReactorKitParts.Sizes).</summary>
     public static readonly char[] Bores = [.. ReactorKitParts.Sizes.Select(s => s.Size[0])];
 
-    /// <summary>The kit's pieces, its add-ons (Scram Valve, Control Collar) and its layout add-ons (Coolant Pump), as one table.</summary>
+    /// <summary>The kit's pieces, its add-ons (Scram Valve, Control Collar), its layout add-ons (Coolant Pump) and its drive add-on (Hot Tap), as one table.</summary>
     private static readonly (string Name, string Kind, double Len, double Rating, double Mass, int Steel, int Copper, int Seconds, string Desc)[] Kit =
-        [.. ReactorKitParts.Pieces, .. ReactorKitParts.AddOns, .. ReactorKitParts.LayoutAddOns];
+        [.. ReactorKitParts.Pieces, .. ReactorKitParts.AddOns, .. ReactorKitParts.LayoutAddOns, .. ReactorKitParts.DriveAddOns];
 
     /// <summary>The kinds in the order the designer lists them (the kit's order, the add-ons last).</summary>
     public static readonly ReactorPiece[] Kinds = [.. Kit.Select(p => Enum.Parse<ReactorPiece>(p.Kind))];
@@ -683,7 +683,7 @@ public sealed class ReactorDesign : IPreviewDesign
 
     /// <summary>
     /// Ready designs to start from (my first figures): the page's three ships' stacks (a courier, a mining ship, a frigate), then its
-    /// layouts B to E (twin loop, cluster, tower, outboard pod).
+    /// layouts B to F (twin loop, cluster, tower, outboard pod, hot tap).
     /// </summary>
     public static readonly ReactorDesign[] Starts =
     [
@@ -700,6 +700,8 @@ public sealed class ReactorDesign : IPreviewDesign
         new() { Name = "Tower S", Bore = 'S', Upright = true, Stacks = [new() { Pieces = [Dome, Core, Inj, Turb, Alt, Exch] }] },
         // E: radiators on the exchanger's side mounts.
         new() { Name = "Outboard Pod S", Bore = 'S', Stacks = [new() { Pieces = [Dome, Core, Inj, Turb, Alt, Exch], Wings = 2 }] },
+        // F: a Hot Tap behind the injector, to pipe to a drive's chamber once built (the designer has no drive: its numbers are before the tap).
+        Make("Hot Tap S", 'S', [Dome, Core, Inj, ReactorPiece.Tap, Turb, Alt, Exch]),
     ];
 }
 
@@ -884,6 +886,13 @@ public static class ReactorDesignCheck
             r.Notes.Add("Pipe a core's Steam out to a turner's Steam in in another stack to join them into one plant.");
         if (r.Wings > 0 && r.Wings < r.Radiators)
             r.Notes.Add($"Its {r.Wings} radiator{(r.Wings == 1 ? "" : "s")} on the exchanger shed {r.Wings * RadiatorMw:0.##} of its {r.HeatMw:0.##} MW in space: put the rest on the hull.");
+        var taps = d.Stacks.Sum(st => st.Pieces.Count(k => k == ReactorPiece.Tap));
+        if (taps > 0)
+        {
+            // (the designer has no drives: its numbers are the plant's before any tap is piped; ConstructReactor.Plants takes each piped one's rating)
+            var tapMw = MathF.Min(taps * (float)(ReactorKitParts.DriveAddOns[0].Rating * Math.Pow(ReactorDesign.BoreOf(d.Bore), 3)), s.Make);
+            r.Notes.Add($"Pipe a Hot Tap's Steam out to a drive's Steam in (a Drive Core or Reaction Chamber): it burns {ConstructReactor.TapSaving * 100:0}% less above half thrust while this runs. Piped, {(taps == 1 ? "it takes" : $"its {taps} taps take")} up to {tapMw:0.##} MW of heat out of what it gives here.");
+        }
         if (d.Stacks.Any(st => st.Pieces.Contains(ReactorPiece.Pump)) && r.Wings >= r.Radiators && r.Radiators > 0)
             r.Notes.Add($"Its radiators are on its exchangers: a Coolant Pump is only needed for Hull Radiators over {ConstructShipHeat.PumpReach:0} m from every exchanger.");
     }
