@@ -214,7 +214,7 @@ public static partial class DesignScene
         for (var i = 0; i < hull.Count; i++)
             hull[i] = (hull[i].U - cu, hull[i].V - cv);
         var rim = RimEvery(hull, 0.1);
-        var outer = Offset(rim, DesignWindowPieces.FrameBand);
+        var outer = Offset(rim, g.Max(m => m.P.FrameW)); // (its members' widest frame, Sean 2026-12-04)
         var w = new Place(o, x, y, z);
         // The way out: the members' own when they share one (straight out of one room's wall), else the mean facing.
         double[]? ray = null, along = null, upv = null;

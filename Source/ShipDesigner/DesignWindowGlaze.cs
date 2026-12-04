@@ -287,6 +287,48 @@ public static partial class DesignScene
             }
         }
 
+        /// <summary>
+        /// The lines (frame metres, two points each) along the body's middle, the spine and the keel, where a mirrored window meets its own
+        /// twin; each with the face's outward normal just off it on this side.
+        /// </summary>
+        public List<((double U, double V) A, (double U, double V) B, double[] N)> Middles()
+        {
+            var r = new List<((double U, double V), (double U, double V), double[])>(2);
+            foreach (var sg in (ReadOnlySpan<double>)[1.0, 0.0])
+            {
+                var ds = sg - _sig0;
+                ds -= 2 * Math.Round(ds / 2);
+                if (Math.Abs(ds) > FarSigma)
+                    continue;
+                var round = ds * _l0;
+                (double U, double V) At(double rd, double fore) => (rd * _c + fore * _s, fore * _c - rd * _s);
+                // (the face just this side of the line, 1 cm in towards the window's middle)
+                var o = At(round - Math.Sign(round) * 0.01, 0);
+                if (Skin(o.U, o.V, true) is not { } sk)
+                    continue;
+                r.Add((At(round, -1000), At(round, 1000), sk.N));
+            }
+            return r;
+        }
+
+        /// <summary>
+        /// Whether the face whose outward normal is <paramref name="own"/> takes the wall on a skin point's crease: of two faces meeting
+        /// there, only the one lower down (then further to port) does, so one crease never gets two walls in one place. True off a crease.
+        /// </summary>
+        public bool OwnsCrease((double X, double Y, double Z) p, double[] own, double cosTurn)
+        {
+            var ns = NormalsAt(p.X, p.Y, p.Z);
+            foreach (var n in ns)
+            {
+                var dot = n[0] * own[0] + n[1] * own[1] + n[2] * own[2];
+                if (dot >= cosTurn)
+                    continue; // (own face, or one flat with it)
+                if (n[1] < own[1] - 1e-9 || Math.Abs(n[1] - own[1]) <= 1e-9 && n[0] < own[0])
+                    return false;
+            }
+            return true;
+        }
+
         /// <summary>Is a skin point on a crease: on two faces that turn more than the angle whose cosine is <paramref name="cosTurn"/>?</summary>
         public bool Crease((double X, double Y, double Z) p, double cosTurn)
         {
@@ -384,6 +426,9 @@ public static partial class DesignScene
     /// <summary>What an edge of a clipped face lies on: a face's own edge (crease or ring), the glass's outline's edge i
     /// (<see cref="GlazeRim"/> + i) or the frame's (<see cref="GlazeOuter"/> + i).</summary>
     internal const int GlazeEdge = -1, GlazeRim = 0, GlazeOuter = 100_000;
+    /// <summary>An edge on the body's middle where a mirrored window meets its twin (<see cref="GlazeMiddle"/>: a crease there, so a
+    /// mullion runs on it; <see cref="GlazeMiddleFlat"/>: none), or along a flat window the glazed one gives way to (<see cref="GlazeKeep"/>).</summary>
+    internal const int GlazeMiddle = -2, GlazeKeep = -3, GlazeMiddleFlat = -4, GlazeSplit = -5;
 
     private static GlazePt GlazeAt(SkinChart c, (double X, double Y, double Z) p, int tag)
     {
@@ -419,7 +464,9 @@ public static partial class DesignScene
     /// The skin clipped by a window's outlines (frame metres, counter-clockwise, convex): each face's part inside <paramref name="rim"/> (a pane),
     /// and, with <paramref name="outer"/>, each face's part inside it and outside the rim (the frame's band), hull-local.
     /// </summary>
-    internal static (List<List<GlazePt>> Panes, List<List<GlazePt>> Band) Glaze(SkinChart c, List<(double U, double V)> rim, List<(double U, double V)>? outer)
+    internal static (List<List<GlazePt>> Panes, List<List<GlazePt>> Band) Glaze(SkinChart c, List<(double U, double V)> rim, List<(double U, double V)>? outer,
+        List<((double U, double V) A, (double U, double V) B, int Tag)>? cuts = null, List<List<(double U, double V)>>? keep = null,
+        List<List<(double U, double V)>>? keepWide = null)
     {
         var big = outer ?? rim;
         double u0 = big.Min(q => q.U), u1 = big.Max(q => q.U), v0 = big.Min(q => q.V), v1 = big.Max(q => q.V);
@@ -428,6 +475,12 @@ public static partial class DesignScene
         foreach (var face in c.Faces(u0, u1, v0, v1))
         {
             var p = face.Select(q => GlazeAt(c, q, GlazeEdge)).ToList();
+            // (kept to the window's side of the body's middle, where it meets its own mirror: window wrap step 3)
+            foreach (var (a, b, tag) in cuts ?? [])
+                if (p.Count >= 3)
+                    p = GlazeClip(c, p, a, b, false, tag);
+            if (p.Count < 3)
+                continue;
             if (outer is not null)
             {
                 for (var i = 0; i < outer.Count && p.Count >= 3; i++)
@@ -441,14 +494,56 @@ public static partial class DesignScene
                 {
                     var o = GlazeClip(c, p, rim[i], rim[(i + 1) % rim.Count], true, GlazeRim + i);
                     if (o.Count >= 3)
-                        band.Add(o);
+                        band.AddRange(GlazeKeepOut(c, o, keepWide ?? keep));
                 }
                 p = GlazeClip(c, p, rim[i], rim[(i + 1) % rim.Count], false, GlazeRim + i);
             }
             if (p.Count >= 3)
-                panes.Add(p);
+                panes.AddRange(GlazeKeepOut(c, p, keep));
         }
         return (panes, band);
+    }
+
+    /// <summary>The parts of a clipped face outside every one of <paramref name="keep"/> (convex, counter-clockwise, frame metres): each
+    /// a convex piece, its edges along a keep-out tagged <see cref="GlazeKeep"/>.</summary>
+    private static IEnumerable<List<GlazePt>> GlazeKeepOut(SkinChart c, List<GlazePt> p, List<List<(double U, double V)>>? keep)
+    {
+        var parts = new List<List<GlazePt>> { p };
+        foreach (var k in keep ?? [])
+        {
+            var next = new List<List<GlazePt>>();
+            foreach (var q in parts)
+            {
+                var rest = q;
+                for (var i = 0; i < k.Count && rest.Count >= 3; i++)
+                {
+                    var o = GlazeClip(c, rest, k[i], k[(i + 1) % k.Count], true, GlazeSplit);
+                    if (o.Count >= 3)
+                        next.Add(o);
+                    rest = GlazeClip(c, rest, k[i], k[(i + 1) % k.Count], false, GlazeSplit);
+                }
+                // (what is left is inside the keep-out: the flat window there is laid instead)
+            }
+            // (a cut runs on along each keep-out edge's line past its ends, between the pieces outside it: only the run on the
+            // keep-out's own outline is its edge; the rest is a seam inside the glass, with no wall)
+            for (var n = 0; n < next.Count; n++)
+                for (var i = 0; i < next[n].Count; i++)
+                    if (next[n][i].Tag == GlazeSplit)
+                    {
+                        var (a, b) = (next[n][i], next[n][(i + 1) % next[n].Count]);
+                        double mu = (a.U + b.U) / 2, mv = (a.V + b.V) / 2;
+                        var on = true;
+                        for (var j = 0; j < k.Count && on; j++)
+                        {
+                            var (e0, e1) = (k[j], k[(j + 1) % k.Count]);
+                            on = (e1.U - e0.U) * (mv - e0.V) - (e1.V - e0.V) * (mu - e0.U) >= -1e-6 * Math.Max(1, Math.Abs(e1.U - e0.U) + Math.Abs(e1.V - e0.V));
+                        }
+                        if (on)
+                            next[n][i] = a with { Tag = GlazeKeep };
+                    }
+            parts = next;
+        }
+        return parts;
     }
 
     /// <summary>A glazed window's chart, kept by its body's shape and its place on it (capped like every static cache).</summary>
@@ -514,6 +609,14 @@ public static partial class DesignScene
         public required List<List<GlazePt>> Band;
         public required List<(double U, double V)> Rim;
         public bool Mullions;
+        public double MullionW;
+        /// <summary>Faces too narrow for glass between two mullions (under twice a mullion's width): laid as one solid post, crease to
+        /// crease, as a canopy's corner post is (Fable's review of step 2, 2026-12-04).</summary>
+        public List<List<GlazePt>> Posts = [];
+        /// <summary>Flat windows inside this one (frame metres): its glass gives way to their glass (running on under their frames, so
+        /// no slit of hole shows beside them), its frame band and mullions to their frames with a margin (<see cref="KeepWide"/>: a
+        /// mullion meeting one at a slant stopped short of its frame, not through it).</summary>
+        public List<List<(double U, double V)>> Keep = [], KeepWide = [];
 
         public (double, double, double) World((double X, double Y, double Z) p) => (Cx + p.X, Hy + p.Y, Hz + p.Z);
     }
@@ -522,15 +625,33 @@ public static partial class DesignScene
     /// Window p glazed into its body (<see cref="Glazed"/>): its glass's outline (its size and hole) and its frame's clipped from every face
     /// once (<see cref="Glaze"/>), and each pane's box on its face. Its <see cref="GlazePane.Opens"/> are left for the caller, who has the design.
     /// </summary>
-    internal static GlazeLay GlazeLayOf(HullBody h, Piece p)
+    internal static GlazeLay GlazeLayOf(HullBody h, Piece p, ShipDesign? d = null)
     {
         var c = GlazeChart(h, p);
         var across = PieceKinds.Find(p.Kind)?.Footprint is not null ? p.Hole : 1;
         var S = p.Size * across;
         var rim = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p).Select(q => (q.U * S, q.V * S)).ToList());
-        var outer = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size).Select(q => (q.U * S, q.V * S)).ToList());
-        var (polys, band) = Glaze(c, rim, outer);
-        var l = new GlazeLay { Chart = c, Cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1)), Hy = h.Y, Hz = h.Z, Panes = [], Band = band, Rim = rim, Mullions = p.Mullions };
+        var outer = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p, p.FrameW / p.Size).Select(q => (q.U * S, q.V * S)).ToList());
+        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        // Mirrored: kept to its own side of the spine and keel, where it meets its twin; one mullion on the middle where that is a crease
+        // (each side lays its half), none where it is flat (Fable's review of step 2, 2026-12-04: two frames side by side read as a bar).
+        var cuts = new List<((double U, double V) A, (double U, double V) B, int Tag)>();
+        if (p.Mirror)
+            foreach (var (a, b, n) in c.Middles())
+            {
+                // (the window's middle, the frame's origin, on the left of a to b: inside, as a counter-clockwise outline's edges run)
+                var left = (b.U - a.U) * (0 - a.V) - (b.V - a.V) * (0 - a.U) > 0;
+                var crease = Math.Abs(n[0]) > Math.Sin(MullionTurn / 2 * Math.PI / 180);
+                cuts.Add(left ? (a, b, crease ? GlazeMiddle : GlazeMiddleFlat) : (b, a, crease ? GlazeMiddle : GlazeMiddleFlat));
+            }
+        var keep = d is null ? [] : GlazeKeeps(d, h, p, c, cx, outer, 0.5, 0); // (under the middle of its frame: the two
+        // shapes differ a few cm where the flat one is cast down its own normal onto a sloping skin)
+        var keepWide = d is null ? [] : GlazeKeeps(d, h, p, c, cx, outer, 1, 0.02 + p.MullionW / 2);
+        var (polys, band) = Glaze(c, rim, outer, cuts, keep, keepWide);
+        var l = new GlazeLay
+        {
+            Chart = c, Cx = cx, Hy = h.Y, Hz = h.Z, Panes = [], Band = band, Rim = rim, Mullions = p.Mullions, MullionW = p.MullionW, Keep = keep, KeepWide = keepWide,
+        };
         foreach (var poly in polys)
         {
             // (its plane: the normal of its polygon, which lies on one face; its X along the outline's own U where that lies in the plane)
@@ -569,6 +690,15 @@ public static partial class DesignScene
                 double qa = dx * x[0] + dy * x[1] + dz * x[2], qb = dx * z[0] + dy * z[1] + dz * z[2];
                 (a0, a1, b0, b1) = (Math.Min(a0, qa), Math.Max(a1, qa), Math.Min(b0, qb), Math.Max(b1, qb));
             }
+            // (a long sliver between creases, not a scrap left where the glass gives way to a flat window or a rim's corner)
+            // (a strip's shape: its area near its box's, not a triangle where a ring seam meets a crease)
+            var (narrow, along) = (Math.Min(a1 - a0, b1 - b0), Math.Max(a1 - a0, b1 - b0));
+            if (p.Mullions && narrow < 2 * p.MullionW && along > 3 * narrow && nl / 2 > 0.6 * narrow * along
+                && poly.Any(q => q.Tag == GlazeEdge) && poly.All(q => q.Tag is not (GlazeKeep or GlazeSplit)))
+            {
+                l.Posts.Add(poly);
+                continue;
+            }
             var cs = new List<double[]>(4);
             foreach (var (sa, sb) in new[] { (a0, b0), (a1, b0), (a1, b1), (a0, b1) })
                 cs.Add([ow[0] + x[0] * sa + z[0] * sb - n[0] * p.Recess, ow[1] + x[1] * sa + z[1] * sb - n[1] * p.Recess, ow[2] + x[2] * sa + z[2] * sb - n[2] * p.Recess]);
@@ -577,9 +707,58 @@ public static partial class DesignScene
         return l;
     }
 
-    /// <summary>A crease mullion's width as a share of the outer frame's band (Fable's review of step 1, 2026-12-04: about half) and its height
-    /// as a share of the frame's.</summary>
-    private const double MullionWidth = 0.5, MullionHeight = 0.7;
+    /// <summary>
+    /// The flat (unglazed) hull windows on the same body that lie inside glazed window p's frame (frame metres, counter-clockwise): its glass
+    /// gives way to each, rather than both being drawn (Fable's review of step 2, 2026-12-04: a flat nose window inside a canopy tangled
+    /// their frames). Each is its frame's outline, on its own place or its mirror twin's, whichever lies on this side.
+    /// </summary>
+    private static List<List<(double U, double V)>> GlazeKeeps(ShipDesign d, HullBody h, Piece p, SkinChart c, double cx, List<(double U, double V)> outer,
+        double frameShare, double extra, List<Piece>? bent = null)
+    {
+        var r = new List<List<(double U, double V)>>();
+        double u0 = outer.Min(q => q.U), u1 = outer.Max(q => q.U), v0 = outer.Min(q => q.V), v1 = outer.Max(q => q.V);
+        foreach (var q in d.Pieces)
+        {
+            if (q == p || q.Hull != p.Hull || !DesignWindowPieces.Is(q) || Glazed(q) || PieceKinds.Find(q.Kind) is not { } kind)
+                continue;
+            // (a mirrored or paired glazed window is laid once and copied: it gives way only to a flat window its twin meets the same
+            // way, a mirrored or paired one or one on the middle, or the copy would give way to nothing, a hole open to the sky)
+            var onMiddle = Math.Abs(Where(h, q).O[0] - cx) < 0.05;
+            if (p.Mirror && !q.Mirror && !onMiddle || p.Pair && !q.Pair && !onMiddle)
+                continue;
+            var qs = q.Size * (kind.Footprint is not null ? q.Hole : 1);
+            var ring = DesignWindowPieces.Outline(q, (q.FrameW * frameShare + extra) / q.Size); // (out to a share of its own frame, and on)
+            var wq = Where(h, q);
+            foreach (var w in q.Mirror ? [wq, MirrorPlace(wq, h.CopyX(Math.Min(q.Copy, h.Copies - 1)))] : new[] { wq })
+            {
+                var poly = new List<(double U, double V)>(ring.Count);
+                foreach (var (u, v) in ring)
+                {
+                    double x = w.O[0] + w.X[0] * u * qs + w.Z[0] * v * qs, y = w.O[1] + w.X[1] * u * qs + w.Z[1] * v * qs, z = w.O[2] + w.X[2] * u * qs + w.Z[2] * v * qs;
+                    var f = c.Frame(x - cx, y - h.Y, z - h.Z);
+                    if (f.U >= SkinChart.Far || Math.Abs(f.N) > 2)
+                        break;
+                    poly.Add((f.U, f.V));
+                }
+                if (poly.Count < ring.Count || poly.Max(t => t.U) < u0 || poly.Min(t => t.U) > u1 || poly.Max(t => t.V) < v0 || poly.Min(t => t.V) > v1)
+                    continue;
+                // (one cast across a crease of the skin bends in the chart; the cut is a convex outline's, and its hull overshoots the
+                // flat window there, so it is left to the Checks' warning and both are drawn)
+                var hull = Hull2(poly);
+                if (Area2(poly) < 0.97 * Area2(hull))
+                {
+                    bent?.Add(q);
+                    continue;
+                }
+                r.Add(hull);
+            }
+        }
+        return r;
+    }
+
+    /// <summary>A crease mullion's height as a share of the frame's (its width is the piece's, <see cref="Piece.MullionW"/>: by default half
+    /// the frame's band, Fable's review of step 1, 2026-12-04).</summary>
+    private const double MullionHeight = 0.7;
 
     /// <summary>The least turn between two faces (degrees) that is a crease a mullion runs along: a flat seam between two bands gets none.</summary>
     private const double MullionTurn = 2;
@@ -628,7 +807,7 @@ public static partial class DesignScene
         Panes(l.Depth);
         // The reveal from the skin in to just past the inner pane, round the glass's outline.
         foreach (var p in g.Panes)
-            foreach (var (a, b) in Edges(p.Poly, OnRim))
+            foreach (var (a, b) in Edges(p.Poly, t => OnRim(t) || t == GlazeKeep)) // (and where it gives way to a flat window: no slit beside it)
                 m.Quad(Out(b, 0.02 - rc), Out(a, 0.02 - rc), Out(a, -rc - well), Out(b, -rc - well), gun, false);
         // The frame: a strip round the glass on the skin, standing proud of it (as PieceKinds.WindowFrame's armour), its top mitred over
         // every crease it crosses, its inner side down to the reveal and its outer side into the skin.
@@ -638,21 +817,21 @@ public static partial class DesignScene
             Poly(p, top, armour, false);
             foreach (var (a, b) in Edges(p, OnRim))
                 m.Quad(Out(a, top), Out(b, top), Out(b, 0.02 - rc), Out(a, 0.02 - rc), armour, false);
-            foreach (var (a, b) in Edges(p, OnOuter))
+            foreach (var (a, b) in Edges(p, t => OnOuter(t) || t == GlazeKeep)) // (and where it stops short of a flat window's frame)
                 m.Quad(Out(a, top), Out(b, top), Out(b, -0.02 - rc), Out(a, -0.02 - rc), armour, false);
         }
         // Crease mullions (Sean's canopy, Fable's review 2026-12-04): on every crease inside the glass a strip half the frame's width, half
         // of it on each pane, mitred over the crease as the frame is, so the panes read as joined panes, not one bent sheet.
         if (g.Mullions)
         {
-            var hw = MullionWidth * DesignWindowPieces.FrameBand / 2;
+            var hw = g.MullionW / 2;
             var mt = MullionHeight * l.Proud - rc;
             var cosTurn = Math.Cos(MullionTurn * Math.PI / 180);
             foreach (var p in g.Panes)
-                foreach (var (a, b) in Edges(p.Poly, t => t == GlazeEdge))
+                foreach (var (a, b) in Edges(p.Poly, t => t is GlazeEdge or GlazeMiddle))
                 {
                     var mid = ((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2);
-                    if (!c.Crease(mid, cosTurn))
+                    if (a.Tag == GlazeEdge && !c.Crease(mid, cosTurn))
                         continue;
                     // (its half on this pane: in from the crease along the pane's plane, square to the crease)
                     double ex = b.X - a.X, ey = b.Y - a.Y, ez = b.Z - a.Z;
@@ -675,16 +854,55 @@ public static partial class DesignScene
                         strip = GlazeClip(c, strip, g.Rim[i], g.Rim[(i + 1) % g.Rim.Count], false, GlazeRim + i);
                     if (strip.Count < 3)
                         continue;
-                    Poly(strip, mt, armour, false);
-                    // (its side down to the glass: the edge in from the crease)
-                    for (var i = 0; i < strip.Count; i++)
+                    // (stopping at a flat window's frame the glass gives way to)
+                    foreach (var part in GlazeKeepOut(c, strip, g.KeepWide))
                     {
-                        var (q0, q1) = (strip[i], strip[(i + 1) % strip.Count]);
-                        if (c.Crease(((q0.X + q1.X) / 2, (q0.Y + q1.Y) / 2, (q0.Z + q1.Z) / 2), cosTurn) || OnRim(q0.Tag))
-                            continue;
-                        m.Quad(Out(q0, mt), Out(q1, mt), Out(q1, -rc - 0.01), Out(q0, -rc - 0.01), armour, false);
+                        Poly(part, mt, armour, false);
+                        // (its side down to the glass: the edge in from the crease, not the one on it, the rim or a flat window's frame)
+                        for (var i = 0; i < part.Count; i++)
+                        {
+                            var (q0, q1) = (part[i], part[(i + 1) % part.Count]);
+                            if (OnRim(q0.Tag) || q0.Tag is GlazeKeep or GlazeSplit || OnSegment(((q0.X + q1.X) / 2, (q0.Y + q1.Y) / 2, (q0.Z + q1.Z) / 2), a, b))
+                                continue;
+                            m.Quad(Out(q0, mt), Out(q1, mt), Out(q1, -rc - 0.01), Out(q0, -rc - 0.01), armour, false);
+                        }
                     }
                 }
+        }
+        // Posts: a face too narrow for glass between two mullions, one solid piece from crease to crease, its top a few mm under the
+        // mullions' (no shared face) and its sides down past the reveal, so the hole under it is closed (Fable's review of step 2).
+        if (g.Posts.Count > 0)
+        {
+            var ptop = (g.Mullions ? MullionHeight * l.Proud : l.Proud) - rc - 0.004;
+            var cosTurn = Math.Cos(MullionTurn * Math.PI / 180);
+            // (a crease two posts share gets one wall, from the lower face, so the hairline crack where their tops meet shows it, not the
+            // hole under it: two walls on one crease drew as a dashed line, Fable's review of step 3)
+            foreach (var p in g.Posts)
+            {
+                // (its face's outward normal, hull-local: the polygon is wound out of the skin)
+                double nx = 0, ny = 0, nz = 0;
+                for (var i = 0; i < p.Count; i++)
+                {
+                    var (a, b) = (p[i], p[(i + 1) % p.Count]);
+                    (nx, ny, nz) = (nx + (a.Y - b.Y) * (a.Z + b.Z), ny + (a.Z - b.Z) * (a.X + b.X), nz + (a.X - b.X) * (a.Y + b.Y));
+                }
+                var nl = Math.Max(1e-12, Math.Sqrt(nx * nx + ny * ny + nz * nz));
+                double[] pn = [nx / nl, ny / nl, nz / nl];
+                Poly(p, ptop, armour, false);
+                Poly(p, -rc - well, armour, true);
+                for (var i = 0; i < p.Count; i++)
+                {
+                    var (q0, q1) = (p[i], p[(i + 1) % p.Count]);
+                    var mq = ((q0.X + q1.X) / 2, (q0.Y + q1.Y) / 2, (q0.Z + q1.Z) / 2);
+                    // (beside a pane, whose mullion meets it, it always walls; beside another post only the lower one does)
+                    if (!c.OwnsCrease(mq, pn, cosTurn) && g.Posts.Any(o => o != p && Enumerable.Range(0, o.Count).Any(j => OnSegment(mq, o[j], o[(j + 1) % o.Count]))))
+                        continue;
+                    // (on a crease it stands 3 mm over the tops, a hairline ridge: the two faces' tops meet there at different points,
+                    // and the cracks between showed pale as a dashed line)
+                    var wt = c.Crease(mq, cosTurn) ? ptop + 0.003 : ptop;
+                    m.Quad(Out(q0, wt), Out(q1, wt), Out(q1, -rc - well), Out(q0, -rc - well), armour, false);
+                }
+            }
         }
         // Behind each pane: whichever room is behind that pane (Sean's "Cabin window opaque in the Bridge": a window across two rooms opens
         // both), as a flat window's is.
@@ -752,7 +970,9 @@ public static partial class DesignScene
                             {
                                 var (e0, e1) = (pp[i], pp[(i + 1) % pp.Count]);
                                 double Side((double A, double B) v) => sg * ((e1.A - e0.A) * (v.B - e0.B) - (e1.B - e0.B) * (v.A - e0.A));
-                                var outside = Clip2(rest, v => -Side(v));
+                                // (only past the glass's outline: past a crease, a seam or the middle the next pane's glass lies, and
+                                // a plate there stood behind it as dark scraps, window wrap step 3)
+                                var outside = OnRim(p.Poly[i].Tag) ? Clip2(rest, v => -Side(v)) : [];
                                 if (outside.Count >= 3)
                                     Keep(outside);
                                 rest = Clip2(rest, Side);
@@ -788,6 +1008,46 @@ public static partial class DesignScene
                 }
             }
         }
+    }
+
+    private static double Area2(List<(double U, double V)> p)
+    {
+        var a = 0.0;
+        for (var i = 0; i < p.Count; i++)
+            a += p[i].U * p[(i + 1) % p.Count].V - p[(i + 1) % p.Count].U * p[i].V;
+        return Math.Abs(a) / 2;
+    }
+
+    /// <summary>
+    /// The Checks' warning for a flat hull window inside a glazed one where the glazed one can't give way to it (it lies across a crease
+    /// of the skin): both are drawn, their frames tangled (window wrap step 3).
+    /// </summary>
+    internal static void GlazeChecks(ShipDesign d, Check c)
+    {
+        foreach (var p in d.Pieces)
+        {
+            if (!Glazed(p) || d.Hull(p.Hull) is not { } h)
+                continue;
+            var ch = GlazeChart(h, p);
+            var across = PieceKinds.Find(p.Kind)?.Footprint is not null ? p.Hole : 1;
+            var S = p.Size * across;
+            var outer = DesignWindowPieces.Outline(p, p.FrameW / p.Size).Select(q => (q.U * S, q.V * S)).ToList();
+            var bent = new List<Piece>();
+            GlazeKeeps(d, h, p, ch, h.CopyX(Math.Min(p.Copy, h.Copies - 1)), outer, 0.5, 0, bent);
+            foreach (var q in bent.Distinct())
+                c.Issues.Add(new("warn", $"A hull window lies inside a wrapped window across a bend of the skin: both are drawn over each other. Move it out, or untick its wrap", $"piece:{q.Id}"));
+        }
+    }
+
+    /// <summary>Does hull-local point q lie on the segment a to b (within a millimetre)?</summary>
+    private static bool OnSegment((double X, double Y, double Z) q, GlazePt a, GlazePt b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z, l2 = dx * dx + dy * dy + dz * dz;
+        if (l2 < 1e-12)
+            return false;
+        var t = Math.Clamp(((q.X - a.X) * dx + (q.Y - a.Y) * dy + (q.Z - a.Z) * dz) / l2, 0, 1);
+        double ex = q.X - a.X - dx * t, ey = q.Y - a.Y - dy * t, ez = q.Z - a.Z - dz * t;
+        return ex * ex + ey * ey + ez * ez < 1e-6;
     }
 
     /// <summary>The part of a 2D polygon where f is at least 0.</summary>

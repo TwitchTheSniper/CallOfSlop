@@ -152,17 +152,43 @@ public sealed partial class Ui
             {
                 var c = DesignWindowCorners.Corners(p);
                 var proud = y * (float)(0.14 * p.Size);
+                // (a window glazed into its skin: each handle on the skin where that corner lies, round the bends, standing out along it)
                 for (var i = 0; i < c.Count; i++)
-                    _pt.Add(new PtHandle("c", i, o + x * (float)c[i].X + z * (float)c[i].Z + proud, y, PtCornerCol));
+                    _pt.Add(PtSkin(p, c[i].X, c[i].Z, 0.14 * p.Size) is { } sk
+                        ? new PtHandle("c", i, sk.At, sk.N, PtCornerCol) : new PtHandle("c", i, o + x * (float)c[i].X + z * (float)c[i].Z + proud, y, PtCornerCol));
                 for (var i = 0; i < c.Count; i++)
                 {
                     var (a, b) = (c[i], c[(i + 1) % c.Count]);
                     var m = BendPoint(a, b, DesignWindowCorners.Bend(p, i));
-                    _pt.Add(new PtHandle("b", i, o + x * (float)m.X + z * (float)m.Z + proud, y, PtBendCol));
+                    _pt.Add(PtSkin(p, m.X, m.Z, 0.14 * p.Size) is { } sk
+                        ? new PtHandle("b", i, sk.At, sk.N, PtBendCol) : new PtHandle("b", i, o + x * (float)m.X + z * (float)m.Z + proud, y, PtBendCol));
                 }
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// A glazed window's place (x, z: metres in its flat outline, which are metres on the skin: DesignWindowGlaze.cs) on its skin, carried
+    /// <paramref name="proud"/> out along the face there, with that face's normal (ship's frame); null for any other piece.
+    /// </summary>
+    private (Vector3 At, Vector3 N)? PtSkin(Piece p, double x, double z, double proud)
+    {
+        if (!DesignScene.Glazed(p) || _sd!.Design.Hull(p.Hull) is not { } h || DesignScene.GlazeChart(h, p).Skin(x, z, true) is not { } s)
+            return null;
+        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var n = new Vector3((float)s.N[0], (float)s.N[1], (float)s.N[2]);
+        return (new Vector3((float)(cx + s.P[0]), (float)(h.Y + s.P[1]), (float)(h.Z + s.P[2])) + n * (float)proud, n);
+    }
+
+    /// <summary>A ship's-frame point on or near a glazed window's skin as its flat outline's x, z (metres), or null.</summary>
+    private (double X, double Z)? PtSkinPlace(Piece p, Vector3 q)
+    {
+        if (!DesignScene.Glazed(p) || _sd!.Design.Hull(p.Hull) is not { } h)
+            return null;
+        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var f = DesignScene.GlazeChart(h, p).Frame(q.X - cx, q.Y - h.Y, q.Z - h.Z);
+        return f.U >= DesignScene.SkinChart.Far ? null : (f.U, f.V);
     }
 
     /// <summary>The middle of an edge's curve: bend x its length out from the straight edge's middle.</summary>
@@ -326,10 +352,18 @@ public sealed partial class Ui
             case "c":
             case "b":
             {
-                if (g.Corners.Count == 0 || PtOnPlane(m, o + y * (float)(0.14 * g.P.Size), y) is not { } q)
+                // (glazed: on the plane the handle stood on when grabbed, the skin's there, then back to the skin's own place)
+                var glazed = DesignScene.Glazed(g.P);
+                if (g.Corners.Count == 0 || (glazed ? PtOnPlane(m, d.At, d.Dir) : PtOnPlane(m, o + y * (float)(0.14 * g.P.Size), y)) is not { } q)
                     return;
                 var v = q - o;
                 double lx = Vector3.Dot(v, x), lz = Vector3.Dot(v, z);
+                if (glazed)
+                {
+                    if (PtSkinPlace(g.P, q) is not { } sp)
+                        return;
+                    (lx, lz) = sp;
+                }
                 var c = new List<(double X, double Z)>(g.Corners);
                 var b = new List<double>(g.Bends);
                 string tip;

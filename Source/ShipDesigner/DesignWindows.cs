@@ -53,7 +53,7 @@ public static partial class DesignScene
             if (groups.Any(g => g.Any(m => m.P == p)))
                 continue;
             // (glazed into its skin: a doorway's form in the wall behind each of its panes, DesignWindowGlaze.cs)
-            var sets = Glazed(p) ? [.. GlazeLayOf(h, p).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
+            var sets = Glazed(p) ? [.. GlazeLayOf(h, p, d).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             if (p.Mirror)
             {
                 var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
@@ -196,7 +196,7 @@ public static partial class DesignScene
         if (Glazed(p))
         {
             // Glazed into its skin (Sean, 2026-12-04: DesignWindowGlaze.cs): panes flat on the hull's faces, each opening the room behind it.
-            var gl = GlazeLayOf(h, p);
+            var gl = GlazeLayOf(h, p, d);
             if (gl.Panes.Count == 0)
                 return false; // (an outline that meets no face, as one dragged past the body's end: laid flat, so its hole isn't left bare)
             foreach (var pane in gl.Panes)
@@ -205,7 +205,7 @@ public static partial class DesignScene
             {
                 Hull = h, W = w, S = p.Size * across, Ray = w.Y, Glaze = gl,
                 Recess = p.Recess, Depth = Math.Max(0.05, p.Depth), Proud = 0.12 * p.Size, Double = p.Double, Boxy = p.Shape == "Rect", RevealClad = p.RevealClad,
-                Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size),
+                Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, p.FrameW / p.Size),
                 U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
                 Own = [p],
             };
@@ -215,7 +215,7 @@ public static partial class DesignScene
         {
             Hull = h, W = w, S = p.Size * across, Ray = PieceRay(d, h, p, kind).Out, // (straight out of the room's wall, so the glass sits square in the wall's opening)
             Recess = p.Recess, Depth = Math.Max(0.05, p.Depth), Proud = 0.12 * p.Size, Double = p.Double, Boxy = p.Shape == "Rect", RevealClad = p.RevealClad,
-            Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size),
+            Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, p.FrameW / p.Size),
             U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
             Opens = PieceWindow(d, skin, inward, true),
             Inner = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C,
@@ -391,6 +391,9 @@ public static partial class DesignScene
         // (a merged window's members reach no further than its whole box; its own key already holds them: WindowGroupKey)
         var own = WindowGroupOf(d, p) is { } g ? [.. g.Select(m => m.P).Distinct()] : new[] { p };
         var reach = PlateReach(-gx, gx, -gz, gz, p.Size) + (own.Length > 1 ? own.Max(m => Math.Max(DesignWindowPieces.Extent(m).Hx, DesignWindowPieces.Extent(m).Hz) * m.Size) * 2 : 0);
+        // (a glazed one reads the flat windows its frame reaches, GlazeKeeps: its hole and frame width too, out to its box's corner)
+        if (Glazed(p))
+            reach = (PlateReach(-gx, gx, -gz, gz, p.Size) + p.FrameW) * Math.Max(1, p.Hole) * Math.Sqrt(2);
         foreach (var (q, _, _, twin, _) in PlateNear(d, Where(h, p), reach, own, p.Wrap))
             sb.Append("|pl").Append(q.Id).Append(twin ? "~" : "").Append(q.ToJson().ToJsonString());
         return sb.ToString();

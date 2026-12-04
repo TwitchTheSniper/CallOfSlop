@@ -34,6 +34,8 @@ public static class DesignWindowPieces
 
     /// <summary>How far the frame stands round the glass, in metres (the old frame's 0.15 m band).</summary>
     public const double FrameBand = 0.15;
+    /// <summary>The least and most a glazed window's frame strip or mullion may be wide (metres; window wrap step 3).</summary>
+    public const double MinFrameW = 0.02, MaxFrameW = 0.4;
 
     public static bool Is(Piece p) => p.Kind == Kind;
 
@@ -215,6 +217,8 @@ public static class DesignWindowPieces
         if (p.Shape != "Rect") o["shape"] = p.Shape;
         if (p.Wrap) o["wrap"] = true;
         if (!p.Mullions) o["mullions"] = false;
+        if (p.FrameW != FrameBand) o["frameW"] = p.FrameW;
+        if (p.MullionW != FrameBand / 2) o["mullionW"] = p.MullionW;
         DesignWindowCorners.Write(p, o);
         return o;
     }
@@ -236,6 +240,8 @@ public static class DesignWindowPieces
         p.Shape = WindowShapes.All.Contains((string?)o["shape"]) ? (string)o["shape"]! : "Rect";
         p.Wrap = (bool?)o["wrap"] ?? false;
         p.Mullions = (bool?)o["mullions"] ?? true;
+        p.FrameW = Math.Clamp((double?)o["frameW"] ?? FrameBand, MinFrameW, MaxFrameW);
+        p.MullionW = Math.Clamp((double?)o["mullionW"] ?? FrameBand / 2, MinFrameW, MaxFrameW);
         DesignWindowCorners.Read(o, p);
         return p;
     }

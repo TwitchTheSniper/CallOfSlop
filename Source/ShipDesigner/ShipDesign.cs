@@ -419,6 +419,8 @@ public sealed class Piece
     public string Shape = "Rect"; // a window's outline (WindowShapes)
     public bool Wrap; // a window's: glazed into its skin's faces, round its bends (DesignWindowGlaze, Sean 2026-12-03/04)
     public bool Mullions = true; // a glazed window's: a strip on every crease inside it (DesignWindowGlaze, Sean 2026-12-04)
+    public double FrameW = DesignWindowPieces.FrameBand; // a hull window's frame (bezel) width, metres (Sean, 2026-12-04; window wrap step 3)
+    public double MullionW = DesignWindowPieces.FrameBand / 2; // a glazed window's mullions' width, metres
     public List<double> Pts = [], Bends = []; // a Custom window's corners (X, Z as shares of its half height and width) and its edges' bends (DesignWindowCorners, Sean 2026-12-02)
     public int Feed; // an ammo socket's gun (a piece id; 0: the nearest weapon)
     // Hangar pieces' own (DesignHangar, Karl 2026-11-26): a bay's door size and type; a lift's or ramp deck's size and travel; a fitting's bay and spot in it.
