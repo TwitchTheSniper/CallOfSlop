@@ -703,7 +703,7 @@ public sealed partial class Ui
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGuiSafe.SetTooltip(keepWhy != null ? $"Not yet: {keepWhy}." : "Writes it to your blueprints: placed as a held spawn in Creative, and listed under Start from here.");
-        if (_rdCanSend)
+        if (_rdCanSend && !MainMenu) // (the main menu has no works: UiDesigners.cs)
         {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(90 * _scale);
