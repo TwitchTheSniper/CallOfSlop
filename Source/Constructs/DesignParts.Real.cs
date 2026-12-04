@@ -63,6 +63,11 @@ public static partial class DesignParts
             QuadJets(a, t, key);
             return;
         }
+        if (r.Kit == KitKind.Wheel)
+        {
+            WheelKit(a, key);
+            return;
+        }
         if (!r.Skin)
         {
             if (AsReal(e, t, key, V(ya), V(za), a.O, a.P.Kind))
@@ -117,6 +122,56 @@ public static partial class DesignParts
             a.Els.Add(x);
             Weld(a.Els, a.At, a.Els.Count - 1);
         }
+    }
+
+    /// <summary>
+    /// A Vehicle Designer wheel (Sean, 2026-12-04; DesignRealParts.Wheels.cs): the piece's element is its pad; on it stands the game's hub motor
+    /// (Small or Medium), upright whatever the skin's slope (its +x out of the side, +y up), welded to the pad by its mount; the wheel the player
+    /// picked hangs on the hub's axle by its own axle socket, welded by those two. The hub is <see cref="Element.Fn"/> "hub": the helm's hidden
+    /// Driving Module is wired into every one (AddSystems), so the driver's seat drives the vehicle as any built buggy's does.
+    /// </summary>
+    private static void WheelKit(in PieceAt a, string wheel)
+    {
+        if (DesignRealParts.WheelStand(a.P, a.W) is not { } st)
+        {
+            Console.WriteLine($"[design] REFUSED the {a.P.Kind} {a.E.Id}: its hub or its wheel \"{wheel}\" can't be read; it is made as structure");
+            return;
+        }
+        var hubKey = DesignRealParts.HubOf(wheel).Part;
+        if (ConstructParts.Find(hubKey) is not { } hub || ConstructParts.Find(wheel) is not { } wt)
+        {
+            Console.WriteLine($"[design] REFUSED the {a.P.Kind} {a.E.Id}: the game has no \"{hubKey}\" or \"{wheel}\"; it is made as structure");
+            return;
+        }
+        if (!st.Side)
+            Console.WriteLine($"[design] the {a.P.Kind} {a.E.Id} is on a roof or a belly: its hub stands across the vehicle as on a side");
+        Vector3 x = V(st.X), y = V(st.Y), z = V(st.Z);
+        var h = new Element { Id = $"{a.E.Id}.hub", Kind = "piece", Name = a.P.Kind, Fn = "hub" };
+        if (!AsReal(h, hub, hubKey, y, z, V(st.Hub), a.P.Kind, into: -x, footAt: Vector3.Zero)) // (its origin at the stand's point, welded by the mount facing in)
+            return;
+        a.Els.Add(h);
+        var hi = a.Els.Count - 1;
+        Weld(a.Els, a.At, hi);
+        var w = new Element { Id = $"{a.E.Id}.wheel", Kind = "piece", Name = a.P.Kind };
+        if (!AsReal(w, wt, wheel, y, z, V(st.Wheel), a.P.Kind, into: -x, footAt: Vector3.Zero))
+            return;
+        a.Els.Add(w);
+        int Sock(ConstructPartDef d, string name)
+        {
+            for (var s = 0; s < d.Sockets.Length; s++)
+                if (d.Sockets[s].Name == name)
+                    return s;
+            return -1;
+        }
+        var (ha, wa) = (Sock(hub, "axle"), Sock(wt, "axle"));
+        if (ha < 0 || wa < 0)
+        {
+            Console.WriteLine($"[design] the {a.P.Kind} {a.E.Id}: no \"axle\" socket on the {hubKey} or the {wheel}: the wheel is welded plain");
+            Weld(a.Els, hi, a.Els.Count - 1);
+            return;
+        }
+        w.RealSocket = wa;
+        WeldBy(a.Els, hi, ha, a.Els.Count - 1, wa);
     }
 
     /// <summary>

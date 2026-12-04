@@ -97,7 +97,7 @@ public static partial class DesignRealParts
         new("Container 3 m", First(Containers, 2), false),
         new("Long-range sensor", [("Long Range Sensor", "Systems/Control/LongRangeSensor.json")], true),
         // ---- brief B: the rooms' furniture
-        new(DesignSeats.Kind, [(Helm, "Systems/Control/BridgeHelm.json"), (Station, "Systems/Control/CrewStation.json")], false, Back: true),
+        new(DesignSeats.Kind, [(Helm, "Systems/Control/BridgeHelm.json"), (Station, "Systems/Control/CrewStation.json"), (DesignVehicles.DriverSeat, "Seat.json")], false, Back: true),
         new("Battery bank", [("Ship Battery Bank", "ShipPower/ShipBatteryBank.json")], false),
         new("Power board", [("Power Board", "Interior/Furniture/PowerBoard.json")], false),
         new("Life support unit", [("Life Support Unit", "Eva/LifeSupportUnit.json")], false),
@@ -163,6 +163,8 @@ public static partial class DesignRealParts
         new("RCS quad", [("RCS Thruster", "Ship/RCSThruster.json")], true, Kit: KitKind.Quad),
         new("Heavy RCS", [("Heavy RCS Thruster", "Ship/HeavyRCSThruster.json")], true, Kit: KitKind.Quad),
         new("Landing leg", [.. LegPodSizes.Select(z => ($"Leg Pod Housing {z}", $"LegPods/LegPodHousing{z}.json"))], true, Out: "-y", Kit: KitKind.LegPod),
+        // The Vehicle Designer's wheels, power and fuel (Sean, 2026-12-04): DesignVehicles.
+        .. DesignVehicles.Table,
     ];
 
     /// <summary>Kinds retired by brief B, and the kind an old design's piece becomes on load (Cargo racks: the Store racks hold, list and chute; Sean, 2026-12-02).</summary>
@@ -183,7 +185,7 @@ public static partial class DesignRealParts
     public static bool Is(string kind) => Of(kind) is not null;
 
     /// <summary>The part a piece is built as: its pick, else its kind's first (null: not a table kind).</summary>
-    public static string? PartOf(Piece p) => Of(p.Kind) is not { } r ? null : ByRole(r) ? (p.Role == DesignSeats.DefRole ? Helm : Station)
+    public static string? PartOf(Piece p) => Of(p.Kind) is not { } r ? null : ByRole(r) ? (p.Part == DesignVehicles.DriverSeat ? p.Part : p.Role == DesignSeats.DefRole ? Helm : Station)
         : p.Part.Length > 0 && Array.Exists(r.Sizes, s => s.Part == p.Part) ? p.Part : r.Sizes[0].Part;
 
     /// <summary>A kind whose part follows its role, not a pick (the seat).</summary>
@@ -218,6 +220,8 @@ public static partial class DesignRealParts
             foreach (var k in PodKit(z))
                 if (k.Part == part)
                     return k.File;
+        if (part.EndsWith(" Hub Motor", StringComparison.Ordinal)) // (a wheel's hub: DesignRealParts.Wheels.cs)
+            return HubOf(part.StartsWith("Medium ", StringComparison.Ordinal) ? "Medium " : "").File;
         return null;
     }
 
@@ -264,7 +268,7 @@ public static partial class DesignRealParts
     /// <summary>Why a piece can't be mirrored or paired (its part isn't the same across its x), or null.</summary>
     /// A leg pod is exempt (brief E): its turned copy works as it does, its nose aft, its canopies and leg hung on its own sockets.
     public static string? NoMirror(Piece p) =>
-        Of(p.Kind) is not { Kit: KitKind.LegPod } && PartOf(p) is { } part && !Symmetric(part, Of(p.Kind) is { Out: "-x" or "+x" } ? 1 : 0) ? $"the {part} is not the same on both sides: a mirrored copy would be it turned, so mirror and pair wait for a left and a right one" : null;
+        Of(p.Kind) is not { Kit: KitKind.LegPod or KitKind.Wheel } && PartOf(p) is { } part && !Symmetric(part, Of(p.Kind) is { Out: "-x" or "+x" } ? 1 : 0) ? $"the {part} is not the same on both sides: a mirrored copy would be it turned, so mirror and pair wait for a left and a right one" : null;
 
     // ---- the pad on the skin
 
@@ -338,7 +342,7 @@ public static partial class DesignRealParts
         if (Of(p.Kind) is not { Skin: true, Inside: false } r || PartOf(p) is not { } part || Bounds(part) is not { } b || d.Hull(p.Hull) is not { } h)
             return 0;
         var where = DesignScene.Where(h, p);
-        var pad = Stand(r, where, b.Min, b.Max).Pad;
+        var pad = r.Kit == KitKind.Wheel && WheelStand(p, where) is { } ws ? ws.Pad : Stand(r, where, b.Min, b.Max).Pad; // (a wheel's pad is its hub's: DesignRealParts.Wheels.cs)
         double w = 2 * pad.Hx, l = 2 * pad.Hz, t = pad.Top - pad.Bottom;
         if (Quad(p, where) is { } q)
             (w, l, t) = (2 * q.Half, 2 * q.Half, q.Pad.Top + q.H - q.Pad.Bottom); // (a quad's block)
@@ -379,6 +383,8 @@ public static partial class DesignRealParts
         }
         double[] foot = [(b.Min[0] + b.Max[0]) * 0.5, b.Min[1], (b.Min[2] + b.Max[2]) * 0.5];
         if (r.Kit == KitKind.Quad && DrawQuad(p, w, m, part, b.Min, b.Max))
+            return true;
+        if (r.Kit == KitKind.Wheel && DrawWheel(p, w, m, part))
             return true;
         if (r.Skin)
         {
@@ -428,8 +434,11 @@ public static partial class DesignRealParts
     /// <summary>The pick is written only when it isn't the kind's first, so older pieces' files and hashes are unchanged.</summary>
     public static JsonObject Write(Piece p, JsonObject o)
     {
-        if (Of(p.Kind) is { } r && !ByRole(r) && PartOf(p) is { } part && part != r.Sizes[0].Part)
+        var r = Of(p.Kind);
+        if (r is not null && !ByRole(r) && PartOf(p) is { } part && part != r.Sizes[0].Part)
             o["part"] = part;
+        else if (r is not null && ByRole(r) && p.Part == DesignVehicles.DriverSeat)
+            o["part"] = p.Part; // (a ground vehicle's seat: the plain Seat whatever its role, DesignVehicles)
         return o;
     }
 
@@ -438,7 +447,8 @@ public static partial class DesignRealParts
     {
         if (Of(p.Kind) is not { } r)
             return p;
-        p.Part = !ByRole(r) && (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
+        p.Part = ByRole(r) ? ((string?)o["part"] == DesignVehicles.DriverSeat ? DesignVehicles.DriverSeat : "")
+            : (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
         ReadOld(o, p); // (a Landing leg saved before brief E: the pod nearest its old size)
         p.Size = 1;
         return p;
@@ -510,7 +520,7 @@ public static partial class DesignRealParts
             }
             if ((p.Mirror || p.Pair && d.Hull(p.Hull) is { Copies: 2 }) && NoMirror(p) is { } why)
                 c.Issues.Add(new("warn", $"The {p.Kind}'s mirrored copy is turned, not mirrored: {why}", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("mirror", false), ("pair", false)), "Make it one piece"));
-            if (r.Skin && !r.Inside && d.Hull(p.Hull) is { } h && Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad.Tilt is var tilt and > MaxTilt)
+            if (r.Skin && !r.Inside && r.Kit != KitKind.Wheel && d.Hull(p.Hull) is { } h && Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad.Tilt is var tilt and > MaxTilt)
                 c.Issues.Add(new("warn", $"The {p.Kind} stands {tilt:0} degrees off the skin there (it turns in square steps only): its pad is deep; a flatter spot fits it better", $"piece:{p.Id}"));
         }
     }

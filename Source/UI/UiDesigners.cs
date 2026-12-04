@@ -64,6 +64,19 @@ public static class DesignerIcons
         Line(dl, c, r, col, 0.05f, -0.25f, 0.05f, -0.7f, 0.06f);
     }
 
+    /// <summary>A truck side on: its body, a cab with a window, two wheels with hubs.</summary>
+    public static void Vehicle(ImDrawListPtr dl, float2 c, float r, ImColor8 col, ImColor8 cut)
+    {
+        Box(dl, c, r, col, -0.95f, -0.1f, 0.95f, 0.35f);
+        Box(dl, c, r, col, 0.2f, -0.55f, 0.85f, -0.05f, 0.12f);
+        Box(dl, c, r, cut, 0.4f, -0.45f, 0.75f, -0.2f, 0);
+        foreach (var x in (ReadOnlySpan<float>)[-0.55f, 0.55f])
+        {
+            Dot(dl, c, r, col, x, 0.45f, 0.3f);
+            Dot(dl, c, r, cut, x, 0.45f, 0.1f);
+        }
+    }
+
     /// <summary>A turret: its ring, the gunhouse and a long barrel.</summary>
     public static void Turret(ImDrawListPtr dl, float2 c, float r, ImColor8 col)
     {
@@ -113,7 +126,13 @@ public sealed partial class Ui
         {
             Id = "ship", Name = "Ship Designer", Makes = "Whole ships: the hull, its pieces, rooms and fittings.",
             Icon = DesignerIcons.Ship,
-            Open = ui => ui.OpenShipDesigner(), IsOpen = ui => ui.ShipDesignerOpen, Close = ui => ui.ForceCloseShipDesigner(),
+            Open = ui => ui.OpenShipDesigner(), IsOpen = ui => ui.ShipOnlyDesignerOpen, Close = ui => ui.ForceCloseShipDesigner(),
+        },
+        new()
+        {
+            Id = "vehicle", Name = "Vehicle Designer", Makes = "Ground vehicles: cars, trucks, tanks and mining rigs on wheels or tracks.",
+            Icon = (dl, c, r, col) => DesignerIcons.Vehicle(dl, c, r, col, DzCut),
+            Open = ui => ui.OpenVehicleDesigner(), IsOpen = ui => ui.VehicleDesignerOpen, Close = ui => ui.ForceCloseShipDesigner(),
         },
         new()
         {

@@ -5,6 +5,8 @@ pieces), put external pieces on it, set docking points, lay out the interior (de
 as docks and cargo hatches to the rooms inside, look round it in 3D, drag parts on and off, and cut open where two
 hull bodies meet (an option a body). First as an Artifact in C#, then in the game.
 
+The Vehicle Designer (ground vehicles, Sean 2026-12-04) is this engine in ground mode: docs/sandbox/VEHICLE-DESIGNER.md.
+
 **State.** Phase 1: the designer's model in C# (`Source/ShipDesigner`, built into the game and, unchanged, into the web page)
 and the web page (`tools/ship-designer`, published as the Ship Designer Artifact, https://claude.ai/artifact/3EGCrZFDUpEqUAEvFVYHni).
 Nothing in the game uses the model yet. Phase 2 is the designer in the game: the same model behind a screen of its own, and a

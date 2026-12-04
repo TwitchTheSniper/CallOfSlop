@@ -24,6 +24,8 @@ Once your saves are there, every future update keeps them automatically. You onl
 | `appearance.txt` | Your soldier's look (newer builds) |
 | `shipdesign.json` | The design open in the Ship Designer (newer builds) |
 | `shipdesign.unread.json` | A saved design this build could not read, kept aside (newer builds) |
+| `vehicledesign.json` | The design open in the Vehicle Designer (newer builds) |
+| `vehicledesign.unread.json` | A saved vehicle design this build could not read, kept aside (newer builds) |
 | The `ShipDesigns` folder | Ship designs you kept from the Ship Designer, which Creative can spawn (newer builds) |
 | The `Slices` folder | How each works slices your designs, set at its Planner Console (newer builds) |
 | The `WeaponDesigns` folder | Turrets you designed at a Weapon Designer Console (newer builds) |
@@ -60,6 +62,7 @@ Use this if the automatic copy didn't find your old build, for example because i
    - `audio_mix.json`
    - `appearance.txt` (if you have it)
    - `shipdesign.json` and `shipdesign.unread.json` (if you have them)
+   - `vehicledesign.json` and `vehicledesign.unread.json` (if you have them)
    - the `AudioMixes` folder
    - the `Worlds` folder (if you have it)
    - the `ShipDesigns` folder (if you have it)

@@ -1028,7 +1028,7 @@ public static partial class DesignScene
         if (p.Room != 0)
             return (DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room", false);
         // An airlock room behind a way aboard only (not a window, a seat, a light bar or a lift): a new room, its own button only.
-        return kind.Needs == "any room" && !kind.Service && kind.Socket is "dock" or "hatch" or "ramp" or "gangway" or "ladder"
+        return kind.Needs == "any room" && !kind.Service && kind.Socket is "dock" or "hatch" or "ramp" or "gangway" or "ladder" or DesignVehicles.CabDoorSocket
             ? (DesignFixes.Op("autoRoom", ("id", p.Id)), "Add a room behind it", true) : ("", "", false);
     }
 
@@ -1371,6 +1371,7 @@ public static partial class DesignScene
         DesignSeats.Check(d, c); // a helm to fly it (Karl, 2026-11-26)
         DesignFurnishings.Check(d, c); // interior pieces that fit their rooms (Karl, 2026-11-27)
         DesignSwitchPieces.Check(d, c); // light switches with a room and lights to work (Karl, 2026-11-30)
+        DesignVehicles.Check(d, c); // a ground vehicle's wheels, loads, clearance, tip-over and drive (Sean, 2026-12-04)
 
         // Every room reachable from a way aboard.
         var queue = new Queue<int>(entries.Distinct());
@@ -2417,7 +2418,7 @@ public static partial class DesignScene
 
     private static DesignStats.Figures Flight(ShipDesign d, string shapes, string plans, Dictionary<int, string>? pieceKeys) => DesignStats.Of(d,
         p => KgOf("p" + p.Id, pieceKeys is not null && pieceKeys.TryGetValue(p.Id, out var k) ? k : PieceKgKey(d, p, PieceKinds.Find(p.Kind)!, shapes, plans), () => DesignStats.PieceKg(p, PieceMesh(d, p))),
-        j => KgOf("j" + j.Id, JoinKgKey(d, j, shapes), () => DesignStats.SkinKg(j.Mesh(d))));
+        j => KgOf("j" + j.Id, JoinKgKey(d, j, shapes) + (d.Ground ? "|ground" : ""), () => DesignStats.SkinKg(j.Mesh(d), DesignStats.SkinKgOf(d)))); // (a ground vehicle's body panels: DesignStats.GroundSkinKgPerM2)
 
     /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
     private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>

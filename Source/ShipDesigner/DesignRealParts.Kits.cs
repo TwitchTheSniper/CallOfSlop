@@ -8,6 +8,7 @@ public enum KitKind
     None,
     Quad,
     LegPod,
+    Wheel, // a hub motor on a pad and the wheel or track on its axle (DesignRealParts.Wheels.cs)
 }
 
 /// <summary>
@@ -142,6 +143,7 @@ public static partial class DesignRealParts
     {
         KitKind.Quad => 3 * (Bounds(part)?.Kg ?? 0),
         KitKind.LegPod => PodKit(PodSize(part)).Sum(k => KitBounds(k.Part, k.File)?.Kg ?? 0),
+        KitKind.Wheel => KitBounds(HubOf(part).Part, HubOf(part).File)?.Kg ?? 0,
         _ => 0,
     };
 
