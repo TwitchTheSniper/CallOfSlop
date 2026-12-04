@@ -57,7 +57,10 @@ public static unsafe partial class Program
         switch (w[0])
         {
             case "wait": _sdWait = (int)F(1); break;
-            case "mv": io.AddMousePosEvent(F(1), F(2)); break;
+            case "mv":
+                Ui.ToolMouse = true; // (the run owns the mouse from its first move: a real cursor outside a focused window undid them, as --window-shot found)
+                io.AddMousePosEvent(F(1), F(2));
+                break;
             case "dn": io.AddMouseButtonEvent(0, true); break;
             case "up": io.AddMouseButtonEvent(0, false); break;
             case "rdn": io.AddMouseButtonEvent(1, true); break;
