@@ -197,6 +197,8 @@ public static partial class DesignScene
         {
             // Glazed into its skin (Sean, 2026-12-04: DesignWindowGlaze.cs): panes flat on the hull's faces, each opening the room behind it.
             var gl = GlazeLayOf(h, p);
+            if (gl.Panes.Count == 0)
+                return false; // (an outline that meets no face, as one dragged past the body's end: laid flat, so its hole isn't left bare)
             foreach (var pane in gl.Panes)
                 pane.Opens = PieceWindow(d, pane.C, pane.In, true);
             var wl = new WindowLay

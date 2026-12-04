@@ -727,6 +727,7 @@ public static partial class DesignScene
                     // each cut along the pane's edges; none over another pane of the window or over another window's glass (Sean's Grafter S,
                     // 2026-12-04: a plate across the next window, seen from inside).
                     others ??= PlateOthers(d, l);
+                    (int Al, double Lo, double Hi)? span = Outer(d, room) is var ob ? (d.Stacked ? 1 : 2, ob[d.Stacked ? 2 : 4], ob[d.Stacked ? 3 : 5]) : null;
                     var col = DesignMesh.Hex(l.RevealClad ? DesignRecess.RevealColour(room) : PieceKinds.Gun);
                     double ba0 = p.A0 - 0.06, ba1 = p.A1 + 0.06, bb0 = p.B0 - 0.06, bb1 = p.B1 + 0.06;
                     var pp = p.Poly.Select(v =>
@@ -768,6 +769,17 @@ public static partial class DesignScene
                         var bk = Back(ma, mb);
                         if (PlateOver(others, bk.Item1, bk.Item2, bk.Item3, true))
                             return;
+                        // (kept to its room's length, as a flat window's plate is, and behind the skin: the pane's plane runs on past
+                        // a crease out of the turned face, where its box's corners stood outside the hull as dark triangles; window wrap
+                        // step 2 review, 2026-12-04)
+                        if (span is { } sn && ((sn.Al == 1 ? bk.Item2 : bk.Item3) < sn.Lo || (sn.Al == 1 ? bk.Item2 : bk.Item3) > sn.Hi))
+                            return;
+                        foreach (var v in poly)
+                        {
+                            var w = Back(v.A, v.B);
+                            if (c.Frame(w.Item1 - g.Cx, w.Item2 - g.Hy, w.Item3 - g.Hz).N > -0.005)
+                                return;
+                        }
                         var p0 = Back(poly[0].A, poly[0].B);
                         for (var i = 1; i + 1 < poly.Count; i++)
                             m.Tri(p0, Back(poly[i + 1].A, poly[i + 1].B), Back(poly[i].A, poly[i].B), col, false);
