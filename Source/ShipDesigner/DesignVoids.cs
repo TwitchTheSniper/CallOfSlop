@@ -128,6 +128,10 @@ public static partial class DesignScene
     /// <summary>A round bore's fill laps the lining past its square cut by this much (m), <see cref="BoreFillProud"/> proud of it.</summary>
     public const double BoreFillLap = 0.01;
 
+    /// <summary>A bore's sleeve and fill keep this far inside the skin (m), clear of the room's clip (ClipToHulls pulls what is nearer than
+    /// its inset onto the nearest skin, a side's for a point by an end).</summary>
+    public const double BoreSkinClear = 0.05;
+
     /// <summary>Two holes closer than this in one face (m): the lining between them is filled over as one cut's edge (Sean's Grafter, 2026-12-04:
     /// engines 1 m apart, 1.1 m across; the panels' trim there is left out, DesignInterior's HoleScrap).</summary>
     public const double BoreJoinGap = 0.15;
@@ -164,6 +168,7 @@ public static partial class DesignScene
         // A room out to the hull: its faces reach out to its outer box (its walls are on the skin), and its end walls stand at its Span.
         var ob = r.ToHull ? Outer(d, r) : null;
         var (sp0, sp1) = r.ToHull ? Span(d, r) : (0.0, 0.0);
+        var home = r.ToHull ? HomeBody(d, r) : null; // (the body whose skin the room's clip bends its shell onto)
         // Two passes: the first finds each bore's hole in each face, so where two holes overlap (Sean's Grafter, 2026-12-04: engines 1 m
         // apart, 1.1 m across) the second lines and fills round both as one: no sleeve across the other's hole, no fill over it.
         var cuts = new List<(Void V, int N, double Plane, double Ci, double Cj, double Ri, double Rj)>();
@@ -275,6 +280,10 @@ public static partial class DesignScene
                             outer = near + inward * 0.01;
                     }
                 }
+                // (its outer end BoreSkinClear inside the skin too: an end cap as near as that is the nearest skin to the clip, which
+                // then moves the ring onto the hull's side)
+                for (var k = 0; k < 30 && home is not null && Dep(Pt(ci, cj, outer)) < BoreSkinClear && (outer - inner) * -inward > 0.02; k++)
+                    outer += inward * 0.01;
                 // Its outline round the hole, a hair inside its edge: a round socket's, else the square's corners.
                 var sides = v.Round ? Math.Clamp((int)Math.Ceiling(2 * Math.PI * Math.Max(ri, rj) / 0.15 / 8) * 8, 16, 64) : 4;
                 var ring = new (double I, double J)[sides];
@@ -290,7 +299,32 @@ public static partial class DesignScene
                 {
                     var p = new double[3];
                     (p[i], p[j], p[n]) = (Math.Clamp(a, fi0, fi1), Math.Clamp(b, fj0, fj1), c);
+                    if (home is not null && Dep((p[0], p[1], p[2])) < BoreSkinClear && Dep(Pt(ci, cj, c)) >= BoreSkinClear)
+                    {
+                        // Out near or past the skin (a hole by the hull's side, or a sleeve run out to a tapering end): drawn in towards the
+                        // hole's middle until it is BoreSkinClear inside, or the room's clip (ClipToHulls) pulls it onto the nearest skin and
+                        // drags the sleeve out of shape (Sean's Grafter, 2026-12-04: teeth on the top engine's sleeve, the middle one's
+                        // dragged to the hull's side).
+                        double t0 = 0, t1 = 1;
+                        double ca = p[i], cb = p[j];
+                        for (var k = 0; k < 10; k++)
+                        {
+                            var tm = (t0 + t1) / 2;
+                            if (Dep(Pt(ci + (ca - ci) * tm, cj + (cb - cj) * tm, c)) >= BoreSkinClear)
+                                t0 = tm;
+                            else
+                                t1 = tm;
+                        }
+                        (p[i], p[j]) = (ci + (ca - ci) * t0, cj + (cb - cj) * t0);
+                    }
                     return (p[0], p[1], p[2]);
+                }
+                double Dep((double X, double Y, double Z) q) => home!.Depth(q.X, q.Y, q.Z);
+                (double, double, double) Pt(double a, double b, double c)
+                {
+                    var q = new double[3];
+                    (q[i], q[j], q[n]) = (a, b, c);
+                    return (q[0], q[1], q[2]);
                 }
                 // A quad facing f (into the hole's middle, out of it, or into the room): wound so its normal points that way.
                 void Face((double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) e, double[] f, (byte, byte, byte) col)
