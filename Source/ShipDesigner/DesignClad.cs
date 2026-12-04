@@ -1616,7 +1616,7 @@ public static partial class DesignScene
                     e.Add(s1);
                 }
             foreach (var v in voids)
-                if (v.Bore) // (a module's bore: the cells split at its edges, so the hole is its own square, which its frame then fits: BoreFrames)
+                if (v.Bore) // (a module's bore: the cells split at its edges, so the hole is its own square, which its rim then lines: BoreFrames)
                 {
                     var (s0, s1) = Span(v, k);
                     e.Add(s0);
@@ -2013,10 +2013,10 @@ public static partial class DesignScene
             }
         }
 
-        // ---- the modules' bores through its lining, framed (Sean, 2026-12-03), and kept clear of the floor's dressing.
+        // ---- the modules' bores through its lining, lined as a hand-placed socket's cut (Sean, 2026-12-04), and kept clear of the floor's dressing.
         var boreHoles = new List<(double S0, double S1, double H0, double H1)>();
         if (shell)
-            BoreFrames(d, r, m, voids, lo, hi, t, boreHoles);
+            BoreFrames(d, r, m, voids, lo, hi, t, colour, boreHoles);
         // ---- floor dressing (the interior's plate layer does Plates and Hex), on what lies on the floor, inside the walls.
         if (r.Floor is not ("Plates" or "Hex"))
             FloorDress(d, r, m, V, Up, ia0 + 0.004, ia1 - 0.004, il0 + 0.004, il1 - 0.004, fTop, ax, al, rnd, ref budget,

@@ -6,9 +6,9 @@ public static partial class DesignScene
     /// A space a piece through the skin keeps clear inside the hull (Karl, 2026-11-27: an open hangar or airlock showed a room's shell
     /// across it, so nothing could be seen or flown through): a box in the piece's own frame, O its middle on the skin, X/Y/Z unit axes
     /// (Y out of the skin), from <c>Lo</c> to <c>Hi</c> on each. <c>Bore</c>: a module's way in through the rooms (<see cref="Bores"/>), whose
-    /// cut a room's shell frames and splits its cells at.
+    /// cut a room's shell lines and splits its cells at; <c>Round</c>: a round socket's, lined round (<see cref="BoreFrames"/>).
     /// </summary>
-    public readonly record struct Void(double[] O, double[] X, double[] Y, double[] Z, double[] Lo, double[] Hi, bool Bore = false)
+    public readonly record struct Void(double[] O, double[] X, double[] Y, double[] Z, double[] Lo, double[] Hi, bool Bore = false, bool Round = false)
     {
         public bool Holds(double[] p)
         {
@@ -65,10 +65,11 @@ public static partial class DesignScene
             if (d.Hull(p.Hull) is not { } h)
                 continue;
             double hx, hz, deep;
+            bool round;
             if (DesignEngines.Socketed(p.Kind) && DesignEngines.Footprint(p.Kind) is { } ef)
-                (hx, hz, deep) = (ef.Hx + BoreSide, ef.Hz + BoreSide, EngineBoreDeep(p));
+                (hx, hz, deep, round) = (ef.Hx + BoreSide, ef.Hz + BoreSide, EngineBoreDeep(p), ef.Round);
             else if (PieceWeapons.MountOf(p.Kind) is { Module: > 0 } mk && PieceWeapons.Opening(mk) && p.Module.Length > 0 && PieceWeapons.ModuleDepth(mk) > 0)
-                (hx, hz, deep) = (mk.Module / 2 + BoreSide, (mk.ModL > 0 ? mk.ModL : mk.Module) / 2.0 + BoreSide, PieceWeapons.ModulePlate + PieceWeapons.ModuleDepth(mk) + 0.1);
+                (hx, hz, deep, round) = (mk.Module / 2 + BoreSide, (mk.ModL > 0 ? mk.ModL : mk.Module) / 2.0 + BoreSide, PieceWeapons.ModulePlate + PieceWeapons.ModuleDepth(mk) + 0.1, mk.Ring && mk.ModL == 0);
             else
                 continue;
             var w = Where(h, p);
@@ -79,7 +80,7 @@ public static partial class DesignScene
                 for (int k = 0, n = places.Count; k < n; k++)
                     places.Add(MirrorPlace(places[k], 0));
             foreach (var pl in places)
-                o.Add(new Void(pl.O, pl.X, pl.Y, pl.Z, [-hx, -deep, -hz], [hx, 0.5, hz], Bore: true)); // (out past the skin too: a room's lining bent onto a curved skin lies a little outside the piece's own point)
+                o.Add(new Void(pl.O, pl.X, pl.Y, pl.Z, [-hx, -deep, -hz], [hx, 0.5, hz], Bore: true, Round: round)); // (out past the skin too: a room's lining bent onto a curved skin lies a little outside the piece's own point)
         }
         return o;
     }
@@ -100,11 +101,22 @@ public static partial class DesignScene
     /// <summary>A bore's room past its plug's edge, a side (m): the module's side clearance in its socket's room and a little more.</summary>
     public const double BoreSide = 0.05;
 
-    /// <summary>A bore's frame: its width round the hole, and how far it stands proud of the lining it is cut in (m).</summary>
-    public const double BoreFrameW = 0.07, BoreFrameProud = 0.03;
+    /// <summary>
+    /// A bore's rim: the burnt steel a hand-placed Opening socket's cut is lined with in the game (DesignParts.Cuts.cs CutRim, 0.16 0.13 0.11),
+    /// so a designer socket's hole through a room reads as one cut by hand (Sean, 2026-12-04: "match the hand placed sockets").
+    /// </summary>
+    public const string BoreRimColour = "#29211c";
 
-    /// <summary>The thickness of the walls lining a bore's sides from the lining it comes in through out to the skin (m).</summary>
-    public const double BoreBlankThick = 0.02;
+    /// <summary>A bore's rim stands this far inside its hole's edge (m), clear of the lining's cut faces there, and its back face this much
+    /// further out (seen from between the skins).</summary>
+    public const double BoreRimOff = 0.003, BoreRimBack = 0.002;
+
+    /// <summary>A round bore's fill stands this far proud of the lining's inner face (m): a box room's end walls stand 3 mm into the room
+    /// past its side walls and floor, so 5 mm leaves it 2 mm clear of them all.</summary>
+    public const double BoreFillProud = 0.005;
+
+    /// <summary>A round bore's fill laps the lining past its square cut by this much (m), <see cref="BoreFillProud"/> proud of it.</summary>
+    public const double BoreFillLap = 0.01;
 
     /// <summary>A void's extent along world axis <paramref name="k"/> (its eight corners').</summary>
     public static (double Lo, double Hi) Span(in Void v, int k)
@@ -121,28 +133,36 @@ public static partial class DesignScene
     }
 
     /// <summary>
-    /// A frame round each bore where it goes through room r's lining (<see cref="Bores"/>): its floor or ceiling, or a wall of a box room
-    /// (a room out to the hull has the skin for its sides, where the socket's own plate covers the cut), a bore square to it only. Four
-    /// bars in the trim's dark metal round the hole's edges, through the lining's thickness from just outside it to
-    /// <see cref="BoreFrameProud"/> proud of its inner face. lo and hi: the room's box; t: its lining's thickness.
+    /// Each bore's cut where it goes through room r's lining (<see cref="Bores"/>): its floor or ceiling, or a wall of a box room (a room out
+    /// to the hull has the skin for its sides, where the socket's own plate covers the cut), a bore square to it only. As a hand-placed Opening
+    /// socket's cut is in the game (Sean, 2026-12-04): a round socket's hole is round (the lining's square cut filled round it, flush with its
+    /// inner face, in the lining's colour <paramref name="lining"/>), and the hole is lined with a short sleeve of burnt steel
+    /// (<see cref="BoreRimColour"/>) through the lining's thickness only, none across the room. Where the bore comes in from the skin, the
+    /// sleeve runs on out to the skin, so the gap between the skins can't be seen down it (Sean, 2026-12-04). lo and hi: the room's box; t: its
+    /// lining's thickness.
     /// </summary>
-    public static void BoreFrames(ShipDesign d, Room r, DesignMesh m, List<Void> voids, double[] lo, double[] hi, double t, List<(double S0, double S1, double H0, double H1)>? floorHoles = null)
+    public static void BoreFrames(ShipDesign d, Room r, DesignMesh m, List<Void> voids, double[] lo, double[] hi, double t, (byte, byte, byte) lining, List<(double S0, double S1, double H0, double H1)>? floorHoles = null)
     {
         int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
         double fl = d.Stacked ? hi[up] : lo[up];
-        const double g = ShellGap, fw = BoreFrameW;
+        const double g = ShellGap;
+        var rim = DesignMesh.Hex(BoreRimColour);
+        // A room out to the hull: its faces reach out to its outer box (its walls are on the skin), and its end walls stand at its Span.
+        var ob = r.ToHull ? Outer(d, r) : null;
+        var (sp0, sp1) = r.ToHull ? Span(d, r) : (0.0, 0.0);
         foreach (var v in voids)
         {
             if (!v.Bore)
                 continue;
             var n = Math.Abs(v.Y[0]) > 0.9 ? 0 : Math.Abs(v.Y[1]) > 0.9 ? 1 : Math.Abs(v.Y[2]) > 0.9 ? 2 : -1;
             if (n < 0)
-                continue; // (a bore at a slant: its cells cut, no frame)
-            if (n != up && r.ToHull)
-                continue;
+                continue; // (a bore at a slant: its cells cut, no rim)
+            if (r.ToHull && (n == 0 || n == al && d.Stacked))
+                continue; // (its sides are the skin, where the socket's plate covers the cut; a stacked room out to the hull: not lined)
             int i = n == 0 ? 1 : 0, j = n == 2 ? 1 : 2;
-            var entry = Math.Max((lo[n] - v.O[n]) / v.Y[n], (hi[n] - v.O[n]) / v.Y[n]); // (the face it comes in through from the skin: nearer it)
-            foreach (var plane in (double[])[lo[n], hi[n]])
+            double pl0 = r.ToHull && n == al ? sp0 : lo[n], pl1 = r.ToHull && n == al ? sp1 : hi[n];
+            var entry = Math.Max((pl0 - v.O[n]) / v.Y[n], (pl1 - v.O[n]) / v.Y[n]); // (the face it comes in through from the skin: nearer it)
+            foreach (var plane in (double[])[pl0, pl1])
             {
                 var y = (plane - v.O[n]) / v.Y[n]; // (the bore's axis meets the plane this far along its Y)
                 if (y <= v.Lo[1] || y >= -0.02)
@@ -154,48 +174,83 @@ public static partial class DesignScene
                     double pi = v.O[i] + v.X[i] * a + v.Y[i] * y + v.Z[i] * z, pj = v.O[j] + v.X[j] * a + v.Y[j] * y + v.Z[j] * z;
                     (i0, i1, j0, j1) = (Math.Min(i0, pi), Math.Max(i1, pi), Math.Min(j0, pj), Math.Max(j1, pj));
                 }
-                double fi0 = lo[i] + g, fi1 = hi[i] - g, fj0 = lo[j] + g, fj1 = hi[j] - g; // (the lining's face, inside the box)
+                var (bl, bh) = ob is null ? (lo, hi) : (new[] { ob[0], ob[2], ob[4] }, new[] { ob[1], ob[3], ob[5] });
+                double fi0 = bl[i] + g, fi1 = bh[i] - g, fj0 = bl[j] + g, fj1 = bh[j] - g; // (the lining's face, inside the box: the outer box out to the hull)
                 if (i1 <= fi0 || i0 >= fi1 || j1 <= fj0 || j0 >= fj1)
                     continue; // (not through this face)
-                var inward = plane == lo[n] ? 1.0 : -1.0;
-                double n0 = plane - inward * 0.01, n1 = plane + inward * (g + t + BoreFrameProud);
-                void Bar(double a0, double a1, double b0, double b1)
-                {
-                    a0 = Math.Max(a0, fi0);
-                    a1 = Math.Min(a1, fi1);
-                    b0 = Math.Max(b0, fj0);
-                    b1 = Math.Min(b1, fj1);
-                    if (a1 - a0 < 0.005 || b1 - b0 < 0.005)
-                        return;
-                    var p0 = new double[3];
-                    var p1 = new double[3];
-                    (p0[i], p1[i], p0[j], p1[j], p0[n], p1[n]) = (a0, a1, b0, b1, Math.Min(n0, n1), Math.Max(n0, n1));
-                    m.Box(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], PieceWeapons.TrimColour);
-                }
-                Bar(i0 - fw, i0, j0 - fw, j1 + fw);
-                Bar(i1, i1 + fw, j0 - fw, j1 + fw);
-                Bar(i0, i1, j0 - fw, j0);
-                Bar(i0, i1, j1, j1 + fw);
+                var inward = plane == pl0 ? 1.0 : -1.0;
+                var inner = plane + inward * (g + t + BoreFillProud); // (the lining's face the room sees, and the fill proud of it: it laps the cut's edge)
+                // (the fill shaded as a box's face the same way is: DesignMesh.Box)
+                var fillCol = DesignMesh.Tone(lining, n == 0 ? (inward > 0 ? 0.9 : 0.85) : n == 1 ? (inward > 0 ? 1.0 : 0.7) : (inward > 0 ? 0.95 : 0.8));
+                double ci = (i0 + i1) / 2, cj = (j0 + j1) / 2, ri = (i1 - i0) / 2 - BoreRimOff, rj = (j1 - j0) / 2 - BoreRimOff;
+                var outer = plane - inward * 0.01;
                 if (y == entry && y < -0.05)
                 {
-                    // Its sides lined from the lining out to the skin (Sean, 2026-12-04: "a small blanking sides added to the hole so that you can't
-                    // see through the gap and into the skin area"): four thin walls just outside the bore's sides, 3 mm off the frame's inner faces.
-                    const double bt = BoreBlankThick, off = 0.003;
-                    double s0 = Math.Min(plane, v.O[n] - v.Y[n] * off), s1 = Math.Max(plane, v.O[n] - v.Y[n] * off);
-                    void Side(double a0, double a1, double b0, double b1)
+                    // From the skin side: out to the skin where it comes in, or to the next room's lining it passes through on the way (that
+                    // room lines its own crossing), never as a sleeve across another room.
+                    outer = v.O[n] - v.Y[n] * BoreRimOff;
+                    foreach (var o in d.Rooms)
                     {
-                        var p0 = new double[3];
-                        var p1 = new double[3];
-                        (p0[i], p1[i], p0[j], p1[j], p0[n], p1[n]) = (a0, a1, b0, b1, s0, s1);
-                        m.Box(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], PieceWeapons.TrimColour);
+                        if (o == r)
+                            continue;
+                        var b = d.Box(o);
+                        double[] olo = [b[0], b[2], b[4]], ohi = [b[1], b[3], b[5]];
+                        if (ci <= olo[i] || ci >= ohi[i] || cj <= olo[j] || cj >= ohi[j])
+                            continue;
+                        var near = inward > 0 ? ohi[n] : olo[n]; // (its face toward this room)
+                        if ((near - plane) * -inward >= -0.01 && (outer - near) * -inward > 0)
+                            outer = near + inward * 0.01;
                     }
-                    Side(i0 - off - bt, i0 - off, j0 - off - bt, j1 + off + bt);
-                    Side(i1 + off, i1 + off + bt, j0 - off - bt, j1 + off + bt);
-                    Side(i0 - off, i1 + off, j0 - off - bt, j0 - off);
-                    Side(i0 - off, i1 + off, j1 + off, j1 + off + bt);
+                }
+                // Its outline round the hole, a hair inside its edge: a round socket's, else the square's corners.
+                var sides = v.Round ? Math.Clamp((int)Math.Ceiling(2 * Math.PI * Math.Max(ri, rj) / 0.15 / 8) * 8, 16, 64) : 4;
+                var ring = new (double I, double J)[sides];
+                for (var k = 0; k < sides; k++)
+                {
+                    var a = v.Round ? 2 * Math.PI * k / sides : Math.PI / 4 + Math.PI / 2 * k;
+                    var (ca, sa) = (Math.Cos(a), Math.Sin(a));
+                    var sq = v.Round ? 1.0 : 1 / Math.Max(Math.Abs(ca), Math.Abs(sa));
+                    ring[k] = (ci + ri * ca * sq, cj + rj * sa * sq);
+                }
+                (double, double, double) P(double a, double b, double c)
+                {
+                    var p = new double[3];
+                    (p[i], p[j], p[n]) = (Math.Clamp(a, fi0, fi1), Math.Clamp(b, fj0, fj1), c);
+                    return (p[0], p[1], p[2]);
+                }
+                // A quad facing f (into the hole's middle, out of it, or into the room): wound so its normal points that way.
+                void Face((double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) e, double[] f, (byte, byte, byte) col)
+                {
+                    double ux = b.Item1 - a.Item1, uy = b.Item2 - a.Item2, uz = b.Item3 - a.Item3, wx = c.Item1 - a.Item1, wy = c.Item2 - a.Item2, wz = c.Item3 - a.Item3;
+                    var dot = (uy * wz - uz * wy) * f[0] + (uz * wx - ux * wz) * f[1] + (ux * wy - uy * wx) * f[2];
+                    if (dot >= 0)
+                        m.Quad(a, b, c, e, col);
+                    else
+                        m.Quad(a, e, c, b, col);
+                }
+                for (var k = 0; k < sides; k++)
+                {
+                    var (a0, b0) = ring[k];
+                    var (a1, b1) = ring[(k + 1) % sides];
+                    // The sleeve: facing the hole's middle, and a back face just behind it facing out (seen from between the skins).
+                    var mid = new double[3];
+                    (mid[i], mid[j], mid[n]) = (ci - (a0 + a1) / 2, cj - (b0 + b1) / 2, 0);
+                    var away = new double[3];
+                    (away[i], away[j], away[n]) = (-mid[i], -mid[j], 0);
+                    Face(P(a0, b0, outer), P(a1, b1, outer), P(a1, b1, inner), P(a0, b0, inner), mid, rim);
+                    double ex0 = a0 + (a0 - ci) / ri * BoreRimBack, ey0 = b0 + (b0 - cj) / rj * BoreRimBack, ex1 = a1 + (a1 - ci) / ri * BoreRimBack, ey1 = b1 + (b1 - cj) / rj * BoreRimBack;
+                    Face(P(ex0, ey0, outer), P(ex1, ey1, outer), P(ex1, ey1, inner), P(ex0, ey0, inner), away, DesignMesh.Tone(rim, 0.8));
+                    if (!v.Round)
+                        continue;
+                    // The lining's square cut filled out to the round hole, flush with its inner face, facing into the room.
+                    var room = new double[3];
+                    room[n] = inward;
+                    double sq0 = 1 / Math.Max(Math.Abs(a0 - ci) / ri, Math.Abs(b0 - cj) / rj), sq1 = 1 / Math.Max(Math.Abs(a1 - ci) / ri, Math.Abs(b1 - cj) / rj);
+                    double hi0 = ((i1 - i0) / 2 + BoreFillLap) / ri, hj0 = ((j1 - j0) / 2 + BoreFillLap) / rj; // (out past the cut's own edge, over the lining)
+                    Face(P(a0, b0, inner), P(a1, b1, inner), P(ci + (a1 - ci) * sq1 * hi0, cj + (b1 - cj) * sq1 * hj0, inner), P(ci + (a0 - ci) * sq0 * hi0, cj + (b0 - cj) * sq0 * hj0, inner), room, fillCol);
                 }
                 if (floorHoles is not null && n == up && Math.Abs(plane - fl) < 1e-6)
-                    floorHoles.Add(i == al ? (i0 - fw, i1 + fw, j0 - fw, j1 + fw) : (j0 - fw, j1 + fw, i0 - fw, i1 + fw)); // (the floor's dressing kept off the hole and its frame: along, then across)
+                    floorHoles.Add(i == al ? (i0, i1, j0, j1) : (j0, j1, i0, i1)); // (the floor's dressing kept off the hole: along, then across)
             }
         }
     }
