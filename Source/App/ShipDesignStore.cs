@@ -11,30 +11,36 @@ public static class ShipDesignStore
     /// <summary>A saved design this build could not read, kept aside before the designer writes over it (the page keeps one too).</summary>
     public const string UnreadName = "shipdesign.unread.json";
 
+    /// <summary>The Vehicle Designer's open design and its unread copy (Sean, 2026-12-04: its own screen, so its own file; its saved designs share <see cref="FolderName"/>).</summary>
+    public const string VehicleFileName = "vehicledesign.json", VehicleUnreadName = "vehicledesign.unread.json";
+
+    public static string OpenName(bool vehicle) => vehicle ? VehicleFileName : FileName;
+    public static string UnreadOf(bool vehicle) => vehicle ? VehicleUnreadName : UnreadName;
+
     /// <summary>Test runs set this so nothing is written.</summary>
     public static bool ReadOnly;
 
-    public static string? Load()
+    public static string? Load(bool vehicle = false)
     {
         try
         {
-            var p = SavePaths.PathOf(FileName);
+            var p = SavePaths.PathOf(OpenName(vehicle));
             return File.Exists(p) ? File.ReadAllText(p) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.WriteLine($"[ship designer] {FileName} not read: {ex.Message}");
+            Console.WriteLine($"[ship designer] {OpenName(vehicle)} not read: {ex.Message}");
             return null;
         }
     }
 
     /// <summary>Keeps a design that could not be read in <see cref="UnreadName"/> (an older copy there is replaced).</summary>
-    public static void KeepUnread(string json)
+    public static void KeepUnread(string json, bool vehicle = false)
     {
         if (ReadOnly)
             return;
-        if (!SavePaths.WriteAtomic(SavePaths.PathOf(UnreadName), json))
-            Console.WriteLine($"[ship designer] {UnreadName} not written");
+        if (!SavePaths.WriteAtomic(SavePaths.PathOf(UnreadOf(vehicle)), json))
+            Console.WriteLine($"[ship designer] {UnreadOf(vehicle)} not written");
     }
 
     /// <summary>The players' own designs (main menu > SHIP DESIGNER, Save, Save as): one file a design, named after it (SavePaths.SaveFolders).</summary>
@@ -123,6 +129,8 @@ public static class ShipDesignStore
         From(Folder, false);
         if (Load() is { } open && Named(open) is { } cur)
             list.Add(new Listed(cur.Name, cur.Json, false, true));
+        if (Load(vehicle: true) is { } van && Named(van) is { } vcur)
+            list.Add(new Listed(vcur.Name, vcur.Json, false, true)); // (the Vehicle Designer's open design)
         return list;
     }
 
@@ -139,11 +147,11 @@ public static class ShipDesignStore
         }
     }
 
-    public static void Save(string json)
+    public static void Save(string json, bool vehicle = false)
     {
         if (ReadOnly)
             return;
-        if (!SavePaths.WriteAtomic(SavePaths.PathOf(FileName), json))
-            Console.WriteLine($"[ship designer] {FileName} not written");
+        if (!SavePaths.WriteAtomic(SavePaths.PathOf(OpenName(vehicle)), json))
+            Console.WriteLine($"[ship designer] {OpenName(vehicle)} not written");
     }
 }

@@ -393,7 +393,13 @@ public static partial class DesignCheck
             if (again?.PartCount != c.PartCount)
                 Fail($"the player blueprint built {again?.PartCount ?? 0} parts, not {c.PartCount}: {bw}");
             else
+            {
                 Console.WriteLine($"[design] a player blueprint of it: {bpText.Length} bytes, its design in it, built again with {again.PartCount} parts");
+                // --blueprint-out FILE: that blueprint written out, to drive it (--speed-test FILE: a Vehicle Designer design, Sean 2026-12-04).
+                var bo = Array.FindIndex(args, x => x.Equals("--blueprint-out", StringComparison.OrdinalIgnoreCase));
+                if (bo >= 0 && bo + 1 < args.Length)
+                    File.WriteAllText(args[bo + 1], bpText);
+            }
         }
         (run.Hash, run.Text, run.World, run.Body, run.Els, run.Blueprint, run.Ground) = (hash, text, world, c, els, bpText, ground);
         if (run.Has("--hollow"))

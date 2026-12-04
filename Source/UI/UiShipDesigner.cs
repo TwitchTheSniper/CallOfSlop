@@ -20,8 +20,38 @@ public sealed record ShipDesignerFrame(float2 Min, float2 Max, IReadOnlyList<Des
 /// </summary>
 public sealed partial class Ui
 {
-    /// <summary>The Ship Designer is up (main menu only).</summary>
+    /// <summary>The Ship Designer is up (main menu only), or the Vehicle Designer, which is this screen in ground mode (<see cref="VehicleDesignerOpen"/>).</summary>
     public bool ShipDesignerOpen;
+
+    /// <summary>
+    /// The screen is the Vehicle Designer (Sean, 2026-12-04: ground vehicles, kept apart from the Ship Designer for their own body rules):
+    /// the same designer on a <see cref="ShipDesigner.ShipDesign.Ground"/> design, with its own palette and starts (DesignVehicles), its own
+    /// open design (vehicledesign.json) and its own session, parked while the other is up so a hop between the two keeps both.
+    /// </summary>
+    private bool _sdGround;
+    private DesignSession? _sdParked;
+    private JsonDocument? _sdParkedCat;
+
+    /// <summary>The Vehicle Designer is up (the hub's entry: UiDesigners.cs).</summary>
+    public bool VehicleDesignerOpen => ShipDesignerOpen && _sdGround;
+
+    /// <summary>The Ship Designer itself is up (not the Vehicle Designer).</summary>
+    public bool ShipOnlyDesignerOpen => ShipDesignerOpen && !_sdGround;
+
+    /// <summary>Puts the screen in ship or ground mode: the other mode's session and catalogue are parked, this one's taken back (its scene drawn again).</summary>
+    private void SdGround(bool ground)
+    {
+        if (_sdGround == ground)
+            return;
+        (_sd, _sdParked) = (_sdParked, _sd);
+        (_sdCatDoc, _sdParkedCat) = (_sdParkedCat, _sdCatDoc);
+        _sdGround = ground;
+        ResetSdView();
+        if (_sdCatDoc != null)
+            CAT = _sdCatDoc.RootElement;
+        if (_sd != null)
+            Take(_sd.Scene());
+    }
 
     /// <summary>The yard to draw this frame (null when the screen isn't up).</summary>
     public ShipDesignerFrame? ShipYardFrame;
@@ -104,6 +134,7 @@ public sealed partial class Ui
     {
         if (ShipDesignerOpen)
             return false;
+        SdGround(false);
         var name = DesignNameOf(designJson);
         var json = SliceStore.WithSlice(designJson, SliceStore.Load(world, works, name));
         ResetSdView();
@@ -156,6 +187,7 @@ public sealed partial class Ui
     /// </summary>
     public bool OpenShipDesignerDocked(string json, ushort station, ushort part, ushort ship)
     {
+        SdGround(false);
         ResetSdView();
         _sd = new DesignSession();
         ShipDesignerDock = (station, part, ship);
@@ -203,23 +235,29 @@ public sealed partial class Ui
     }
 
     /// <summary>Main menu > Ship Designer: opens on the design kept last time (shipdesign.json), else the New Horizon template.</summary>
-    public void OpenShipDesigner()
+    public void OpenShipDesigner() => OpenMenuDesigner(false);
+
+    /// <summary>Main menu > Designer > Vehicle Designer: opens on the vehicle kept last time (vehicledesign.json), else the Buggy start.</summary>
+    public void OpenVehicleDesigner() => OpenMenuDesigner(true);
+
+    private void OpenMenuDesigner(bool ground)
     {
+        SdGround(ground);
         ShipDesignerOpen = true;
         if (_sd != null)
             return;
         ResetSdView();
-        _sd = new DesignSession();
-        _sdCatDoc ??= JsonDocument.Parse(DesignSession.Catalogue());
+        _sd = ground ? new DesignSession(DesignVehicles.Starts[0]) : new DesignSession();
+        _sdCatDoc ??= JsonDocument.Parse(DesignSession.Catalogue(ground));
         CAT = _sdCatDoc.RootElement;
-        var saved = ShipDesignStore.Load();
+        var saved = ShipDesignStore.Load(ground);
         JsonElement a = default;
         if (saved != null)
             a = Cmd(new JsonObject { ["op"] = "load", ["json"] = saved });
         if (saved != null && Str(a, "error").Length > 0)
         {
-            ShipDesignStore.KeepUnread(saved);
-            Toast($"Your saved design could not be read by this version; a copy is kept as {ShipDesignStore.UnreadName}.");
+            ShipDesignStore.KeepUnread(saved, ground);
+            Toast($"Your saved design could not be read by this version; a copy is kept as {ShipDesignStore.UnreadOf(ground)}.");
         }
         if (saved == null || Str(a, "error").Length > 0)
             Take(_sd.Scene());
@@ -309,7 +347,7 @@ public sealed partial class Ui
         _sdLoaded = true;
         Rebuild();
         if (ShipDesignerDock == null && ShipDesignerPlanner == null && Arr(S, "hulls").All(h => h.TryGetProperty("copies", out var c) && c.ValueKind == JsonValueKind.Array))
-            ShipDesignStore.Save(_sd!.Save()); // (a docked ship's design is the world's: not kept here)
+            ShipDesignStore.Save(_sd!.Save(), _sdGround); // (a docked ship's design is the world's: not kept here; a vehicle's is vehicledesign.json)
         return a;
     }
 
@@ -595,7 +633,7 @@ public sealed partial class Ui
         ImGui.PushStyleColor(ImGuiCol.Button, SdOff);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new float4(0.22f, 0.29f, 0.34f, 1f));
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, SdOn);
-        if (ImGui.Begin("SHIP DESIGNER##sd"u8, flags))
+        if (ImGui.Begin(_sdGround ? "VEHICLE DESIGNER##sd"u8 : "SHIP DESIGNER##sd"u8, flags))
         {
             var p0 = ImGui.GetWindowPos();
             var size = ImGui.GetWindowSize();
@@ -873,7 +911,7 @@ public sealed partial class Ui
         }
         if (MainMenu)
         {
-            DesignerSwitcher("ship"); // hop to another designer (UiDesigners.cs)
+            DesignerSwitcher(_sdGround ? "vehicle" : "ship"); // hop to another designer (UiDesigners.cs)
             ImGui.SameLine();
         }
         if (ImGui.Button("BACK [Esc]##sdback"u8))

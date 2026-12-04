@@ -24,7 +24,7 @@ public static unsafe class StartThumbs
         if (!_wanted || _broken)
             return;
         _wanted = false;
-        var name = DesignTemplates.Starts.FirstOrDefault(s => !_tex.ContainsKey(s));
+        var name = DesignTemplates.Starts.Concat(DesignVehicles.Starts).FirstOrDefault(s => !_tex.ContainsKey(s)); // (the Vehicle Designer's too)
         if (name == null)
             return;
         try
