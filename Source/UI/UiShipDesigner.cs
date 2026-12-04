@@ -793,6 +793,11 @@ public sealed partial class Ui
         {
             if (ImGui.Button("< Back [Esc]##sdback"u8))
                 CloseShipDesigner();
+            if (MainMenu)
+            {
+                ImGui.SameLine();
+                DesignerSwitcher("ship"); // hop to another designer (UiDesigners.cs)
+            }
             ImGui.SameLine(0, 14 * _scale);
         }
         var titleY = ImGui.GetCursorPosY();

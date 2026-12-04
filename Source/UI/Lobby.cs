@@ -49,6 +49,7 @@ public sealed partial class Ui
         Multiplayer,
         Settings,
         Music, // the music player (UiMusicPlayer.cs)
+        Designers, // the DESIGNER hub: every designer, each with its icon (UiDesigners.cs)
     }
 
     private Page _page = Page.Main;
@@ -240,8 +241,8 @@ public sealed partial class Ui
                         _page = Page.SinglePlayer;
                     if (BigButton("MULTIPLAYER"))
                         _page = Page.Multiplayer;
-                    if (BigButton("SHIP DESIGNER"))
-                        OpenShipDesigner(); // design a ship's hull, pieces and rooms (UiShipDesigner.cs)
+                    if (BigButton("DESIGNER"))
+                        _page = Page.Designers; // the hub of every designer: ships, weapons, reactors... (UiDesigners.cs)
                     if (BigButton("APPEARANCE"))
                         OpenAppearance(); // your look and your hat (UiAppearance.cs)
                     if (BigButton("MUSIC PLAYER"))
@@ -340,6 +341,13 @@ public sealed partial class Ui
                         _page = Page.Main;
                     break;
                 }
+
+                case Page.Designers:
+                    Title("Designer");
+                    DrawDesignerHub(); // (UiDesigners.cs)
+                    if (BigButton("BACK", DesignerHubWidth))
+                        _page = Page.Main;
+                    break;
 
                 case Page.Settings:
                     Title("Settings");
