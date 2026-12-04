@@ -91,38 +91,6 @@ public static partial class DesignScene
         return places;
     }
 
-    /// <summary>The holes the sockets cut in the skin (<see cref="SkinBore"/>), as thin voids through it (a module's or a blank's way, closed
-    /// by the socket's plate and what it holds, game parts): for the checks.</summary>
-    public static List<Void> SkinHoles(ShipDesign d)
-    {
-        var o = new List<Void>();
-        foreach (var p in d.Pieces)
-            if (d.Hull(p.Hull) is { } h && SkinBore(p) is { } sb)
-                foreach (var pl in Places(h, p))
-                {
-                    double hx = sb.Hx + 0.05, hz = sb.Hz + 0.05; // (in from the plate as far as a curved skin falls away across it)
-                    o.Add(new Void(pl.O, pl.X, pl.Y, pl.Z, [-hx, -0.3 - Math.Max(hx, hz), -hz], [hx, 0.3 + p.Recess, hz], Bore: true, Round: sb.Round));
-                }
-        return o;
-    }
-
-    /// <summary>
-    /// The hole a socketed engine or an Opening module socket cuts in the skin (Sean, 2026-12-04: designer sockets cut the skin as hand-placed
-    /// ones do), in the piece's frame: its plate's outline less <see cref="SkinUnderPlate"/>, so the plate, sunk in the skin, covers the cut's
-    /// edge; an oblong socket's, its module's own size (its flange laps it). Null: the piece cuts none.
-    /// </summary>
-    public static (double Hx, double Hz, bool Round)? SkinBore(Piece p)
-    {
-        if (DesignEngines.Socketed(p.Kind) && DesignEngines.Footprint(p.Kind) is { } ef)
-            return (ef.Hx - SkinUnderPlate, ef.Hz - SkinUnderPlate, ef.Round);
-        if (PieceWeapons.MountOf(p.Kind) is { Module: > 0 } mk && PieceWeapons.Opening(mk))
-            return mk.ModL > 0 ? (mk.Module / 2, mk.ModL / 2.0, false) : (mk.Module / 2 - SkinUnderPlate, mk.Module / 2 - SkinUnderPlate, mk.Ring); // (its flange: DesignWeaponMounts Reach)
-        return null;
-    }
-
-    /// <summary>How far inside a socket plate's edge its skin hole stops (m): the plate laps the cut by this much.</summary>
-    public const double SkinUnderPlate = 0.03;
-
     /// <summary>
     /// How far in from the skin a socketed engine's bore runs: as deep as the game sets its socket (DesignParts.Engines: its reach behind the
     /// face and 10 cm, up to the socket's next depth step, Constructs/ModuleSockets.json "depth.step"), and 5 cm more.
