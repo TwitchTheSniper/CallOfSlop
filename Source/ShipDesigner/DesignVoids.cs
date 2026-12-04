@@ -107,10 +107,15 @@ public static partial class DesignScene
     /// </summary>
     public const string BoreRimColour = "#29211c";
 
-    /// <summary>A bore's rim stands this far outside its hole's edge (m), and its outer face this much further (seen from between the skins).</summary>
-    public const double BoreRimOff = 0.003, BoreRimBack = 0.004;
+    /// <summary>A bore's rim stands this far inside its hole's edge (m), clear of the lining's cut faces there, and its back face this much
+    /// further out (seen from between the skins).</summary>
+    public const double BoreRimOff = 0.003, BoreRimBack = 0.002;
 
-    /// <summary>A round bore's fill laps the lining past its square cut by this much (m), 2 mm proud of it.</summary>
+    /// <summary>A round bore's fill stands this far proud of the lining's inner face (m): a box room's end walls stand 3 mm into the room
+    /// past its side walls and floor, so 5 mm leaves it 2 mm clear of them all.</summary>
+    public const double BoreFillProud = 0.005;
+
+    /// <summary>A round bore's fill laps the lining past its square cut by this much (m), <see cref="BoreFillProud"/> proud of it.</summary>
     public const double BoreFillLap = 0.01;
 
     /// <summary>A void's extent along world axis <paramref name="k"/> (its eight corners').</summary>
@@ -174,12 +179,30 @@ public static partial class DesignScene
                 if (i1 <= fi0 || i0 >= fi1 || j1 <= fj0 || j0 >= fj1)
                     continue; // (not through this face)
                 var inward = plane == pl0 ? 1.0 : -1.0;
-                var inner = plane + inward * (g + t + 0.002); // (the lining's face the room sees, and the fill's 2 mm proud of it: it laps the cut's edge)
+                var inner = plane + inward * (g + t + BoreFillProud); // (the lining's face the room sees, and the fill proud of it: it laps the cut's edge)
                 // (the fill shaded as a box's face the same way is: DesignMesh.Box)
                 var fillCol = DesignMesh.Tone(lining, n == 0 ? (inward > 0 ? 0.9 : 0.85) : n == 1 ? (inward > 0 ? 1.0 : 0.7) : (inward > 0 ? 0.95 : 0.8));
-                var outer = y == entry && y < -0.05 ? v.O[n] - v.Y[n] * BoreRimOff : plane - inward * 0.01; // (from the skin side: out to the skin where it comes in)
-                double ci = (i0 + i1) / 2, cj = (j0 + j1) / 2, ri = (i1 - i0) / 2 + BoreRimOff, rj = (j1 - j0) / 2 + BoreRimOff;
-                // Its outline round the hole, a hair outside it: a round socket's, else the square's corners.
+                double ci = (i0 + i1) / 2, cj = (j0 + j1) / 2, ri = (i1 - i0) / 2 - BoreRimOff, rj = (j1 - j0) / 2 - BoreRimOff;
+                var outer = plane - inward * 0.01;
+                if (y == entry && y < -0.05)
+                {
+                    // From the skin side: out to the skin where it comes in, or to the next room's lining it passes through on the way (that
+                    // room lines its own crossing), never as a sleeve across another room.
+                    outer = v.O[n] - v.Y[n] * BoreRimOff;
+                    foreach (var o in d.Rooms)
+                    {
+                        if (o == r)
+                            continue;
+                        var b = d.Box(o);
+                        double[] olo = [b[0], b[2], b[4]], ohi = [b[1], b[3], b[5]];
+                        if (ci <= olo[i] || ci >= ohi[i] || cj <= olo[j] || cj >= ohi[j])
+                            continue;
+                        var near = inward > 0 ? ohi[n] : olo[n]; // (its face toward this room)
+                        if ((near - plane) * -inward >= -0.01 && (outer - near) * -inward > 0)
+                            outer = near + inward * 0.01;
+                    }
+                }
+                // Its outline round the hole, a hair inside its edge: a round socket's, else the square's corners.
                 var sides = v.Round ? Math.Clamp((int)Math.Ceiling(2 * Math.PI * Math.Max(ri, rj) / 0.15 / 8) * 8, 16, 64) : 4;
                 var ring = new (double I, double J)[sides];
                 for (var k = 0; k < sides; k++)
@@ -209,7 +232,7 @@ public static partial class DesignScene
                 {
                     var (a0, b0) = ring[k];
                     var (a1, b1) = ring[(k + 1) % sides];
-                    // The sleeve: facing the hole's middle, and a back face a little outside it facing out (seen from between the skins).
+                    // The sleeve: facing the hole's middle, and a back face just behind it facing out (seen from between the skins).
                     var mid = new double[3];
                     (mid[i], mid[j], mid[n]) = (ci - (a0 + a1) / 2, cj - (b0 + b1) / 2, 0);
                     var away = new double[3];
