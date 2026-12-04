@@ -947,6 +947,8 @@ public static unsafe partial class Program
     private static void EndSession(string message)
     {
         CloseShipDock(); // (the Ship Designer over a docked ship goes with the session, its apply unsent: Program.SandboxDock.cs)
+        CloseWeaponDesigner(); // (a console's designers go with the session too: the main menu draws them now, from its Designer hub)
+        CloseReactorDesigner();
         if (message.Length > 0)
             _lobbyMessage = message;
         if (_session != null)
@@ -1100,6 +1102,7 @@ public static unsafe partial class Program
             if (_settings.ShowFps)
                 FpsCounter.Draw(now);
             var uiPart = Perf.Measure(PerfArea.UiMenus);
+            Ui.MainMenu = _session == null; // (the Designer hub and its switchers: UiDesigners.cs)
             if (_session is { } lobbyGame && InLobbyRoom)
             {
                 DrawLobbyRoomUi(lobbyGame, now); // Program.LobbyRoom.cs
@@ -1189,7 +1192,15 @@ public static unsafe partial class Program
                 }
                 else if (Ui.ShipDesignerOpen)
                 {
-                    Ui.DrawShipDesigner(now); // main menu > Ship Designer (UiShipDesigner.cs)
+                    Ui.DrawShipDesigner(now); // main menu > Designer > Ship Designer (UiShipDesigner.cs)
+                }
+                else if (Ui.WeaponDesignerOpen)
+                {
+                    Ui.DrawWeaponDesigner(); // main menu > Designer > Weapon Designer (UiWeaponDesigner.cs; Send to works only at a console)
+                }
+                else if (Ui.ReactorDesignerOpen)
+                {
+                    Ui.DrawReactorDesigner(); // main menu > Designer > Reactor Designer (UiReactorDesigner.cs)
                 }
                 else if (Ui.AppearanceOpen)
                 {
@@ -1211,6 +1222,7 @@ public static unsafe partial class Program
                     else if (action != LobbyAction.None)
                         StartSession(action);
                 }
+                Ui.ApplyDesignerSwitch(); // a hop the Designer hub or a designer's switcher asked for (UiDesigners.cs)
             }
             uiPart.Dispose();
             uiPart = Perf.Measure(PerfArea.UiDev);
