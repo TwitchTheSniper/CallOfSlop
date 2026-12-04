@@ -157,51 +157,178 @@ public sealed partial class Ui
         ImGui.PopFont();
     }
 
-    /// <summary>A picked piece's tool buttons (Free, Move, Rotate and a window's Corners) in a column under the cube, right-aligned to
-    /// it (Sean, 2026-12-03: in the side panel the row was cut off). Real buttons, so the yard doesn't orbit or pick under them; W, E and
-    /// T still pick a tool (UiShipDesignerInput.cs). Called before the yard reads the mouse.</summary>
-    private void ViewToolsInput(float2 min, float2 max, float top)
+    // ---------- the tool rail (Sean, 2026-12-04, UI review step 3 I)
+
+    /// <summary>The Hull tab's tool for a picked body and the Interior tab's for a picked room: "" free, "move" (arrows, handles).</summary>
+    private string _hullTool = "move", _roomTool = "move";
+
+    /// <summary>What the rail acts on now: "piece", "hull", "room", or null (no rail).</summary>
+    private string? RailKind =>
+        !_sdLoaded || Plan || _sd == null ? null
+        : _sdMode == "pieces" && _selKind == "piece" && PtPiece is { At: null } && _pickRoomFor == 0 ? "piece"
+        : _sdMode == "hull" && _selKind == "hull" && _selStation < 0 ? "hull"
+        : _sdMode == "interior" && _selKind == "room" && _mergeFrom == 0 && _placingRiser == null && _linking == null ? "room"
+        : null;
+
+    private string RailTool(string kind) => kind switch { "piece" => _ptTool, "hull" => _hullTool, _ => _roomTool };
+
+    // The rail's tools: key, name, glyph (drawn), what it does for a piece, a body and a room ("" where it doesn't apply).
+    private static readonly (string Tool, string Key, string Name)[] RailTools =
+        [("", "G", "Free"), ("move", "W", "Move"), ("rotate", "E", "Rotate"), ("corners", "T", "Corners")];
+
+    /// <summary>What a tool does for this kind, or why it can't (Ok false).</summary>
+    private (bool Ok, string Text) RailUse(string kind, string tool) => (kind, tool) switch
     {
-        if (Plan || !_sdLoaded || _selKind != "piece" || PtPiece is not { At: null } p)
+        ("piece", "") => (true, "Drag the piece anywhere on the skin."),
+        ("piece", "move") => (true, "Arrows slide it up the hull or along it."),
+        ("piece", "rotate") => (true, "A ring turns it on the skin."),
+        ("piece", "corners") => PtWindow(PtPiece) ? (true, "Drag its corners and bend its edges.") : (false, "Only a hull window has corners."),
+        ("hull", "") => (true, "No arrows: drag a blue ring to move a station."),
+        ("hull", "move") => (true, "Arrows move the body across, up or along."),
+        ("hull", "rotate") => (false, "A body doesn't turn: it always runs along the ship."),
+        ("room", "") => (true, "Drag the room to move it, near an edge to size it."),
+        ("room", "move") => (true, "Arrows move the room; blocks size it."),
+        ("room", "rotate") => (false, "A room doesn't turn: it runs along the ship."),
+        _ => (false, "Only a hull window has corners."),
+    };
+
+    /// <summary>A tool picked, from the rail or its key: a piece's own tools (W again: Free), a body's arrows, a room's handles.</summary>
+    private void RailSet(string tool)
+    {
+        if (RailKind is not { } kind)
             return;
-        var window = PtWindow(p);
-        var w = 0f;
-        foreach (var (k, t, _) in PieceTools)
-            if (k != "corners" || window)
-                w = MathF.Max(w, ImGui.CalcTextSize(t).X);
-        w += 2 * ImGui.GetStyle().FramePadding.X;
-        var h = ImGui.GetFrameHeight();
-        var gap = 4 * _scale;
-        var x = CubeCentre(min, max).X + CubeHalf * 1.75f - w;
-        var y = top;
-        var back = ImGui.GetCursorScreenPos();
-        foreach (var (k, t, tip) in PieceTools)
+        var (ok, why) = RailUse(kind, tool);
+        if (!ok)
         {
-            if (k == "corners" && !window)
-                continue;
-            ImGui.SetCursorScreenPos(new float2(x, y));
-            var lit = _ptTool == k;
-            if (lit)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, ThAmber);
-                ImGui.PushStyleColor(ImGuiCol.Border, ThAmber);
-            }
-            var hit = ImGui.Button($"{t}##sdpt{k}", new float2(w, h));
-            if (lit)
-                ImGui.PopStyleColor(2);
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.WrappedTooltip(tip, 360 * _scale);
+            Toast(why);
+            return;
+        }
+        switch (kind)
+        {
+            case "piece":
+                if (tool.Length == 0)
+                {
+                    if (_ptTool.Length > 0 && !_vLinks)
+                        Rebuild(); // (its link shows again: DrawScene)
+                    _ptTool = "";
+                    _ptPicked = -1;
+                    _sdTip = ModeTip;
+                }
+                else
+                    SetPieceTool(tool);
+                break;
+            case "hull":
+                _hullTool = tool.Length > 0 && _hullTool == tool ? "" : tool;
+                PlaceGizmo();
+                break;
+            default:
+                _roomTool = tool.Length > 0 && _roomTool == tool ? "" : tool;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// One rail of square tool buttons at the yard's left, top (under Interior's views): a glyph, its key in the corner, lit amber when on,
+    /// dimmed (with why in its tooltip) where it doesn't apply. It replaces the text buttons under the cube and the Hull tab's always-on arrows.
+    /// </summary>
+    private void ToolRail(float2 min, float top)
+    {
+        if (RailKind is not { } kind)
+            return;
+        var on = RailTool(kind);
+        var sz = 34 * _scale;
+        var gap = 4 * _scale;
+        var x = min.X + 10 * _scale;
+        var y = top;
+        var dl = ImGui.GetWindowDrawList();
+        var back = ImGui.GetCursorScreenPos();
+        foreach (var (tool, key, name) in RailTools)
+        {
+            if (tool == "corners" && kind != "piece")
+                continue; // (bodies and rooms have no corners: not even dimmed)
+            var (ok, text) = RailUse(kind, tool);
+            var p0 = new float2(x, y);
+            ImGui.SetCursorScreenPos(p0);
+            var hit = ImGui.InvisibleButton($"##sdrail{tool}", new float2(sz, sz));
+            var hot = ImGui.IsItemHovered();
+            var lit = on == tool;
+            var p1 = p0 + new float2(sz, sz);
+            dl.AddRectFilled(p0, p1, Sd8(lit ? ThSurfaceOn : hot && ok ? ThSurfaceHot : ThSurface with { W = 0.92f }), 3 * _scale);
+            dl.AddRect(p0, p1, Sd8(lit ? ThAmber : ThLine), 3 * _scale, ImDrawFlags.None, lit ? 1.5f * _scale : 1);
+            var col = !ok ? ThDim with { W = 0.45f } : lit ? ThAmber : hot ? ThText : ThDim;
+            RailGlyph(dl, tool, p0 + new float2(sz * 0.45f, sz * 0.45f), sz * 0.48f, Sd8(col)); // (a little up and left: the key sits bottom right)
+            ImGui.PushFont(FontMono, 11);
+            var ks = ImGui.CalcTextSize(key);
+            dl.AddText(p1 - ks - new float2(3 * _scale, 2 * _scale), Sd8(ok ? ThDim : ThDim with { W = 0.45f }), key);
+            ImGui.PopFont();
+            if (hot)
+                ImGuiSafe.WrappedTooltip($"{name} [{key}]: {text}", 320 * _scale);
             if (hit)
-                SetPieceTool(k.Length == 0 ? _ptTool : k);
-            y += h + gap;
+                RailSet(tool);
+            y += sz + gap;
         }
         ImGui.SetCursorScreenPos(back);
+    }
+
+    /// <summary>A tool's glyph, drawn, about <paramref name="s"/> across round <paramref name="c"/>.</summary>
+    private void RailGlyph(ImDrawListPtr dl, string tool, float2 c, float s, ImColor8 col)
+    {
+        var t = MathF.Max(1.2f, 1.6f * _scale);
+        float2 P(float x, float y) => c + new float2(x * s, y * s);
+        void Head(float2 tip, float2 dir)
+        {
+            var n = new float2(-dir.Y, dir.X);
+            var h = s * 0.2f;
+            dl.AddTriangleFilled(tip, tip - dir * h + n * h * 0.6f, tip - dir * h - n * h * 0.6f, col);
+        }
+        switch (tool)
+        {
+            case "":
+            {
+                // A pointer.
+                float2[] q = [P(-0.3f, -0.5f), P(-0.3f, 0.32f), P(-0.08f, 0.13f), P(0.07f, 0.47f), P(0.19f, 0.42f), P(0.04f, 0.08f), P(0.32f, 0.08f)];
+                for (var i = 0; i < q.Length; i++)
+                    dl.AddLine(q[i], q[(i + 1) % q.Length], col, t);
+                break;
+            }
+            case "move":
+                dl.AddLine(P(-0.42f, 0), P(0.42f, 0), col, t);
+                dl.AddLine(P(0, -0.42f), P(0, 0.42f), col, t);
+                Head(P(0.5f, 0), new float2(1, 0));
+                Head(P(-0.5f, 0), new float2(-1, 0));
+                Head(P(0, 0.5f), new float2(0, 1));
+                Head(P(0, -0.5f), new float2(0, -1));
+                break;
+            case "rotate":
+            {
+                const int n = 14;
+                float a0 = -0.6f, a1 = MathF.PI * 1.35f, r = 0.4f;
+                for (var i = 0; i < n; i++)
+                {
+                    float u = a0 + (a1 - a0) * i / n, v = a0 + (a1 - a0) * (i + 1) / n;
+                    dl.AddLine(P(r * MathF.Cos(u), r * MathF.Sin(u)), P(r * MathF.Cos(v), r * MathF.Sin(v)), col, t);
+                }
+                Head(P(r * MathF.Cos(a1), r * MathF.Sin(a1)) + new float2(-MathF.Sin(a1), MathF.Cos(a1)) * (s * 0.12f), new float2(-MathF.Sin(a1), MathF.Cos(a1)));
+                break;
+            }
+            default:
+            {
+                // An outline with a block on each corner.
+                float2[] q = [P(-0.38f, -0.3f), P(0.38f, -0.3f), P(0.38f, 0.3f), P(-0.38f, 0.3f)];
+                for (var i = 0; i < 4; i++)
+                    dl.AddLine(q[i], q[(i + 1) % 4], col, t * 0.8f);
+                var b = s * 0.09f;
+                foreach (var k in q)
+                    dl.AddRectFilled(k - new float2(b, b), k + new float2(b, b), col);
+                break;
+            }
+        }
     }
 
     /// <summary>
     /// Frame and the View menu under the cube (Sean, 2026-12-04, UI review step 1 C), right-aligned to it: Frame does what F does; View
     /// is a popup of ticks for what the 3D view shows. With All socket links off (the default) only the picked piece's link is drawn.
-    /// Not in Plan, which keeps its own Fit the deck. Returns the screen y under the row (where the piece tools go).
+    /// Not in Plan, which keeps its own Fit the deck. Returns the screen y under the row.
     /// </summary>
     private float ViewMenuInput(float2 min, float2 max)
     {

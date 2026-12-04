@@ -66,7 +66,7 @@ public sealed partial class Ui
         if (OnButton("Add column##sdcabadd", _cabTool))
         {
             _cabTool = !_cabTool;
-            _sdTip = _cabTool ? "Click in a room near the wall a column goes against (0.5 m, snapped to the grid or its neighbour). Click Add column again to stop." : ModeTip;
+            _sdTip = _cabTool ? "Click in a room by the wall a column goes against. [Esc] stops." : ModeTip;
         }
         Row();
         Checkbox("Filler (0.25 m)##sdcabfill", _cabFiller, v => _cabFiller = v);

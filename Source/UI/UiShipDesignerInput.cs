@@ -133,8 +133,12 @@ public sealed partial class Ui
         // Interior's views (Cutaway, Top, Whole, Solo) and Plan's Fit the deck over the yard's corner; the 3D view's Frame and View
         // menu sit under the view cube (Sean, 2026-12-04, UI review step 1 C: a row of eight toggles over the yard went).
         ImGui.SetCursorScreenPos(min + new float2(10 * _scale, 10 * _scale));
+        var railTop = min.Y + 10 * _scale;
         if (InsideTab)
+        {
             InsideViews();
+            railTop = ImGui.GetCursorScreenPos().Y + 4 * _scale; // (the tool rail under Interior's views)
+        }
         if (Plan)
         {
             // (Plan's own toggles are on the left: the 3D view's don't apply)
@@ -149,23 +153,20 @@ public sealed partial class Ui
         StatsStrip(dl, min, max); // (the ship's numbers along the yard's foot: UiShipDesignerStats.cs)
         PlanLabels(dl);
         PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || _planDrag != null || _planPan || _planTurn || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
-        if (_sdTip.Length > 0 && !_statsListShown) // (hidden under the open stats list)
+        if (_sdTip.Length > 0 && !_statsListShown && !DragTagShown) // (hidden under the open stats list, and while a drag's tag shows its value)
         {
             // Kept inside the yard (Karl, 2026-11-30: it ran on under the right panel): broken into lines that fit, from the foot up.
             var lines = TipLines(_sdTip, max.X - min.X - 36 * _scale);
             var lh = ImGui.GetTextLineHeight();
             var w = 0f;
             foreach (var l in lines)
-                w = MathF.Max(w, ImGui.CalcTextSize(l).X);
+                w = MathF.Max(w, TipW(l));
             var tp = new float2(min.X + 12 * _scale, max.Y - StatsStripH - 30 * _scale - (lines.Count - 1) * lh); // (over the stats strip)
             var tp1 = new float2(tp.X + w + 12 * _scale, tp.Y + lines.Count * lh + 8 * _scale);
             var tp0 = tp - new float2(6 * _scale, 4 * _scale);
             ImDrawListExtensions.AddRectFilled(dl, in tp0, in tp1, new ImColor8(14, 19, 23, 200), 4 * _scale, default);
             for (var i = 0; i < lines.Count; i++)
-            {
-                var lp = new float2(tp.X, tp.Y + i * lh);
-                ImDrawListExtensions.AddText(dl, in lp, new ImColor8(200, 210, 216, 255), lines[i]);
-            }
+                TipLine(dl, new float2(tp.X, tp.Y + i * lh), lines[i]);
         }
         if (_sdToast.Length > 0 && _sdNow < _sdToastUntil)
         {
@@ -180,9 +181,10 @@ public sealed partial class Ui
             ImDrawListExtensions.AddText(dl, in tp, new ImColor8(242, 245, 247, 255), _sdToast);
         }
 
+        DragTagDraw(dl, mouse); // (a drag's value by the pointer: UiShipDesignerHandles.cs)
         ViewCubeInput(min, max, mouse); // (the view cube's corner: UiShipDesignerCube.cs)
-        var underCube = ViewMenuInput(min, max); // (Frame and the View menu, under the cube: the same file)
-        ViewToolsInput(min, max, underCube); // (a picked piece's Free, Move, Rotate and Corners buttons, under those: the same file)
+        ViewMenuInput(min, max); // (Frame and the View menu, under the cube: the same file)
+        ToolRail(min, railTop); // (the picked thing's Free, Move, Rotate and Corners, down the yard's left: the same file)
 
         // The mouse in the yard (not over a button, the file dialog or a panel).
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen && !SdHelpOpen;
@@ -326,7 +328,7 @@ public sealed partial class Ui
         if (_gizmoAxis >= 0)
             return;
         _gizmoHull = 0;
-        if (_sdMode == "hull" && _selKind == "hull" && _selStation < 0)
+        if (_sdMode == "hull" && _selKind == "hull" && _selStation < 0 && _hullTool == "move") // (Free on the rail hides them)
         {
             var h = ById(Arr(S, "hulls"), _selId);
             if (!Found(h))
@@ -336,7 +338,7 @@ public sealed partial class Ui
         }
     }
 
-    private float GizmoLen => Vector3.Distance(_camPos, _gizmoPos) * 0.14f;
+    private float GizmoLen => HandleScale(_gizmoPos) * 1.9f; // (the arrow's length: HandleArrow one way, sized as every handle)
 
     private static readonly Vector3[] Axes = [Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ];
 
@@ -365,6 +367,7 @@ public sealed partial class Ui
                 if (v != _gizmoPos)
                 {
                     _gizmoPos = v;
+                    DragTag($"{Signed(v[_gizmoAxis] - _gizmoStart[_gizmoAxis])} m {AxisName(Axes[_gizmoAxis])}");
                     DragCmd(new JsonObject { ["op"] = "moveHull", ["light"] = true, ["preview"] = true, ["hull"] = _gizmoHull, ["x"] = v.X, ["y"] = v.Y, ["z"] = v.Z });
                 }
             }
@@ -432,21 +435,19 @@ public sealed partial class Ui
         _gizmoGeos.Clear();
         if (_gizmoHull == 0)
             yield break;
-        var len = GizmoLen;
-        uint[] cols = [0xff3653, 0x8adb00, 0x2c8fff];
+        var s = HandleScale(_gizmoPos);
         for (var k = 0; k < 3; k++)
         {
             var b = new GB();
             var lit = k == _gizmoAxis || (k == _gizmoHover && _gizmoAxis < 0);
             var ax = Axes[k];
-            var m = FromTo(Vector3.UnitY, ax) * Matrix4x4.CreateTranslation(_gizmoPos);
-            b.M = Matrix4x4.CreateTranslation(0, len * 0.42f, 0) * m;
-            b.Cylinder(len * 0.012f, len * 0.84f, 6);
-            b.M = Matrix4x4.CreateTranslation(0, len * 0.92f, 0) * m;
-            b.Box(len * 0.07f, len * 0.16f, len * 0.07f, 0, 0, 0);
+            HandleArrow(b, Matrix4x4.CreateScale(s) * FromTo(Vector3.UnitY, ax) * Matrix4x4.CreateTranslation(_gizmoPos), false);
             var g = b.Geo();
             _gizmoGeos.Add(g);
-            yield return new DesignObj { Geo = g, Tint = Lin(lit ? 0xffff40u : cols[k]), Unlit = true, DepthTest = false, Transparent = true, Order = 9 };
+            yield return new DesignObj
+            {
+                Geo = g, Tint = lit ? Lin(HandleHot) : AxisTint(ax), Unlit = true, DepthTest = false, Transparent = true, Alpha = 0.95f, Order = 10, NoCut = true,
+            };
         }
     }
 
@@ -870,7 +871,7 @@ public sealed partial class Ui
                     if (e.Z0) z0 = Math.Min(d.Rz0 + dz, d.Rz1 - 1);
                     if (e.Z1) z1 = Math.Max(d.Rz1 + dz, d.Rz0 + 1);
                     DragCmd(new JsonObject { ["op"] = "setRoom", ["light"] = true, ["id"] = d.Id, ["x0"] = x0, ["x1"] = x1, ["z0"] = z0, ["z1"] = z1 });
-                    _sdTip = $"{Fmt(x1 - x0)} x {Fmt(z1 - z0)} m";
+                    DragTag($"{Fmt(x1 - x0)} x {Fmt(z1 - z0)} m");
                 }
                 else
                     DragCmd(new JsonObject { ["op"] = "setRoom", ["light"] = true, ["id"] = d.Id, ["x0"] = d.Rx0 + dx, ["x1"] = d.Rx1 + dx, ["z0"] = d.Rz0 + dz, ["z1"] = d.Rz1 + dz });
@@ -906,7 +907,7 @@ public sealed partial class Ui
                 var t = (b * e - dd) / den;
                 var h = Math.Max(2.2, Math.Round((d.H0 + t) * 4) / 4);
                 DragCmd(new JsonObject { ["op"] = "setRoom", ["light"] = true, ["id"] = d.Id, ["height"] = h });
-                _sdTip = $"{Fmt(h)} m high";
+                DragTag($"{Fmt(h)} m high");
                 break;
             }
             case "draw":
@@ -971,7 +972,7 @@ public sealed partial class Ui
         var kind = Arr(CAT, "rooms").FirstOrDefault(k => Str(k, "name") == _roomKind);
         var geo = g.Geo();
         _sdPreview.Add(new DesignObj { Geo = geo, Tint = Lin(HexOf(Str(kind, "colour", "#888888"))), Alpha = 0.35f, Transparent = true, DepthWrite = false, Unlit = true });
-        _sdTip = $"{Fmt(w)} x {Fmt(l)} m {_roomKind}";
+        DragTag($"{Fmt(w)} x {Fmt(l)} m {_roomKind}");
     }
 
     private void ClearPreview()
@@ -1119,6 +1120,8 @@ public sealed partial class Ui
         else if (_ptTool.Length > 0 && _drag == null)
         {
             _ptTool = ""; // (a piece tool picked: Esc goes back to free dragging, the pick kept: UiShipDesignerPieceTools.cs)
+            if (!_vLinks)
+                Rebuild(); // (its link shows again: DrawScene)
             _ptPicked = -1;
             _sdTip = ModeTip;
         }
@@ -1223,8 +1226,8 @@ public sealed partial class Ui
             else
                 FrameShip();
         }
-        else if (_sdMode == "pieces" && !Plan && _selKind == "piece" && !ctrl && (P(ImGuiKey.W) || P(ImGuiKey.E) || P(ImGuiKey.T)))
-            SetPieceTool(P(ImGuiKey.W) ? "move" : P(ImGuiKey.E) ? "rotate" : "corners"); // (the piece tools: UiShipDesignerPieceTools.cs)
+        else if (RailKind != null && !ctrl && (P(ImGuiKey.G) || P(ImGuiKey.W) || P(ImGuiKey.E) || P(ImGuiKey.T)))
+            RailSet(P(ImGuiKey.G) ? "" : P(ImGuiKey.W) ? "move" : P(ImGuiKey.E) ? "rotate" : "corners"); // (the tool rail: UiShipDesignerCube.cs)
         else if ((Plan || _sdMode == "pieces") && !ctrl && P(ImGuiKey.R))
             PieceTurn(io.KeyShift ? 15 : 90);
         else if (P(ImGuiKey.Delete) || P(ImGuiKey.Backspace))
@@ -1282,6 +1285,67 @@ public sealed partial class Ui
     private float _tipLinesW;
 
     /// <summary>The tip broken at spaces into lines no wider than <paramref name="width"/>; made again only when the tip or the width changes.</summary>
+    // A tip's keys as key caps (Sean, 2026-12-04, UI review step 3 K): "[F]" in a tip is drawn as a small framed F.
+
+    /// <summary>The tip's parts: plain text, and keys (in brackets, up to 5 letters).</summary>
+    private static IEnumerable<(string T, bool Key)> TipParts(string s)
+    {
+        var i = 0;
+        while (i < s.Length)
+        {
+            var o = s.IndexOf('[', i);
+            var c = o < 0 ? -1 : s.IndexOf(']', o);
+            if (o < 0 || c < 0)
+            {
+                yield return (s[i..], false);
+                yield break;
+            }
+            if (!IsKeyName(s[(o + 1)..c])) // (only a key's name: a room called "Bay [2]" keeps its brackets)
+            {
+                yield return (s[i..(c + 1)], false);
+                i = c + 1;
+                continue;
+            }
+            if (o > i)
+                yield return (s[i..o], false);
+            yield return (s[(o + 1)..c], true);
+            i = c + 1;
+        }
+    }
+
+    private static bool IsKeyName(string k) => k is "Esc" or "Del" or "Tab" or "Shift" or "Ctrl" || (k.Length == 1 && k[0] is >= 'A' and <= 'Z');
+
+    private float TipW(string s)
+    {
+        var w = 0f;
+        foreach (var (t, key) in TipParts(s))
+            w += ImGui.CalcTextSize(t).X + (key ? 10 * _scale : 0);
+        return w;
+    }
+
+    private void TipLine(ImDrawListPtr dl, float2 at, string s)
+    {
+        var lh = ImGui.GetTextLineHeight();
+        foreach (var (t, key) in TipParts(s))
+        {
+            var tw = ImGui.CalcTextSize(t).X;
+            if (key)
+            {
+                var k0 = at + new float2(2 * _scale, -1 * _scale);
+                var k1 = k0 + new float2(tw + 6 * _scale, lh + 2 * _scale);
+                dl.AddRectFilled(k0, k1, Sd8(ThSurface), 3 * _scale);
+                dl.AddRect(k0, k1, Sd8(ThLine), 3 * _scale, ImDrawFlags.None, 1);
+                dl.AddText(at + new float2(5 * _scale, 0), Sd8(ThText), t);
+                at.X += tw + 10 * _scale;
+            }
+            else
+            {
+                dl.AddText(at, new ImColor8(200, 210, 216, 255), t);
+                at.X += tw;
+            }
+        }
+    }
+
     private List<string> TipLines(string tip, float width)
     {
         if (tip == _tipLinesOf && Math.Abs(width - _tipLinesW) < 1)
@@ -1293,7 +1357,7 @@ public sealed partial class Ui
         while (rest.Length > 0)
         {
             var take = rest;
-            while (ImGui.CalcTextSize(take).X > width && take.LastIndexOf(' ') > 0)
+            while (TipW(take) > width && take.LastIndexOf(' ') > 0)
                 take = take[..take.LastIndexOf(' ')];
             _tipLines.Add(take);
             rest = rest[take.Length..].TrimStart();

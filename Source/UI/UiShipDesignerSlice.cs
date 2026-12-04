@@ -596,7 +596,7 @@ public sealed partial class Ui
             return;
         var at = d.I == 0 ? d.At.Y + t : d.At.Z + t;
         DragCmd(new JsonObject { ["op"] = "moveCut", ["id"] = d.Id, ["at"] = Math.Round(at * 100) / 100 });
-        _sdTip = $"{(d.I == 0 ? "Height" : "Along the ship")} {Fmt(at)} m";
+        DragTag($"{(d.I == 0 ? "Height" : "Along the ship")} {Fmt(at)} m");
     }
 
     private void SliceHover(float2 m)

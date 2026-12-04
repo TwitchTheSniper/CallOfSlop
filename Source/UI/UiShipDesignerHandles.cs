@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using CallOfSlop.ShipDesigner;
 
@@ -22,7 +23,81 @@ public sealed partial class Ui
     // Across, along, up: the move arrows' colours (GizmoObjs).
     private static readonly uint[] HandleCols = [0xff3653, 0x2c8fff, 0x8adb00];
 
-    private bool HandlesOn => _sdMode == "interior" && _selKind == "room" && _mergeFrom == 0 && _placingRiser == null
+    // ---------- one look for every handle (Sean, 2026-12-04, UI review step 3 J): move = arrow, size = block on a stalk, turn = ring;
+    // coloured by the ship's axis they act along (across red, up green, along blue), hover yellow, all sized by HandleScale.
+
+    private const uint HandleHot = 0xffff40;
+
+    /// <summary>The colour of a handle acting along (or, for a ring, about) <paramref name="dir"/>: the ship's axis nearest it.</summary>
+    private Vector3 AxisTint(Vector3 dir) => Lin(HandleCols[ShipAxis(dir)]);
+
+    /// <summary>The ship's axis nearest a scene direction: 0 across, 1 along, 2 up (a Stacked ship runs along y and up -z).</summary>
+    private int ShipAxis(Vector3 dir)
+    {
+        float ax = MathF.Abs(dir.X), ay = MathF.Abs(dir.Y), az = MathF.Abs(dir.Z);
+        if (ax >= ay && ax >= az)
+            return 0;
+        return (ay >= az) != Stacked ? 2 : 1;
+    }
+
+    /// <summary>The ship's axis nearest <paramref name="dir"/>, as a drag tag says it.</summary>
+    private string AxisName(Vector3 dir) => ShipAxis(dir) switch { 0 => "across", 1 => "along", _ => "up" };
+
+    /// <summary>An arrow in a handle's own frame (y along it, 1 = HandleScale): both ways about its middle, or one way out from 0.</summary>
+    private static void HandleArrow(GB b, Matrix4x4 m, bool both)
+    {
+        var y0 = both ? 0f : 0.8f;
+        b.M = Matrix4x4.CreateTranslation(0, y0, 0) * m;
+        b.Cylinder(0.035f, 1.6f, 8);
+        b.M = Matrix4x4.CreateTranslation(0, y0 + 0.95f, 0) * m;
+        b.Cone(0.13f, 0.32f, 12);
+        if (!both)
+            return;
+        b.M = Matrix4x4.CreateRotationX(MathF.PI) * Matrix4x4.CreateTranslation(0, -0.95f, 0) * m;
+        b.Cone(0.13f, 0.32f, 12);
+    }
+
+    /// <summary>A size handle in its own frame: a block standing on a stalk out along y.</summary>
+    private static void HandleBlock(GB b, Matrix4x4 m)
+    {
+        b.M = Matrix4x4.CreateTranslation(0, 0.09f, 0) * m;
+        b.Box(0.18f, 0.18f, 0.18f, 0, 0, 0); // (Fable, step 3: 60% of the old block, so it reads with the arrows)
+        b.M = Matrix4x4.CreateTranslation(0, -0.2f, 0) * m;
+        b.Cylinder(0.035f, 0.6f, 8); // (as thick as an arrow's shaft)
+    }
+
+    private string _dragTag = "";
+
+    /// <summary>A drag's value, shown in a small tag beside the pointer while the drag lasts (the bottom tip keeps its hint).</summary>
+    private void DragTag(string text)
+    {
+        _dragTag = text;
+    }
+
+    /// <summary>The tag is up: set by a drag that is still going (a drag sets it only when its value changes, so it is kept till the release).</summary>
+    private bool DragTagShown => _dragTag.Length > 0 && ImGui.IsMouseDown(ImGuiMouseButton.Left) && (_drag != null || _gizmoAxis >= 0 || _planDrag != null);
+
+    private static string Signed(double v) => (v > 0 ? "+" : v < 0 ? "-" : "") + Fmt(Math.Abs(v));
+
+    /// <summary>The drag tag, by the pointer.</summary>
+    private void DragTagDraw(ImDrawListPtr dl, float2 mouse)
+    {
+        if (!DragTagShown)
+        {
+            _dragTag = "";
+            return;
+        }
+        ImGui.PushFont(FontMono, 13);
+        var sz = ImGui.CalcTextSize(_dragTag);
+        var p0 = mouse + new float2(18 * _scale, 12 * _scale);
+        var pad = new float2(6 * _scale, 3 * _scale);
+        dl.AddRectFilled(p0 - pad, p0 + sz + pad, Sd8(ThGlass with { W = 0.94f }), 3 * _scale);
+        dl.AddRect(p0 - pad, p0 + sz + pad, Sd8(ThAmber with { W = 0.7f }), 3 * _scale, ImDrawFlags.None, 1);
+        dl.AddText(p0, Sd8(ThText), _dragTag);
+        ImGui.PopFont();
+    }
+
+    private bool HandlesOn => _sdMode == "interior" && _selKind == "room" && _roomTool == "move" && _mergeFrom == 0 && _placingRiser == null
                               && _linking == null && _sd != null;
 
     /// <summary>The handles of the picked room, laid again only when the scene or the pick changes.</summary>
@@ -78,7 +153,7 @@ public sealed partial class Ui
             }
             else
             {
-                if (ToScreen(p + V(h.Dir) * 0.05f * HandleScale(V(h.At))) is not { } c)
+                if (ToScreen(p + V(h.Dir) * 0.09f * HandleScale(V(h.At))) is not { } c) // (the block's middle: HandleBlock)
                     continue;
                 dd = MathF.Sqrt((mouse.X - c.X) * (mouse.X - c.X) + (mouse.Y - c.Y) * (mouse.Y - c.Y)) - 4 * _scale;
             }
@@ -143,17 +218,18 @@ public sealed partial class Ui
             cmd["ew"] = ew;
             cmd["et"] = et;
             DragCmd(cmd);
-            _sdTip = eh.Part == "out" ? $"{Fmt(Math.Max(DesignHandles.ExtMinDepth, ed + s))} m out" : $"{Fmt(Math.Max(DesignHandles.ExtMinWidth, ew + s))} m wide";
+            DragTag(eh.Part == "out" ? $"{Fmt(Math.Max(DesignHandles.ExtMinDepth, ed + s))} m out" : $"{Fmt(Math.Max(DesignHandles.ExtMinWidth, ew + s))} m wide");
             return;
         }
         DragCmd(cmd);
-        _sdTip = d.Kind switch
+        DragTag(d.Kind switch
         {
             "top" => $"{Fmt(Math.Max(DesignHandles.MinHeight, d.H0 + s))} m high",
-            "mx" or "mz" => $"moved {Fmt(s)} m",
+            "mx" => $"{Signed(s)} m across",
+            "mz" => $"{Signed(s)} m along",
             "x0" or "x1" => $"{Fmt(Math.Max(DesignHandles.MinSide, d.Rx1 - d.Rx0 + s))} m across",
             _ => $"{Fmt(Math.Max(DesignHandles.MinSide, d.Rz1 - d.Rz0 + s))} m long",
-        };
+        });
     }
 
     private IEnumerable<DesignObj> HandleObjs()
@@ -168,29 +244,15 @@ public sealed partial class Ui
             var m = Matrix4x4.CreateScale(s) * FromTo(Vector3.UnitY, V(h.Dir)) * Matrix4x4.CreateTranslation(HandleDrawn(h));
             var b = new GB();
             if (h.Kind[0] == 'm')
-            {
-                // An arrow both ways: a shaft and a head at each end.
-                b.M = m;
-                b.Cylinder(0.035f, 1.6f, 8);
-                foreach (var e in new[] { 0.95f, -0.95f })
-                {
-                    b.M = Matrix4x4.CreateTranslation(0, e, 0) * m;
-                    b.Box(0.24f, 0.3f, 0.24f, 0, 0, 0);
-                }
-            }
+                HandleArrow(b, m, true);
             else
-            {
-                b.M = Matrix4x4.CreateTranslation(0, 0.05f, 0) * m;
-                b.Box(0.3f, 0.3f, 0.3f, 0, 0, 0);
-                b.M = Matrix4x4.CreateTranslation(0, -0.25f, 0) * m;
-                b.Cylinder(0.03f, 0.5f, 6);
-            }
+                HandleBlock(b, m);
             var g = b.Geo();
             _rhGeos.Add(g);
             var lit = i == _rhHover || (_drag is { What: "handle" } dd && dd.Kind == h.Kind);
             yield return new DesignObj
             {
-                Geo = g, Tint = Lin(lit ? 0xffff40u : HandleCols[h.Axis]), Unlit = true, DepthTest = false, Transparent = true, Alpha = 0.95f, Order = 10, NoCut = true,
+                Geo = g, Tint = lit ? Lin(HandleHot) : AxisTint(V(h.Dir)), Unlit = true, DepthTest = false, Transparent = true, Alpha = 0.95f, Order = 10, NoCut = true,
             };
         }
     }

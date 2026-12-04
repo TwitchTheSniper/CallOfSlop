@@ -86,16 +86,17 @@ public sealed partial class Ui
     private ImInputString? _sdFileText;
     private string _sdFileMsg = "";
 
+    // One line each, keys as key caps (Sean, 2026-12-04, UI review step 3 K); the rest is behind each section's "?" (UiShipDesignerHelp.cs).
     private static readonly Dictionary<string, string> SdTips = new()
     {
-        ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the right.",
-        ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
-        ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
-        ["plan"] = "A deck with what is over it cut away. Pick a room kind and drag on the deck to draw one; drag a room to move it, or its edge to size it. Drag or right-drag on nothing to pan, the wheel zooms, a middle drag turns the Cutaway.",
-        ["interior"] = "The whole ship, its rooms as boxes. Pick a room kind and drag on the deck to draw one. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
+        ["hull"] = "Click a body to pick it; drag a blue ring to move a station. [F] frames the ship.",
+        ["pieces"] = "Drag a piece onto the hull; drag it off the ship to take it off. Hold [Q] for the wheel.",
+        ["slice"] = "Drag a cut to move it; click a piece to see its size.",
+        ["plan"] = "Drag on the deck to draw a room; drag a room to move it, its edge to size it.",
+        ["interior"] = "Drag on the deck to draw a room; click a room for its handles.",
     };
 
-    private const string RoomViewTip = "Only this room, with its walls and interior. Drag a handle to size it; click a room beside it to show that one. Esc or Solo goes back.";
+    private const string RoomViewTip = "This room alone: click a room beside it to show that one. [Esc] goes back.";
 
     /// <summary>The yard's tip for the tab and view shown (Solo has its own: Karl, 2026-11-30).</summary>
     private string ModeTip => _roomView != null ? RoomViewTip : SdTips.GetValueOrDefault(_sdMode, "");
