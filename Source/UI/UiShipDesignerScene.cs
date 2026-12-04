@@ -246,6 +246,9 @@ public sealed partial class Ui
     }
 
     /// <summary>The page's rebuild(): everything in the yard drawn again from the scene, for the mode and the view toggles.</summary>
+    /// <summary>The piece a drag is moving (free or with a tool's handles), or 0.</summary>
+    private int PieceDragged => _drag is { What: "piece" or "ptool" } d ? d.Id : 0;
+
     private void Rebuild()
     {
         if (!_sdLoaded)
@@ -348,6 +351,8 @@ public sealed partial class Ui
                 mat = mat with { Emissive = 0x1d4f86 };
             if (!B(p, "ok", true))
                 mat = mat with { Emissive = 0x5a1408 };
+            if (PieceDragged == I(p, "id"))
+                mat = mat with { DepthTest = false, Transparent = true, DepthWrite = false, Alpha = 0.9f, Order = 8 }; // (in front while dragged: its holes wait for the release, so the skin would hide it: Sean's PC look, 2026-12-04)
             Add(GeoOf(Get(p, "mesh")), mat, new DesignPick("piece", I(p, "id")), true, default, true);
             var pg = Get(p, "glow"); // (a light bar's strip: unlit, so it reads as a lamp)
             if (Found(pg) && Get(pg, "p").GetArrayLength() > 0)

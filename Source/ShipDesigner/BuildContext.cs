@@ -16,6 +16,10 @@ public sealed class BuildContext
     /// <summary>False while a piece is being dragged: its opening is cut when it is let go (Karl, 2026-11-23).</summary>
     public bool Holes = true;
 
+    /// <summary>The piece a "preview" move drags (0: none): only its own opening is left uncut, the others' stay (Sean's PC look,
+    /// 2026-12-04: with every hole left out, every window vanished while one was dragged).</summary>
+    public int HoleSkip;
+
     /// <summary>True while a room or a piece is being dragged: the hulls' meshes are left out (the page keeps the last ones), so a drag stays quick.</summary>
     public bool Light;
 

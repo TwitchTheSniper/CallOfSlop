@@ -105,11 +105,33 @@ public sealed partial class Ui
                 b = [0.21, 0.21, 0.21, 0.21];
                 break;
             }
+            case "Arch":
+            {
+                // The arch's straight sides to its shoulders, then its round head as two bent edges (as a round window's quarters: Sean's
+                // PC look, 2026-12-04, T on an arched window made it square at once). Laid as DesignWindowPieces.Outline lays it: its flat
+                // foot at -x, its head towards +x, rising min(hz, 2 hx) (WindowShapes.Rim with the axes swapped).
+                var rv = Math.Min(hz, 2 * hx);
+                if (rv > 2 * hx - 0.15) // (sides under 15 cm: their corners would sit on the foot's)
+                {
+                    c = [(-hx, -hz), (hx, 0), (-hx, hz)]; // (all head, or nearly: no straight sides)
+                    b = [0.21, 0.21, 0];
+                }
+                else
+                {
+                    c = [(-hx, -hz), (hx - rv, -hz), (hx, 0), (hx - rv, hz), (-hx, hz)];
+                    b = [0, 0.21, 0.21, 0, 0];
+                }
+                break;
+            }
             default:
                 c = [(-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz)];
                 break;
         }
-        c = [.. c.OrderBy(q => Math.Atan2(q.Z, q.X))]; // (counter-clockwise, as an outline runs)
+        // Counter-clockwise, as an outline runs; each bend goes with the corner its edge starts from (an arch's are not all alike).
+        var order = Enumerable.Range(0, c.Count).OrderBy(i => Math.Atan2(c[i].Z, c[i].X)).ToList();
+        if (b.Count == c.Count)
+            b = [.. order.Select(i => b[i])];
+        c = [.. order.Select(i => c[i])];
         PtSetCorners(p.Id, c, b, false);
     }
 
