@@ -205,7 +205,7 @@ public static partial class DesignScene
             var hs = p.Size * p.Hole;
             // (a hull window's cladding stops at its own frame, FrameW (Sean, 2026-12-04: the bezel's width is the player's): a glazed one's
             // frame is FrameW x its hole; a flat one's keeps the old 0.15 x its size and hole at the default width)
-            var cut = (p.Gap, fo ? 0 : (Glazed(p) ? p.FrameW * hs / Math.Max(0.05, p.Size) : 0.15 * hs * (DesignWindowPieces.Is(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1)) + p.Clad, fo);
+            var cut = (p.Gap, fo ? 0 : (Glazed(p, h) ? p.FrameW * hs / Math.Max(0.05, p.Size) : 0.15 * hs * (DesignWindowPieces.Is(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1)) + p.Clad, fo);
             var own = Math.Min(p.Copy, h.Copies - 1) == copy;
             // On the other body of a pair, its twin across the ship.
             if (!own && !(p.Pair && h.Copies == 2))
@@ -248,7 +248,7 @@ public static partial class DesignScene
                     }
                     continue;
                 }
-                if (Glazed(p))
+                if (Glazed(p, h))
                 {
                     // Glazed into its skin (DesignWindowGlaze.cs, Sean 2026-12-04): its outline in the skin's own frame, so each face is
                     // cut once along it, as its panes are laid. Mirrored or a pair's twin: the same chart across the body's middle.
@@ -2034,7 +2034,7 @@ public static partial class DesignScene
     {
         var c = Checks(d);
         var windowWays = WindowWays(d);
-        var doorKey = Doors(c.Doors) + "~" + Doors(windowWays); // (a room's walls open behind its windows too)
+        var doorKey = Doors(c.Doors) + "~" + Doors(windowWays) + "~" + CutsKey(LiningCuts(d)); // (a room's walls open behind its windows too, a glazed one's cut to its panes)
         HashSet<int>? shown = null;
         if (RoomView is { } rv && d.RoomById(rv.Room) is not null)
         {
@@ -2254,7 +2254,7 @@ public static partial class DesignScene
             if (full && (r.WallThick > 0.005 || r.Floor is not ("Plates" or "Hex")))
             {
                 sb.Append(",\"wallMesh\":");
-                sb.Append(MeshPart("rs" + r.Id, ik, () => { var sm = RoomShell(d, r, c.Doors, windowWays: windowWays, pieceVoids: pieceVoids); ClipToHulls(d, sm, ShellInset, r, ShellOver(r)); return sm; }));
+                sb.Append(MeshPart("rs" + r.Id, ik, () => { var sm = RoomShell(d, r, c.Doors, windowWays: windowWays, pieceVoids: pieceVoids); ClipToHulls(d, sm, ShellInset, r, ShellOver(r)); GlazeCut(d, r, sm); return sm; }));
             }
             sb.Append(",\"interior\":").Append(Q(r.Interior)).Append(",\"ribSpacing\":").Append(ShipDesign.S(r.RibSpacing))
               .Append(",\"panelColour\":").Append(Q(r.PanelColour)).Append(",\"trimColour\":").Append(Q(r.TrimColour)).Append(",\"lights\":").Append(r.Lights ? "true" : "false").Append(",\"floor\":").Append(Q(r.Floor))
@@ -2266,6 +2266,7 @@ public static partial class DesignScene
                     var (solid, glow) = RoomInterior(d, r, c.Doors, windowWays, pieceVoids);
                     ClipToHulls(d, solid, InteriorInset, r);
                     ClipToHulls(d, glow, InteriorInset, r);
+                    GlazeCut(d, r, solid, glow);
                     var t = new StringBuilder(",\"intMesh\":");
                     solid.Write(t, Made("ri" + r.Id));
                     t.Append(",\"intGlow\":");

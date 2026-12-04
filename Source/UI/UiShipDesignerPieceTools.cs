@@ -198,7 +198,7 @@ public sealed partial class Ui
     /// </summary>
     private (Vector3 At, Vector3 N)? PtSkin(Piece p, double x, double z, double proud)
     {
-        if (!DesignScene.Glazed(p) || _sd!.Design.Hull(p.Hull) is not { } h || DesignScene.GlazeChart(h, p).Skin(x, z, true) is not { } s)
+        if (_sd!.Design.Hull(p.Hull) is not { } h || !DesignScene.Glazed(p, h) || DesignScene.GlazeChart(h, p).Skin(x, z, true) is not { } s)
             return null;
         var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
         var n = new Vector3((float)s.N[0], (float)s.N[1], (float)s.N[2]);
@@ -208,7 +208,7 @@ public sealed partial class Ui
     /// <summary>A ship's-frame point on or near a glazed window's skin as its flat outline's x, z (metres), or null.</summary>
     private (double X, double Z)? PtSkinPlace(Piece p, Vector3 q)
     {
-        if (!DesignScene.Glazed(p) || _sd!.Design.Hull(p.Hull) is not { } h)
+        if (_sd!.Design.Hull(p.Hull) is not { } h || !DesignScene.Glazed(p, h))
             return null;
         var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
         var f = DesignScene.GlazeChart(h, p).Frame(q.X - cx, q.Y - h.Y, q.Z - h.Z);
@@ -377,7 +377,7 @@ public sealed partial class Ui
             case "b":
             {
                 // (glazed: on the plane the handle stood on when grabbed, the skin's there, then back to the skin's own place)
-                var glazed = DesignScene.Glazed(g.P);
+                var glazed = DesignScene.Glazed(g.P, _sd!.Design.Hull(g.P.Hull));
                 if (g.Corners.Count == 0 || (glazed ? PtOnPlane(m, d.At, d.Dir) : PtOnPlane(m, o + y * (float)(0.14 * g.P.Size), y)) is not { } q)
                     return;
                 var v = q - o;
