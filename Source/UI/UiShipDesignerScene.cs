@@ -137,6 +137,20 @@ public sealed partial class Ui
             }
         }
 
+        /// <summary>A cone along y, its base at -len/2 and its tip at +len/2 (a handle's arrow head).</summary>
+        public void Cone(float r, float len, int seg = 10)
+        {
+            var tip = new Vector3(0, len / 2, 0);
+            var mid = new Vector3(0, -len / 2, 0);
+            for (var i = 0; i < seg; i++)
+            {
+                float a0 = MathF.Tau * i / seg, a1 = MathF.Tau * (i + 1) / seg;
+                Vector3 b0 = new(r * MathF.Sin(a0), -len / 2, r * MathF.Cos(a0)), b1 = new(r * MathF.Sin(a1), -len / 2, r * MathF.Cos(a1));
+                Tri(tip, b0, b1);
+                Tri(mid, b1, b0);
+            }
+        }
+
         /// <summary>A box's twelve edges (three's EdgesGeometry of a box).</summary>
         public void BoxEdges(float w, float h, float d)
         {

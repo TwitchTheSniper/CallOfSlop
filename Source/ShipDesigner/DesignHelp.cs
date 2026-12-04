@@ -25,7 +25,7 @@ public static class DesignHelp
         ("Wheel", "Zoom", ""),
         ("Shift+drag", "Draw a room of the last kind (Interior)", ""),
         ("R  Shift+R", "Turn a picked piece (by 90 or 15 degrees)", ""),
-        ("W  E  T", "A picked piece's Move arrows, Rotate ring, a window's Corners (Exterior)", "game"),
+        ("G  W  E  T", "The tool rail: Free, Move, Rotate, a window's Corners (a picked piece, body or room)", "game"),
         ("Ctrl+Z  Ctrl+Y", "Undo, redo", ""),
         ("Ctrl+C  Ctrl+X  Ctrl+V", "Copy, cut, paste what is picked", ""),
         ("Ctrl+D", "Copy what is picked in place", ""),

@@ -76,9 +76,9 @@ public sealed partial class Ui
         _ptPicked = -1;
         _sdTip = _ptTool switch
         {
-            "move" => "Move: drag an arrow to slide the piece up the hull or along it. W again for free dragging.",
-            "rotate" => "Rotate: drag the ring to turn the piece on the skin (5 deg steps). E again for free dragging.",
-            "corners" => "Corners: drag a yellow block to move a corner, drag a blue dot out to bend that edge, double-click a dot for a new corner.",
+            "move" => "Drag an arrow to slide the piece. [G] or [W] again: Free.",
+            "rotate" => "Drag the ring to turn the piece, in 5 deg steps. [G]: Free.",
+            "corners" => "Drag a block to move a corner, a dot to bend an edge; double-click a dot for a corner.",
             _ => ModeTip,
         };
     }
@@ -264,7 +264,7 @@ public sealed partial class Ui
         "mz" => "Drag to slide the piece along the hull.",
         "ring" => "Drag round to turn the piece on the skin.",
         "c" => "Drag to move this corner.",
-        _ => "Drag out to bend this edge into a curve, in to straighten it. Double-click for a new corner here.",
+        _ => "Drag out to bend this edge, in to straighten it; double-click for a corner.",
     };
 
     /// <summary>Where the mouse's ray meets the plane through <paramref name="o"/> square to <paramref name="n"/>.</summary>
@@ -332,7 +332,7 @@ public sealed partial class Ui
                     ["op"] = "movePiece", ["preview"] = true, ["light"] = true, ["id"] = d.Id, ["hull"] = g.P.Hull, ["copy"] = g.P.Copy,
                     ["surface"] = g.P.Surface, ["x"] = to.X, ["y"] = to.Y, ["z"] = to.Z,
                 });
-                _sdTip = $"moved {Fmt(s)} m";
+                DragTag($"{Signed(s)} m {(d.Kind == "mx" ? "up" : "along")}");
                 return;
             }
             case "ring":
@@ -346,7 +346,7 @@ public sealed partial class Ui
                     return;
                 d.Last = deg;
                 DragCmd(new JsonObject { ["op"] = "setPiece", ["light"] = true, ["id"] = d.Id, ["turn"] = deg });
-                _sdTip = $"turned to {deg:0} deg";
+                DragTag($"{deg:0} deg");
                 return;
             }
             case "c":
@@ -389,11 +389,11 @@ public sealed partial class Ui
                 d.Last = h;
                 if (DesignWindowCorners.Check(c, b) is { Length: > 0 } err)
                 {
-                    _sdTip = "Can't: " + err + ".";
+                    DragTag("Can't: " + err);
                     return;
                 }
                 PtSetCorners(d.Id, c, b, true);
-                _sdTip = tip;
+                DragTag(tip);
                 return;
             }
         }
@@ -496,14 +496,6 @@ public sealed partial class Ui
         _ptPicked = -1;
     }
 
-    // The tools: key, button text, tooltip. Their buttons stand in the yard under the view cube (Sean, 2026-12-03: the panel's row was
-    // cut off): ViewToolsInput, UiShipDesignerCube.cs.
-    private static readonly (string K, string T, string Tip)[] PieceTools =
-    [
-        ("", "Free", "Drag the piece anywhere on the skin."), ("move", "Move (W)", "Arrows: slide it up the hull or along it."),
-        ("rotate", "Rotate (E)", "A ring: turn it on the skin."), ("corners", "Corners (T)", "Drag the window's corners and bend its edges."),
-    ];
-
     /// <summary>The Corners tool's own buttons in a picked window's panel (the tool buttons themselves are in the yard).</summary>
     private void PieceToolsPanel(Piece? p)
     {
@@ -553,7 +545,7 @@ public sealed partial class Ui
         {
             var g = b.Geo();
             _ptGeos.Add(g);
-            return new DesignObj { Geo = g, Tint = lit ? Lin(0xffff40u) : col, Unlit = true, DepthTest = false, Transparent = true, Alpha = 0.95f, Order = 10, NoCut = true };
+            return new DesignObj { Geo = g, Tint = lit ? Lin(HandleHot) : col, Unlit = true, DepthTest = false, Transparent = true, Alpha = 0.95f, Order = 10, NoCut = true };
         }
         bool Lit(int i) => i == _ptHover || (_drag is { What: "ptool" } dd && dd.Kind == _pt[i].Kind && dd.I == _pt[i].I) || (i == _ptPicked && _drag == null);
         // The window's outline as it stands, a thin line, under the corners.
@@ -586,14 +578,7 @@ public sealed partial class Ui
                 case "mx":
                 case "mz":
                 {
-                    var m = Matrix4x4.CreateScale(s) * FromTo(Vector3.UnitY, h.Dir) * Matrix4x4.CreateTranslation(h.At);
-                    b.M = m;
-                    b.Cylinder(0.035f, 1.6f, 8);
-                    foreach (var e in new[] { 0.95f, -0.95f })
-                    {
-                        b.M = Matrix4x4.CreateTranslation(0, e, 0) * m;
-                        b.Box(0.24f, 0.3f, 0.24f, 0, 0, 0);
-                    }
+                    HandleArrow(b, Matrix4x4.CreateScale(s) * FromTo(Vector3.UnitY, h.Dir) * Matrix4x4.CreateTranslation(h.At), true);
                     break;
                 }
                 case "ring":
@@ -615,7 +600,7 @@ public sealed partial class Ui
                     b.Sphere(h.At, 0.11f * s, 10, 6);
                     break;
             }
-            yield return Obj(b, h.Col, Lit(i));
+            yield return Obj(b, h.Kind is "mx" or "mz" or "ring" ? AxisTint(h.Dir) : h.Col, Lit(i)); // (moves and turns by their axis: HandleArrow)
         }
     }
 }
