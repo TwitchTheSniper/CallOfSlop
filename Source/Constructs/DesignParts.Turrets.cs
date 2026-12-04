@@ -12,8 +12,7 @@ namespace CallOfSlop;
 /// "Module Turret S/M", or a player's Weapon Designer design carried as its JSON in <see cref="Piece.ModuleDesign"/>) is built on the host
 /// from that design, never from a client's blueprint text, and fitted by the socket's own rules (<see cref="ConstructEdits.FitBody"/>) once
 /// the body is built (<see cref="FitTurrets"/>, a step a turret). In Survival the socket stays empty for a works to supply (logged). The
-/// skin comes already holed under it, empty or not, as a hand-placed Opening socket's is cut (DesignScene.SkinBore, Sean 2026-12-04), and
-/// the design's own skin is passed in the socket's room (ModuleSockets.InRoom, ConstructPartDef.DesignBand).
+/// skin is not cut under it: the design's own skin is passed in the socket's room (ModuleSockets.InRoom, ConstructPartDef.DesignBand).
 /// The plate is one of the systems pass's guns (DesignParts.Systems.cs): a director's wire into its Data 1 reaches the turret's guns
 /// through the plug (ModuleSockets.PassWires), so they lay and fire as a turret ring's do. Its rounds come from a hidden Ammo Container
 /// beside its room (or in a Shell magazine that feeds it: <see cref="SocketMagazines"/>), linked into the plate's Ammo A

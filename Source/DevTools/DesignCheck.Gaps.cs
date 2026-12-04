@@ -274,7 +274,6 @@ public static partial class DesignCheck
     private static int Gaps(Run run, ShipDesign d, IReadOnlyList<DesignParts.Element> els)
     {
         var bores = DesignScene.Bores(d);
-        var skinHoles = DesignScene.SkinHoles(d);
         var t0 = Stopwatch.GetTimestamp();
         var gapAt = run.Args.ToList().IndexOf("--gap-cm");
         var gap = gapAt >= 0 && gapAt + 1 < run.Args.Length && float.TryParse(run.Args[gapAt + 1], System.Globalization.CultureInfo.InvariantCulture, out var gcm) ? gcm / 100f : 0.02f;
@@ -400,8 +399,6 @@ public static partial class DesignCheck
                             if (all.Ray(p, dir, reach, out _) >= 0)
                                 continue;
                             var exit = ExitOf(p, dir, bmin, bmax);
-                            if (ThroughBore(bores, p, exit + dir) || ThroughBore(skinHoles, p, exit + dir))
-                                continue; // (out down a module's bore and through the skin's hole under its socket: its module and the socket's plate, game parts, close it)
                             hits.Add(new GapHit("leak", exit, 1, $"{name}: a ray from {F(p)} along {F(dir)} meets nothing; it leaves the room's box at {F(exit)}{NearNames(all, els, exit, 0.6f)}"));
                         }
                         // Poke-through: the first thing a chord meets, inside the room's box, belongs outside.
@@ -506,8 +503,6 @@ public static partial class DesignCheck
                             (seen, worstAt) = (line, at);
                         worst = Math.Max(worst, dist);
                     }
-                    if (seen.Length > 0 && skinHoles.Any(v => v.Holds([worstAt.X, worstAt.Y, worstAt.Z])))
-                        (seen, worst) = ("", 0); // (the skin's hole under a socket's plate: the plate, a game part, laps it: DesignScene.SkinBore)
                     if (seen.Length > 0)
                         hits.Add(new GapHit("seam", worstAt, worst, $"{bodyName}: an open skin edge {len * 100:0} cm long at {F(worstAt)}, {(worst >= 0.299f ? "30+" : (worst * 100).ToString("0.0"))} cm from anything, {seen}{NearNames(all, els, worstAt, 1.2f, t => IsOwnBand(els[all.Owner[t]], hi2, copy))}"));
                     else if (worst > gap)
