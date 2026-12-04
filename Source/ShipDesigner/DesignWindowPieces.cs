@@ -214,6 +214,7 @@ public static class DesignWindowPieces
         o["glassH"] = ShipDesign.R(p.GlassH);
         if (p.Shape != "Rect") o["shape"] = p.Shape;
         if (p.Wrap) o["wrap"] = true;
+        if (!p.Mullions) o["mullions"] = false;
         DesignWindowCorners.Write(p, o);
         return o;
     }
@@ -234,6 +235,7 @@ public static class DesignWindowPieces
         }
         p.Shape = WindowShapes.All.Contains((string?)o["shape"]) ? (string)o["shape"]! : "Rect";
         p.Wrap = (bool?)o["wrap"] ?? false;
+        p.Mullions = (bool?)o["mullions"] ?? true;
         DesignWindowCorners.Read(o, p);
         return p;
     }

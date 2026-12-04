@@ -2,7 +2,7 @@ namespace CallOfSlop.ShipDesigner;
 
 /// <summary>
 /// A Hull window glazed into its skin (Sean, 2026-12-04, option C of the window wrap review: a cockpit canopy like a helicopter's, flat
-/// panes joined by frame strips on the nose's creases). It replaces the projection of <see cref="WrapMap"/> for a window with the wrap tick
+/// panes joined by frame strips on the nose's creases). It replaces the old projection for a window with the wrap tick
 /// (<see cref="Piece.Wrap"/>).
 ///
 /// A hull is a loft: rings, each a half profile, straight skin between. Every skin point has skin coordinates, along (metres along the
@@ -287,6 +287,17 @@ public static partial class DesignScene
             }
         }
 
+        /// <summary>Is a skin point on a crease: on two faces that turn more than the angle whose cosine is <paramref name="cosTurn"/>?</summary>
+        public bool Crease((double X, double Y, double Z) p, double cosTurn)
+        {
+            var ns = NormalsAt(p.X, p.Y, p.Z);
+            for (var i = 0; i < ns.Count; i++)
+                for (var j = i + 1; j < ns.Count; j++)
+                    if (ns[i][0] * ns[j][0] + ns[i][1] * ns[j][1] + ns[i][2] * ns[j][2] < cosTurn)
+                        return true;
+            return false;
+        }
+
         /// <summary>
         /// A skin point carried <paramref name="d"/> metres out of the skin (in, below 0), mitred: on a crease or a corner it lands on every
         /// face's own offset plane, so pieces laid off neighbouring faces meet there with no gap and no overlap.
@@ -463,25 +474,6 @@ public static partial class DesignScene
         }
     }
 
-    /// <summary>
-    /// A glazed window's chart seen in the ship's frame on its own copy of its body (<see cref="WindowLay.Wrap"/>): <see cref="At"/> takes a
-    /// frame place (metres) to its skin point and normal, <see cref="Off"/> says it is past the body's ends.
-    /// </summary>
-    internal sealed class GlazeView(SkinChart c, double cx, double hy, double hz)
-    {
-        public SkinChart Chart => c;
-
-        public (double, double, double) World((double X, double Y, double Z) p) => (cx + p.X, hy + p.Y, hz + p.Z);
-
-        public (double[] P, double[] N) At(double u, double v)
-        {
-            var (p, n) = c.Skin(u, v, true) ?? ([0, 0, 0], [0, 1, 0]); // (past an end: held at that end's ring, not pulled in to the middle)
-            return ([cx + p[0], hy + p[1], hz + p[2]], n);
-        }
-
-        public bool Off(double u, double v) => c.Skin(u, v) is null;
-    }
-
     /// <summary>A glazed window's cut through its skin on one copy (world points), as a <see cref="Cutout"/>: its glass's outline in its
     /// skin's frame (<paramref name="flip"/>: the copy across its body's middle, a mirror or a pair's twin).</summary>
     private static Cutout GlazeCut(SkinChart c, List<(double U, double V)> poly, double cx, HullBody h, bool flip) =>
@@ -491,34 +483,132 @@ public static partial class DesignScene
         };
 
     /// <summary>
-    /// A glazed window's glass, reveal, frame and (no room behind) plate, into <paramref name="m"/> in the ship's frame (<see cref="LayWindow"/>'s
-    /// parts for a wrapped window). Every point is a skin point carried out of the skin mitred (<see cref="SkinChart.Offset"/>), so the
-    /// panes on two faces meet on their crease and the frame's strip turns it as one piece.
+    /// One pane of a glazed window: a face's part inside its glass's outline (<see cref="Poly"/>, hull-local on its own copy), flat on that
+    /// face. With the box round it on its face's plane (ship's frame: middle <see cref="O"/>, axes <see cref="X"/> and <see cref="Z"/>, its
+    /// sides <see cref="A0"/>..<see cref="B1"/>), its corners recessed as the piece is (<see cref="C"/>: -x -z, +x -z, +x +z, -x +z, as
+    /// <see cref="PieceGlass"/>'s) and the way in, so it opens whichever room lies behind it as a window of its own (<see cref="Opens"/>).
     /// </summary>
-    private static void LayGlazed(WindowLay l, GlazeView view, DesignMesh m, Func<double, double, bool> shut)
+    internal sealed class GlazePane
     {
-        var c = view.Chart;
-        var S = l.S;
-        var rim = l.Rim.Select(q => (q.U * S, q.V * S)).ToList();
-        var outer = l.Outer.Select(q => (q.U * S, q.V * S)).ToList();
-        var (panes, band) = Glaze(c, rim, outer);
+        public required List<GlazePt> Poly;
+        public required double[] N, O, X, Z, In;
+        public required List<double[]> C;
+        public double A0, A1, B0, B1;
+        public (double[]? Q, double T, Room? Room) Opens;
+
+        /// <summary>A ship's-frame point's place in the pane's box (0 to 1 along X and Z).</summary>
+        public (double A, double B) In01((double X, double Y, double Z) p)
+        {
+            double dx = p.X - O[0], dy = p.Y - O[1], dz = p.Z - O[2];
+            double a = dx * X[0] + dy * X[1] + dz * X[2], b = dx * Z[0] + dy * Z[1] + dz * Z[2];
+            return ((a - A0) / Math.Max(1e-6, A1 - A0), (b - B0) / Math.Max(1e-6, B1 - B0));
+        }
+    }
+
+    /// <summary>A glazed window as laid on its own copy of its body: its chart, its panes, its frame's band and its glass's outline (frame metres).</summary>
+    internal sealed class GlazeLay
+    {
+        public required SkinChart Chart;
+        public required double Cx, Hy, Hz;
+        public required List<GlazePane> Panes;
+        public required List<List<GlazePt>> Band;
+        public required List<(double U, double V)> Rim;
+        public bool Mullions;
+
+        public (double, double, double) World((double X, double Y, double Z) p) => (Cx + p.X, Hy + p.Y, Hz + p.Z);
+    }
+
+    /// <summary>
+    /// Window p glazed into its body (<see cref="Glazed"/>): its glass's outline (its size and hole) and its frame's clipped from every face
+    /// once (<see cref="Glaze"/>), and each pane's box on its face. Its <see cref="GlazePane.Opens"/> are left for the caller, who has the design.
+    /// </summary>
+    internal static GlazeLay GlazeLayOf(HullBody h, Piece p)
+    {
+        var c = GlazeChart(h, p);
+        var across = PieceKinds.Find(p.Kind)?.Footprint is not null ? p.Hole : 1;
+        var S = p.Size * across;
+        var rim = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p).Select(q => (q.U * S, q.V * S)).ToList());
+        var outer = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size).Select(q => (q.U * S, q.V * S)).ToList());
+        var (polys, band) = Glaze(c, rim, outer);
+        var l = new GlazeLay { Chart = c, Cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1)), Hy = h.Y, Hz = h.Z, Panes = [], Band = band, Rim = rim, Mullions = p.Mullions };
+        foreach (var poly in polys)
+        {
+            // (its plane: the normal of its polygon, which lies on one face; its X along the outline's own U where that lies in the plane)
+            double nx = 0, ny = 0, nz = 0, mx = 0, my = 0, mz = 0;
+            for (var i = 0; i < poly.Count; i++)
+            {
+                var (a, b) = (poly[i], poly[(i + 1) % poly.Count]);
+                nx += (a.Y - b.Y) * (a.Z + b.Z);
+                ny += (a.Z - b.Z) * (a.X + b.X);
+                nz += (a.X - b.X) * (a.Y + b.Y);
+                (mx, my, mz) = (mx + a.X / poly.Count, my + a.Y / poly.Count, mz + a.Z / poly.Count);
+            }
+            var nl = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            if (nl < 1e-9)
+                continue;
+            double[] n = [nx / nl, ny / nl, nz / nl]; // (the polygon is wound out of the skin)
+            double uc = poly.Average(q => q.U), vc = poly.Average(q => q.V);
+            var x = c.Skin(uc + 0.05, vc, true) is { } s1 && c.Skin(uc - 0.05, vc, true) is { } s0
+                ? new[] { s1.P[0] - s0.P[0], s1.P[1] - s0.P[1], s1.P[2] - s0.P[2] } : [1.0, 0, 0];
+            var xn = x[0] * n[0] + x[1] * n[1] + x[2] * n[2];
+            x = [x[0] - n[0] * xn, x[1] - n[1] * xn, x[2] - n[2] * xn];
+            var xl = Math.Sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+            if (xl < 1e-9)
+                x = Math.Abs(n[1]) < 0.9 ? [n[2], 0, -n[0]] : [1, 0, 0];
+            xl = Math.Sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+            x = [x[0] / xl, x[1] / xl, x[2] / xl];
+            // (Z = X x N... so X, N (as Y) and Z run as a Place's X, Y, Z do: X = Y x Z)
+            double[] z = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
+            var o = l.World((mx, my, mz));
+            double[] ow = [o.Item1, o.Item2, o.Item3];
+            double a0 = double.MaxValue, a1 = double.MinValue, b0 = double.MaxValue, b1 = double.MinValue;
+            foreach (var q in poly)
+            {
+                var w = l.World(q.P);
+                double dx = w.Item1 - ow[0], dy = w.Item2 - ow[1], dz = w.Item3 - ow[2];
+                double qa = dx * x[0] + dy * x[1] + dz * x[2], qb = dx * z[0] + dy * z[1] + dz * z[2];
+                (a0, a1, b0, b1) = (Math.Min(a0, qa), Math.Max(a1, qa), Math.Min(b0, qb), Math.Max(b1, qb));
+            }
+            var cs = new List<double[]>(4);
+            foreach (var (sa, sb) in new[] { (a0, b0), (a1, b0), (a1, b1), (a0, b1) })
+                cs.Add([ow[0] + x[0] * sa + z[0] * sb - n[0] * p.Recess, ow[1] + x[1] * sa + z[1] * sb - n[1] * p.Recess, ow[2] + x[2] * sa + z[2] * sb - n[2] * p.Recess]);
+            l.Panes.Add(new GlazePane { Poly = poly, N = n, O = ow, X = x, Z = z, In = [-n[0], -n[1], -n[2]], C = cs, A0 = a0, A1 = a1, B0 = b0, B1 = b1 });
+        }
+        return l;
+    }
+
+    /// <summary>A crease mullion's width as a share of the outer frame's band (Fable's review of step 1, 2026-12-04: about half) and its height
+    /// as a share of the frame's.</summary>
+    private const double MullionWidth = 0.5, MullionHeight = 0.7;
+
+    /// <summary>The least turn between two faces (degrees) that is a crease a mullion runs along: a flat seam between two bands gets none.</summary>
+    private const double MullionTurn = 2;
+
+    /// <summary>
+    /// A glazed window's glass, reveal, frame, crease mullions, plates and sleeves, into <paramref name="m"/> in the ship's frame
+    /// (<see cref="LayWindow"/> for a glazed window). Every point is a skin point carried out of the skin mitred (<see cref="SkinChart.Offset"/>),
+    /// so the panes on two faces meet on their crease and a strip turns it as one piece. Each pane is closed behind by a plate where no room
+    /// is behind it, lined in to the opening of a box room behind it, or (a room out to the hull) closed out to its opening's box.
+    /// </summary>
+    private static void LayGlazed(ShipDesign d, WindowLay l, GlazeLay g, DesignMesh m)
+    {
+        var c = g.Chart;
         var glass = DesignMesh.Hex(PieceKinds.Glow);
         var gun = DesignMesh.Hex(PieceKinds.Gun);
         var armour = DesignMesh.Hex(PieceKinds.Armour);
         var rc = l.Recess;
         var well = l.Depth + 0.06;
-        (double, double, double) Out(GlazePt q, double d) => view.World(c.Offset(q.P, d));
+        (double, double, double) Out(GlazePt q, double dd) => g.World(c.Offset(q.P, dd));
         // (a polygon wound out of the skin; inward: drawn the other way round, as the flat window's glass is)
-        void Poly(List<GlazePt> p, double d, (byte, byte, byte) col, bool inward)
+        void Poly(List<GlazePt> p, double dd, (byte, byte, byte) col, bool inward)
         {
-            var w = p.Select(q => Out(q, d)).ToList();
+            var w = p.Select(q => Out(q, dd)).ToList();
             for (var i = 1; i < w.Count - 1; i++)
                 if (inward)
                     m.Tri(w[0], w[i + 1], w[i], col, false);
                 else
                     m.Tri(w[0], w[i], w[i + 1], col, false);
         }
-        // (each edge of a polygon on the given outline: its two ends)
         static IEnumerable<(GlazePt A, GlazePt B)> Edges(List<GlazePt> p, Func<int, bool> on)
         {
             for (var i = 0; i < p.Count; i++)
@@ -530,28 +620,20 @@ public static partial class DesignScene
         // The glass: each pane flat on its face, the inner one its depth in, both recessed as the piece asks.
         void Panes(double back) => m.Pane(() =>
         {
-            foreach (var p in panes)
-                Poly(p, -rc - back, glass, true);
+            foreach (var p in g.Panes)
+                Poly(p.Poly, -rc - back, glass, true);
         });
         if (l.Double)
             Panes(0.02);
         Panes(l.Depth);
         // The reveal from the skin in to just past the inner pane, round the glass's outline.
-        foreach (var p in panes)
-            foreach (var (a, b) in Edges(p, OnRim))
+        foreach (var p in g.Panes)
+            foreach (var (a, b) in Edges(p.Poly, OnRim))
                 m.Quad(Out(b, 0.02 - rc), Out(a, 0.02 - rc), Out(a, -rc - well), Out(b, -rc - well), gun, false);
-        // No room behind a part of it: a plate closes the reveal's inner end there.
-        var plate = DesignMesh.Hex(DesignRecess.RevealColour(null));
-        foreach (var p in panes)
-        {
-            double cu = p.Average(q => q.U), cv = p.Average(q => q.V);
-            if (shut(cu / S, cv / S))
-                Poly(p, -rc - well, plate, true);
-        }
         // The frame: a strip round the glass on the skin, standing proud of it (as PieceKinds.WindowFrame's armour), its top mitred over
         // every crease it crosses, its inner side down to the reveal and its outer side into the skin.
         var top = l.Proud - rc;
-        foreach (var p in band)
+        foreach (var p in g.Band)
         {
             Poly(p, top, armour, false);
             foreach (var (a, b) in Edges(p, OnRim))
@@ -559,5 +641,161 @@ public static partial class DesignScene
             foreach (var (a, b) in Edges(p, OnOuter))
                 m.Quad(Out(a, top), Out(b, top), Out(b, -0.02 - rc), Out(a, -0.02 - rc), armour, false);
         }
+        // Crease mullions (Sean's canopy, Fable's review 2026-12-04): on every crease inside the glass a strip half the frame's width, half
+        // of it on each pane, mitred over the crease as the frame is, so the panes read as joined panes, not one bent sheet.
+        if (g.Mullions)
+        {
+            var hw = MullionWidth * DesignWindowPieces.FrameBand / 2;
+            var mt = MullionHeight * l.Proud - rc;
+            var cosTurn = Math.Cos(MullionTurn * Math.PI / 180);
+            foreach (var p in g.Panes)
+                foreach (var (a, b) in Edges(p.Poly, t => t == GlazeEdge))
+                {
+                    var mid = ((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2);
+                    if (!c.Crease(mid, cosTurn))
+                        continue;
+                    // (its half on this pane: in from the crease along the pane's plane, square to the crease)
+                    double ex = b.X - a.X, ey = b.Y - a.Y, ez = b.Z - a.Z;
+                    var n = p.N;
+                    double px = n[1] * ez - n[2] * ey, py = n[2] * ex - n[0] * ez, pz = n[0] * ey - n[1] * ex;
+                    var pl = Math.Sqrt(px * px + py * py + pz * pz);
+                    if (pl < 1e-9)
+                        continue;
+                    double cxm = p.Poly.Average(q => q.X) - mid.Item1, cym = p.Poly.Average(q => q.Y) - mid.Item2, czm = p.Poly.Average(q => q.Z) - mid.Item3;
+                    var sg = px * cxm + py * cym + pz * czm < 0 ? -1 : 1;
+                    (px, py, pz) = (sg * px * hw / pl, sg * py * hw / pl, sg * pz * hw / pl);
+                    var strip = new List<GlazePt>
+                    {
+                        a with { Tag = GlazeEdge }, GlazeAt(c, (a.X + px, a.Y + py, a.Z + pz), GlazeEdge),
+                        GlazeAt(c, (b.X + px, b.Y + py, b.Z + pz), GlazeEdge), b with { Tag = GlazeEdge },
+                    };
+                    // (wound out of the skin as the pane is: a, b run with the pane, so the strip runs a, a+, b+, b the other way round)
+                    strip.Reverse();
+                    for (var i = 0; i < g.Rim.Count && strip.Count >= 3; i++)
+                        strip = GlazeClip(c, strip, g.Rim[i], g.Rim[(i + 1) % g.Rim.Count], false, GlazeRim + i);
+                    if (strip.Count < 3)
+                        continue;
+                    Poly(strip, mt, armour, false);
+                    // (its side down to the glass: the edge in from the crease)
+                    for (var i = 0; i < strip.Count; i++)
+                    {
+                        var (q0, q1) = (strip[i], strip[(i + 1) % strip.Count]);
+                        if (c.Crease(((q0.X + q1.X) / 2, (q0.Y + q1.Y) / 2, (q0.Z + q1.Z) / 2), cosTurn) || OnRim(q0.Tag))
+                            continue;
+                        m.Quad(Out(q0, mt), Out(q1, mt), Out(q1, -rc - 0.01), Out(q0, -rc - 0.01), armour, false);
+                    }
+                }
+        }
+        // Behind each pane: whichever room is behind that pane (Sean's "Cabin window opaque in the Bridge": a window across two rooms opens
+        // both), as a flat window's is.
+        var plate = DesignMesh.Hex(DesignRecess.RevealColour(null));
+        List<(Place W, List<(double U, double V)> Rim, double Size, double Hu, double Hv, bool Covers)>? others = null;
+        foreach (var p in g.Panes)
+        {
+            (double, double, double) Back(double a, double b) =>
+                (p.O[0] + p.X[0] * a + p.Z[0] * b - p.N[0] * (rc + well), p.O[1] + p.X[1] * a + p.Z[1] * b - p.N[1] * (rc + well), p.O[2] + p.X[2] * a + p.Z[2] * b - p.N[2] * (rc + well));
+            switch (p.Opens)
+            {
+                case { Q: null }:
+                    // No room behind it: a plate closes the reveal's inner end, so the glass is seen against it, not a dark well.
+                    Poly(p.Poly, -rc - well, plate, true);
+                    break;
+                case { Q: { } q, Room: { ToHull: false } room }:
+                {
+                    // A box room behind: lined from the reveal's inner end in to the opening in its wall, each point placed between the
+                    // opening's corners as it lies in the pane's box.
+                    var inner = p.C.Select(v => new[] { v[0] - p.N[0] * well, v[1] - p.N[1] * well, v[2] - p.N[2] * well }).ToList();
+                    var wall = OpeningCorners(d, q, inner);
+                    (double, double, double) OnWall(GlazePt v)
+                    {
+                        var (fa, fb) = p.In01(g.World(v.P));
+                        (fa, fb) = (Math.Clamp(fa, 0, 1), Math.Clamp(fb, 0, 1));
+                        var o = new double[3];
+                        for (var k = 0; k < 3; k++)
+                            o[k] = (1 - fb) * ((1 - fa) * wall[0][k] + fa * wall[1][k]) + fb * ((1 - fa) * wall[3][k] + fa * wall[2][k]);
+                        return (o[0], o[1], o[2]);
+                    }
+                    var col = DesignMesh.Hex(l.RevealClad ? DesignRecess.RevealColour(room) : PieceKinds.Gun);
+                    foreach (var (a, b) in Edges(p.Poly, OnRim))
+                        m.Quad(Out(b, -rc - well), Out(a, -rc - well), OnWall(a), OnWall(b), col, false);
+                    break;
+                }
+                case { Q: not null, Room: { ToHull: true } room }:
+                {
+                    // A room out to the hull behind: its lining opens the box round the pane (a doorway's form), so a plate closes the
+                    // reveal's inner end out to that box, or the bare skin showed in its corners (2026-11-29, --gaps). Laid in small cells,
+                    // each cut along the pane's edges; none over another pane of the window or over another window's glass (Sean's Grafter S,
+                    // 2026-12-04: a plate across the next window, seen from inside).
+                    others ??= PlateOthers(d, l);
+                    var col = DesignMesh.Hex(l.RevealClad ? DesignRecess.RevealColour(room) : PieceKinds.Gun);
+                    double ba0 = p.A0 - 0.06, ba1 = p.A1 + 0.06, bb0 = p.B0 - 0.06, bb1 = p.B1 + 0.06;
+                    var pp = p.Poly.Select(v =>
+                    {
+                        var w = g.World(v.P);
+                        double dx = w.Item1 - p.O[0], dy = w.Item2 - p.O[1], dz = w.Item3 - p.O[2];
+                        return (A: dx * p.X[0] + dy * p.X[1] + dz * p.X[2], B: dx * p.Z[0] + dy * p.Z[1] + dz * p.Z[2]);
+                    }).ToList();
+                    // (pp runs counter-clockwise about -N: X, then Z = X x N; outside a convex polygon is the right of some edge)
+                    var area = 0.0;
+                    for (var i = 0; i < pp.Count; i++)
+                        area += pp[i].A * pp[(i + 1) % pp.Count].B - pp[(i + 1) % pp.Count].A * pp[i].B;
+                    var sg = area >= 0 ? 1 : -1;
+                    int na = Math.Clamp((int)Math.Ceiling((ba1 - ba0) / 0.08), 1, 60), nb = Math.Clamp((int)Math.Ceiling((bb1 - bb0) / 0.08), 1, 60);
+                    for (var ia = 0; ia < na; ia++)
+                        for (var ib = 0; ib < nb; ib++)
+                        {
+                            double ca0 = ba0 + (ba1 - ba0) * ia / na, ca1 = ba0 + (ba1 - ba0) * (ia + 1) / na;
+                            double cb0 = bb0 + (bb1 - bb0) * ib / nb, cb1 = bb0 + (bb1 - bb0) * (ib + 1) / nb;
+                            List<(double A, double B)> rest = [(ca0, cb0), (ca1, cb0), (ca1, cb1), (ca0, cb1)];
+                            for (var i = 0; i < pp.Count && rest.Count >= 3; i++)
+                            {
+                                var (e0, e1) = (pp[i], pp[(i + 1) % pp.Count]);
+                                double Side((double A, double B) v) => sg * ((e1.A - e0.A) * (v.B - e0.B) - (e1.B - e0.B) * (v.A - e0.A));
+                                var outside = Clip2(rest, v => -Side(v));
+                                if (outside.Count >= 3)
+                                    Keep(outside);
+                                rest = Clip2(rest, Side);
+                            }
+                        }
+                    void Keep(List<(double A, double B)> poly)
+                    {
+                        double ma = poly.Average(v => v.A), mb = poly.Average(v => v.B);
+                        // (over another pane of this window: its skin point, back along the normal, inside the glass's outline)
+                        var sp = (p.O[0] + p.X[0] * ma + p.Z[0] * mb, p.O[1] + p.X[1] * ma + p.Z[1] * mb, p.O[2] + p.X[2] * ma + p.Z[2] * mb);
+                        var f = c.Frame(sp.Item1 - g.Cx, sp.Item2 - g.Hy, sp.Item3 - g.Hz);
+                        if (f.U < SkinChart.Far && DesignWindowPieces.Inside(g.Rim, f.U, f.V))
+                            return;
+                        var bk = Back(ma, mb);
+                        if (PlateOver(others, bk.Item1, bk.Item2, bk.Item3, true))
+                            return;
+                        var p0 = Back(poly[0].A, poly[0].B);
+                        for (var i = 1; i + 1 < poly.Count; i++)
+                            m.Tri(p0, Back(poly[i + 1].A, poly[i + 1].B), Back(poly[i].A, poly[i].B), col, false);
+                    }
+                    break;
+                }
+            }
+        }
     }
+
+    /// <summary>The part of a 2D polygon where f is at least 0.</summary>
+    private static List<(double A, double B)> Clip2(List<(double A, double B)> p, Func<(double A, double B), double> f)
+    {
+        var r = new List<(double A, double B)>(p.Count + 2);
+        for (var i = 0; i < p.Count; i++)
+        {
+            var (a, b) = (p[i], p[(i + 1) % p.Count]);
+            double fa = f(a), fb = f(b);
+            if (fa >= 0)
+                r.Add(a);
+            if (fa >= 0 != fb >= 0)
+            {
+                var t = fa / (fa - fb);
+                r.Add((a.A + (b.A - a.A) * t, a.B + (b.B - a.B) * t));
+            }
+        }
+        return r;
+    }
+
+    private static string R(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 }

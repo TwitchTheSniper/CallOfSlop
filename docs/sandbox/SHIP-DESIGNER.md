@@ -224,28 +224,25 @@ per edge), so the Width and Height sliders still scale the shape, and its box is
 fan and frame rim takes a convex outline round the window's middle, so `setWindowShape` refuses an outline that folds in or leaves
 the middle, and the tool says why instead of sending it. Up to 12 corners.
 
-**Glazed into the skin (Sean, 2026-12-04: option C of the window wrap review, step 1 of 3).** A wrapped window is now laid by
-`DesignWindowGlaze.cs`, not by the projection below. Its outline is a polygon in skin coordinates, metres along the skin's line through its
-middle and round the hull at its middle (running on over the spine or keel; a share of the girth, so on a taper a rectangle narrows with the
-hull), turned with the piece. Each hull face (one band, one profile segment) is clipped once by it (`DesignScene.Glaze`): inside is a pane,
-flat on its face; the same clip, as a `Cutout` whose `Map` is the chart, is the hole in the skin and the cladding's trim, and the band
-between the glass's outline and the frame's is the frame strip. Every point laid off the skin (panes in, frame proud) is carried out mitred
-(`SkinChart.Offset`): on a crease it lands on both faces' offset planes, so the panes meet on the crease and the strip turns it as one
-piece. Still from the projection until step 2: the openings into the rooms behind and their sleeves and plates. Not yet: crease mullions,
-Corners handles on the skin, the flat end cap as a face.
+**Glazed into the skin (Sean, 2026-12-04: option C of the window wrap review).** A Hull window's "Wrap round the hull's bends" tick
+(`wrap` on the piece, off by default; not on a fore or aft cap yet) glazes the window into the skin (`DesignWindowGlaze.cs`), as a
+helicopter's canopy is: flat panes joined by frame strips on the skin's creases. Its outline is a polygon in skin coordinates, metres
+along the skin's line through its middle and round the hull at its middle (running on over the spine or keel; a share of the girth, so on
+a taper a rectangle narrows with the hull), turned with the piece. Each hull face (one band, one profile segment) is clipped once by it
+(`Glaze`): inside is a pane, flat on its face; the same clip, as a `Cutout` whose `Map` is the chart, is the hole in the skin and the
+cladding's trim, and the band between the glass's outline and the frame's is the frame strip. Every point laid off the skin (panes in,
+frame proud) is carried out mitred (`SkinChart.Offset`): on a crease it lands on both faces' offset planes, so the panes meet on the crease
+and the strip turns it as one piece. A crease inside the outline (turning over 2 deg) carries a mullion, half the outer strip's width and
+mitred the same way, clipped to the glass (`mullions`, on by default; the toggle is step 3).
 
-**Wrapped round the hull's bends (Sean, 2026-12-03; its glass, frame and hole replaced by the glazing above).** A Hull window's "Wrap round the hull's bends" tick (`wrap` on the piece, off by
-default) projects its flat outline onto the skin (`DesignWindowWrap.cs`; Sean: "you'll draw a 2D segment and then it's projected onto
-the surface and wrapped around"): each point of its flat place is cast down the window's normal onto the first skin it meets from
-outside, however far down a bend that is, through a grid of casts 3 cm apart whose depths and slopes are eased between, so its glass,
-frame and reveal lie on the skin and round each crease smoothly. A point past the skin's edge as seen from over the window, or on skin
-running nearly edge-on to it (over 80 deg, as a roof seen from a side window), takes the last skin facing it on the line in to the middle,
-and the window (glass and frame) ends there; its normals are eased over 12 cm either side and turn at most 75 deg, so its 12 cm proud
-frame rounds a crease instead of fanning out in spikes (Sean, 2026-12-04). Its cut is its outline down that same way as one cutout, within the band of depths it reaches;
-it opens into the rooms behind it by near-flat patches (20 deg, 35 cm), each a doorway's form on its wall, with a sleeve per patch into a
-box room. Its outline is edited flat, as any window's: the Corners handles stay in its flat place. A wrapped window never merges with the windows it
-touches (or its own mirror at the middle): it was drawn as its share of a flat merged panel over its wrapped hole (Sean, 2026-12-04). The first version (PR 1140) walked each point out over the skin from the middle; its creases came
-out jagged and its patch cuts left a sawtooth of skin. Not yet: the page has no tick.
+Each pane is its own opening into the room behind (`GlazeLayOf`, `GlazePane`): a doorway-form opening of its box on its own plane, so a
+window across two rooms or round a corner of one opens each where its pane is, and the room's walls, ceiling and panels are cut by the same
+rule as a flat window's. A box room gets a sleeve per pane, out to the lining's box; a room out to the hull gets a reveal plate from the
+pane's box out 6 cm, cut along the pane's glass and kept off other windows' glass (`PlateOver`). The first wrap (PR 1140, then a
+projection, Sean 2026-12-03) cast the flat outline down onto the skin and opened rooms by near-flat patches; its creases came out jagged,
+its frame fanned at edge-on skin and its patches left saw-teeth, so it went in step 2 (the projection code with it).
+Not yet (step 3): the Corners handles on the skin (they still edit the flat outline), extra pane lines, the flat end cap as a face, a frame
+width setting.
 
 ## The right-click menu (Karl, 2026-11-30)
 
