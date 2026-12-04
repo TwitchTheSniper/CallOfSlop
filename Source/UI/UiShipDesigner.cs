@@ -471,6 +471,10 @@ public sealed partial class Ui
             return null;
         var op = _sdPending;
         _sdPending = null;
+        // A piece's first drag step sends the whole scene, with the hull laid without holes ("preview"), so the hole it leaves closes;
+        // the steps after it are light and keep that hull (Sean's PC look, 2026-12-04: the old hole stayed open through the drag).
+        if (_dragFirst && (string?)op["op"] == "movePiece" && (bool?)op["preview"] == true)
+            op.Remove("light");
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var a = Cmd(op, !_dragFirst);
         _sdFlushAfter = _sdNow + Math.Min(0.25, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds);

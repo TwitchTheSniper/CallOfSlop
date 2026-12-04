@@ -118,13 +118,15 @@ public sealed class DesignSession
         }
         var err = _ed.Apply(o.ToJsonString());
         _ctx.Holes = !((bool?)o["preview"] ?? false);
+        if (!_ctx.Holes && (string?)o["op"] == "movePiece" && (int?)o["id"] is { } moved)
+            (_ctx.Holes, _ctx.HoleSkip) = (true, moved); // (a piece dragged: its own hole waits for the release, the others stay cut)
         _ctx.Light = (bool?)o["light"] ?? false;
         // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
         var id = err.Length == 0 && op is "connect" or "placeWindow" or "placeInteriorWindow" or "addDoor" or "addPassage" or "addRiser"
             or "addPiece" or "placeInside" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" or "addCut" or "fillHull" ? _ed.LastId : 0;
         try { return Answer(err, id); }
-        finally { _ctx.Holes = true; _ctx.Light = false; }
+        finally { _ctx.Holes = true; _ctx.HoleSkip = 0; _ctx.Light = false; }
     }
 
     public string Undo()
