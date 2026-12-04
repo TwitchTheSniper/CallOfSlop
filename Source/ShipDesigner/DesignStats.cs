@@ -230,12 +230,12 @@ public static class DesignStats
     }
 
     /// <summary>A mesh's drawn area at the skin's density (a connection's mass).</summary>
-    public static double SkinKg(DesignMesh m)
+    public static double SkinKg(DesignMesh m, double perM2 = SkinKgPerM2)
     {
         var a = 0.0;
         for (var t = 0; t < m.Tris; t++)
             a += TriArea(m.P, t);
-        return a * SkinKgPerM2;
+        return a * perM2;
     }
 
     private static double TriArea(List<double> p, int t)

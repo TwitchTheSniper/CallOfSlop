@@ -873,7 +873,7 @@ public sealed partial class Ui
         if (ImGui.Button("Load##sdloadbtn"u8))
         {
             _sdDlgKind = 1;
-            _sdSaved = ShipDesignStore.List();
+            _sdSaved = ShipDesignStore.List().FindAll(x => x.Ground == _sdGround); // (each designer loads its own kind: a ship or a ground vehicle)
             _sdFileMsg = "";
             _sdFileOpen = true;
         }

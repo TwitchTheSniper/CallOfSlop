@@ -2395,7 +2395,7 @@ public static partial class DesignScene
 
     private static DesignStats.Figures Flight(ShipDesign d, string shapes, string plans, Dictionary<int, string>? pieceKeys) => DesignStats.Of(d,
         p => KgOf("p" + p.Id, pieceKeys is not null && pieceKeys.TryGetValue(p.Id, out var k) ? k : PieceKgKey(d, p, PieceKinds.Find(p.Kind)!, shapes, plans), () => DesignStats.PieceKg(p, PieceMesh(d, p))),
-        j => KgOf("j" + j.Id, JoinKgKey(d, j, shapes), () => DesignStats.SkinKg(j.Mesh(d))));
+        j => KgOf("j" + j.Id, JoinKgKey(d, j, shapes) + (d.Ground ? "|ground" : ""), () => DesignStats.SkinKg(j.Mesh(d), DesignStats.SkinKgOf(d)))); // (a ground vehicle's body panels: DesignStats.GroundSkinKgPerM2)
 
     /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
     private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>

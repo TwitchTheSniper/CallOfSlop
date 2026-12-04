@@ -78,7 +78,7 @@ public static class ShipDesignStore
     }
 
     /// <summary>A design the Creative parts menu can spawn: its name, its JSON, where it came from.</summary>
-    public readonly record struct Listed(string Name, string Json, bool Shipped, bool Current);
+    public readonly record struct Listed(string Name, string Json, bool Shipped, bool Current, bool Ground = false); // (Ground: a Vehicle Designer design)
 
     /// <summary>
     /// Every design the Creative parts menu lists: the shipped ones, the players' own and the one open in the designer (shipdesign.json), each
@@ -116,7 +116,7 @@ public static class ShipDesignStore
                     return;
                 foreach (var f in Directory.GetFiles(dir, "*.json").Order(StringComparer.OrdinalIgnoreCase))
                     if (Named(File.ReadAllText(f)) is { } d)
-                        list.Add(new Listed(d.Name, d.Json, shipped, false));
+                        list.Add(new Listed(d.Name, d.Json, shipped, false, d.Ground));
                     else
                         Console.WriteLine($"[ship designer] {f}: not a ship design, not listed");
             }
@@ -128,17 +128,18 @@ public static class ShipDesignStore
         From(ShippedFolder, true);
         From(Folder, false);
         if (Load() is { } open && Named(open) is { } cur)
-            list.Add(new Listed(cur.Name, cur.Json, false, true));
+            list.Add(new Listed(cur.Name, cur.Json, false, true, cur.Ground));
         if (Load(vehicle: true) is { } van && Named(van) is { } vcur)
-            list.Add(new Listed(vcur.Name, vcur.Json, false, true)); // (the Vehicle Designer's open design)
+            list.Add(new Listed(vcur.Name, vcur.Json, false, true, vcur.Ground)); // (the Vehicle Designer's open design)
         return list;
     }
 
-    private static (string Name, string Json)? Named(string json)
+    private static (string Name, string Json, bool Ground)? Named(string json)
     {
         try
         {
-            return (ShipDesigner.ShipDesign.FromJson(json).Name, json);
+            var d = ShipDesigner.ShipDesign.FromJson(json);
+            return (d.Name, json, d.Ground);
         }
         catch (Exception ex) when (ex is FormatException or InvalidOperationException or System.Text.Json.JsonException or KeyNotFoundException or ArgumentException)
         {
