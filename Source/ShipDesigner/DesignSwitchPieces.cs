@@ -57,12 +57,14 @@ public static class DesignSwitchPieces
     {
         var shell = DesignScene.RoomShell(d, r, []);
         DesignScene.ClipToHulls(d, shell, DesignScene.ShellInset, r, DesignScene.ShellOver(r));
+        DesignScene.GlazeCut(d, r, shell);
         var o = new List<DesignMesh> { shell };
         if (r.Interior != "Off")
         {
             var (solid, glow) = DesignScene.RoomInterior(d, r, []);
             DesignScene.ClipToHulls(d, solid, DesignScene.InteriorInset, r);
             DesignScene.ClipToHulls(d, glow, DesignScene.InteriorInset, r);
+            DesignScene.GlazeCut(d, r, solid, glow);
             o.Add(solid);
             o.Add(glow);
         }

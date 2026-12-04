@@ -1111,6 +1111,19 @@ public static partial class DesignScene
     /// Takes out of triangles <paramref name="from"/> on of mesh m (world frame) what lies inside any of the cuts, keeping the rest of each
     /// triangle (its colour and winding), and moves the mesh's tagged runs to match.
     /// </summary>
+    /// <summary>
+    /// A room out to the hull's meshes (its shell, its interior's panels and strips), once clipped to the skin (<see cref="ClipToHulls"/>), cut to
+    /// each glazed pane's own outline (<see cref="LiningCuts"/>). After the clip, not before: a box cell the clip bends onto the skin (a ceiling
+    /// under a raked windscreen) lies in front of the glass only then (Sean's Grafter S, 2026-12-04: its windscreen was lined over from inside).
+    /// </summary>
+    public static void GlazeCut(ShipDesign d, Room r, params DesignMesh[] ms)
+    {
+        if (!r.ToHull || LiningCuts(d) is not { Count: > 0 } cuts)
+            return;
+        foreach (var m in ms)
+            CutGlazed(m, 0, cuts);
+    }
+
     internal static void CutGlazed(DesignMesh m, int from, List<LiningCut> cuts)
     {
         if (cuts.Count == 0 || m.Tris <= from)

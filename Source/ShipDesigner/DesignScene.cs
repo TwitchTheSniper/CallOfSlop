@@ -2254,7 +2254,7 @@ public static partial class DesignScene
             if (full && (r.WallThick > 0.005 || r.Floor is not ("Plates" or "Hex")))
             {
                 sb.Append(",\"wallMesh\":");
-                sb.Append(MeshPart("rs" + r.Id, ik, () => { var sm = RoomShell(d, r, c.Doors, windowWays: windowWays, pieceVoids: pieceVoids); ClipToHulls(d, sm, ShellInset, r, ShellOver(r)); return sm; }));
+                sb.Append(MeshPart("rs" + r.Id, ik, () => { var sm = RoomShell(d, r, c.Doors, windowWays: windowWays, pieceVoids: pieceVoids); ClipToHulls(d, sm, ShellInset, r, ShellOver(r)); GlazeCut(d, r, sm); return sm; }));
             }
             sb.Append(",\"interior\":").Append(Q(r.Interior)).Append(",\"ribSpacing\":").Append(ShipDesign.S(r.RibSpacing))
               .Append(",\"panelColour\":").Append(Q(r.PanelColour)).Append(",\"trimColour\":").Append(Q(r.TrimColour)).Append(",\"lights\":").Append(r.Lights ? "true" : "false").Append(",\"floor\":").Append(Q(r.Floor))
@@ -2266,6 +2266,7 @@ public static partial class DesignScene
                     var (solid, glow) = RoomInterior(d, r, c.Doors, windowWays, pieceVoids);
                     ClipToHulls(d, solid, InteriorInset, r);
                     ClipToHulls(d, glow, InteriorInset, r);
+                    GlazeCut(d, r, solid, glow);
                     var t = new StringBuilder(",\"intMesh\":");
                     solid.Write(t, Made("ri" + r.Id));
                     t.Append(",\"intGlow\":");
