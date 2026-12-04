@@ -180,11 +180,17 @@ public sealed partial class Ui
         }
         ImGui.SameLine();
         _wdName ??= new ImInputString(WeaponDesign.MaxName + 1);
-        ImGui.SetNextItemWidth(MathF.Max(120 * _scale, ImGui.GetContentRegionAvail().X));
+        var dzW = MainMenu ? DesignerSwitcherWidth + ImGui.GetStyle().ItemSpacing.X : 0; // (the Designers drop-down at its end, on the main menu: UiDesigners.cs)
+        ImGui.SetNextItemWidth(MathF.Max(120 * _scale, ImGui.GetContentRegionAvail().X - dzW));
         if (ImGui.InputTextWithHint("##wdname"u8, "Design name"u8, _wdName))
         {
             _wd.Name = ImGuiSafe.Text(_wdName).Trim();
             WdChanged();
+        }
+        if (MainMenu)
+        {
+            ImGui.SameLine();
+            DesignerSwitcher("weapon");
         }
     }
 
@@ -625,6 +631,13 @@ public sealed partial class Ui
                 _wdSaid = WeaponDesignStore.Keep(_wd) ? $"Kept as {_wd.Name}." : "It couldn't be written (see the log).";
                 _wdKept = null;
             }
+        }
+        if (MainMenu)
+        {
+            ImGui.TextColored(ThDim, "Send to works from a Weapon Designer Console."u8); // (the main menu has no works: UiDesigners.cs)
+            if (_wdSaid.Length > 0)
+                ImGuiSafe.TextColoredWrapped(ThDim, _wdSaid);
+            return;
         }
         ImGui.SetNextItemWidth(110 * _scale);
         ImGui.InputInt("How many##wdcount"u8, ref _wdCount, 1, 5);
