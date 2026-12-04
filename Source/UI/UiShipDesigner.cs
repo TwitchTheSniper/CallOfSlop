@@ -36,7 +36,7 @@ public sealed partial class Ui
     private string? _selKind;
     private int _selId, _selStation = -1;
     private string _sdMode = "hull";
-    private bool _vXray, _vRooms = true, _vLinks = true, _vPerson = true, _vHull = true, _vParts = true;
+    private bool _vXray, _vRooms = true, _vLinks, _vPerson = true, _vHull = true, _vParts = true; // (_vLinks: every socket link; off, the picked piece's only)
     private int _sdDeck;
     private bool _canUndo, _canRedo;
 
@@ -560,16 +560,19 @@ public sealed partial class Ui
 
     // ---------- the screen
 
-    private static readonly float4 SdBg = new(0.106f, 0.137f, 0.161f, 1f), SdPanel = new(0.075f, 0.094f, 0.110f, 0.98f), SdLine = new(0.2f, 0.25f, 0.29f, 1f);
-    private static readonly float4 SdOn = SdRgb("accent"), SdOff = SdRgb("chip"), SdAmber = new(1f, 0.69f, 0.18f, 1f), SdDimText = SdRgb("ink2");
-    // The designer's colours are the model's (DesignHelp.Theme), which the page's dark theme is made from too (usability step 8).
-    private static float4 SdRgb(string name)
-    {
-        var c = ShipDesigner.DesignHelp.Colour(name);
-        return new(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
-    }
-
-    private static readonly float4 SdBad = SdRgb("bad"), SdWarn = SdRgb("warn"), SdGood = SdRgb("ok");
+    // The screen wears the game's A2 theme (UiTheme.cs; Sean, 2026-12-04, the Ship Designer UI review step 1 D): slate panels and wells,
+    // amber for what is on or the main action, cyan for what is picked. The 3D scene keeps its own colours (rooms, handles, pins).
+    // (Properties, not fields: a static field set from UiTheme.cs's could be read before that partial file's fields are set.)
+    private static readonly float4 SdBg = new(0.106f, 0.137f, 0.161f, 1f);
+    private static float4 SdPanel => ThWindow;
+    private static float4 SdLine => ThLine;
+    private static float4 SdOn => ThAmber;
+    private static float4 SdOff => ThSurface;
+    private static float4 SdAmber => ThAmber;
+    private static float4 SdDimText => ThDim;
+    private static float4 SdBad => ThBad;
+    private static float4 SdWarn => ThWarn;
+    private static float4 SdGood => ThGood;
 
     /// <summary>Draws the Ship Designer (main menu): the bar, the left panel, the yard, the inspector and the checks.</summary>
     public void DrawShipDesigner(double now)
@@ -579,6 +582,8 @@ public sealed partial class Ui
             return;
         _tipSeq = 0;
         _tipAnchored = false;
+        _sdBarMenuWas = _sdBarMenuShown;
+        _sdBarMenuShown = false;
         SdWheelInnermost();
         _sdNow = now;
         foreach (var d in _sdOldDocs)
@@ -592,9 +597,9 @@ public sealed partial class Ui
         var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoBackground
                     | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new float2(0, 0));
-        ImGui.PushStyleColor(ImGuiCol.Button, SdOff);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new float4(0.22f, 0.29f, 0.34f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, SdOn);
+        ImGui.PushStyleColor(ImGuiCol.Button, ThSurface);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThSurfaceHot);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ThSurfaceOn);
         if (ImGui.Begin("SHIP DESIGNER##sd"u8, flags))
         {
             var p0 = ImGui.GetWindowPos();
@@ -657,6 +662,7 @@ public sealed partial class Ui
             ImGui.PopStyleVar();
 
             Yard(yardMin, yardMax);
+            _sdBarMenuClose = false;
             DrawSdMenu();
             if (_sdFileOpen)
                 DesignFileDialog();
@@ -674,6 +680,17 @@ public sealed partial class Ui
     /// <summary>The "New from..." grid was open last frame (Esc then only shuts it), and Esc asked it to shut.</summary>
     private bool _sdStartOpen, _sdStartClose;
 
+    /// <summary>The File or View menu is open this frame, was last frame (Esc then only shuts it), and Esc asked it to shut.</summary>
+    private bool _sdBarMenuShown, _sdBarMenuWas, _sdBarMenuClose;
+
+    /// <summary>Inside an open File or View menu: notes it is open, and shuts it when Esc asked.</summary>
+    private void BarMenuOpen()
+    {
+        _sdBarMenuShown = true;
+        if (_sdBarMenuClose)
+            ImGui.CloseCurrentPopup();
+    }
+
     /// <summary>A "New from..." tile: the start's picture (StartThumbs.cs; a dark card until it is made), its name and its role under it. True when clicked.</summary>
     private bool StartTile(string name, string role, float w)
     {
@@ -686,9 +703,9 @@ public sealed partial class Ui
         var dl = ImGui.GetWindowDrawList();
         var p1 = new float2(at.X + w, at.Y + h);
         var r = 4 * _scale;
-        dl.AddRectFilled(at, p1, Sd8(hot ? new float4(SdOff.X + 0.05f, SdOff.Y + 0.06f, SdOff.Z + 0.07f, 1) : SdOff), r);
+        dl.AddRectFilled(at, p1, Sd8(hot ? ThSurfaceHot : SdOff), r);
         if (hot)
-            dl.AddRect(at, p1, Sd8(SdOn with { W = 1 }), r, default, 1.5f * _scale);
+            dl.AddRect(at, p1, Sd8(ThAmber), r, default, 1.5f * _scale);
         var pad = 4 * _scale;
         var q0 = new float2(at.X + pad, at.Y + pad);
         var q1 = new float2(at.X + w - pad, at.Y + pad + picH - 2 * pad);
@@ -718,44 +735,98 @@ public sealed partial class Ui
 
     private static ImColor8 Hex8(uint hex, byte a = 255) => new((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex, a);
 
-    /// <summary>A button lit when <paramref name="on"/>, as the page's "on" class.</summary>
+    /// <summary>A button lit when <paramref name="on"/>: the A2 theme's "on", an amber edge and amber text on the plain surface.</summary>
     private static bool OnButton(string label, bool on, bool disabled = false)
     {
-        ImGui.PushStyleColor(ImGuiCol.Button, on ? SdOn : SdOff);
+        if (on)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, ThAmber);
+            ImGui.PushStyleColor(ImGuiCol.Border, ThAmber);
+        }
         if (disabled)
             ImGui.BeginDisabled();
         var hit = ImGui.Button(label);
         if (disabled)
             ImGui.EndDisabled();
-        ImGui.PopStyleColor();
+        if (on)
+            ImGui.PopStyleColor(2);
         return hit && !disabled;
     }
 
+    /// <summary>A row of a list (bodies, rooms) lit cyan while <paramref name="on"/>: the theme's colour for what is picked.</summary>
+    private static bool PickButton(string label, bool on)
+    {
+        if (on)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, ThCyanFill);
+            ImGui.PushStyleColor(ImGuiCol.Border, ThCyan);
+        }
+        var hit = ImGui.Button(label);
+        if (on)
+            ImGui.PopStyleColor(2);
+        return hit;
+    }
+
+    /// <summary>The theme's main action (amber, dark text); <see cref="PrimaryButton"/> for a string label.</summary>
+    private static bool SdPrimary(string label)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, ThAmber);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThAmberHot);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ThAmber);
+        ImGui.PushStyleColor(ImGuiCol.Text, ThAmberInk);
+        ImGui.PushStyleColor(ImGuiCol.Border, ThAmber);
+        var hit = ImGui.Button(label);
+        ImGui.PopStyleColor(5);
+        return hit;
+    }
+
+    /// <summary>
+    /// The top bar (Sean, 2026-12-04, UI review step 1 B): on the left Back, the title, the design's name and the tabs; on the right
+    /// Undo, Redo, a File menu (New from..., Load, Save as, Design file) and Save, the screen's main action. Docked to a ship, Back
+    /// gives way to APPLY TO SHIP and CANCEL on the right. A Planner Console's slicer keeps Undo, Redo and Back (SlicerBar).
+    /// </summary>
     private void DrawSdBar(float width)
     {
-        ImGui.PushFont(default, 20);
-        ImGui.Text("Ship Designer"u8);
+        var docked = ShipDesignerDock != null && ShipDesignerPlanner == null;
+        var barY = ImGui.GetCursorScreenPos().Y;
+        if (!docked && ShipDesignerPlanner == null)
+        {
+            if (ImGui.Button("< Back [Esc]##sdback"u8))
+                CloseShipDesigner();
+            if (MainMenu)
+            {
+                ImGui.SameLine();
+                DesignerSwitcher("ship"); // hop to another designer (UiDesigners.cs)
+            }
+            ImGui.SameLine(0, 14 * _scale);
+        }
+        var titleY = ImGui.GetCursorPosY();
+        ImGui.PushFont(FontHead, 20);
+        ImGui.SetCursorPosY(titleY + 1 * _scale);
+        ImGui.Text("SHIP DESIGNER"u8);
         ImGui.PopFont();
         ImGui.SameLine();
+        ImGui.SetCursorPosY(titleY);
         if (_sdLoaded)
         {
             // The design's name: click it to rename (Karl, 2026-11-27); kept in the design, so it saves with it.
             ImGui.PushStyleColor(ImGuiCol.Text, SdDimText);
             ImGui.PushStyleColor(ImGuiCol.FrameBg, new float4(0, 0, 0, 0));
-            TextBox("designname", Str(S, "name"), v => Cmd(new JsonObject { ["op"] = "rename", ["name"] = v }), "Ship name", 200 * _scale);
-            ImGui.PopStyleColor(2);
+            ImGui.PushStyleColor(ImGuiCol.Border, new float4(0, 0, 0, 0));
+            TextBox("designname", Str(S, "name"), v => Cmd(new JsonObject { ["op"] = "rename", ["name"] = v }), "Ship name", 180 * _scale);
+            ImGui.PopStyleColor(3);
             if (ImGui.IsItemHovered() && !ImGui.IsItemActive())
                 ImGuiSafe.SetTooltip("Click to rename");
         }
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
-        ImGui.SameLine(0, 24 * _scale);
+        ImGui.SameLine(0, 22 * _scale);
         // Three tabs and Slice (usability steps 4 and 5, 2026-11-30): Interior holds what Interior, Plan and Room view did, as views over the
         // yard; Exterior (the mode "pieces") holds only what goes on the outside, the furniture being Interior's Fit out.
         // (Sean, 2026-11-30: slicing moved to the Planner Console: the designer keeps the shape, a Planner Console's slicer shows Slice only)
         foreach (var (k, t) in ShipDesignerPlanner != null ? SliceTabs : ShapeTabs)
         {
-            var hit = OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k);
+            var hit = SdBarTab($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k, barY);
             TabBadge(k switch { "hull" => 0, "pieces" => 1, "inside" => 2, _ => -1 }); // (its count of problems: usability step 7)
             if (hit)
             {
@@ -764,10 +835,10 @@ public sealed partial class Ui
                 else if (!InsideTab)
                     SetInsideView(_insideLast);
             }
-            ImGui.SameLine(0, 10 * _scale);
+            ImGui.SameLine(0, 18 * _scale);
         }
-        // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
-        // Design file, Load, Save, Save as, then BACK, or APPLY TO SHIP and CANCEL when docked.
+        // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px), and kept clear of the
+        // fps counter in the screen's corner (Sean, 2026-12-04: it drew over BACK).
         if (ShipDesignerPlanner != null)
         {
             SlicerBar(width);
@@ -775,109 +846,160 @@ public sealed partial class Ui
         }
         var st = ImGui.GetStyle();
         float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
-        var groupW = 130 * _scale + st.ItemSpacing.X + Btn("Undo") + Btn("Redo") + Btn("Design file") + Btn("Load") + Btn("Save") + Btn("Save as")
-            + (ShipDesignerDock != null ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : Btn("BACK [Esc]")) + st.WindowPadding.X
-            + (MainMenu ? DesignerSwitcherWidth + st.ItemSpacing.X : 0); // (the Designers drop-down, on the main menu: UiDesigners.cs)
+        var fileW = ImGui.CalcTextSize("File").X + 3 * st.FramePadding.X + 10 * _scale;
+        var groupW = Btn("Undo") + Btn("Redo") + fileW + st.ItemSpacing.X + Btn("Save")
+            + (docked ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : 0) + st.WindowPadding.X + FpsCounter.Width;
         var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
-        ImGui.SetNextItemWidth(130 * _scale);
-        // "New from..." (Karl, 2026-11-29): a grid of the starts, each its picture (StartThumbs, made one a frame while this is open), name and role.
-        var tileW = 172 * _scale;
-        var cols = Math.Max(1, Math.Min(4, (int)((ImGui.GetMainViewport().WorkSize.X - 40 * _scale) / (tileW + 8 * _scale))));
-        var popW = cols * (tileW + ImGui.GetStyle().ItemSpacing.X) + 2 * ImGui.GetStyle().WindowPadding.X + ImGui.GetStyle().ScrollbarSize;
-        ImGui.SetNextWindowSizeConstraints(new float2(popW, 0), new float2(popW, ImGui.GetMainViewport().WorkSize.Y * 0.75f));
-        var startOpen = ImGui.BeginCombo("##sdstart"u8, "New from..."u8, ImGuiComboFlags.HeightLargest);
-        _sdStartOpen = startOpen;
-        if (startOpen && _sdStartClose)
-            ImGui.CloseCurrentPopup();
-        _sdStartClose = false;
-        if (startOpen)
-        {
-            StartThumbs.Want();
-            var roles = Arr(CAT, "startRoles").Select(r => r.GetString() ?? "").ToList();
-            var n = 0;
-            foreach (var s in Arr(CAT, "starts"))
-            {
-                var name = s.GetString()!;
-                if (n % cols != 0)
-                    ImGui.SameLine();
-                if (StartTile(name, n < roles.Count ? roles[n] : "", tileW))
-                {
-                    Cmd(new JsonObject { ["op"] = "start", ["name"] = name });
-                    Select(null, 0);
-                    _sdFramePending = true;
-                    ImGui.CloseCurrentPopup();
-                }
-                n++;
-            }
-            ImGui.EndCombo();
-        }
-        ImGui.SameLine();
+        ImGui.SetCursorPosY(titleY);
         if (OnButton("Undo##sdundo", false, !_canUndo))
             Take(_sd!.Undo());
-        if (ImGui.IsItemHovered())
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGuiSafe.SetTooltip("Ctrl+Z (Ctrl+C, Ctrl+X, Ctrl+V copy, cut and paste what is picked)");
         ImGui.SameLine();
         if (OnButton("Redo##sdredo", false, !_canRedo))
             Take(_sd!.Redo());
-        if (ImGui.IsItemHovered())
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGuiSafe.SetTooltip("Ctrl+Y or Ctrl+Shift+Z");
         ImGui.SameLine();
-        if (ImGui.Button("Design file##sdfile"u8))
-        {
-            _sdFileText ??= new ImInputString(1 << 21);
-            ImGuiSafe.SetInput(_sdFileText, _sd!.Save());
-            _sdFileMsg = "";
-            _sdDlgKind = 0;
-            _sdFileOpen = true;
-        }
+        FileMenu(fileW);
         ImGui.SameLine();
-        if (ImGui.Button("Load##sdloadbtn"u8))
-        {
-            _sdDlgKind = 1;
-            _sdSaved = ShipDesignStore.List();
-            _sdFileMsg = "";
-            _sdFileOpen = true;
-        }
-        if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip("Opens a design you saved (your ShipDesigns folder) or a shipped one, in place of this one");
-        ImGui.SameLine();
-        if (ImGui.Button("Save##sdsave"u8))
+        if (docked ? ImGui.Button("Save##sdsave"u8) : SdPrimary("Save##sdsave"))
             SaveDesignAs(null);
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip("Saves this design under its name in your ShipDesigns folder, so Creative can spawn it (one of that name is replaced)");
-        ImGui.SameLine();
-        if (ImGui.Button("Save as##sdsaveas"u8))
-        {
-            _sdSaveName ??= new ImInputString(120);
-            ImGuiSafe.SetInput(_sdSaveName, DesignNameOf(_sd!.Save()));
-            _sdDlgKind = 2;
-            _sdFileMsg = "";
-            _sdFileOpen = true;
-        }
-        if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip("Saves this design under a name you give it (and renames it)");
-        ImGui.SameLine();
-        if (ShipDesignerDock != null)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Button, SdOn);
-            if (ImGui.Button("APPLY TO SHIP##sdapply"u8))
-                ShipDesignerTestApply();
-            ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.SetTooltip("Rebuilds the docked ship as this design, where it lies, and closes the designer");
-            ImGui.SameLine();
-            if (ImGui.Button("CANCEL [Esc]##sdcancel"u8))
-                CloseShipDesigner();
+        if (!docked)
             return;
-        }
-        if (MainMenu)
-        {
-            DesignerSwitcher("ship"); // hop to another designer (UiDesigners.cs)
-            ImGui.SameLine();
-        }
-        if (ImGui.Button("BACK [Esc]##sdback"u8))
+        ImGui.SameLine();
+        if (SdPrimary("APPLY TO SHIP##sdapply"))
+            ShipDesignerTestApply();
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Rebuilds the docked ship as this design, where it lies, and closes the designer");
+        ImGui.SameLine();
+        if (ImGui.Button("CANCEL [Esc]##sdcancel"u8))
             CloseShipDesigner();
+    }
+
+    /// <summary>A tab of the bar: its name in the title face, upper case, dim; the open one bright with an amber line under it at the
+    /// bar's foot. True when clicked.</summary>
+    private bool SdBarTab(string label, bool on, float barY)
+    {
+        var cut = label.IndexOf("##", StringComparison.Ordinal);
+        var text = (cut < 0 ? label : label[..cut]).ToUpperInvariant();
+        ImGui.PushFont(FontHead, 17);
+        var ts = ImGui.CalcTextSize(text);
+        var h = ImGui.GetFrameHeight();
+        var at = ImGui.GetCursorScreenPos();
+        var hit = ImGui.InvisibleButton(label, new float2(ts.X + 4 * _scale, h));
+        var hot = ImGui.IsItemHovered();
+        var dl = ImGui.GetWindowDrawList();
+        var tp = new float2(at.X + 2 * _scale, at.Y + (h - ts.Y) * 0.5f);
+        dl.AddText(tp, Sd8(on || hot ? ThText : ThDim), text);
+        ImGui.PopFont();
+        if (on)
+        {
+            var foot = barY - 9 * _scale + 44 * _scale; // (the bar's foot: DrawShipDesigner sets the cursor 9 px into a 44 px bar)
+            dl.AddRectFilled(new float2(at.X, foot - 2.5f * _scale), new float2(at.X + ts.X + 4 * _scale, foot), Sd8(ThAmber));
+        }
+        return hit;
+    }
+
+    /// <summary>A button that opens a menu: its name and the theme's drop arrow at its right end, <paramref name="w"/> wide. True when clicked.</summary>
+    private bool MenuButton(string label, float w)
+    {
+        var hit = ImGui.Button(label, new float2(w, 0));
+        var mn = ImGui.GetItemRectMin();
+        var mx = ImGui.GetItemRectMax();
+        var r = 3.5f * _scale;
+        var c = new float2(mx.X - ImGui.GetStyle().FramePadding.X - r, (mn.Y + mx.Y) * 0.5f);
+        ImGui.GetWindowDrawList().AddTriangleFilled(new float2(c.X - r, c.Y - r * 0.5f), new float2(c.X + r, c.Y - r * 0.5f), new float2(c.X, c.Y + r * 0.6f), Sd8(ThDim));
+        return hit;
+    }
+
+    /// <summary>The bar's File menu: New from... (the starts' picture grid, opened as its own popup), Load, Save as and Design file.</summary>
+    private void FileMenu(float w)
+    {
+        var openStart = false;
+        var at = ImGui.GetCursorScreenPos();
+        if (MenuButton("File##sdfile", w))
+            ImGui.OpenPopup("##sdfilemenu"u8);
+        ImGui.SetNextWindowPos(new float2(at.X + w, at.Y + ImGui.GetFrameHeight() + 4 * _scale), ImGuiCond.Always, new float2(1, 0));
+        ImGui.SetNextWindowSizeConstraints(new float2(170 * _scale, 0), new float2(float.MaxValue, float.MaxValue));
+        if (ImGui.BeginPopup("##sdfilemenu"u8))
+        {
+            BarMenuOpen();
+            if (ImGui.Selectable("New from...##sdfmnew"u8))
+                openStart = true;
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("Start again from a shipped design (Undo brings this one back)");
+            if (ImGui.Selectable("Load...##sdfmload"u8))
+            {
+                _sdDlgKind = 1;
+                _sdSaved = ShipDesignStore.List();
+                _sdFileMsg = "";
+                _sdFileOpen = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("Opens a design you saved (your ShipDesigns folder) or a shipped one, in place of this one");
+            if (ImGui.Selectable("Save as...##sdfmsaveas"u8))
+            {
+                _sdSaveName ??= new ImInputString(120);
+                ImGuiSafe.SetInput(_sdSaveName, DesignNameOf(_sd!.Save()));
+                _sdDlgKind = 2;
+                _sdFileMsg = "";
+                _sdFileOpen = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("Saves this design under a name you give it (and renames it)");
+            if (ImGui.Selectable("Design file...##sdfmfile"u8))
+            {
+                _sdFileText ??= new ImInputString(1 << 21);
+                ImGuiSafe.SetInput(_sdFileText, _sd!.Save());
+                _sdFileMsg = "";
+                _sdDlgKind = 0;
+                _sdFileOpen = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("The design as text, to copy out or paste one in");
+            ImGui.EndPopup();
+        }
+        if (openStart)
+            ImGui.OpenPopup("##sdstartpop"u8);
+        // "New from..." (Karl, 2026-11-29): a grid of the starts, each its picture (StartThumbs, made one a frame while this is open), name and role.
+        var tileW = 172 * _scale;
+        var vp = ImGui.GetMainViewport();
+        var cols = Math.Max(1, Math.Min(4, (int)((vp.WorkSize.X - 40 * _scale) / (tileW + 8 * _scale))));
+        var popW = cols * (tileW + ImGui.GetStyle().ItemSpacing.X) + 2 * ImGui.GetStyle().WindowPadding.X + ImGui.GetStyle().ScrollbarSize;
+        ImGui.SetNextWindowPos(new float2(at.X + w, at.Y + ImGui.GetFrameHeight() + 4 * _scale), ImGuiCond.Always, new float2(1, 0));
+        ImGui.SetNextWindowSizeConstraints(new float2(popW, 0), new float2(popW, vp.WorkSize.Y * 0.75f));
+        var startOpen = ImGui.BeginPopup("##sdstartpop"u8);
+        _sdStartOpen = startOpen;
+        if (startOpen && _sdStartClose)
+            ImGui.CloseCurrentPopup();
+        _sdStartClose = false;
+        if (!startOpen)
+            return;
+        StartThumbs.Want();
+        ImGui.PushFont(FontHead, 16);
+        ImGuiSafe.TextColored(SdDimText, "NEW FROM A SHIPPED DESIGN");
+        ImGui.PopFont();
+        var roles = Arr(CAT, "startRoles").Select(r => r.GetString() ?? "").ToList();
+        var n = 0;
+        foreach (var s in Arr(CAT, "starts"))
+        {
+            var name = s.GetString()!;
+            if (n % cols != 0)
+                ImGui.SameLine();
+            if (StartTile(name, n < roles.Count ? roles[n] : "", tileW))
+            {
+                Cmd(new JsonObject { ["op"] = "start", ["name"] = name });
+                Select(null, 0);
+                _sdFramePending = true;
+                ImGui.CloseCurrentPopup();
+            }
+            n++;
+        }
+        ImGui.EndPopup();
     }
 
     /// <summary>The bar's right-hand group as a Planner Console's slicer: Undo and Redo (of cuts and slice settings), and BACK, which keeps the slice for the works.</summary>
@@ -885,7 +1007,7 @@ public sealed partial class Ui
     {
         var st = ImGui.GetStyle();
         float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
-        var groupW = Btn("Undo") + Btn("Redo") + Btn("BACK [Esc]") + st.WindowPadding.X;
+        var groupW = Btn("Undo") + Btn("Redo") + Btn("BACK [Esc]") + st.WindowPadding.X + FpsCounter.Width;
         var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
         if (OnButton("Undo##sdundo", false, !_canUndo))
@@ -1276,10 +1398,13 @@ public sealed partial class Ui
             ImGuiSafe.WrappedTooltip(on ? "Tips are shown in the panels. Click to fold them into these marks." : _tipText + "\n\n(Click to show every tip in the panels.)", 320);
     }
 
+    /// <summary>A section's heading: the title face, upper case, dim (the A2 theme's panel heading; UI review step 1 D).</summary>
     private static void H2(string text, string n = "")
     {
         ImGui.Spacing();
-        ImGuiSafe.TextColored(new float4(0.93f, 0.95f, 0.96f, 1f), text);
+        ImGui.PushFont(FontHead, 17);
+        ImGuiSafe.TextColored(SdDimText, text.ToUpperInvariant());
+        ImGui.PopFont();
         if (n.Length > 0)
         {
             ImGui.SameLine();
@@ -1288,13 +1413,15 @@ public sealed partial class Ui
         TipAnchor();
     }
 
-    /// <summary>A group's heading: a rule over it and a little air, so groups read apart.</summary>
+    /// <summary>A group's heading: a rule over it and a little air, so groups read apart; the title face, upper case, dim.</summary>
     private static void H3(string text)
     {
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();
-        ImGuiSafe.TextColored(SdAmber, text);
+        ImGui.PushFont(FontHead, 15);
+        ImGuiSafe.TextColored(SdDimText, text.ToUpperInvariant());
+        ImGui.PopFont();
         TipAnchor();
     }
 
@@ -1314,5 +1441,5 @@ public sealed partial class Ui
     /// <summary>The label column's width: a share of the panel, at most 120 px at scale 1.</summary>
     private float LabelW => MathF.Min(120 * _scale, ImGui.GetContentRegionAvail().X * 0.4f);
 
-    private static readonly float4 SdLabel = new(0.76f, 0.8f, 0.83f, 1f);
+    private static float4 SdLabel => ThDim;
 }

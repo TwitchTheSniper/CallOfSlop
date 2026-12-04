@@ -130,7 +130,8 @@ public sealed partial class Ui
         var io = ImGui.GetIO();
         var mouse = io.MousePos;
 
-        // The view toggles over the yard's corner.
+        // Interior's views (Cutaway, Top, Whole, Solo) and Plan's Fit the deck over the yard's corner; the 3D view's Frame and View
+        // menu sit under the view cube (Sean, 2026-12-04, UI review step 1 C: a row of eight toggles over the yard went).
         ImGui.SetCursorScreenPos(min + new float2(10 * _scale, 10 * _scale));
         if (InsideTab)
             InsideViews();
@@ -139,35 +140,8 @@ public sealed partial class Ui
             // (Plan's own toggles are on the left: the 3D view's don't apply)
             if (ImGui.Button("Fit the deck##sdv"u8))
                 FramePlan();
+            ImGui.NewLine();
         }
-        else if (ImGui.Button("Frame ship##sdv"u8))
-            FrameShip();
-        ImGui.SameLine();
-        void Toggle(string label, ref bool v)
-        {
-            if (OnButton(label, v))
-            {
-                v = !v;
-                Rebuild();
-            }
-            ImGui.SameLine();
-        }
-        if (!Plan)
-        {
-            // Stats first, beside Frame ship, so a narrow yard never pushes it under the right panel (Sean, 2026-11-30)
-            if (OnButton("Stats##sdv", _vStats))
-                _vStats = !_vStats; // (the ship's numbers in the corner: UiShipDesignerStats.cs)
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.WrappedTooltip("Show or hide the ship's numbers: mass, lift, thrust, crew, air, cargo.", 420 * _scale);
-            ImGui.SameLine();
-            Toggle("X-ray hull##sdv", ref _vXray);
-            Toggle("Rooms##sdv", ref _vRooms);
-            Toggle("Socket links##sdv", ref _vLinks);
-            Toggle("Person##sdv", ref _vPerson);
-            Toggle("Hull shown##sdv", ref _vHull);
-            Toggle("Parts shown##sdv", ref _vParts);
-        }
-        ImGui.NewLine();
 
         var dl = ImGui.GetWindowDrawList();
         // (NewLine puts the cursor back at the window's left edge, under the left panel: the card keeps to the yard's own left)
@@ -206,11 +180,12 @@ public sealed partial class Ui
         }
 
         ViewCubeInput(min, max, mouse); // (the view cube's corner: UiShipDesignerCube.cs)
-        ViewToolsInput(min, max); // (a picked piece's Free, Move, Rotate and Corners buttons, under the cube: the same file)
+        var underCube = ViewMenuInput(min, max); // (Frame and the View menu, under the cube: the same file)
+        ViewToolsInput(min, max, underCube); // (a picked piece's Free, Move, Rotate and Corners buttons, under those: the same file)
 
         // The mouse in the yard (not over a button, the file dialog or a panel).
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen && !SdHelpOpen;
-        var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown;
+        var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown && !_sdBarMenuWas; // (an open File or View menu: a click outside only shuts it)
         GizmoFrame(mouse, free);
         HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
         PieceToolsHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0 && _rhHover < 0);
@@ -1130,6 +1105,8 @@ public sealed partial class Ui
             _sdKeysOpen = false;
         else if (_sdMenuShown)
             _sdMenuClose = true; // (the right-click menu shuts, nothing more)
+        else if (_sdBarMenuWas)
+            _sdBarMenuClose = true; // (the File or View menu is open: Esc shuts it, nothing more)
         else if (_sdStartOpen)
             _sdStartClose = true; // (the "New from..." grid is open: Esc shuts it, nothing more: UiShipDesigner.cs)
         else if (_sdFileOpen)

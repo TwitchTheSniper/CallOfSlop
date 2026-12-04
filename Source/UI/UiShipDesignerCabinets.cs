@@ -129,14 +129,10 @@ public sealed partial class Ui
         }
         Checkbox("Cut to the hull##sdcabcut", B(k, "cut"), v => CabCmd(C("setCabinet", ("id", id), ("cutToHull", v))));
         Checkbox("Filler (0.25 m)##sdcabfl", B(k, "filler"), v => CabCmd(C("setCabinet", ("id", id), ("filler", v))));
-        Label("Finish");
-        foreach (var fin in new[] { "Traders", "Militia", "Salvagers" })
-        {
-            if (OnButton($"{fin}##sdcabfin{fin}", (Str(k, "finish") is { Length: > 0 } f0 ? f0 : "Traders") == fin))
-                CabCmd(C("setCabinet", ("id", id), ("finish", fin)));
-            Row();
-        }
-        ImGui.NewLine();
+        var finish = Str(k, "finish") is { Length: > 0 } f0 ? f0 : "Traders";
+        string[] fins = ["Traders", "Militia", "Salvagers"];
+        if (Choice("Finish", [.. fins.Select(fin => ($"{fin}##sdcabfin{fin}", finish == fin))]) is var hf and >= 0)
+            CabCmd(C("setCabinet", ("id", id), ("finish", fins[hf])));
         ButtonRow("Move", [("1 column aft##sdcabma", () => CabCmd(C("setCabinet", ("id", id), ("z", D(k, "z") - D(k, "w"))))), ("1 column fore##sdcabmf", () => CabCmd(C("setCabinet", ("id", id), ("z", D(k, "z") + D(k, "w"))))),
             ("Other wall##sdcabside", () => CabCmd(C("setCabinet", ("id", id), ("side", -I(k, "side")))))]);
         if (ImGui.Button("Delete##sdcabdel"u8))
