@@ -552,7 +552,14 @@ public static partial class DesignScene
 
     /// <summary>Is window piece p glazed into its skin: wrap ticked, on the skin (on a bow or stern cap it is laid flat until the
     /// cap is a face a window can run onto, step 3 of the briefs).</summary>
-    internal static bool Glazed(Piece p) => p.Wrap && p.Surface is not ("fore" or "aft");
+    /// <summary>
+    /// Is window <paramref name="p"/> glazed into its skin? Its wrap ticked, or a flat one on the skin lying across a bend of hull
+    /// <paramref name="h"/> (<see cref="FlatAcrossBend"/>): laid flat, its glass stood off the hull with its plate showing through it and
+    /// its opening reached along the ship as a slot in the lining (Sean's Grafter S side window, 2026-12-04), so it is glazed as a
+    /// wrapped one is.
+    /// </summary>
+    internal static bool Glazed(Piece p, HullBody? h) =>
+        p.Wrap ? p.Surface is not ("fore" or "aft") : h is not null && p.Surface == "skin" && DesignWindowPieces.Is(p) && FlatAcrossBend(h, p);
 
     internal static SkinChart GlazeChart(HullBody h, Piece p)
     {
@@ -719,7 +726,7 @@ public static partial class DesignScene
         double u0 = outer.Min(q => q.U), u1 = outer.Max(q => q.U), v0 = outer.Min(q => q.V), v1 = outer.Max(q => q.V);
         foreach (var q in d.Pieces)
         {
-            if (q == p || q.Hull != p.Hull || !DesignWindowPieces.Is(q) || Glazed(q) || PieceKinds.Find(q.Kind) is not { } kind)
+            if (q == p || q.Hull != p.Hull || !DesignWindowPieces.Is(q) || Glazed(q, h) || PieceKinds.Find(q.Kind) is not { } kind)
                 continue;
             // (a mirrored or paired glazed window is laid once and copied: it gives way only to a flat window its twin meets the same
             // way, a mirrored or paired one or one on the middle, or the copy would give way to nothing, a hole open to the sky)
@@ -959,12 +966,12 @@ public static partial class DesignScene
     }
 
     /// <summary>The cuts of every glazed window's panes that open a room out to the hull (mirrored and paired copies too).</summary>
-    internal static List<LiningCut> LiningCuts(ShipDesign d)
+    internal static List<LiningCut> LiningCuts(ShipDesign d, double lining = double.MaxValue)
     {
         var o = new List<LiningCut>();
         foreach (var p in d.Pieces)
         {
-            if (!Glazed(p) || d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is not { Socket: "window" })
+            if (d.Hull(p.Hull) is not { } h || !Glazed(p, h) || PieceKinds.Find(p.Kind) is not { Socket: "window" })
                 continue;
             var gl = GlazeLayOf(h, p, d);
             var mine = new List<LiningCut>();
@@ -972,8 +979,11 @@ public static partial class DesignScene
             {
                 if (pane.Opens.Room is not { ToHull: true } && PieceWindow(d, pane.C, pane.In, true).Room is not { ToHull: true })
                     continue;
-                var deep = p.Recess + Math.Max(0.05, p.Depth) + 0.06 + 0.05;
-                var pts = InsetRim(pane, gl, CutInset, gl.Mullions ? Math.Min(CutInset, gl.MullionW / 2) : 0);
+                var deep = Math.Min(p.Recess + Math.Max(0.05, p.Depth) + 0.06 + 0.05, lining);
+                // (its creases and seams cut right to the line: the lining is cut once it lies on the skin, so a cut square to its face
+                // meets the next face's lining only past the crease, outside its outline; held 1.5 cm in, the lining left on each crease showed
+                // as a grey bar down a windscreen's spine and along its mullions, Sean's Grafter S, 2026-12-04)
+                var pts = InsetRim(pane, gl, CutInset, 0);
                 if (pts.Count < 3)
                     continue;
                 var cut = MakeCut(pane.O, pane.X, pane.Z, pane.N, pts, deep);
@@ -1016,6 +1026,10 @@ public static partial class DesignScene
     /// <summary>How far in from the glass's rim a pane's <see cref="LiningCut"/> runs (m): the lining's cut edge tucks behind the reveal's
     /// wall, whose foot follows the skin's normals at the rim, not the pane's, and a slit showed the bare skin between them.</summary>
     private const double CutInset = 0.015;
+
+    /// <summary>How far under a room's shell its interior panels reach, at most (InteriorInset and the panels' own depth): a pane's
+    /// cut goes no deeper (<see cref="GlazeCut"/>).</summary>
+    private const double LiningUnder = 0.15;
 
     /// <summary>A pane's outline (ship frame) with its rim's edges moved in by e on its plane, and its creases and seams by
     /// <paramref name="crease"/>: a pane's cut, square to its own face, reaches past a crease into the lining under the next face where
@@ -1118,7 +1132,9 @@ public static partial class DesignScene
     /// </summary>
     public static void GlazeCut(ShipDesign d, Room r, params DesignMesh[] ms)
     {
-        if (!r.ToHull || LiningCuts(d) is not { Count: > 0 } cuts)
+        // (only as deep as its lining lies under the skin, shell and panels: deeper, a cut square to a pane on a sloping shoulder took the
+        // flat ceiling under it, inside the room, 2026-12-04)
+        if (!r.ToHull || LiningCuts(d, ShellInset + Math.Clamp(r.WallThick, 0, Room.WallThickMax) + LiningUnder) is not { Count: > 0 } cuts)
             return;
         foreach (var m in ms)
             CutGlazed(m, 0, cuts);
@@ -1273,9 +1289,7 @@ public static partial class DesignScene
     {
         foreach (var p in d.Pieces)
         {
-            if (!Glazed(p) && DesignWindowPieces.Is(p) && !p.Wrap && p.Surface == "skin" && d.Hull(p.Hull) is { } fh && FlatAcrossBend(fh, p))
-                c.Issues.Add(new("warn", "A flat hull window lies across a bend of the skin: its glass stands off the hull and its plate shows through it. Tick its wrap to glaze it onto the skin", $"piece:{p.Id}"));
-            if (!Glazed(p) || d.Hull(p.Hull) is not { } h)
+            if (d.Hull(p.Hull) is not { } h || !Glazed(p, h))
                 continue;
             var ch = GlazeChart(h, p);
             var across = PieceKinds.Find(p.Kind)?.Footprint is not null ? p.Hole : 1;

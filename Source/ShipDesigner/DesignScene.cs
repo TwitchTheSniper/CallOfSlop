@@ -205,7 +205,7 @@ public static partial class DesignScene
             var hs = p.Size * p.Hole;
             // (a hull window's cladding stops at its own frame, FrameW (Sean, 2026-12-04: the bezel's width is the player's): a glazed one's
             // frame is FrameW x its hole; a flat one's keeps the old 0.15 x its size and hole at the default width)
-            var cut = (p.Gap, fo ? 0 : (Glazed(p) ? p.FrameW * hs / Math.Max(0.05, p.Size) : 0.15 * hs * (DesignWindowPieces.Is(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1)) + p.Clad, fo);
+            var cut = (p.Gap, fo ? 0 : (Glazed(p, h) ? p.FrameW * hs / Math.Max(0.05, p.Size) : 0.15 * hs * (DesignWindowPieces.Is(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1)) + p.Clad, fo);
             var own = Math.Min(p.Copy, h.Copies - 1) == copy;
             // On the other body of a pair, its twin across the ship.
             if (!own && !(p.Pair && h.Copies == 2))
@@ -248,7 +248,7 @@ public static partial class DesignScene
                     }
                     continue;
                 }
-                if (Glazed(p))
+                if (Glazed(p, h))
                 {
                     // Glazed into its skin (DesignWindowGlaze.cs, Sean 2026-12-04): its outline in the skin's own frame, so each face is
                     // cut once along it, as its panes are laid. Mirrored or a pair's twin: the same chart across the body's middle.

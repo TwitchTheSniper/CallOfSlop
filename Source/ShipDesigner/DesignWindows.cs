@@ -53,7 +53,7 @@ public static partial class DesignScene
             if (groups.Any(g => g.Any(m => m.P == p)))
                 continue;
             // (glazed into its skin: a doorway's form in the wall behind each of its panes, DesignWindowGlaze.cs)
-            var sets = Glazed(p) ? [.. GlazeLayOf(h, p, d).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
+            var sets = Glazed(p, h) ? [.. GlazeLayOf(h, p, d).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             if (p.Mirror)
             {
                 var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
@@ -64,7 +64,7 @@ public static partial class DesignScene
                 for (int k = 0, m = sets.Count; k < m; k++)
                     sets.Add(Mirrored(sets[k], 0));
             foreach (var (cs, inward) in sets)
-                if (PieceWindow(d, cs, inward, true) is { Q: { } q } pw && !(Glazed(p) && pw.Room is { ToHull: true }))
+                if (PieceWindow(d, cs, inward, true) is { Q: { } q } pw && !(Glazed(p, h) && pw.Room is { ToHull: true }))
                     o.Add(q); // (a glazed pane into a room out to the hull cuts its lining to its own outline instead: LiningCuts)
         }
         o.AddRange(GlassWays(d)); // (the rooms' glass walls and canopies: DesignRoomGlass.cs)
@@ -193,7 +193,7 @@ public static partial class DesignScene
         var across = kind.Footprint is not null ? p.Hole : 1;
         var (gx, gz) = DesignWindowPieces.Extent(p); // (the box round its glass as shaped: a Round one's circle, not its width and height)
         var (skin, inward) = PieceGlass(h, p, kind);
-        if (Glazed(p))
+        if (Glazed(p, h))
         {
             // Glazed into its skin (Sean, 2026-12-04: DesignWindowGlaze.cs): panes flat on the hull's faces, each opening the room behind it.
             var gl = GlazeLayOf(h, p, d);
@@ -392,7 +392,7 @@ public static partial class DesignScene
         var own = WindowGroupOf(d, p) is { } g ? [.. g.Select(m => m.P).Distinct()] : new[] { p };
         var reach = PlateReach(-gx, gx, -gz, gz, p.Size) + (own.Length > 1 ? own.Max(m => Math.Max(DesignWindowPieces.Extent(m).Hx, DesignWindowPieces.Extent(m).Hz) * m.Size) * 2 : 0);
         // (a glazed one reads the flat windows its frame reaches, GlazeKeeps: its hole and frame width too, out to its box's corner)
-        if (Glazed(p))
+        if (Glazed(p, h))
             reach = (PlateReach(-gx, gx, -gz, gz, p.Size) + p.FrameW) * Math.Max(1, p.Hole) * Math.Sqrt(2);
         foreach (var (q, _, _, twin, _) in PlateNear(d, Where(h, p), reach, own, p.Wrap))
             sb.Append("|pl").Append(q.Id).Append(twin ? "~" : "").Append(q.ToJson().ToJsonString());
