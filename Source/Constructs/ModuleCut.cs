@@ -357,7 +357,20 @@ public static class ModuleCut
         var d = c.DefOf(part);
         if (DesignParts.IsDesign(d))
             return; // (a design element's cut is lined by its own rim faces: DesignParts.CutLook)
-        if (HullHoles.WithLining(d, local.TunnelText, Vector3.Dot(a - mouth, -n), Vector3.Dot(b - mouth, -n), Margin - LinerGap) is not { } lined)
+        var to = Vector3.Dot(b - mouth, -n);
+        if (s.Style == ModStyle.Through)
+        {
+            // An Opening's hole runs on into whatever is behind the hull, rooms too: its liner stops where this part does (Sean, 2026-12-04:
+            // "you don't end up with brown cylinders extending into your ship"), its far side along the tunnel.
+            var lm = local.Origin;
+            var far = 0f;
+            var mn = d.HasSkin ? Vector3.Min(d.BoundsMin, d.SkinMin) : d.BoundsMin;
+            var mx = d.HasSkin ? Vector3.Max(d.BoundsMax, d.SkinMax) : d.BoundsMax;
+            for (var k = 0; k < 8; k++)
+                far = MathF.Max(far, Vector3.Dot(new Vector3((k & 1) != 0 ? mx.X : mn.X, (k & 2) != 0 ? mx.Y : mn.Y, (k & 4) != 0 ? mx.Z : mn.Z) - lm, local.Dir));
+            to = MathF.Min(to, far + LinerOverPlate);
+        }
+        if (HullHoles.WithLining(d, local.TunnelText, Vector3.Dot(a - mouth, -n), to, Margin - LinerGap) is not { } lined)
         {
             Console.WriteLine($"[modules] construct {c.Id}: the well of socket part {s.Plate} has no liner: the {HullHoles.Shown(d)} can't take one ({HullHoles.LastRefusal})");
             return;
