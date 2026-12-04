@@ -115,6 +115,10 @@ public static partial class DesignScene
     /// past its side walls and floor, so 5 mm leaves it 2 mm clear of them all.</summary>
     public const double BoreFillProud = 0.005;
 
+    /// <summary>How far an interior's panels' faces stand in from the room's shell (m, DesignInterior: P 3 mm, then the panel): a ceiling's
+    /// 12 mm panels, a wall's 8 mm ones, and a worn room's, on studs <see cref="WearDepth"/> off the wall.</summary>
+    public const double BoreCeilingPanel = 0.015, BoreWallPanel = 0.011, BoreWornPanel = 0.003 + WearDepth + 0.008;
+
     /// <summary>A round bore's fill laps the lining past its square cut by this much (m), <see cref="BoreFillProud"/> proud of it.</summary>
     public const double BoreFillLap = 0.01;
 
@@ -179,9 +183,15 @@ public static partial class DesignScene
                 if (i1 <= fi0 || i0 >= fi1 || j1 <= fj0 || j0 >= fj1)
                     continue; // (not through this face)
                 var inward = plane == pl0 ? 1.0 : -1.0;
-                var inner = plane + inward * (g + t + BoreFillProud); // (the lining's face the room sees, and the fill proud of it: it laps the cut's edge)
+                // The face the room sees, and the fill proud of it (it laps the cut's edge): the floor's top on a floor, the interior's panels'
+                // faces where it has them (DesignInterior: 15 mm in from the shell), else the lining's.
+                var onFloor = n == up && Math.Abs(plane - fl) < 1e-6;
+                var face = onFloor ? Math.Max(g + t, FloorTop(r))
+                    : r.Interior == "Off" ? g + t
+                    : ShellDepth(r) + (n == up ? BoreCeilingPanel : r.Wear is "Worn" or "Wrecked" ? BoreWornPanel : BoreWallPanel);
+                var inner = plane + inward * (face + BoreFillProud);
                 // (the fill shaded as a box's face the same way is: DesignMesh.Box)
-                var fillCol = DesignMesh.Tone(lining, n == 0 ? (inward > 0 ? 0.9 : 0.85) : n == 1 ? (inward > 0 ? 1.0 : 0.7) : (inward > 0 ? 0.95 : 0.8));
+                var fillCol = DesignMesh.Tone(!onFloor && r.Interior != "Off" ? DesignMesh.Hex(r.PanelColour) : lining, n == 0 ? (inward > 0 ? 0.9 : 0.85) : n == 1 ? (inward > 0 ? 1.0 : 0.7) : (inward > 0 ? 0.95 : 0.8));
                 double ci = (i0 + i1) / 2, cj = (j0 + j1) / 2, ri = (i1 - i0) / 2 - BoreRimOff, rj = (j1 - j0) / 2 - BoreRimOff;
                 var outer = plane - inward * 0.01;
                 if (y == entry && y < -0.05)
