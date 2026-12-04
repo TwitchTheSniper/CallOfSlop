@@ -19,6 +19,9 @@ public static partial class DesignScene
 
     /// <summary>How far off the depth a wrapped window is projected to a piece of skin may lie and still be cut as the skin under it, metres.</summary>
     private const double WrapSkinTol = 0.12;
+    private const int WrapSlopeSpan = 4; // (cells: 12 cm either side)
+    private const double WrapMaxSlope = 3.73; // (tan 75 deg)
+    private const double WrapEdgeSlope = 5.67; // (tan 80 deg: steeper is the window's edge)
     private const int WrapCellCap = 200_000; // (casts kept per map: a 13 m square at 3 cm)
 
     /// <summary>A wrapped window's glass's grid cell, metres (its panes are laid on a square grid over its flat outline).</summary>
@@ -112,14 +115,17 @@ public static partial class DesignScene
                     return v;
             double x = i * WrapCell, z = j * WrapCell, s = 1;
             var t = Cast(x, z);
-            if (double.IsNaN(t))
+            if (double.IsNaN(t) || Steep(x, z, t))
             {
-                // (over the edge: in along the line to the middle until there is skin, then that skin's depth)
+                // (over the edge, or where the skin runs nearly edge-on to the window (a roof seen from a side window: its depth leaps
+                // cell to cell and the frame stood there in combs, Sean 2026-12-04): in along the line to the middle until there is skin
+                // facing it, then that skin's depth, so the window ends there as at an edge)
                 double lo = 0, hi = 1; // (fractions of the way out: lo has skin, hi none)
                 for (var it = 0; it < 12; it++)
                 {
                     var mid = (lo + hi) / 2;
-                    if (double.IsNaN(Cast(x * mid, z * mid))) hi = mid; else lo = mid;
+                    var tm = Cast(x * mid, z * mid);
+                    if (double.IsNaN(tm) || Steep(x * mid, z * mid, tm)) hi = mid; else lo = mid;
                 }
                 (t, s) = (Cast(x * lo, z * lo), lo);
                 if (double.IsNaN(t))
@@ -136,9 +142,24 @@ public static partial class DesignScene
 
         private double T(int i, int j) => TS(i, j).T;
 
-        /// <summary>The depth's slope at grid corner (i, j) along X and Z, from its neighbours.</summary>
+        /// <summary>Does the skin at flat-place point (x, z), depth t, run nearly edge-on to the window, outward from its middle?</summary>
+        private bool Steep(double x, double z, double t)
+        {
+            var r = Math.Sqrt(x * x + z * z);
+            if (r < WrapCell)
+                return false;
+            var f = 1 + WrapCell / r;
+            var t2 = Cast(x * f, z * f);
+            return !double.IsNaN(t2) && Math.Abs(t2 - t) > WrapEdgeSlope * WrapCell;
+        }
+
+        /// <summary>
+        /// The depth's slope at grid corner (i, j) along X and Z, from the corners <see cref="WrapSlopeSpan"/> either side: a normal turns
+        /// round a crease over that span rather than within one cell, so what is laid out along it (the frame, 12 cm proud) rounds the
+        /// crease instead of fanning out in spikes (Sean, 2026-12-04).
+        /// </summary>
         private (double Dx, double Dz) Slope(int i, int j) =>
-            ((T(i + 1, j) - T(i - 1, j)) / (2 * WrapCell), (T(i, j + 1) - T(i, j - 1)) / (2 * WrapCell));
+            ((T(i + WrapSlopeSpan, j) - T(i - WrapSlopeSpan, j)) / (2 * WrapSlopeSpan * WrapCell), (T(i, j + WrapSlopeSpan) - T(i, j - WrapSlopeSpan)) / (2 * WrapSlopeSpan * WrapCell));
 
         /// <summary>The skin point and its outward normal for flat-place point (x along X, z along Z), metres.</summary>
         public (double[] P, double[] N) At(double x, double z)
@@ -153,8 +174,19 @@ public static partial class DesignScene
             var t = Lerp(c00.T, c10.T, c01.T, c11.T);
             var sc = Lerp(c00.S, c10.S, c01.S, c11.S);
             (x, z) = (x * sc, z * sc);
+            if (sc < 0.999)
+            {
+                // (past the skin's edge: the slope where the point lands, not where it was cast from, whose clamped neighbours' depths are
+                // noise: the frame stood off there in spikes, Sean 2026-12-04)
+                (fx, fz) = (x / WrapCell, z / WrapCell);
+                (i, j) = ((int)Math.Floor(fx), (int)Math.Floor(fz));
+                (a, b) = (fx - i, fz - j);
+            }
             var (s00, s10, s01, s11) = (Slope(i, j), Slope(i + 1, j), Slope(i, j + 1), Slope(i + 1, j + 1));
             double dx = Lerp(s00.Dx, s10.Dx, s01.Dx, s11.Dx), dz = Lerp(s00.Dz, s10.Dz, s01.Dz, s11.Dz);
+            var g = Math.Sqrt(dx * dx + dz * dz);
+            if (g > WrapMaxSlope)
+                (dx, dz) = (dx * WrapMaxSlope / g, dz * WrapMaxSlope / g); // (a cell across a crease or the edge: no normal turned past 75 deg)
             // (the skin's normal: square to its two slopes, X + Y dx and Z + Y dz, out along +Y)
             var n = new double[3];
             for (var k = 0; k < 3; k++)

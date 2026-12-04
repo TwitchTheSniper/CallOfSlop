@@ -491,15 +491,32 @@ public static partial class DesignScene
                     var (ou, ov) = Op(f);
                     return At(ru + (ou - ru) * g, rv + (ov - rv) * g, t);
                 }
+                // (none of it past the skin's edge or where the skin runs edge-on: there the rim and its band are pulled in onto the edge, and
+                // their pieces piled up in combs, Sean 2026-12-04; the band ends there with an end wall)
+                bool Off(double f, double g)
+                {
+                    var (ru, rv) = Rp(f);
+                    var (ou, ov) = Op(f);
+                    return wrap.Off((ru + (ou - ru) * g) * S, (rv + (ov - rv) * g) * S);
+                }
                 for (var e = 0; e < n; e++)
                 {
-                    double f0 = (double)e / n, f1 = (double)(e + 1) / n;
+                    double f0 = (double)e / n, f1 = (double)(e + 1) / n, fm = (f0 + f1) / 2;
+                    var last = across;
                     for (var c = 0; c < across; c++)
                     {
                         double g0 = (double)c / across, g1 = (double)(c + 1) / across;
+                        if (Off(fm, (g0 + g1) / 2) || Off(f0, g1) || Off(f1, g1))
+                        {
+                            last = c;
+                            break;
+                        }
                         m.Quad(Band(f0, g0, li), Band(f1, g0, li), Band(f1, g1, li), Band(f0, g1, li), armour, false);
                     }
-                    m.Quad(Band(f0, 1, li), Band(f1, 1, li), Band(f1, 1, -0.02), Band(f0, 1, -0.02), armour, false);
+                    if (last == 0)
+                        continue;
+                    var gl = (double)last / across;
+                    m.Quad(Band(f0, gl, li), Band(f1, gl, li), Band(f1, gl, -0.02), Band(f0, gl, -0.02), armour, false);
                     m.Quad(Band(f1, 0, li), Band(f0, 0, li), Band(f0, 0, 0.02), Band(f1, 0, 0.02), armour, false);
                 }
                 continue;
