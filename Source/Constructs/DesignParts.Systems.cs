@@ -38,7 +38,7 @@ public static partial class DesignParts
     private static IEnumerable<int> AddSystems(Steps st)
     {
         var els = st.Els;
-        List<int> guns = [], lamps = [], breaches = [], gunners = [];
+        List<int> guns = [], lamps = [], breaches = [], gunners = [], hubs = [];
         var helm = -1;
         var socks = 0;
         for (var i = 0; i < els.Count; i++)
@@ -48,6 +48,7 @@ public static partial class DesignParts
                 case ModSockFn: guns.Add(i); socks++; break; // (a module socket's plate: its Data 1 passes the director's order into the turret's guns, DesignParts.Turrets.cs)
                 case "lamp": lamps.Add(i); break;
                 case "breach": breaches.Add(i); break;
+                case "hub": hubs.Add(i); break; // (a Vehicle Designer wheel's hub motor: DesignParts.Real.cs)
                 case "seat":
                     if (els[i].Role == "Gunner")
                         gunners.Add(i);
@@ -57,11 +58,11 @@ public static partial class DesignParts
             }
         if (socks > 0)
             SocketMagazines(st);
-        if (guns.Count + lamps.Count + breaches.Count == 0)
+        if (guns.Count + lamps.Count + breaches.Count + hubs.Count == 0)
             yield break;
         if (helm < 0)
         {
-            Console.WriteLine($"[design] \"{st.D.Name}\" has {guns.Count} guns, {lamps.Count} floodlights and {breaches.Count} grapples or cutters but no seat: nothing works them");
+            Console.WriteLine($"[design] \"{st.D.Name}\" has {guns.Count} guns, {lamps.Count} floodlights, {hubs.Count} wheels and {breaches.Count} grapples or cutters but no seat: nothing works them");
             yield break;
         }
         var slot = 0;
@@ -126,11 +127,41 @@ public static partial class DesignParts
             foreach (var b in breaches)
                 Wire(toggle, b);
         }
-        Console.WriteLine($"[design] \"{st.D.Name}\"'s systems: {relays} relays; {guns.Count - socks} guns and {socks} module sockets on {(gunners.Count > 0 ? $"{gunners.Count} gunner seats' directors" : "the helm's director")}, {lamps.Count} floodlights on the helm's switch, {breaches.Count} grapples or cutters on the helm's hook key");
+        if (hubs.Count > 0)
+            DriveHubs(els, helm, hubs, st.D.Name);
+        Console.WriteLine($"[design] \"{st.D.Name}\"'s systems: {relays} relays; {hubs.Count} wheels on the driver's Driving Module; {guns.Count - socks} guns and {socks} module sockets on {(gunners.Count > 0 ? $"{gunners.Count} gunner seats' directors" : "the helm's director")}, {lamps.Count} floodlights on the helm's switch, {breaches.Count} grapples or cutters on the helm's hook key");
         yield return els.Count;
     }
 
     private static Vector3 Mid(Element e) => (e.BoxMin + e.BoxMax) * 0.5f;
+
+    /// <summary>
+    /// A ground vehicle's drive (Vehicle Designer, Sean 2026-12-04): one hidden Driving Module, wired from the helm's seat and into every hub
+    /// motor, so its drive link hands the vehicle to whoever sits there (ConstructModules). It stands halfway between the seat and the wheels'
+    /// middle, so every wire is a straight one (a relay would cut the drive link: an OR gate carries a signal, not the drive), and a wire
+    /// past <see cref="ConstructBuild.WireReach"/> is logged (a player's blueprint of it would refuse it).
+    /// </summary>
+    private static void DriveHubs(List<Element> els, int helm, List<int> hubs, string name)
+    {
+        var mid = Vector3.Zero;
+        foreach (var h in hubs)
+            mid += Mid(els[h]);
+        mid /= hubs.Count;
+        var at = (Mid(els[helm]) + mid) * 0.5f;
+        els.Add(new Element { Id = "drive", Kind = "logic", Name = "driving module", Fn = "drive", Kg = LogicKg, BoxMin = at - new Vector3(0.06f), BoxMax = at + new Vector3(0.06f), NoCollider = true });
+        var m = els.Count - 1;
+        Weld(els, helm, m);
+        els[helm].Wires.Add(m);
+        var far = 0;
+        foreach (var h in hubs)
+        {
+            els[m].Wires.Add(h);
+            if (Vector3.Distance(at, Mid(els[h])) > ConstructBuild.WireReach)
+                far++;
+        }
+        if (far > 0 || Vector3.Distance(at, Mid(els[helm])) > ConstructBuild.WireReach)
+            Console.WriteLine($"[design] \"{name}\": {far} wheels (or the seat) are past {ConstructBuild.WireReach} m of wire from the Driving Module: a blueprint of it refuses those wires");
+    }
 
     /// <summary>This file's kinds: the weapon mounts, the floodlights, the tow points, the clamps and locks, the grapple and the cutter, and their functions.</summary>
     private static void RegisterSystems(KindTable k)
@@ -144,6 +175,7 @@ public static partial class DesignParts
         k.Fn("reader", _ => ReaderStart());
         k.Fn("toggle", _ => Bare("Toggle"));
         k.Fn("relay", _ => Bare("OR Gate"));
+        k.Fn("drive", _ => Bare("Driving Module")); // (a ground vehicle's: DriveHubs)
         k.Fn("bay", e => Bare(BayPart(e)), BayFinish);
         k.Fn(ModSockFn, e => Bare(e.SocketPart), ModSockFinish); // (DesignParts.Turrets.cs)
         k.Fn(SockStoreFn, _ => Bare(SockStorePart), SockStoreFinish); // (a module socket's hidden ammo store: DesignParts.Turrets.cs)

@@ -1005,7 +1005,7 @@ public static partial class DesignScene
         if (p.Room != 0)
             return (DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room", false);
         // An airlock room behind a way aboard only (not a window, a seat, a light bar or a lift): a new room, its own button only.
-        return kind.Needs == "any room" && !kind.Service && kind.Socket is "dock" or "hatch" or "ramp" or "gangway" or "ladder"
+        return kind.Needs == "any room" && !kind.Service && kind.Socket is "dock" or "hatch" or "ramp" or "gangway" or "ladder" or DesignVehicles.CabDoorSocket
             ? (DesignFixes.Op("autoRoom", ("id", p.Id)), "Add a room behind it", true) : ("", "", false);
     }
 
@@ -1348,6 +1348,7 @@ public static partial class DesignScene
         DesignSeats.Check(d, c); // a helm to fly it (Karl, 2026-11-26)
         DesignFurnishings.Check(d, c); // interior pieces that fit their rooms (Karl, 2026-11-27)
         DesignSwitchPieces.Check(d, c); // light switches with a room and lights to work (Karl, 2026-11-30)
+        DesignVehicles.Check(d, c); // a ground vehicle's wheels, loads, clearance, tip-over and drive (Sean, 2026-12-04)
 
         // Every room reachable from a way aboard.
         var queue = new Queue<int>(entries.Distinct());

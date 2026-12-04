@@ -18,6 +18,10 @@ public static class DesignStats
 {
     // ---- Mass: plain figures (Karl's plan: skin area times a plate density, plus decks and pieces); DesignParts reads these ----
     public const float SkinKgPerM2 = 80f; // a hull plate, about 1 cm of steel with its frames
+    public const float GroundSkinKgPerM2 = 30f; // a ground vehicle's body panel (Vehicle Designer, Sean 2026-12-04): about 3 mm of steel with its frame; armour goes on as plates
+
+    /// <summary>A design's skin mass a square metre: a ship's hull plate, or a ground vehicle's body panel.</summary>
+    public static float SkinKgOf(ShipDesign d) => d.Ground ? GroundSkinKgPerM2 : SkinKgPerM2;
     public const float DeckKgPerM2 = 60f; // a room's floor with its beams
     public const float PieceKgPerM2 = 150f; // a piece's drawn surface (drives, guns, legs, masts: machinery, denser than skin)
     public const float GlassKgPerM2 = 30f; // a window's drawn surface (its glass, reveal and frame: laminated glass, weaker than the skin; pressurised rooms, Karl 2026-11-29)
@@ -67,7 +71,7 @@ public static class DesignStats
     {
         var f = new Figures();
         foreach (var h in d.Hulls)
-            f.SkinKg += SkinArea(h) * h.Copies * SkinKgPerM2;
+            f.SkinKg += SkinArea(h) * h.Copies * SkinKgOf(d);
         foreach (var j in d.Joins)
             f.SkinKg += joinKg(j);
         foreach (var r in d.Rooms)

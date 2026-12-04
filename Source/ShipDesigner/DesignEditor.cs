@@ -881,7 +881,7 @@ public sealed class DesignEditor
                 if (i < 0 || i >= d.Decks.Count)
                     return "no such deck";
                 if (o["floor"] is not null) d.Decks[i].Floor = Snap(D(o, "floor"), 0.05);
-                if (o["height"] is not null) d.Decks[i].Height = Math.Clamp(Snap(D(o, "height"), 0.05), 2.2, 8);
+                if (o["height"] is not null) d.Decks[i].Height = Math.Clamp(Snap(D(o, "height"), 0.05), d.Ground ? DesignVehicles.MinDeck : 2.2, 8);
                 if (o["by"] is not null) d.Decks[i].Floor = Snap(d.Decks[i].Floor + D(o, "by"), 0.05);
                 DesignScene.FitDeck(d, i);
                 return "";
@@ -1089,7 +1089,7 @@ public sealed class DesignEditor
                 // Its own height, snapped to 25 cm; its deck's height (or 0) clears it.
                 if (o["height"] is not null)
                 {
-                    var hgt = Snap(Math.Clamp(D(o, "height"), 2.2, 40), 0.25);
+                    var hgt = Snap(Math.Clamp(D(o, "height"), d.Ground ? DesignVehicles.MinDeck : 2.2, 40), 0.25);
                     hgt -= r.Below; // a room merged down through the deck under it counts its height from its own deck's floor
                     r.Height = r.Below == 0 && Math.Abs(hgt - d.Decks[r.Deck].Height) < 0.01 || D(o, "height") <= 0 ? 0 : hgt;
                 }
@@ -1510,7 +1510,7 @@ public sealed class DesignEditor
         {
             var last = own.MaxBy(k => k.Floor);
             var room = bb.Y1 - bb.Y0 - 0.8;
-            nd = new Deck { Floor = last is null ? Math.Ceiling((bb.Y0 + 0.4) * 4) / 4 : last.Ceiling + 0.25, Height = last?.Height ?? Math.Clamp(Math.Floor(room * 4) / 4, 2.2, 3) };
+            nd = new Deck { Floor = last is null ? Math.Ceiling((bb.Y0 + 0.4) * 4) / 4 : last.Ceiling + 0.25, Height = last?.Height ?? Math.Clamp(Math.Floor(room * 4) / 4, d.Ground ? DesignVehicles.MinDeck : 2.2, 3) };
         }
         nd.Hull = hb.Id;
         d.Decks.Add(nd);

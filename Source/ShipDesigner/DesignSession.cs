@@ -145,10 +145,11 @@ public sealed class DesignSession
     public string Save() => _ed.Design.ToJson();
 
     /// <summary>What can be placed: pieces, room kinds, section shapes, bodies and starts.</summary>
-    public static string Catalogue()
+    /// <param name="ground">The Vehicle Designer's (Sean, 2026-12-04): its palette (DesignVehicles.Offered) and its starts.</param>
+    public static string Catalogue(bool ground = false)
     {
         // The catalogue plus each kind's defaults, read off fresh objects, so the page's reset buttons follow the model's initialisers.
-        var c = JsonNode.Parse(Basic())!.AsObject();
+        var c = JsonNode.Parse(Basic(ground))!.AsObject();
         var j = new HullJoin();
         var h = new HullBody();
         var r = new Room();
@@ -193,17 +194,18 @@ public sealed class DesignSession
         return c.ToJsonString();
     }
 
-    private static string Basic()
+    private static string Basic(bool ground)
     {
         var sb = new StringBuilder("{\"pieces\":[");
-        sb.AppendJoin(',', PieceKinds.All.Where(k => !DesignNetwork.Shelved || k.Group != DesignService.Group).Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
+        var starts = ground ? DesignVehicles.Starts : DesignTemplates.Starts;
+        sb.AppendJoin(',', PieceKinds.All.Where(k => (!DesignNetwork.Shelved || k.Group != DesignService.Group) && (ground ? DesignVehicles.Offered(k.Name, k.Group) : !DesignVehicles.GroundOnly(k.Group))).Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
         sb.Append("],\"rooms\":[");
         sb.AppendJoin(',', RoomKinds.All.Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"colour\":{DesignScene.Q(k.Colour)},\"desc\":{DesignScene.Q(k.Desc)}}}"));
         sb.Append("],\"sections\":[");
         sb.AppendJoin(',', DesignTemplates.Sections.Select(s => $"{{\"name\":{DesignScene.Q(s.Name)},\"p\":[{string.Join(',', s.P.Select(q => $"[{ShipDesign.S(q.H)},{ShipDesign.S(q.Y)}]"))}]}}"));
         sb.Append("],\"bodies\":[").AppendJoin(',', DesignTemplates.Bodies.Select(DesignScene.Q));
-        sb.Append("],\"starts\":[").AppendJoin(',', DesignTemplates.Starts.Select(DesignScene.Q));
-        sb.Append("],\"startRoles\":[").AppendJoin(',', DesignTemplates.Starts.Select(n => DesignScene.Q(DesignTemplates.StartRole(n))));
+        sb.Append("],\"starts\":[").AppendJoin(',', starts.Select(DesignScene.Q));
+        sb.Append("],\"startRoles\":[").AppendJoin(',', starts.Select(n => DesignScene.Q(ground ? DesignVehicles.StartRole(n) : DesignTemplates.StartRole(n))));
         sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H).Append(']');
         sb.Append(",\"serviceNetwork\":").Append(DesignNetwork.Shelved ? "false" : "true"); // (the Service layer offered: DesignNetwork.Shelved)
         DesignHelp.Json(sb); // (the key sheet and the colours: usability step 8)

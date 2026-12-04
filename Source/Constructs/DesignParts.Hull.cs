@@ -30,7 +30,7 @@ public static partial class DesignParts
                 var first = els.Count;
                 for (var i = 0; i + 1 < rings.Count; i++)
                     els.Add(new Element { Id = $"h{hi}.{copy}.b{i}", Kind = "band", Name = $"{h.Name}{(h.Copies > 1 ? copy == 0 ? " (right)" : " (left)" : "")}, band {i + 1}", Mesh = new LookBuilder() });
-                Bands(h, copy, els, first);
+                Bands(h, copy, els, first, DesignStats.SkinKgOf(d));
                 yield return els.Count;
                 var (skin, fore, aft, sc, fc, ac) = DesignScene.HullMeshes(d, h, copy);
                 yield return els.Count;
@@ -170,7 +170,7 @@ public static partial class DesignParts
                 if (pts.Count == 0)
                     continue;
                 e.Area = e.Mesh.Area;
-                e.Kg = e.Area * SkinKgPerM2;
+                e.Kg = e.Area * DesignStats.SkinKgOf(d);
                 HullOf(e, pts);
                 var at = els.Count;
                 els.Add(e);
@@ -206,7 +206,7 @@ public static partial class DesignParts
     }
 
     /// <summary>A body copy's bands from element <paramref name="first"/> on: each one's skin area, mass and bounds (its plates are <see cref="Plates"/>'s).</summary>
-    private static void Bands(HullBody h, int copy, List<Element> els, int first)
+    private static void Bands(HullBody h, int copy, List<Element> els, int first, float skinKg)
     {
         var rings = h.Ring;
         var cx = h.CopyX(copy);
@@ -226,7 +226,7 @@ public static partial class DesignParts
             Vector3 B(int k, int s) => new((float)(cx + s * th[k]), (float)(h.Y + ty[k]), zb);
             var area = DesignStats.BandArea(h, i, ah, ay, bh, by); // (the designer's stats weigh the skin the same: DesignStats.cs)
             e.Area = area;
-            e.Kg = area * SkinKgPerM2;
+            e.Kg = area * skinKg;
             Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
             for (var k = 0; k < n; k++)
                 foreach (var v in new[] { A(k, 1), A(k, -1), B(k, 1), B(k, -1) })

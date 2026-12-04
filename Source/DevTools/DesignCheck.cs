@@ -211,7 +211,7 @@ public static partial class DesignCheck
         var si = Array.FindIndex(args, a => a.Equals("--seconds", StringComparison.OrdinalIgnoreCase));
         var seconds = si >= 0 && si + 1 < args.Length && float.TryParse(args[si + 1], System.Globalization.CultureInfo.InvariantCulture, out var sv) ? sv : 6f;
         string? json = File.Exists(what) ? File.ReadAllText(what) : ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(what, StringComparison.OrdinalIgnoreCase)).Json;
-        json ??= DesignTemplates.Start(DesignTemplates.Starts.FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "New Horizon").ToJson(); // (a designer template by name: "Blank hull")
+        json ??= DesignTemplates.Start(DesignTemplates.Starts.Concat(DesignVehicles.Starts).FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "New Horizon").ToJson(); // (a designer template by name: "Blank hull")
         // --ops FILE: designer commands (one JSON object a line, as the page sends them) run on it first, a variant to check.
         var oi = Array.FindIndex(args, a => a.Equals("--ops", StringComparison.OrdinalIgnoreCase));
         if (oi >= 0 && oi + 1 < args.Length && File.Exists(args[oi + 1]))

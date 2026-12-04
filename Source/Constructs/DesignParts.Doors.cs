@@ -196,7 +196,7 @@ public static partial class DesignParts
     /// <summary>The leaves a piece's copy draws (<paramref name="m"/>, its mesh in the ship's frame), each made a door element welded to it.</summary>
     private static void PieceDoors(in PieceAt a, DesignMesh m)
     {
-        if (PieceKinds.Find(a.P.Kind) is { Socket: "gangway" or "ladder" } side)
+        if (PieceKinds.Find(a.P.Kind) is { Socket: "gangway" or "ladder" or DesignVehicles.CabDoorSocket } side)
         {
             SideDoor(a, side); // (pressurised rooms: a side door's opening gets a door; the designer draws it with none)
             return;

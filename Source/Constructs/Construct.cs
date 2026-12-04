@@ -2312,6 +2312,8 @@ public sealed partial class Construct
             return true; // (the game's own engine on a design, an engine piece's bell: the design's tanks are plumbed to it too, DesignParts.Engines.cs)
         if (modular < 0 && Parts[engine].D.ReactorKind == ReactorPiece.Injector && HasDesign && DesignTankWorking())
             return true; // (a Ship reactor's injector: the design's tanks are plumbed to it as to its drives, DesignParts.Reactor.cs)
+        if (modular < 0 && Parts[engine].D.Role == PartRole.Generator && HasDesign && AnyTankWorking())
+            return true; // (a ground vehicle design's genset: the vehicle's tanks are plumbed to it, no pipes to lay, as a ship's drives are: DesignRealParts.Wheels.cs)
         if (modular < 0 && ConstructRoutes.PipeFeeds(this, engine))
             return true;
         using var scratch = Scratch.Begin();
