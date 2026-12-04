@@ -19,7 +19,7 @@ public static class DesignThumb
         {
             if (_starts.TryGetValue(name, out var have))
                 return have;
-            if (!DesignTemplates.Starts.Contains(name))
+            if (!DesignTemplates.Starts.Contains(name) && !DesignVehicles.IsStart(name)) // (the Vehicle Designer's starts too)
                 return null;
             var px = Picture(DesignTemplates.Start(name));
             _starts[name] = px;

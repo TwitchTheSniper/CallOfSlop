@@ -5,6 +5,8 @@ pieces), put external pieces on it, set docking points, lay out the interior (de
 as docks and cargo hatches to the rooms inside, look round it in 3D, drag parts on and off, and cut open where two
 hull bodies meet (an option a body). First as an Artifact in C#, then in the game.
 
+The Vehicle Designer (ground vehicles, Sean 2026-12-04) is this engine in ground mode: docs/sandbox/VEHICLE-DESIGNER.md.
+
 **State.** Phase 1: the designer's model in C# (`Source/ShipDesigner`, built into the game and, unchanged, into the web page)
 and the web page (`tools/ship-designer`, published as the Ship Designer Artifact, https://claude.ai/artifact/3EGCrZFDUpEqUAEvFVYHni).
 Nothing in the game uses the model yet. Phase 2 is the designer in the game: the same model behind a screen of its own, and a
@@ -224,7 +226,17 @@ per edge), so the Width and Height sliders still scale the shape, and its box is
 fan and frame rim takes a convex outline round the window's middle, so `setWindowShape` refuses an outline that folds in or leaves
 the middle, and the tool says why instead of sending it. Up to 12 corners.
 
-**Wrapped round the hull's bends (Sean, 2026-12-03).** A Hull window's "Wrap round the hull's bends" tick (`wrap` on the piece, off by
+**Glazed into the skin (Sean, 2026-12-04: option C of the window wrap review, step 1 of 3).** A wrapped window is now laid by
+`DesignWindowGlaze.cs`, not by the projection below. Its outline is a polygon in skin coordinates, metres along the skin's line through its
+middle and round the hull at its middle (running on over the spine or keel; a share of the girth, so on a taper a rectangle narrows with the
+hull), turned with the piece. Each hull face (one band, one profile segment) is clipped once by it (`DesignScene.Glaze`): inside is a pane,
+flat on its face; the same clip, as a `Cutout` whose `Map` is the chart, is the hole in the skin and the cladding's trim, and the band
+between the glass's outline and the frame's is the frame strip. Every point laid off the skin (panes in, frame proud) is carried out mitred
+(`SkinChart.Offset`): on a crease it lands on both faces' offset planes, so the panes meet on the crease and the strip turns it as one
+piece. Still from the projection until step 2: the openings into the rooms behind and their sleeves and plates. Not yet: crease mullions,
+Corners handles on the skin, the flat end cap as a face.
+
+**Wrapped round the hull's bends (Sean, 2026-12-03; its glass, frame and hole replaced by the glazing above).** A Hull window's "Wrap round the hull's bends" tick (`wrap` on the piece, off by
 default) projects its flat outline onto the skin (`DesignWindowWrap.cs`; Sean: "you'll draw a 2D segment and then it's projected onto
 the surface and wrapped around"): each point of its flat place is cast down the window's normal onto the first skin it meets from
 outside, however far down a bend that is, through a grid of casts 3 cm apart whose depths and slopes are eased between, so its glass,

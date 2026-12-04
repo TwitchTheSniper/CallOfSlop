@@ -53,7 +53,7 @@ public static partial class DesignScene
             if (groups.Any(g => g.Any(m => m.P == p)))
                 continue;
             // (wrapped round its skin's bends: a doorway's form in the wall behind each near-flat patch of it, DesignWindowWrap.cs)
-            var sets = p.Wrap ? [.. WrapOpenings(h, p).Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
+            var sets = Glazed(p) ? [.. WrapOpenings(h, p).Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             if (p.Mirror)
             {
                 var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
@@ -193,11 +193,12 @@ public static partial class DesignScene
         var across = kind.Footprint is not null ? p.Hole : 1;
         var (gx, gz) = DesignWindowPieces.Extent(p); // (the box round its glass as shaped: a Round one's circle, not its width and height)
         var (skin, inward) = PieceGlass(h, p, kind);
-        if (p.Wrap)
+        if (Glazed(p))
         {
             // Wrapped round its skin's bends (Sean, 2026-12-03: DesignWindowWrap.cs): unrolled over the skin from its middle, and opened
             // into the rooms behind it patch by patch.
-            if (WrapMapOf(h, p) is not { } map)
+            var map = new GlazeView(GlazeChart(h, p), h.CopyX(Math.Min(p.Copy, h.Copies - 1)), h.Y, h.Z);
+            if (map.Off(0, 0))
                 return false;
             var patches = WrapOpenings(h, p);
             var wl = new WindowLay
@@ -246,7 +247,7 @@ public static partial class DesignScene
         public (double[]? Q, double T, Room? Room) Opens;
         public List<double[]> Inner = [], Corners = []; // (its well's inner end and (a merged one) its glass's box at the skin: -x -z, +x -z, +x +z, -x +z)
         public Func<double, double, bool>? Mine; // (null: all of it)
-        public WrapMap? Wrap; // (wrapped round its skin's bends: DesignWindowWrap.cs; its Ray and Laid's distances then unused)
+        public GlazeView? Wrap; // (glazed into its skin: DesignWindowGlaze.cs; its Ray and Laid's distances then unused)
         public List<(List<double[]> C, double U0, double U1, double V0, double V1, double[] N, (double[]? Q, double T, Room? Room) Opens)>? Patches; // (a wrapped one's patches, metres in its flat place)
         public bool Owns(double u, double v) => Mine is null || Mine(u, v);
         public Piece[] Own = []; // (its pieces: a merged one's members; other windows' openings are kept clear of its reveal plate)
@@ -627,15 +628,21 @@ public static partial class DesignScene
                         m.Quad(G(j, k, back), G(j + 1, k, back), G(j + 1, k1, back), G(j, k1, back), glass, false);
             }
         });
-        if (l.Double)
-            Pane(0.02);
-        Pane(depth);
+        // Glazed into its skin (DesignWindowGlaze.cs): its panes, reveal, plate and frame by one clip of each face.
+        if (wrap is not null)
+            LayGlazed(l, wrap, m, Shut);
+        else
+        {
+            if (l.Double)
+                Pane(0.02);
+            Pane(depth);
+        }
         var rimT = new double[rim.Count];
         for (var k = 0; k < rim.Count; k++)
             rimT[k] = grid[(rings - 1) * rim.Count + k];
         // The reveal from the skin in to just past the inner pane, round the glass's rim (each rim point's own skin).
         var well = depth + 0.06;
-        for (var k = 0; k < rim.Count; k++)
+        for (var k = 0; k < rim.Count && wrap is null; k++)
         {
             var k1 = (k + 1) % rim.Count;
             if (Seg(k, k1))
@@ -644,7 +651,7 @@ public static partial class DesignScene
         }
         // No room behind it: a plate closes the reveal's inner end, so the glass is seen against it, not as a black well onto the hull's
         // unlit insides (Karl's game shot, 2026-11-30: no glass to be seen, only a dark hole).
-        if (l.Opens.Q is null || l.Patches is { Count: > 0 })
+        if (wrap is null && l.Opens.Q is null)
         {
             var plate = DesignMesh.Hex(DesignRecess.RevealColour(null));
             if (wrap is not null)
@@ -671,7 +678,7 @@ public static partial class DesignScene
             laid.OutT = o0;
         }
         var outT = laid.OutT;
-        for (var k = 0; k < rim.Count; k++)
+        for (var k = 0; k < rim.Count && wrap is null; k++)
         {
             var k1 = (k + 1) % rim.Count;
             if (!Seg(k, k1))

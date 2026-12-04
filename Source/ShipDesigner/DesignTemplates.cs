@@ -134,6 +134,8 @@ public static class DesignTemplates
 
     public static ShipDesign Start(string name)
     {
+        if (DesignVehicles.Start(name) is { } vehicle)
+            return vehicle; // (the Vehicle Designer's starts, Sean 2026-12-04)
         if (DesignHulls.Start(name) is { } blank)
             return blank;
         var d = new ShipDesign();

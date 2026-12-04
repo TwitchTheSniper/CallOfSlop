@@ -472,6 +472,7 @@ public sealed partial class Construct
     // Logic (milestone 2; ConstructLogic.cs)
     public bool HasLogic; // any logic part or wire: the logic step runs
     public bool HasDesign; // a ship design's element among its parts: drawn as the design's merged mesh (DesignParts.cs, Renderer.Design.cs)
+    public bool GroundDesign; // a Vehicle Designer design (its hidden Driving Module among its parts): its gensets burn its tanks with no pipes (FuelReaches)
     /// <summary>Host: the station whose berth holds this ship in space (0: none), the berth (a dock part), and where it lies in the
     /// station's frame (its centre of mass, its turn): Game.StationMoor (GameStations.cs). A moored ship isn't carried (it may carry craft of its own).</summary>
     public ushort MooredTo, MoorPart;
@@ -1927,6 +1928,9 @@ public sealed partial class Construct
         HasDesign = false;
         for (var i = 0; i < PartCount && !HasDesign; i++)
             HasDesign = Parts[i].D.IsNamedRuntime && DesignParts.IsName(Parts[i].D.Name);
+        GroundDesign = false;
+        for (var i = 0; i < PartCount && HasDesign && !GroundDesign; i++)
+            GroundDesign = Parts[i].D.IsNamedRuntime && Parts[i].D.Logic == CLogic.DriveModule && DesignParts.IsName(Parts[i].D.Name); // (only a ground vehicle design has its own Driving Module: DesignParts.DriveHubs)
         HasRecycler = false;
         HasGatherer = false;
         HasRefiner = false;
@@ -2312,6 +2316,8 @@ public sealed partial class Construct
             return true; // (the game's own engine on a design, an engine piece's bell: the design's tanks are plumbed to it too, DesignParts.Engines.cs)
         if (modular < 0 && Parts[engine].D.ReactorKind == ReactorPiece.Injector && HasDesign && DesignTankWorking())
             return true; // (a Ship reactor's injector: the design's tanks are plumbed to it as to its drives, DesignParts.Reactor.cs)
+        if (modular < 0 && Parts[engine].D.Role == PartRole.Generator && GroundDesign && AnyTankWorking())
+            return true; // (a ground vehicle design's genset: the vehicle's tanks are plumbed to it, no pipes to lay, as a ship's drives are: DesignRealParts.Wheels.cs)
         if (modular < 0 && ConstructRoutes.PipeFeeds(this, engine))
             return true;
         using var scratch = Scratch.Begin();

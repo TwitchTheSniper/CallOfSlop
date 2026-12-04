@@ -21,7 +21,7 @@ public sealed record PieceKind(string Name, string Group, string Where, string? 
     public (double Hx, double Hz, bool Round)? Opening => Socket switch
     {
         "window" => (0.55, 0.9, false), "dock" => (1.05, 1.05, true), "cargo" => (1.5, 1.5, false), "shaft" => (0.5, 0.5, false),
-        "ramp" => (DesignRamp.Hx, DesignRamp.Hz, false), "gangway" => (1.1, 0.6, false), "ladder" => (1.05, 0.55, false),
+        "ramp" => (DesignRamp.Hx, DesignRamp.Hz, false), "gangway" => (1.1, 0.6, false), "ladder" => (1.05, 0.55, false), DesignVehicles.CabDoorSocket => (DesignVehicles.CabDoorHx, DesignVehicles.CabDoorHz, false),
         "hangar" => (2.5, 1.5, false), "lift" => (2.5, 2.5, false), "rampdeck" => (2.5, 4.0, false), _ => PieceDocking.Opening(Socket), // hangar pieces sized per piece: DesignHangar.OpeningOf
     };
 
@@ -123,6 +123,8 @@ public static class PieceKinds
         .. DesignCatalogue.Kinds,
         // The game's ship engines with their add-on trains (Karl, 2026-12-01): DesignEngines.
         .. DesignEngines.Kinds,
+        // The Vehicle Designer's wheels, power and fuel (Sean, 2026-12-04): DesignVehicles, offered only for a ground vehicle.
+        .. DesignVehicles.Kinds,
     ];
 
     /// <summary>The boarding ramp's frame on the skin and its well in to the room's floor (depth metres).</summary>
@@ -194,7 +196,7 @@ public static class PieceKinds
         m.Quad(v[2], v[6], v[7], v[3], c); // +y
     }
 
-    private static void Well(DesignMesh m, double hx, double hz, double depth)
+    internal static void Well(DesignMesh m, double hx, double hz, double depth)
     {
         m.Box(-hx - 0.06, -depth, -hz - 0.06, hx + 0.06, 0.02, -hz, Gun);
         m.Box(-hx - 0.06, -depth, hz, hx + 0.06, 0.02, hz + 0.06, Gun);

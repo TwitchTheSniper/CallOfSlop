@@ -24,7 +24,7 @@ public static unsafe class StartThumbs
         if (!_wanted || _broken)
             return;
         _wanted = false;
-        var name = DesignTemplates.Starts.FirstOrDefault(s => !_tex.ContainsKey(s));
+        var name = DesignTemplates.Starts.Concat(DesignVehicles.Starts).FirstOrDefault(s => !_tex.ContainsKey(s)); // (the Vehicle Designer's too)
         if (name == null)
             return;
         try
@@ -44,7 +44,7 @@ public static unsafe class StartThumbs
             if (t.Id == 0)
                 throw new InvalidOperationException("no texture");
             _tex[name] = t.Id;
-            if (_tex.Count == DesignTemplates.Starts.Length)
+            if (_tex.Count == DesignTemplates.Starts.Length + DesignVehicles.Starts.Length)
                 Console.WriteLine($"[start thumbs] {_tex.Count} start pictures made");
         }
         catch (Exception ex)
