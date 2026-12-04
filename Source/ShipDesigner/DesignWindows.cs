@@ -64,8 +64,8 @@ public static partial class DesignScene
                 for (int k = 0, m = sets.Count; k < m; k++)
                     sets.Add(Mirrored(sets[k], 0));
             foreach (var (cs, inward) in sets)
-                if (PieceWindow(d, cs, inward, true).Q is { } q)
-                    o.Add(q);
+                if (PieceWindow(d, cs, inward, true) is { Q: { } q } pw && !(Glazed(p) && pw.Room is { ToHull: true }))
+                    o.Add(q); // (a glazed pane into a room out to the hull cuts its lining to its own outline instead: LiningCuts)
         }
         o.AddRange(GlassWays(d)); // (the rooms' glass walls and canopies: DesignRoomGlass.cs)
         return o;

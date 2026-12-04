@@ -2034,7 +2034,7 @@ public static partial class DesignScene
     {
         var c = Checks(d);
         var windowWays = WindowWays(d);
-        var doorKey = Doors(c.Doors) + "~" + Doors(windowWays); // (a room's walls open behind its windows too)
+        var doorKey = Doors(c.Doors) + "~" + Doors(windowWays) + "~" + CutsKey(LiningCuts(d)); // (a room's walls open behind its windows too, a glazed one's cut to its panes)
         HashSet<int>? shown = null;
         if (RoomView is { } rv && d.RoomById(rv.Room) is not null)
         {

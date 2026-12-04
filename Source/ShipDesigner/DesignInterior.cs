@@ -1069,6 +1069,11 @@ public static partial class DesignScene
             Poly(m, 0.02, r0 + 0.003, r0 + 0.011, pHex);
             Poly(m, 0.02, r1 - 0.011, r1 - 0.003, pHex);
         }
+        if (r.ToHull && LiningCuts(d) is { Count: > 0 } gc)
+        {
+            CutGlazed(m, 0, gc); // (its panels end at a glazed window's glass, as the shell does: DesignWindowGlaze.cs)
+            CutGlazed(g, 0, gc);
+        }
         return (m, g);
     }
 }

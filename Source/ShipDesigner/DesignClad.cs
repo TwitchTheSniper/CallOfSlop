@@ -1585,7 +1585,11 @@ public static partial class DesignScene
         }
         var shell = t >= 0.005;
         if (shell && r.ToHull)
+        {
+            var cutFrom = m.Tris;
             HullShell(d, r, t, colour, (p, flat) => Keep(p, p, false, flat), m, doors, strips, [.. voids.Where(v => v.Bore)]);
+            CutGlazed(m, cutFrom, LiningCuts(d)); // (a glazed window's panes: the lining ends at the glass's own outline, DesignWindowGlaze.cs)
+        }
         double[] V(double a, double b2, double u) { var v = new double[3]; v[ax] = a; v[al] = b2; v[up] = u; return v; }
         // A slab: its extent on each world axis, cut along two of them (i, j), the third (n) its thickness; out is the side its outer face is on.
         // A door's opening edges on one world axis (Karl, 2026-11-25: both rooms cut the very same opening, so the cells split at its
