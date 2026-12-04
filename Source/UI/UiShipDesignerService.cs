@@ -176,7 +176,7 @@ public sealed partial class Ui
         {
             var on = _svcTool == tool;
             if (on)
-                ImGui.PushStyleColor(ImGuiCol.Button, new float4(0.55f, 0.42f, 0.1f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.Border, ThAmber);
             if (ImGui.Button($"{text}##sdsvc{tool}"))
             {
                 _svcTool = on ? "" : tool;

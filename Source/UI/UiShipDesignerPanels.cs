@@ -98,9 +98,11 @@ public sealed partial class Ui
         var dl = ImGui.GetWindowDrawList();
         var p1 = new float2(at.X + size, at.Y + size + nameH);
         var r = 4 * _scale;
-        var bg = on ? SdOn : hot ? new float4(SdOff.X + 0.05f, SdOff.Y + 0.06f, SdOff.Z + 0.07f, 1) : SdOff;
+        var bg = on ? ThCyanFill : hot ? ThSurfaceHot : SdOff;
         dl.AddRectFilled(at, p1, Sd8(bg), r);
-        if (socket)
+        if (on)
+            dl.AddRect(at, p1, Sd8(ThCyan), r, default, 1.5f * _scale); // (picked: the theme's cyan)
+        else if (socket)
             dl.AddRect(at, p1, Sd8(SdAmber), r, default, 1.5f * _scale);
         var pad = size * 0.06f;
         if (DesignThumbs.TryGet(name, out var tex, out var uv0, out var uv1))
@@ -135,13 +137,26 @@ public sealed partial class Ui
     /// </summary>
     private void ButtonRow(string label, params (string Text, Action Act)[] buttons)
     {
-        Label(label);
+        var hit = Choice(label, [.. buttons.Select(b => (b.Text, false))]);
+        if (hit >= 0)
+            buttons[hit].Act();
+    }
+
+    /// <summary>
+    /// A row of choices, the lit ones as <see cref="OnButton"/> (Sean, 2026-12-04, UI review step 1 A: a fixed row of buttons ran off the
+    /// panel's edge, hiding a window's Hexagon and Own corners). With a <paramref name="label"/> it sits in the label column and the
+    /// buttons wrap back to the column's edge; without, they wrap to where the row began. The index clicked, or -1.
+    /// </summary>
+    private int Choice(string? label, IReadOnlyList<(string Text, bool On)> opts, bool disabled = false)
+    {
+        if (label != null)
+            Label(label);
         var x0 = ImGui.GetCursorPosX();
         var right = x0 + ImGui.GetContentRegionAvail().X;
         var hit = -1;
-        for (var k = 0; k < buttons.Length; k++)
+        for (var k = 0; k < opts.Count; k++)
         {
-            var t = buttons[k].Text;
+            var t = opts[k].Text;
             var cut = t.IndexOf("##", StringComparison.Ordinal);
             var w = ImGui.CalcTextSize(cut < 0 ? t : t[..cut]).X + ImGui.GetStyle().FramePadding.X * 2;
             if (k > 0)
@@ -152,11 +167,10 @@ public sealed partial class Ui
                 else
                     ImGui.SetCursorPosX(x0);
             }
-            if (ImGui.Button(buttons[k].Text))
+            if (OnButton(t, opts[k].On, disabled))
                 hit = k;
         }
-        if (hit >= 0)
-            buttons[hit].Act();
+        return hit;
     }
 
     /// <summary>The piece gallery's filter: "All", "Outside", "Inside" or one group; and its search text.</summary>
@@ -281,7 +295,7 @@ public sealed partial class Ui
             var hulls = Arr(S, "hulls").ToList();
             H2("Hull bodies", $"{hulls.Count}");
             foreach (var h in hulls)
-                if (OnButton($"{Str(h, "name")} - {Arr(h, "stations").Count()} stations{(B(h, "mirror") ? " - pair" : "")}##sdhb{I(h, "id")}", _selKind == "hull" && _selId == I(h, "id")))
+                if (PickButton($"{Str(h, "name")} - {Arr(h, "stations").Count()} stations{(B(h, "mirror") ? " - pair" : "")}##sdhb{I(h, "id")}", _selKind == "hull" && _selId == I(h, "id")))
                     Select("hull", I(h, "id"));
             ImGui.SetNextItemWidth(150 * _scale);
             if (ImGui.BeginCombo("##sdnewbody"u8, _newBody))
@@ -502,15 +516,10 @@ public sealed partial class Ui
             Row();
             Colour("accent" + hid, Str(pa, "accent", "#d8742a"), v => Hs(("accent", v)));
             Slider("Accent amount", Math.Round(D(pa, "amount") * 100), 0, 100, 1, "%", v => Hs(("accentAmount", v / 100)), "pam", Dflt("hull", "accentAmount", 100));
-            Label("Pattern");
             var pat = Str(pa, "pattern", "Blocks");
-            foreach (var k in new[] { "Blocks", "Stripes", "Bands" })
-            {
-                if (k != "Blocks")
-                    Row();
-                if (OnButton($"{k}##sdpat{k}", pat == k))
-                    Hs(("pattern", k));
-            }
+            string[] pats = ["Blocks", "Stripes", "Bands"];
+            if (Choice("Pattern", [.. pats.Select(k => ($"{k}##sdpat{k}", pat == k))]) is var hp and >= 0)
+                Hs(("pattern", pats[hp]));
             Slider(pat == "Blocks" ? "Block size" : "Stripe width", Math.Round(D(pa, "stripe", 1.5) * 100), 20, 1000, 5, " cm", v => Hs(("stripe", v / 100)), "pst", Dflt("hull", "stripe", 100));
             Slider("Wear", Math.Round(D(pa, "wear") * 100), 0, 100, 1, "%", v => Hs(("wear", v / 100)), "pw", Dflt("hull", "wear", 100));
             if (ResetAll("hpaint", "Accent amount, stripe width and wear back to their defaults"))
@@ -589,10 +598,14 @@ public sealed partial class Ui
     private static bool Fold(string label, bool open = false)
     {
         ImGui.Spacing();
-        ImGui.PushStyleColor(ImGuiCol.Text, SdAmber);
+        // Plain (Sean, 2026-12-04, UI review step 1 D): the theme's surface, dim text, no blue bar.
+        ImGui.PushStyleColor(ImGuiCol.Text, ThDim);
+        ImGui.PushStyleColor(ImGuiCol.Header, ThSurface);
+        ImGui.PushStyleColor(ImGuiCol.HeaderHovered, ThSurfaceHot);
+        ImGui.PushStyleColor(ImGuiCol.HeaderActive, ThSurfaceOn);
         ImGui.SetNextItemAllowOverlap(); // (the "?" at its end takes its own clicks: TipFlush)
         open = ImGui.CollapsingHeader(label, open ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None);
-        ImGui.PopStyleColor();
+        ImGui.PopStyleColor(4);
         TipAnchor();
         return open;
     }
@@ -1209,13 +1222,9 @@ public sealed partial class Ui
             if (kind == "Window")
             {
                 var shape = Str(p, "shape");
-                foreach (var sh in new[] { "Rect", "Round", "Oval", "Arch" })
-                {
-                    if (OnButton($"{(sh == "Rect" ? "Square" : sh)}##sdws{sh}", shape == sh))
-                        Cmd(C("setDoor", ("id", pid), ("shape", sh)));
-                    Row();
-                }
-                ImGui.NewLine();
+                string[] dshapes = ["Rect", "Round", "Oval", "Arch"];
+                if (Choice(null, [.. dshapes.Select(sh => ($"{(sh == "Rect" ? "Square" : sh)}##sdws{sh}", shape == sh))]) is var hd and >= 0)
+                    Cmd(C("setDoor", ("id", pid), ("shape", dshapes[hd])));
                 Sl("Width", "w", D(p, "w"), 30, 400, 5, " cm", 100);
                 if (shape != "Round")
                     Sl("Height", "h", D(p, "h"), 30, 240, 5, " cm", 100);
@@ -1242,13 +1251,9 @@ public sealed partial class Ui
             string Nm(int id) => ById(rooms, id) is var r && Found(r) ? RoomName(r) : "?";
             H2(Str(k, "kind"), B(k, "ok", true) ? $"{Fmt(D(k, "clear"))} m clear" : Get(k, "pts").GetArrayLength() > 0 ? "arm too thin" : "see checks");
             Note($"From {Nm(I(k, "a"))} through the arm to {Nm(I(k, "b"))}, along the arm's curve, with a door in each room's wall.");
-            foreach (var t in new[] { "Lift", "Walkway" })
-            {
-                if (OnButton($"{t}##sdpsk{t}", Str(k, "kind") == t))
-                    Cmd(C("setPassage", ("id", kid), ("kind", t)));
-                Row();
-            }
-            ImGui.NewLine();
+            string[] pks = ["Lift", "Walkway"];
+            if (Choice(null, [.. pks.Select(t => ($"{t}##sdpsk{t}", Str(k, "kind") == t))]) is var hk and >= 0)
+                Cmd(C("setPassage", ("id", kid), ("kind", pks[hk])));
             foreach (var rid in new[] { I(k, "a"), I(k, "b") })
             {
                 if (ImGui.Button($"Solo: {Nm(rid)}##sdpsrv{rid}"))
@@ -1287,15 +1292,9 @@ public sealed partial class Ui
             }
             var kind = Str(k, "kind");
             H2(kind, B(k, "ok") ? "fits" : "see checks");
-            Label("Kind");
-            for (var t = 0; t < 2; t++)
-            {
-                var name = t == 0 ? "Ladder" : "Lift";
-                if (t > 0)
-                    Row();
-                if (OnButton($"{name}##sdrk{name}", kind == name))
-                    Cmd(C("setRiser", ("id", kid), ("kind", name)));
-            }
+            string[] rks = ["Ladder", "Lift"];
+            if (Choice("Kind", [.. rks.Select(name => ($"{name}##sdrk{name}", kind == name))]) is var hr and >= 0)
+                Cmd(C("setRiser", ("id", kid), ("kind", rks[hr])));
             Label("From");
             DeckSel("from", I(k, "from"));
             Label("To");
@@ -1447,16 +1446,10 @@ public sealed partial class Ui
                 // A Hull window's own width, height and shape (Karl, 2026-11-29: the room-wall hull window's, now the piece's).
                 Slider("Width", Math.Round(D(p, "glassW", 1.8) * 100), 30, 800, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("glassW", v / 100))), "pcgw");
                 Slider("Height", Math.Round(D(p, "glassH", 1.1) * 100), 30, 400, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("glassH", v / 100))), "pcgh");
-                Label("Shape");
                 var shape = Str(p, "shape", "Rect");
-                foreach (var (sk, st) in new[] { ("Rect", "Square"), ("Round", "Round"), ("Oval", "Oval"), ("Arch", "Arched"), ("Hex", "Hexagon"), (ShipDesigner.DesignWindowCorners.Shape, "Own corners") })
-                {
-                    if (sk != "Rect")
-                        Row();
-                    if (OnButton($"{st}##sdpws{sk}", shape == sk))
-                        Cmd(C("setPiece", ("id", pid), ("shape", sk)));
-                }
-                ImGui.NewLine();
+                var shapes = new[] { ("Rect", "Square"), ("Round", "Round"), ("Oval", "Oval"), ("Arch", "Arched"), ("Hex", "Hexagon"), (ShipDesigner.DesignWindowCorners.Shape, "Own corners") };
+                if (Choice("Shape", [.. shapes.Select(x => ($"{x.Item2}##sdpws{x.Item1}", shape == x.Item1))]) is var hs and >= 0)
+                    Cmd(C("setPiece", ("id", pid), ("shape", shapes[hs].Item1)));
             }
             HangarControls(p, pid);
             if (sock)
@@ -1774,8 +1767,13 @@ public sealed partial class Ui
         Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));
         if (B(r, "toHull") && !stacked)
         {
-            Checkbox("Run on into the nose (its fore end follows the hull; it can't be dragged while on)##sdro", B(r, "runOn"), v => Cmd(C("setRoom", ("id", rid), ("runOn", v))));
-            Checkbox("Run on into the stern (its aft end follows the hull; it can't be dragged while on)##sdra", B(r, "runAft"), v => Cmd(C("setRoom", ("id", rid), ("runAft", v))));
+            // Short labels, the rest as a tooltip (Sean, 2026-12-04, UI review step 1 A: the long ones ran off the panel).
+            Checkbox("Run on into the nose##sdro", B(r, "runOn"), v => Cmd(C("setRoom", ("id", rid), ("runOn", v))));
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip("Its fore end follows the hull; it can't be dragged while on.", 320 * _scale);
+            Checkbox("Run on into the stern##sdra", B(r, "runAft"), v => Cmd(C("setRoom", ("id", rid), ("runAft", v))));
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip("Its aft end follows the hull; it can't be dragged while on.", 320 * _scale);
         }
         Label("Kind");
         ImGui.SetNextItemWidth(-1);
@@ -1858,32 +1856,26 @@ public sealed partial class Ui
                 }
             EndRow();
             var exts = Arr(r, "exts").ToList();
-            Label("Wall shape");
-            foreach (var k in new[] { "Box", "Bay", "Hex", "Round" })
+            string[] wshapes = ["Box", "Bay", "Hex", "Round"];
+            if (Choice("Wall shape", [.. wshapes.Select(x => ($"{x}##sdews{x}", _extShape == x))]) is var hw and >= 0 && wshapes[hw] is var wk)
             {
-                if (k != "Box")
-                    Row();
-                if (OnButton($"{k}##sdews{k}", _extShape == k))
                 {
-                    _extShape = k;
+                    _extShape = wk;
                     var last = exts.Select((e, i) => (e, i)).LastOrDefault(x => Str(x.e, "side") != "up");
                     if (last.e.ValueKind == JsonValueKind.Object)
-                        Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", k)));
+                        Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", wk)));
                     else
                         Toast("Now pick a wall above: the room grows out of it in this shape.", true);
                 }
             }
-            Label("Ceiling shape");
-            foreach (var k in new[] { "Vault", "Gable", "Hex" })
+            string[] cshapes = ["Vault", "Gable", "Hex"];
+            if (Choice("Ceiling shape", [.. cshapes.Select(x => ($"{x}##sdecs{x}", _extUp == x))]) is var hc and >= 0 && cshapes[hc] is var ck)
             {
-                if (k != "Vault")
-                    Row();
-                if (OnButton($"{k}##sdecs{k}", _extUp == k))
                 {
-                    _extUp = k;
+                    _extUp = ck;
                     var last = exts.Select((e, i) => (e, i)).LastOrDefault(x => Str(x.e, "side") == "up");
                     if (last.e.ValueKind == JsonValueKind.Object)
-                        Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", k)));
+                        Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", ck)));
                     else
                         Toast("Now press Ceiling above: the ceiling rises in this shape.", true);
                 }
@@ -1902,12 +1894,10 @@ public sealed partial class Ui
                 var up = side == "up";
                 var off = side switch { "x0" => "port", "x1" => "starboard", "z0" => stacked ? "the bottom" : "fore", _ => stacked ? "the top" : "aft" };
                 Note($"{i + 1}. {Str(e, "shape")} {(up ? "ceiling" : "off " + off)}");
-                foreach (var k in up ? new[] { "Vault", "Gable", "Hex" } : ["Box", "Bay", "Hex", "Round"])
-                {
-                    if (OnButton($"{k}##sdex{i}{k}", Str(e, "shape") == k))
-                        Set(new JsonObject { ["shape"] = k });
-                    Row();
-                }
+                var eshapes = up ? new[] { "Vault", "Gable", "Hex" } : ["Box", "Bay", "Hex", "Round"];
+                if (Choice(null, [.. eshapes.Select(x => ($"{x}##sdex{i}{x}", Str(e, "shape") == x))]) is var he and >= 0)
+                    Set(new JsonObject { ["shape"] = eshapes[he] });
+                Row();
                 if (ImGui.Button($"Delete##sdexd{i}"))
                 {
                     var a = Cmd(C("delExt", ("id", rid), ("i", ei)));
@@ -1941,14 +1931,9 @@ public sealed partial class Ui
                     go[k] = v;
                 SetW(("glass", go));
             }
-            ImGui.Text("Glass on"u8);
             var sides = stacked ? new[] { ("x0", "Port"), ("x1", "Starboard") } : [("z0", "Fore"), ("x0", "Port"), ("x1", "Starboard"), ("z1", "Aft")];
-            foreach (var (k, t) in sides)
-            {
-                Row();
-                if (OnButton($"{t}##sdgl{k}", on.Contains(k)))
-                    SetG(("side", k), ("glazed", !on.Contains(k)));
-            }
+            if (Choice("Glass on", [.. sides.Select(x => ($"{x.Item2}##sdgl{x.Item1}", on.Contains(x.Item1)))]) is var hg and >= 0)
+                SetG(("side", sides[hg].Item1), ("glazed", !on.Contains(sides[hg].Item1)));
             if (on.Count > 0)
             {
                 if (!stacked && (on.Contains("z0") || on.Contains("z1")) && (on.Contains("x0") || on.Contains("x1")))
@@ -2003,24 +1988,14 @@ public sealed partial class Ui
                 if (Str(a, "error").Length > 0)
                     Toast(Str(a, "error"));
             }
-            Label("Style");
             var style = Str(r, "interior", "Off");
-            foreach (var k in new[] { "Off", "Clean", "Industrial" })
-            {
-                if (k != "Off")
-                    Row();
-                if (OnButton($"{k}##sdis{k}", style == k))
-                    SetI(new JsonObject { ["interior"] = k });
-            }
-            Label("Wear");
+            string[] styles = ["Off", "Clean", "Industrial"];
+            if (Choice("Style", [.. styles.Select(k => ($"{k}##sdis{k}", style == k))]) is var hi and >= 0)
+                SetI(new JsonObject { ["interior"] = styles[hi] });
             var wear = Str(r, "wear", "None");
-            foreach (var k in new[] { "None", "Worn", "Wrecked" })
-            {
-                if (k != "None")
-                    Row();
-                if (OnButton($"{k}##sdiw{k}", wear == k))
-                    SetI(new JsonObject { ["wear"] = k });
-            }
+            string[] wears = ["None", "Worn", "Wrecked"];
+            if (Choice("Wear", [.. wears.Select(k => ($"{k}##sdiw{k}", wear == k))]) is var hw2 and >= 0)
+                SetI(new JsonObject { ["wear"] = wears[hw2] });
             Slider("Rib spacing", D(r, "ribSpacing", 2), 1, 4, 0.25, " m", v => SetI(new JsonObject { ["ribSpacing"] = v }), "rib", Dflt("room", "ribSpacing"));
             if (ResetAll("rrib", "Rib spacing back to its default"))
                 SetW(DfltOf("room", "ribSpacing"));
@@ -2053,7 +2028,7 @@ public sealed partial class Ui
 
     private bool _checksOpen = true;
     private float _checksWant = 200;
-    private static readonly float4 SdChecksBg = new(0.075f, 0.095f, 0.11f, 1);
+    private static float4 SdChecksBg => ThWell;
 
     /// <summary>The next of a group of like problems a click on the group picks (the group's text: how far round it has got).</summary>
     private readonly Dictionary<string, int> _checkTurn = [];
@@ -2065,14 +2040,30 @@ public sealed partial class Ui
         // The header folds the list (its count stays in view).
         var head = issues.Count > 0 ? $"{errs} to fix, {issues.Count - errs} to look at" : "all clear";
         ImGui.PushStyleColor(ImGuiCol.Header, new float4(0, 0, 0, 0));
-        ImGui.PushStyleColor(ImGuiCol.Text, new float4(0.93f, 0.95f, 0.96f, 1f));
-        if (ImGui.Selectable($"{(_checksOpen ? "v" : ">")} Checks##sdchk", false, ImGuiSelectableFlags.None, new float2(70 * _scale, 0)))
+        ImGui.PushStyleColor(ImGuiCol.Text, SdDimText);
+        // The theme's fold arrow drawn before the name (it was the letters "v" and ">": UI review step 1 A).
+        var arrowAt = ImGui.GetCursorScreenPos();
+        ImGui.PushFont(FontHead, 17);
+        if (ImGui.Selectable("     CHECKS##sdchk"u8, false, ImGuiSelectableFlags.None, new float2(84 * _scale, 0)))
             _checksOpen = !_checksOpen;
+        ImGui.PopFont();
         ImGui.PopStyleColor(2);
+        {
+            var ah = ImGui.GetItemRectSize().Y;
+            var c = new float2(arrowAt.X + 6 * _scale, arrowAt.Y + ah * 0.5f);
+            var r = 4.5f * _scale;
+            var dlc = ImGui.GetWindowDrawList();
+            if (_checksOpen)
+                dlc.AddTriangleFilled(new float2(c.X - r, c.Y - r * 0.5f), new float2(c.X + r, c.Y - r * 0.5f), new float2(c.X, c.Y + r * 0.6f), Sd8(SdDimText));
+            else
+                dlc.AddTriangleFilled(new float2(c.X - r * 0.5f, c.Y - r), new float2(c.X - r * 0.5f, c.Y + r), new float2(c.X + r * 0.6f, c.Y), Sd8(SdDimText));
+        }
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip(_checksOpen ? "Fold the checks to one line" : "Show the checks");
         ImGui.SameLine();
-        ImGuiSafe.TextColored(errs > 0 ? SdBad : issues.Count > 0 ? SdWarn : SdGood, head);
+        ImGui.PushFont(FontHead, 17);
+        ImGuiSafe.TextColored(errs > 0 ? SdBad : issues.Count > 0 ? SdWarn : SdGood, head.ToUpperInvariant());
+        ImGui.PopFont();
         if (!_checksOpen)
             return;
         FirstRunList(); // (the first-run steps, while any is left: UiShipDesignerHelp.cs)
