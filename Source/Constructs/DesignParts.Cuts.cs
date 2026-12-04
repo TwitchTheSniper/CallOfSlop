@@ -352,6 +352,63 @@ public static partial class DesignParts
         poly.AddRange(scratch);
     }
 
+    /// <summary>Surfaces a tunnel meets nearer than this along it (m) share one rim sleeve; farther apart, the open space between is left bare.</summary>
+    private const float RimJoin = 0.3f;
+
+    /// <summary>A hole's rim: faces round its outline from <paramref name="dMin"/> to <paramref name="d1"/> along the tunnel, each facing its middle.</summary>
+    private static void Rim(in Cutter t, float dMin, float d1, float inset, uint rimColour, List<float> pos, List<float> nor, List<uint> col, List<byte>? clad)
+    {
+        var (w, h) = (t.W + inset, t.H + inset);
+        if (t.Outline is { } outline)
+        {
+            // (a round hole's: a face a side of its outline, a hair outside it)
+            var on = outline.Count;
+            for (var i = 0; i < on; i++)
+            {
+                var c0 = RoundHoles.Corner(w, h, i, on, false);
+                var c1 = RoundHoles.Corner(w, h, i + 1, on, false);
+                var mid2 = (c0 + c1) * 0.5f;
+                var normal = Vector3.Normalize(-(t.U * mid2.X + t.V * mid2.Y));
+                var q00 = t.O + t.U * c0.X + t.V * c0.Y + t.D * dMin;
+                var q01 = t.O + t.U * c1.X + t.V * c1.Y + t.D * dMin;
+                var q10 = t.O + t.U * c0.X + t.V * c0.Y + t.D * d1;
+                var q11 = t.O + t.U * c1.X + t.V * c1.Y + t.D * d1;
+                foreach (var p in (ReadOnlySpan<Vector3>)[q00, q01, q11, q00, q11, q10])
+                    AddVert(p, normal, rimColour, 0, pos, nor, col, clad);
+            }
+            return;
+        }
+        for (var side = 0; side < 4; side++)
+        {
+            var (axis, across, half, along, normal) = side switch
+            {
+                0 => (t.U, t.V, w, h, -t.U),
+                1 => (-t.U, t.V, w, h, t.U),
+                2 => (t.V, t.U, h, w, -t.V),
+                _ => (-t.V, t.U, h, w, t.V),
+            };
+            var mid = t.O + axis * half;
+            var p00 = mid - across * along + t.D * dMin;
+            var p01 = mid + across * along + t.D * dMin;
+            var p10 = mid - across * along + t.D * d1;
+            var p11 = mid + across * along + t.D * d1;
+            foreach (var p in (ReadOnlySpan<Vector3>)[p00, p01, p11, p00, p11, p10])
+                AddVert(p, normal, rimColour, 0, pos, nor, col, clad);
+        }
+    }
+
+    private static void AddVert(Vector3 p, Vector3 n, uint colour, byte tag, List<float> pos, List<float> nor, List<uint> col, List<byte>? clad)
+    {
+        pos.Add(p.X);
+        pos.Add(p.Y);
+        pos.Add(p.Z);
+        nor.Add(n.X);
+        nor.Add(n.Y);
+        nor.Add(n.Z);
+        col.Add(colour);
+        clad?.Add(tag);
+    }
+
     /// <summary>The look with the tunnel cut out and lined; null when no triangle meets it.</summary>
     private static Look? CutLook(Look l, in Cutter t, float inset, float minThick)
     {
@@ -366,7 +423,7 @@ public static partial class DesignParts
         var scratch = new List<Vector3>(12);
         Span<(Vector3 N, float C)> planes = stackalloc (Vector3, float)[Cutter.MaxPlanes];
         var pieces = t.Pieces(false);
-        float dMin = float.MaxValue, dMax = float.MinValue;
+        var spans = new List<(float D0, float D1)>(4); // (where the element's surfaces meet the tunnel inside it, along its depth: each lined on its own)
         var cut = false;
         var rimColour = Pack(CutRim);
         for (var tr = 0; tr < n; tr++)
@@ -388,10 +445,28 @@ public static partial class DesignParts
             }
             cut = true;
             CutTrisClipped++;
-            foreach (var dd in (ReadOnlySpan<float>)[da, db, dc])
+            // The share of the triangle inside the tunnel, along its depth: a room's lining is crossed at its floor and its ceiling (or two
+            // walls), and the room between is open, so its rim is two short sleeves, not one through the room (Sean, 2026-12-04: "brown
+            // cylinders extending into your ship"). A triangle whose bounds touch the tunnel but which never enters it adds nothing.
+            poly.Clear();
+            poly.Add(a);
+            poly.Add(b);
+            poly.Add(c);
+            Clip(poly, t.D, t.dO, scratch);
+            Clip(poly, -t.D, -(t.dO + t.L), scratch);
+            Clip(poly, t.U, t.uO - t.W, scratch);
+            Clip(poly, -t.U, -(t.uO + t.W), scratch);
+            Clip(poly, t.V, t.vO - t.H, scratch);
+            Clip(poly, -t.V, -(t.vO + t.H), scratch);
+            if (poly.Count >= 3)
             {
-                var cl = Math.Clamp(dd, 0, t.L);
-                (dMin, dMax) = (MathF.Min(dMin, cl), MathF.Max(dMax, cl));
+                float s0 = float.MaxValue, s1 = float.MinValue;
+                foreach (var p in poly)
+                {
+                    var dd = Math.Clamp(Vector3.Dot(t.D, p) - t.dO, 0, t.L);
+                    (s0, s1) = (MathF.Min(s0, dd), MathF.Max(s1, dd));
+                }
+                spans.Add((s0, s1));
             }
             var nv = new Vector3(l.Normal[v0 * 3], l.Normal[v0 * 3 + 1], l.Normal[v0 * 3 + 2]);
             var colour = l.Colour[v0];
@@ -413,51 +488,23 @@ public static partial class DesignParts
                     var p2 = poly[f + 1];
                     if (Vector3.Cross(p1 - poly[0], p2 - poly[0]).LengthSquared() < 1e-12f)
                         continue;
-                    Add(poly[0], nv, colour, tag, pos, nor, col, clad);
-                    Add(p1, nv, colour, tag, pos, nor, col, clad);
-                    Add(p2, nv, colour, tag, pos, nor, col, clad);
+                    AddVert(poly[0], nv, colour, tag, pos, nor, col, clad);
+                    AddVert(p1, nv, colour, tag, pos, nor, col, clad);
+                    AddVert(p2, nv, colour, tag, pos, nor, col, clad);
                 }
             }
         }
         if (!cut)
             return null;
-        // The lining: four faces round the opening through the element's thickness, each facing the tunnel's middle.
-        var d1 = MathF.Max(dMax, dMin + minThick);
-        var (w, h) = (t.W + inset, t.H + inset);
-        if (t.Outline is { } outline)
+        // The lining: four faces round the opening through the element's thickness, each facing the tunnel's middle; one sleeve for each
+        // run of surfaces the tunnel meets, runs nearer than RimJoin along it joined (a lining's two faces, a panel on it).
+        spans.Sort();
+        for (var k = 0; k < spans.Count;)
         {
-            // (a round hole's: a face a side of its outline, a hair outside it)
-            var on = outline.Count;
-            for (var i = 0; i < on; i++)
-            {
-                var c0 = RoundHoles.Corner(w, h, i, on, false);
-                var c1 = RoundHoles.Corner(w, h, i + 1, on, false);
-                var mid2 = (c0 + c1) * 0.5f;
-                var normal = Vector3.Normalize(-(t.U * mid2.X + t.V * mid2.Y));
-                var q00 = t.O + t.U * c0.X + t.V * c0.Y + t.D * dMin;
-                var q01 = t.O + t.U * c1.X + t.V * c1.Y + t.D * dMin;
-                var q10 = t.O + t.U * c0.X + t.V * c0.Y + t.D * d1;
-                var q11 = t.O + t.U * c1.X + t.V * c1.Y + t.D * d1;
-                foreach (var p in (ReadOnlySpan<Vector3>)[q00, q01, q11, q00, q11, q10])
-                    Add(p, normal, rimColour, 0, pos, nor, col, clad);
-            }
-        }
-        for (var side = 0; side < (t.Outline is null ? 4 : 0); side++)
-        {
-            var (axis, across, half, along, normal) = side switch
-            {
-                0 => (t.U, t.V, w, h, -t.U),
-                1 => (-t.U, t.V, w, h, t.U),
-                2 => (t.V, t.U, h, w, -t.V),
-                _ => (-t.V, t.U, h, w, t.V),
-            };
-            var mid = t.O + axis * half;
-            var p00 = mid - across * along + t.D * dMin;
-            var p01 = mid + across * along + t.D * dMin;
-            var p10 = mid - across * along + t.D * d1;
-            var p11 = mid + across * along + t.D * d1;
-            foreach (var p in (ReadOnlySpan<Vector3>)[p00, p01, p11, p00, p11, p10])
-                Add(p, normal, rimColour, 0, pos, nor, col, clad);
+            var (dMin, dMax) = spans[k++];
+            while (k < spans.Count && spans[k].D0 <= dMax + RimJoin)
+                dMax = MathF.Max(dMax, spans[k++].D1);
+            Rim(t, dMin, MathF.Max(dMax, dMin + minThick), inset, rimColour, pos, nor, col, clad);
         }
         var o = new Look
         {
@@ -486,17 +533,6 @@ public static partial class DesignParts
             clad?.Add(l.Clad![v]);
         }
 
-        static void Add(Vector3 p, Vector3 n, uint colour, byte tag, List<float> pos, List<float> nor, List<uint> col, List<byte>? clad)
-        {
-            pos.Add(p.X);
-            pos.Add(p.Y);
-            pos.Add(p.Z);
-            nor.Add(n.X);
-            nor.Add(n.Y);
-            nor.Add(n.Z);
-            col.Add(colour);
-            clad?.Add(tag);
-        }
     }
 
     private static uint Pack(Vector3 srgb)
