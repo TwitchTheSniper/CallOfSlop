@@ -538,7 +538,7 @@ public static partial class DesignScene
         // The sleeve: from the reveal's inner end on in to the room wall's opening (its four corners there, each rim point placed between
         // them as it is round the glass), lining the gap between the skin and the wall. None into a room lined out to the hull.
         var opens = l.Opens;
-        if (opens is { Q: not null, Room.ToHull: true } && !l.Boxy)
+        if (Environment.GetEnvironmentVariable("SD_NOPLATE") is null && opens is { Q: not null, Room.ToHull: true } && !l.Boxy)
         {
             // A shaped window into a room lined out to the hull: the lining's opening is the box round the glass (a doorway's form), so a
             // plate closes the reveal's inner end out to that box, or the bare skin showed in its corners (2026-11-29, --gaps).
