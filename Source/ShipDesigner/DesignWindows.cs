@@ -499,6 +499,7 @@ public static partial class DesignScene
                     var (ou, ov) = Op(f);
                     return wrap.Off((ru + (ou - ru) * g) * S, (rv + (ov - rv) * g) * S);
                 }
+                var prev = across; // (how far across the last piece reached: where two pieces end at different widths, a side wall between)
                 for (var e = 0; e < n; e++)
                 {
                     double f0 = (double)e / n, f1 = (double)(e + 1) / n, fm = (f0 + f1) / 2;
@@ -513,6 +514,15 @@ public static partial class DesignScene
                         }
                         m.Quad(Band(f0, g0, li), Band(f1, g0, li), Band(f1, g1, li), Band(f0, g1, li), armour, false);
                     }
+                    if (e > 0 && last != prev)
+                    {
+                        double ga = (double)Math.Min(last, prev) / across, gb = (double)Math.Max(last, prev) / across;
+                        var fwd = last < prev; // (the face looks toward the shorter piece)
+                        var (p0, p1) = fwd ? (Band(f0, ga, li), Band(f0, gb, li)) : (Band(f0, gb, li), Band(f0, ga, li));
+                        var (q1, q0) = fwd ? (Band(f0, gb, -0.02), Band(f0, ga, -0.02)) : (Band(f0, ga, -0.02), Band(f0, gb, -0.02));
+                        m.Quad(p0, p1, q1, q0, armour, false);
+                    }
+                    prev = last;
                     if (last == 0)
                         continue;
                     var gl = (double)last / across;
