@@ -229,10 +229,11 @@ public static class PieceKinds
             m.Box(-0.25, y, 0.39, 0.25, y + 0.04, 0.42, Gun);
     }
 
-    /// <summary>A window socket's armoured frame round its opening (half sides hx, hz; the default 1.1 x 1.8 m), 15 cm wide.</summary>
-    public static void WindowFrame(DesignMesh m, double hx = 0.55, double hz = 0.9)
+    /// <summary>A window socket's armoured frame round its opening (half sides hx, hz; the default 1.1 x 1.8 m), <paramref name="band"/>
+    /// wide (15 cm unless a hull window sets its own, <see cref="Piece.FrameW"/>).</summary>
+    public static void WindowFrame(DesignMesh m, double hx = 0.55, double hz = 0.9, double band = 0.15)
     {
-        double fx = hx + 0.15, fz = hz + 0.15;
+        double fx = hx + band, fz = hz + band;
         m.Box(-fx, 0, -fz, fx, 0.12, -hz, Armour);
         m.Box(-fx, 0, hz, fx, 0.12, fz, Armour);
         m.Box(-fx, 0, -hz, -hx, 0.12, hz, Armour);

@@ -203,7 +203,9 @@ public static partial class DesignScene
                 continue;
             var fo = pk.Opening is null;
             var hs = p.Size * p.Hole;
-            var cut = (p.Gap, fo ? 0 : 0.15 * hs * (Glazed(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1) + p.Clad, fo); // (a glazed one: its own frame width)
+            // (a hull window's cladding stops at its own frame, FrameW (Sean, 2026-12-04: the bezel's width is the player's): a glazed one's
+            // frame is FrameW x its hole; a flat one's keeps the old 0.15 x its size and hole at the default width)
+            var cut = (p.Gap, fo ? 0 : (Glazed(p) ? p.FrameW * hs / Math.Max(0.05, p.Size) : 0.15 * hs * (DesignWindowPieces.Is(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1)) + p.Clad, fo);
             var own = Math.Min(p.Copy, h.Copies - 1) == copy;
             // On the other body of a pair, its twin across the ship.
             if (!own && !(p.Pair && h.Copies == 2))
@@ -1344,6 +1346,7 @@ public static partial class DesignScene
         PieceWeapons.Check(d, c); // weapons' reserved volumes (Karl, 2026-11-26)
         DesignEngines.Check(d, c); // engines' trains by the game's rules, and their fuel (Karl, 2026-12-01)
         DesignCatalogue.Check(d, c);
+        GlazeChecks(d, c);
         DesignRealParts.Check(d, c); // pieces built as game parts: unknown parts, mirrored copies of one-sided parts, skin parts tilted past 15 degrees (brief A, 2026-12-02) // catalogue part pieces with no part, or one the game doesn't know (Sean, 2026-12-01)
         DesignSeats.Check(d, c); // a helm to fly it (Karl, 2026-11-26)
         DesignFurnishings.Check(d, c); // interior pieces that fit their rooms (Karl, 2026-11-27)
@@ -1907,7 +1910,7 @@ public static partial class DesignScene
             if (!PieceWindowLaid(d, h, p, kind, m))
             {
                 var (ghx, ghz) = DesignWindowPieces.Half(p);
-                PieceKinds.WindowFrame(m, ghx, ghz);
+                PieceKinds.WindowFrame(m, ghx, ghz, p.FrameW / Math.Max(0.05, p.Size));
                 PieceKinds.Glazing(m, ghx, ghz, p.Depth / p.Size, p.Double);
                 WindowSleeve(d, h, p, kind, m);
             }

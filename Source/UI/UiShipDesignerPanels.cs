@@ -1529,10 +1529,12 @@ public sealed partial class Ui
                     }
                     if (glazed)
                         Checkbox("Wrap round the hull's bends##sdpwr" + pid, B(p, "wrap", false), v => Cmd(C("setPiece", ("id", pid), ("wrap", v))));
+                    if (glazed)
+                        // Its frame's (bezel's) width (Sean, 2026-12-04), flat or glazed into the skin.
+                        Slider("Frame width", Math.Round(D(p, "frameW", 0.15) * 100), 2, 40, 1, " cm", v => Cmd(C("setPiece", ("id", pid), ("frameW", v / 100))), "pfw");
                     if (glazed && B(p, "wrap", false))
                     {
-                        // Glazed into the skin (DesignWindowGlaze, window wrap step 3): its frame strip's width, and its crease mullions.
-                        Slider("Frame width", Math.Round(D(p, "frameW", 0.15) * 100), 2, 40, 1, " cm", v => Cmd(C("setPiece", ("id", pid), ("frameW", v / 100))), "pfw");
+                        // Glazed into the skin (DesignWindowGlaze, window wrap step 3): its crease mullions.
                         Checkbox("Mullions on the creases##sdpmu" + pid, B(p, "mullions", true), v => Cmd(C("setPiece", ("id", pid), ("mullions", v))));
                         if (B(p, "mullions", true))
                             Slider("Mullion width", Math.Round(D(p, "mullionW", 0.075) * 100), 2, 40, 1, " cm", v => Cmd(C("setPiece", ("id", pid), ("mullionW", v / 100))), "pmw");

@@ -243,12 +243,13 @@ rule as a flat window's. A box room gets a sleeve per pane, out to the lining's 
 pane's box out 6 cm, cut along the pane's glass and kept off other windows' glass (`PlateOver`). The first wrap (PR 1140, then a
 projection, Sean 2026-12-03) cast the flat outline down onto the skin and opened rooms by near-flat patches; its creases came out jagged,
 its frame fanned at edge-on skin and its patches left saw-teeth, so it went in step 2 (the projection code with it).
-Step 3 (2026-12-04): the piece's panel sets the frame strip's width (`frameW`, 2-40 cm, default 15) and the mullions' (`mullionW`,
-default half that) and turns mullions off. A face narrower than twice a mullion's width inside the outline (a long sliver between two creases)
+Step 3 (2026-12-04): the piece's panel sets the frame strip's width (`frameW`, 2-40 cm, default 15; any hull window's bezel, flat or
+glazed, Sean 2026-12-04) and the mullions' (`mullionW`, default half the default frame) and turns mullions off. A face narrower than twice a mullion's width inside the outline (a long sliver between two creases)
 gets no glass: one solid post covers it crease to crease, a few mm under the mullions' tops. A mirrored window that reaches its own twin is
 clipped on the spine or keel (`SkinChart.Middles`): no frame strips there, one mullion where the middle is a crease, none where it is flat. A
-flat hull window inside a glazed one is laid as it is and the glazed one gives way to it (`GlazeKeeps`: its frame's outline is cut out of the
-panes, frame band and mullions). A pane's reveal plate is laid only past the glass's outline, never past a crease or seam (the next pane's
+flat hull window inside a glazed one is laid as it is and the glazed one gives way to it (`GlazeKeeps`: the panes run on to the middle of
+its frame, the frame band and mullions stop clear of it); one lying across a crease (its outline bends in the skin's chart) can't be cut
+cleanly, so both are drawn and the Checks warn. A mirrored or paired glazed window only gives way to flat windows its twin meets too. A pane's reveal plate is laid only past the glass's outline, never past a crease or seam (the next pane's
 glass is there). The Corners tool's handles stand on the skin where each corner lies (`PtSkin`), and a drag is read back through the skin's
 chart, so a corner round a bend moves on the skin; the white selection outline still shows the flat place. Not yet: the bow or stern cap as a
 face a window runs onto (a wrapped window on a cap is laid flat), extra pane lines the player adds.
