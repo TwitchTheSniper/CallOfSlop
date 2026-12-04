@@ -196,12 +196,13 @@ public static partial class DesignScene
         }
 
         /// <summary>The skin point (hull-local) at frame place (u, v) and the face's outward normal there; null past the body's ends.</summary>
-        public (double[] P, double[] N)? Skin(double u, double v)
+        public (double[] P, double[] N)? Skin(double u, double v, bool clamp = false)
         {
             double round = u * _c - v * _s, fore = u * _s + v * _c;
             var along = _a0 - fore;
-            if (along < _along[0] - 1e-6 || along > _along[^1] + 1e-6)
+            if (!clamp && (along < _along[0] - 1e-6 || along > _along[^1] + 1e-6))
                 return null;
+            along = Math.Clamp(along, _along[0], _along[^1]);
             var z = ZOf(along);
             var sig = _sig0 + round / _l0;
             sig -= 2 * Math.Round(sig / 2);
@@ -443,6 +444,10 @@ public static partial class DesignScene
     private static readonly Dictionary<string, SkinChart> GlazeCharts = [];
     private const int GlazeChartMax = 64;
 
+    /// <summary>Is window piece p glazed into its skin: wrap ticked, on the skin (on a bow or stern cap it is laid flat until the
+    /// cap is a face a window can run onto, step 3 of the briefs).</summary>
+    internal static bool Glazed(Piece p) => p.Wrap && p.Surface is not ("fore" or "aft");
+
     internal static SkinChart GlazeChart(HullBody h, Piece p)
     {
         var key = h.ShapeKey() + "|" + R(p.Z) + "|" + R(p.T) + "|" + p.Side + "|" + R(p.Turn);
@@ -470,7 +475,7 @@ public static partial class DesignScene
 
         public (double[] P, double[] N) At(double u, double v)
         {
-            var (p, n) = c.Skin(u, v) ?? c.Skin(0, 0) ?? ([0, 0, 0], [0, 1, 0]);
+            var (p, n) = c.Skin(u, v, true) ?? ([0, 0, 0], [0, 1, 0]); // (past an end: held at that end's ring, not pulled in to the middle)
             return ([cx + p[0], hy + p[1], hz + p[2]], n);
         }
 

@@ -53,7 +53,7 @@ public static partial class DesignScene
             if (groups.Any(g => g.Any(m => m.P == p)))
                 continue;
             // (wrapped round its skin's bends: a doorway's form in the wall behind each near-flat patch of it, DesignWindowWrap.cs)
-            var sets = p.Wrap ? [.. WrapOpenings(h, p).Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
+            var sets = Glazed(p) ? [.. WrapOpenings(h, p).Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             if (p.Mirror)
             {
                 var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
@@ -193,7 +193,7 @@ public static partial class DesignScene
         var across = kind.Footprint is not null ? p.Hole : 1;
         var (gx, gz) = DesignWindowPieces.Extent(p); // (the box round its glass as shaped: a Round one's circle, not its width and height)
         var (skin, inward) = PieceGlass(h, p, kind);
-        if (p.Wrap)
+        if (Glazed(p))
         {
             // Wrapped round its skin's bends (Sean, 2026-12-03: DesignWindowWrap.cs): unrolled over the skin from its middle, and opened
             // into the rooms behind it patch by patch.

@@ -247,7 +247,7 @@ public static partial class DesignScene
                     }
                     continue;
                 }
-                if (p.Wrap)
+                if (Glazed(p))
                 {
                     // Glazed into its skin (DesignWindowGlaze.cs, Sean 2026-12-04): its outline in the skin's own frame, so each face is
                     // cut once along it, as its panes are laid. Mirrored or a pair's twin: the same chart across the body's middle.
@@ -605,6 +605,9 @@ public static partial class DesignScene
         /// plane through O. Its outline then lies on the skin round every crease, and the caps are never cut by it.</summary>
         public Func<(double, double, double), (double U, double V, double N)>? Map;
 
+        /// <summary>A point a glazed window's chart puts on its body's far side (<see cref="SkinChart.Far"/>): a polygon or cell with one is left whole.</summary>
+        private bool Far((double U, double V, double N) l) => Map is not null && l.U >= SkinChart.Far / 2;
+
         private (double U, double V, double N) Local((double X, double Y, double Z) p)
         {
             if (Map is not null)
@@ -618,6 +621,8 @@ public static partial class DesignScene
         {
             var la = Local(a);
             var lc = Local(c);
+            if (Far(la) || Far(lc))
+                return false; // (a glazed window's far side: left whole)
             double mu = (la.U + lc.U) / 2, mv = (la.V + lc.V) / 2, mn = (la.N + lc.N) / 2;
             var half = Math.Sqrt(Math.Pow(la.U - lc.U, 2) + Math.Pow(la.V - lc.V, 2) + Math.Pow(la.N - lc.N, 2)) / 2;
             if (band is { } bd)
@@ -634,6 +639,8 @@ public static partial class DesignScene
         {
             var la = Local(a);
             var lc = Local(c);
+            if (Far(la) || Far(lc))
+                return false;
             double u0 = Math.Min(la.U, lc.U), u1 = Math.Max(la.U, lc.U), v0 = Math.Min(la.V, lc.V), v1 = Math.Max(la.V, lc.V);
             double n0 = Math.Min(la.N, lc.N), n1 = Math.Max(la.N, lc.N);
             var (lo, hi) = band ?? (-0.3, 0.3);
@@ -718,6 +725,11 @@ public static partial class DesignScene
             foreach (var q in poly0)
             {
                 var l = Local(q);
+                if (Far(l))
+                {
+                    outv.Add(poly0);
+                    return outv;
+                }
                 (pu0, pu1, pv0, pv1) = (Math.Min(pu0, l.U), Math.Max(pu1, l.U), Math.Min(pv0, l.V), Math.Max(pv1, l.V));
             }
             if (pu1 < _u0 || pu0 > _u1 || pv1 < _v0 || pv0 > _v1)
