@@ -53,6 +53,10 @@ public static partial class DesignScene
         {
             if (!DesignWindowPieces.Is(p) || p.Surface != "skin" || d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is not { } kind)
                 continue;
+            // A wrapped window keeps to itself (Sean, 2026-12-04: one touching another, or its own mirror at the middle, was drawn as its
+            // share of a flat merged window over the wrapped hole): its glass follows the skin, which a merged window's plane can't.
+            if (p.Wrap)
+                continue;
             var w = Where(h, p);
             var r = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size).Max(q => Math.Sqrt(q.U * q.U + q.V * q.V)) * p.Size;
             // The room it opens into: windows into different rooms never merge (each room's wall is cut only for its own glass).
