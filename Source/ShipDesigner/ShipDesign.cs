@@ -30,6 +30,13 @@ public sealed class ShipDesign
     /// </summary>
     public bool ManualDoors;
 
+    /// <summary>
+    /// A ground vehicle (Sean, 2026-12-04: the Vehicle Designer, cars, trucks, tanks and mining rigs drawn by hand): the same model, opened in
+    /// the Vehicle Designer with its own starts, palette and ground checks (DesignVehicles.cs). Its body drives on wheels and tracks (the
+    /// game's hub motors), not drives. Saved as <c>"kind": "ground vehicle"</c>, written only when set, so ship files are unchanged.
+    /// </summary>
+    public bool Ground;
+
     /// <summary>A point on a deck to world: (u, v) on the floor (a room's X and Z), up above it.</summary>
     public double[] World(Deck dk, double u, double v, double up) => Stacked ? [u, v, dk.Floor - up] : [u, dk.Floor + up, v];
 
@@ -137,6 +144,8 @@ public sealed class ShipDesign
             ["joins"] = new JsonArray([.. Joins.Select(k => { var j = k.ToJson(this); j["id"] = k.Id; return (JsonNode)j; })]),
             ["passages"] = new JsonArray([.. Passages.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["join"] = Joins.FindIndex(j => j.Id == k.Join), ["kind"] = k.Kind })]),
         };
+        if (Ground)
+            o["kind"] = DesignVehicles.KindName; // (a ground vehicle: written only when set, so a ship's file and hash are unchanged)
         if (!Network.IsDefault)
             o["network"] = Network.ToJson();
         if (Cabinets.Count > 0)
@@ -154,7 +163,7 @@ public sealed class ShipDesign
         catch (Exception e) { throw new FormatException("not JSON: " + e.Message); }
         if (root is not JsonObject o)
             throw new FormatException("not a ship design (no object)");
-        var d = new ShipDesign { Name = (string?)o["name"] ?? "Ship", Stacked = (string?)o["decks orientation"] == "stacked", ManualDoors = (string?)o["door placement"] == "manual" };
+        var d = new ShipDesign { Name = (string?)o["name"] ?? "Ship", Stacked = (string?)o["decks orientation"] == "stacked", ManualDoors = (string?)o["door placement"] == "manual", Ground = (string?)o["kind"] == DesignVehicles.KindName };
         foreach (var h in o["hulls"]?.AsArray() ?? [])
             if (h is JsonObject ho && d.Hulls.Count < MaxHulls)
                 d.Hulls.Add(HullBody.FromJson(ho, d.Take(ho)));
@@ -165,7 +174,7 @@ public sealed class ShipDesign
                 d.Hulls[i].CladFrom = d.Hulls[ci].Id;
         foreach (var k in o["decks"]?.AsArray() ?? [])
             if (k is JsonObject ko && d.Decks.Count < MaxDecks)
-                d.Decks.Add(new Deck { Floor = F(ko["floor"], 0.25), Height = Math.Clamp(F(ko["height"], 3), 2.2, 8),
+                d.Decks.Add(new Deck { Floor = F(ko["floor"], 0.25), Height = Math.Clamp(F(ko["height"], 3), d.Ground ? DesignVehicles.MinDeck : 2.2, 8),
                     Hull = (int?)ko["hull"] is int dh && dh >= 0 && dh < d.Hulls.Count ? d.Hulls[dh].Id : 0 });
         foreach (var r in o["rooms"]?.AsArray() ?? [])
             if (r is JsonObject ro && d.Rooms.Count < MaxRooms)

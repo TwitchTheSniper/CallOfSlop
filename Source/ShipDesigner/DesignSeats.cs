@@ -55,7 +55,11 @@ public static class DesignSeats
     public static void Init(ShipDesign d, Piece p)
     {
         if (IsSeat(p.Kind))
+        {
             p.Role = d.Pieces.Any(q => q != p && IsSeat(q.Kind) && q.Role == "Helm") ? "Passenger" : DefRole;
+            if (d.Ground)
+                p.Part = DesignVehicles.DriverSeat; // (a ground vehicle's seats are the plain Seat: a cab is a seated person's height)
+        }
     }
 
     public static JsonObject Defaults() => new() { ["role"] = DefRole };

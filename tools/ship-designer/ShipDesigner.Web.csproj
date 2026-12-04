@@ -56,6 +56,14 @@
     <EmbeddedResource Include="../../Constructs/Parts/Ship/ShipToilet.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Ship/ShowerStall.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/ShipPower/ShipBatteryBank.json" LogicalName="parts/ShipPower/%(Filename)%(Extension)" />
+    <!-- The Vehicle Designer's parts (DesignVehicles, Sean 2026-12-04): seat, wheels, hub motors, batteries, gensets and tanks. -->
+    <EmbeddedResource Include="../../Constructs/Parts/Seat.json;../../Constructs/Parts/Wheel.json;../../Constructs/Parts/Battery.json;../../Constructs/Parts/FuelTank.json" LogicalName="parts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Drivetrain/Wheel*.json;../../Constructs/Parts/Drivetrain/Track*.json;../../Constructs/Parts/Drivetrain/BatteryPack.json;../../Constructs/Parts/Drivetrain/FuelTankSmall.json" LogicalName="parts/Drivetrain/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/BigDrive/Suspension/SmallHubMotor.json;../../Constructs/Parts/BigDrive/Suspension/MediumHubMotor.json" LogicalName="parts/BigDrive/Suspension/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/BigDrive/Wheels/MediumTyre.json;../../Constructs/Parts/BigDrive/Wheels/MediumDriveWheel.json" LogicalName="parts/BigDrive/Wheels/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/BigDrive/Tracks/MediumBogie.json;../../Constructs/Parts/BigDrive/Tracks/MediumTrack.json" LogicalName="parts/BigDrive/Tracks/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/BigDrive/Plants/SmallGenset.json;../../Constructs/Parts/BigDrive/Plants/MediumGenset.json" LogicalName="parts/BigDrive/Plants/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/BigDrive/Power/MediumFuelBunker.json" LogicalName="parts/BigDrive/Power/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Space/JumpDrive.json" LogicalName="parts/Space/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Systems/Control/BridgeHelm.json" LogicalName="parts/Systems/Control/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Systems/Control/CrewStation.json" LogicalName="parts/Systems/Control/%(Filename)%(Extension)" />
