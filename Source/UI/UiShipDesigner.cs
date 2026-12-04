@@ -225,6 +225,9 @@ public sealed partial class Ui
         _sdPending = null;
         _sdFileOpen = false;
         _sdHeld.Clear();
+        _sdResetHold.Clear();
+        _statsPinned = _statsListHovered = false;
+        _checksFirstRunShown = false; // (the next design with first-run steps left opens on Checks too)
         _hullCopies.Clear();
         _slicePiece = null;
         _sliceAdding = false;
@@ -666,36 +669,25 @@ public sealed partial class Ui
             }
             ImGui.EndChild();
             ImGui.SetCursorScreenPos(new float2(yardMax.X, top));
-            // The right panel (Karl, 2026-11-30, usability step 2): the inspector and the ship's numbers scroll above; Checks are pinned
-            // at its foot, so an edit's effect on them shows while something is picked (they were pushed off the bottom). Folded, Checks
-            // are one line; open, as tall as their list up to 40% of the panel.
+            // The right panel (Sean, 2026-12-04, UI review step 2 G): two tabs, Inspect (what is picked) and Checks with its count in
+            // the warn or bad colour. A new problem after an edit pulses the count; the tab never changes by itself, except once when a
+            // design opens with first-run steps left, on Checks, where they are listed.
             var rightH = size.Y - barH;
-            var checksH = _checksOpen ? Math.Clamp(_checksWant, 70 * _scale, rightH * 0.4f) : 40 * _scale;
-            if (ImGui.BeginChild("##sdright"u8, new float2(sideW, rightH - checksH), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None))
+            if (ImGui.BeginChild("##sdright"u8, new float2(sideW, rightH), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None))
             {
                 ImGui.PushTextWrapPos(0);
                 if (_sdLoaded)
                 {
-                    Inspector();
-                    ShipStats();
+                    RightTabs();
+                    if (_rightTab == 1)
+                        Checks();
+                    else
+                        Inspector();
                 }
                 TipFlush();
                 ImGui.PopTextWrapPos();
             }
             ImGui.EndChild();
-            ImGui.SetCursorScreenPos(new float2(yardMax.X, top + rightH - checksH));
-            ImGui.PushStyleColor(ImGuiCol.ChildBg, SdChecksBg);
-            if (ImGui.BeginChild("##sdchecks"u8, new float2(sideW, checksH), ImGuiChildFlags.AlwaysUseWindowPadding | ImGuiChildFlags.Borders, ImGuiWindowFlags.None))
-            {
-                ImGui.PushTextWrapPos(0);
-                if (_sdLoaded)
-                    Checks();
-                TipFlush();
-                _checksWant = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
-                ImGui.PopTextWrapPos();
-            }
-            ImGui.EndChild();
-            ImGui.PopStyleColor();
             ImGui.PopStyleColor();
             ImGui.PopStyleVar();
 
@@ -814,6 +806,55 @@ public sealed partial class Ui
         ImGui.PushStyleColor(ImGuiCol.Text, ThAmberInk);
         ImGui.PushStyleColor(ImGuiCol.Border, ThAmber);
         var hit = ImGui.Button(label);
+        ImGui.PopStyleColor(5);
+        return hit;
+    }
+
+    /// <summary>
+    /// The inspector's subject (Sean, 2026-12-04, UI review step 2 E): the picked thing's name in the title face, bright and a size over
+    /// the section headings, and whether it fits (green) or what to look at (amber). The section's help folds into its "?".
+    /// </summary>
+    private static void Subject(string name, string status = "", bool? ok = null)
+    {
+        ImGui.PushFont(FontHead, 22);
+        ImGuiSafe.TextColored(ThText, name.ToUpperInvariant());
+        ImGui.PopFont();
+        if (status.Length > 0)
+        {
+            ImGui.SameLine(0, 8);
+            var y = ImGui.GetCursorPosY();
+            ImGui.SetCursorPosY(y + 5);
+            ImGui.PushFont(FontMono, 12);
+            ImGuiSafe.TextColored(ok is null ? ThDim : ok.Value ? ThGood : ThWarn, status);
+            ImGui.PopFont();
+        }
+        TipAnchor();
+    }
+
+    /// <summary>
+    /// A folded group of the inspector, its header showing its values in short while folded ("recess 15 cm, double glazed"), so most
+    /// settings stay out of the way until wanted (UI review step 2 E).
+    /// </summary>
+    private static bool Group(string title, string summary, string id, bool open = false)
+    {
+        var label = summary.Length > 0 ? $"{title}:  {summary}###sdg{id}" : $"{title}###sdg{id}";
+        return Fold(label, open);
+    }
+
+    /// <summary>The inspector's foot: a rule, then Delete alone, red, at the right (UI review step 2 E). True when pressed.</summary>
+    private bool DeleteFooter(string label = "Delete", string id = "")
+    {
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.Spacing();
+        var w = ImGui.CalcTextSize(label).X + 2 * ImGui.GetStyle().FramePadding.X;
+        ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - w));
+        ImGui.PushStyleColor(ImGuiCol.Button, new float4(0, 0, 0, 0));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThBadFill);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ThBadFillHot);
+        ImGui.PushStyleColor(ImGuiCol.Border, ThBadFill);
+        ImGui.PushStyleColor(ImGuiCol.Text, ThBad);
+        var hit = ImGui.Button($"{label}##sddel{id}");
         ImGui.PopStyleColor(5);
         return hit;
     }
@@ -1219,33 +1260,60 @@ public sealed partial class Ui
     /// A slider whose command goes when it is let go. With <paramref name="def"/> (in the slider's own units, from the catalogue's
     /// defaults) a reset button follows it; <paramref name="onReset"/>, when given, sends the default instead of <paramref name="done"/>.
     /// </summary>
+    /// <summary>Sliders whose current press was a double-click reset: what the rest of that press drags is dropped.</summary>
+    private readonly HashSet<string> _sdResetHold = [];
+
     private void Slider(string label, double v, double min, double max, double step, string unit, Action<double> done, string id = "",
         double? def = null, Action<double>? onReset = null)
     {
         var key = label + "##sl" + id;
         var shown = _sdHeld.TryGetValue(key, out var held) ? held : (float)v;
         Label(label);
-        ImGui.SetNextItemWidth(def is null ? -1 : -30 * _scale);
+        ImGui.SetNextItemWidth(-1);
         var fmt = (step >= 1 ? "%.0f" : step >= 0.1 ? "%.1f" : "%.2f") + unit.Replace("%", "%%");
-        ImGui.SliderFloat("##" + key, ref shown, (float)min, (float)Math.Max(min, max), fmt, ImGuiSliderFlags.AlwaysClamp);
+        // A value off its default reads amber; a double-click, or right click > Reset, puts the default back (Sean, 2026-12-04, UI
+        // review step 2 E: the "R" button after each slider went). With a default the slider takes no typed value (a double-click
+        // would open its text box).
+        var off = def is { } d0 && Math.Abs(shown - d0) > Math.Max(step, 1e-6) * 0.5;
+        if (off)
+            ImGui.PushStyleColor(ImGuiCol.Text, ThAmber);
+        ImGui.SliderFloat("##" + key, ref shown, (float)min, (float)Math.Max(min, max), fmt,
+            ImGuiSliderFlags.AlwaysClamp | (def is null ? ImGuiSliderFlags.None : ImGuiSliderFlags.NoInput));
+        if (off)
+            ImGui.PopStyleColor();
         if (step > 0)
             shown = (float)(Math.Round(shown / step) * step);
-        if (ImGui.IsItemActive())
+        // A double-click's second press grabs the slider too, and it would write the mouse's place on every frame the button stays
+        // down and send it on release: the reset is sent on the press and the rest of that hold is dropped (_sdResetHold).
+        if (def is { } dd && off && ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        {
+            _sdResetHold.Add(key);
+            _sdHeld.Remove(key);
+            (onReset ?? done)(dd);
+        }
+        if (_sdResetHold.Contains(key))
+        {
+            if (!ImGui.IsItemActive())
+                _sdResetHold.Remove(key);
+        }
+        else if (ImGui.IsItemActive())
             _sdHeld[key] = shown;
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        else if (ImGui.IsItemDeactivatedAfterEdit())
         {
             _sdHeld.Remove(key);
             done(shown);
         }
-        else if (!ImGui.IsItemActive())
+        else
             _sdHeld.Remove(key);
-        if (def is { } d)
+        if (def is not { } d)
+            return;
+        if (ImGui.IsItemHovered() && !ImGui.IsItemActive())
+            ImGuiSafe.SetTooltip(off ? $"Default {d}{unit}: double-click or right click to reset" : "At its default");
+        if (ImGui.BeginPopupContextItem("##rsm" + key))
         {
-            ImGui.SameLine();
-            if (ImGui.SmallButton("R##rs" + key))
+            if (ImGui.Selectable($"Reset to {d}{unit}##rsi{key}"))
                 (onReset ?? done)(d);
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.SetTooltip($"Reset {label.ToLowerInvariant()} to {d}{unit}");
+            ImGui.EndPopup();
         }
     }
 
@@ -1471,8 +1539,11 @@ public sealed partial class Ui
     {
         var w = LabelW;
         var x0 = ImGui.GetCursorPosX();
+        var fits = ImGui.CalcTextSize(text).X + ImGui.GetStyle().ItemSpacing.X <= w;
+        if (fits)
+            ImGui.AlignTextToFramePadding(); // (level with the control beside it: PC look, step 2)
         ImGuiSafe.TextColored(SdLabel, text);
-        if (ImGui.CalcTextSize(text).X + ImGui.GetStyle().ItemSpacing.X <= w)
+        if (fits)
             ImGui.SameLine(x0 + w);
     }
 

@@ -145,10 +145,11 @@ public sealed partial class Ui
 
         var dl = ImGui.GetWindowDrawList();
         // (NewLine puts the cursor back at the window's left edge, under the left panel: the card keeps to the yard's own left)
-        StatsCard(dl, new float2(min.X + 10 * _scale, ImGui.GetCursorScreenPos().Y + 4 * _scale), max);
+        _statsListShown = false;
+        StatsStrip(dl, min, max); // (the ship's numbers along the yard's foot: UiShipDesignerStats.cs)
         PlanLabels(dl);
         PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || _planDrag != null || _planPan || _planTurn || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
-        if (_sdTip.Length > 0)
+        if (_sdTip.Length > 0 && !_statsListShown) // (hidden under the open stats list)
         {
             // Kept inside the yard (Karl, 2026-11-30: it ran on under the right panel): broken into lines that fit, from the foot up.
             var lines = TipLines(_sdTip, max.X - min.X - 36 * _scale);
@@ -156,7 +157,7 @@ public sealed partial class Ui
             var w = 0f;
             foreach (var l in lines)
                 w = MathF.Max(w, ImGui.CalcTextSize(l).X);
-            var tp = new float2(min.X + 12 * _scale, max.Y - 30 * _scale - (lines.Count - 1) * lh);
+            var tp = new float2(min.X + 12 * _scale, max.Y - StatsStripH - 30 * _scale - (lines.Count - 1) * lh); // (over the stats strip)
             var tp1 = new float2(tp.X + w + 12 * _scale, tp.Y + lines.Count * lh + 8 * _scale);
             var tp0 = tp - new float2(6 * _scale, 4 * _scale);
             ImDrawListExtensions.AddRectFilled(dl, in tp0, in tp1, new ImColor8(14, 19, 23, 200), 4 * _scale, default);
@@ -185,7 +186,7 @@ public sealed partial class Ui
 
         // The mouse in the yard (not over a button, the file dialog or a panel).
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen && !SdHelpOpen;
-        var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown && !_sdBarMenuWas; // (an open File or View menu: a click outside only shuts it)
+        var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown && !_sdBarMenuWas && !_statsListHovered; // (an open File or View menu: a click outside only shuts it)
         GizmoFrame(mouse, free);
         HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
         PieceToolsHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0 && _rhHover < 0);
@@ -1106,7 +1107,9 @@ public sealed partial class Ui
         else if (_sdMenuShown)
             _sdMenuClose = true; // (the right-click menu shuts, nothing more)
         else if (_sdBarMenuWas)
-            _sdBarMenuClose = true; // (the File or View menu is open: Esc shuts it, nothing more)
+            _sdBarMenuClose = true;
+        else if (_statsPinned)
+            _statsPinned = false; // (the stats list kept open: Esc folds it, nothing more) // (the File or View menu is open: Esc shuts it, nothing more)
         else if (_sdStartOpen)
             _sdStartClose = true; // (the "New from..." grid is open: Esc shuts it, nothing more: UiShipDesigner.cs)
         else if (_sdFileOpen)
