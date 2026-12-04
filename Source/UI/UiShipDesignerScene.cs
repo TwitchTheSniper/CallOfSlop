@@ -356,7 +356,7 @@ public sealed partial class Ui
             DrawNetwork();
         if (Inside || _vXray || plan)
             DrawPassages(planRooms);
-        if (_vLinks && _sdMode is not ("hull" or "slice") && !plan)
+        if ((_vLinks || _selKind == "piece") && _sdMode is not ("hull" or "slice") && !plan)
             DrawLinks();
         if (Inside || plan)
             DrawDeckPlane();
@@ -861,8 +861,26 @@ public sealed partial class Ui
 
     private void DrawLinks()
     {
+        // All socket links off (the View menu's default, UI review step 1 C): only the picked piece's, the link whose socket end lies
+        // on the piece (its meshes' bounds, a little grown).
+        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        if (!_vLinks)
+        {
+            foreach (var o in _sdObjs)
+                if (o.Pick is { Type: "piece" } pk && pk.Id == _selId && o.Geo.Count > 0)
+                {
+                    lo = Vector3.Min(lo, o.Geo.Min + o.Pos);
+                    hi = Vector3.Max(hi, o.Geo.Max + o.Pos);
+                }
+            if (lo.X > hi.X)
+                return;
+            lo -= new Vector3(0.3f);
+            hi += new Vector3(0.3f);
+        }
         foreach (var l in Arr(S, "links"))
         {
+            if (!_vLinks && V3(Get(l, "a")) is var la && (la.X < lo.X || la.Y < lo.Y || la.Z < lo.Z || la.X > hi.X || la.Y > hi.Y || la.Z > hi.Z))
+                continue;
             if (_sdMode == "pieces" && Str(l, "sock") is "seat" or "interior")
                 continue; // (a floor piece's line to its room is no use outside: usability step 5)
             var a = V3(Get(l, "a"));
@@ -929,7 +947,13 @@ public sealed partial class Ui
         var c = (lo + hi) / 2;
         var r = (hi - lo).Length() / 2;
         _camTarget = c;
-        _camPos = c + new Vector3(r * 1.7f, r * 0.9f, -r * 0.8f);
+        // Back far enough that the ship's bounding sphere fits the narrower of the yard's two view angles, with a margin (Sean,
+        // 2026-12-04, UI review step 1 A: New Horizon's nose touched the right panel); never nearer than the old fixed framing.
+        var aspect = MathF.Max(1, _yardMax.X - _yardMin.X) / MathF.Max(1, _yardMax.Y - _yardMin.Y);
+        var half = MathF.Min(Fov / 2, MathF.Atan(MathF.Tan(Fov / 2) * aspect));
+        var dir = Vector3.Normalize(new Vector3(1.7f, 0.9f, -0.8f));
+        var dist = MathF.Max(r * 2.08f, r * 1.08f / MathF.Sin(half));
+        _camPos = c + dir * dist;
         _sdGridY = lo.Y - 3.4f;
         Rebuild();
     }

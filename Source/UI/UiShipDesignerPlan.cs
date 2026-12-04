@@ -758,7 +758,7 @@ public sealed partial class Ui
         var mine = rooms.Where(r => shown?.Contains(I(r, "id")) ?? I(r, "deck") == _sdDeck).ToList();
         H2("Rooms on this deck", $"{mine.Count}");
         foreach (var r in mine)
-            if (OnButton($"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (from deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}", _selKind == "room" && _selId == I(r, "id")))
+            if (PickButton($"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (from deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}", _selKind == "room" && _selId == I(r, "id")))
                 Select("room", I(r, "id"));
         ImGui.Separator();
         H2("Draw a room");

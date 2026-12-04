@@ -160,7 +160,7 @@ public sealed partial class Ui
     /// <summary>A picked piece's tool buttons (Free, Move, Rotate and a window's Corners) in a column under the cube, right-aligned to
     /// it (Sean, 2026-12-03: in the side panel the row was cut off). Real buttons, so the yard doesn't orbit or pick under them; W, E and
     /// T still pick a tool (UiShipDesignerInput.cs). Called before the yard reads the mouse.</summary>
-    private void ViewToolsInput(float2 min, float2 max)
+    private void ViewToolsInput(float2 min, float2 max, float top)
     {
         if (Plan || !_sdLoaded || _selKind != "piece" || PtPiece is not { At: null } p)
             return;
@@ -173,16 +173,22 @@ public sealed partial class Ui
         var h = ImGui.GetFrameHeight();
         var gap = 4 * _scale;
         var x = CubeCentre(min, max).X + CubeHalf * 1.75f - w;
-        var y = min.Y + 14 * _scale + CubeHalf * 3.5f + 8 * _scale;
+        var y = top;
         var back = ImGui.GetCursorScreenPos();
         foreach (var (k, t, tip) in PieceTools)
         {
             if (k == "corners" && !window)
                 continue;
             ImGui.SetCursorScreenPos(new float2(x, y));
-            ImGui.PushStyleColor(ImGuiCol.Button, _ptTool == k ? SdOn : SdOff);
+            var lit = _ptTool == k;
+            if (lit)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, ThAmber);
+                ImGui.PushStyleColor(ImGuiCol.Border, ThAmber);
+            }
             var hit = ImGui.Button($"{t}##sdpt{k}", new float2(w, h));
-            ImGui.PopStyleColor();
+            if (lit)
+                ImGui.PopStyleColor(2);
             if (ImGui.IsItemHovered())
                 ImGuiSafe.WrappedTooltip(tip, 360 * _scale);
             if (hit)
@@ -190,5 +196,65 @@ public sealed partial class Ui
             y += h + gap;
         }
         ImGui.SetCursorScreenPos(back);
+    }
+
+    /// <summary>
+    /// Frame and the View menu under the cube (Sean, 2026-12-04, UI review step 1 C), right-aligned to it: Frame does what F does; View
+    /// is a popup of ticks for what the 3D view shows. With All socket links off (the default) only the picked piece's link is drawn.
+    /// Not in Plan, which keeps its own Fit the deck. Returns the screen y under the row (where the piece tools go).
+    /// </summary>
+    private float ViewMenuInput(float2 min, float2 max)
+    {
+        var y = min.Y + 14 * _scale + CubeHalf * 3.5f + 8 * _scale;
+        if (Plan || !_sdLoaded)
+            return y;
+        var st = ImGui.GetStyle();
+        var frameW = ImGui.CalcTextSize("Frame [F]").X + 2 * st.FramePadding.X;
+        var viewW = ImGui.CalcTextSize("View").X + 3 * st.FramePadding.X + 10 * _scale;
+        var x1 = CubeCentre(min, max).X + CubeHalf * 1.75f;
+        var back = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos(new float2(x1 - frameW - st.ItemSpacing.X - viewW, y));
+        if (ImGui.Button("Frame [F]##sdvframe"u8))
+        {
+            if (_roomView != null)
+                FrameRoom();
+            else
+                FrameShip();
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("The camera onto the whole ship (F)");
+        ImGui.SameLine();
+        if (MenuButton("View##sdview", viewW))
+            ImGui.OpenPopup("##sdviewmenu"u8);
+        ImGui.SetNextWindowPos(new float2(x1, y + ImGui.GetFrameHeight() + 4 * _scale), ImGuiCond.Always, new float2(1, 0));
+        if (ImGui.BeginPopup("##sdviewmenu"u8))
+        {
+            BarMenuOpen();
+            void Tick(string label, ref bool v, string tip)
+            {
+                var x = v;
+                if (ImGui.Checkbox(label, ref x))
+                {
+                    v = x;
+                    Rebuild();
+                }
+                if (ImGui.IsItemHovered())
+                    ImGuiSafe.WrappedTooltip(tip, 360 * _scale);
+            }
+            Tick("Hull##sdvh", ref _vHull, "The hull's skin, outside the Hull tab (off: the rooms and parts inside show).");
+            Tick("Parts##sdvp", ref _vParts, "The pieces and connectors, outside the Exterior tab.");
+            Tick("Rooms##sdvr", ref _vRooms, "The rooms as boxes when the hull is see-through.");
+            Tick("X-ray##sdvx", ref _vXray, "The hull see-through, with the rooms, risers and passages in it.");
+            Tick("Person##sdvpe", ref _vPerson, "A person standing by the ship, for scale.");
+            Tick("All socket links##sdvl", ref _vLinks, "Every piece's line to the room it opens into. Off: only the picked piece's.");
+            var stats = _vStats;
+            if (ImGui.Checkbox("Stats##sdvs", ref stats))
+                _vStats = stats; // (the ship's numbers in the corner: UiShipDesignerStats.cs)
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip("The ship's numbers in the view's corner: mass, lift, thrust, crew, air, cargo.", 360 * _scale);
+            ImGui.EndPopup();
+        }
+        ImGui.SetCursorScreenPos(back);
+        return y + ImGui.GetFrameHeight() + 6 * _scale;
     }
 }
