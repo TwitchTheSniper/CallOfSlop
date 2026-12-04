@@ -159,11 +159,17 @@ public sealed partial class Ui
         }
         ImGui.SameLine();
         _rdName ??= new ImInputString(ReactorDesign.MaxName + 1);
-        ImGui.SetNextItemWidth(MathF.Max(120 * _scale, ImGui.GetContentRegionAvail().X));
+        var dzW = MainMenu ? DesignerSwitcherWidth + ImGui.GetStyle().ItemSpacing.X : 0; // (the Designers drop-down at its end, on the main menu: UiDesigners.cs)
+        ImGui.SetNextItemWidth(MathF.Max(120 * _scale, ImGui.GetContentRegionAvail().X - dzW));
         if (ImGui.InputTextWithHint("##rdname"u8, "Design name"u8, _rdName))
         {
             _rd.Name = ImGuiSafe.Text(_rdName).Trim();
             RdChanged(numbers: false);
+        }
+        if (MainMenu)
+        {
+            ImGui.SameLine();
+            DesignerSwitcher("reactor");
         }
     }
 
