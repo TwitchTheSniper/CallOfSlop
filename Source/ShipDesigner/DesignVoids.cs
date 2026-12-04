@@ -100,7 +100,7 @@ public static partial class DesignScene
             if (d.Hull(p.Hull) is { } h && SkinBore(p) is { } sb)
                 foreach (var pl in Places(h, p))
                 {
-                    double hx = sb.Hx * p.Size + 0.05, hz = sb.Hz * p.Size + 0.05; // (in from the plate as far as a curved skin falls away across it)
+                    double hx = sb.Hx + 0.05, hz = sb.Hz + 0.05; // (in from the plate as far as a curved skin falls away across it)
                     o.Add(new Void(pl.O, pl.X, pl.Y, pl.Z, [-hx, -0.3 - Math.Max(hx, hz), -hz], [hx, 0.3 + p.Recess, hz], Bore: true, Round: sb.Round));
                 }
         return o;

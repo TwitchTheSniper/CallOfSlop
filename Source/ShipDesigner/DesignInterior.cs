@@ -534,11 +534,11 @@ public static partial class DesignScene
             bool WBox(DesignMesh into, double sa, double sb, double o0, double o1, double u0, double u1, string col)
             {
                 var any = false;
-                // (a piece a bore's hole cuts down to a scrap, under HoleScrap both ways, is left out: trim between two bores close together)
+                // (a piece two bores' holes cut down to a scrap between them, under HoleScrap both ways, is left out: trim between two bores close together)
                 AroundHoles(sa, sb, u0, u1, holes, 0, (a, b2, c, e) =>
                 {
                     if (b2 - a < HoleScrap && e - c < HoleScrap && (b2 - a < sb - sa - 1e-6 || e - c < u1 - u0 - 1e-6)
-                        && bored.Any(o => a < o.S1 + 0.01 && b2 > o.S0 - 0.01 && c < o.H1 + 0.01 && e > o.H0 - 0.01))
+                        && bored.Count(o => a < o.S1 + 0.01 && b2 > o.S0 - 0.01 && c < o.H1 + 0.01 && e > o.H0 - 0.01) >= 2)
                         return;
                     any |= WBox1(into, a, b2, o0, o1, c, e, col);
                 });
