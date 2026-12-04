@@ -208,6 +208,8 @@ public sealed partial class Ui
             case "piece":
                 if (tool.Length == 0)
                 {
+                    if (_ptTool.Length > 0 && !_vLinks)
+                        Rebuild(); // (its link shows again: DrawScene)
                     _ptTool = "";
                     _ptPicked = -1;
                     _sdTip = ModeTip;

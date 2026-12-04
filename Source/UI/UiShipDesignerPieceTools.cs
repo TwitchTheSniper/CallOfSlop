@@ -74,6 +74,8 @@ public sealed partial class Ui
         }
         _ptTool = _ptTool == tool ? "" : tool;
         _ptPicked = -1;
+        if (!_vLinks)
+            Rebuild(); // (the picked piece's link shows with Free only: DrawScene)
         _sdTip = _ptTool switch
         {
             "move" => "Drag an arrow to slide the piece. [G] or [W] again: Free.",

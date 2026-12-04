@@ -367,7 +367,7 @@ public sealed partial class Ui
                 if (v != _gizmoPos)
                 {
                     _gizmoPos = v;
-                    DragTag($"{Signed(v[_gizmoAxis] - _gizmoStart[_gizmoAxis])} m {(_gizmoAxis == 0 ? "across" : _gizmoAxis == 1 ? "up" : "along")}");
+                    DragTag($"{Signed(v[_gizmoAxis] - _gizmoStart[_gizmoAxis])} m {AxisName(Axes[_gizmoAxis])}");
                     DragCmd(new JsonObject { ["op"] = "moveHull", ["light"] = true, ["preview"] = true, ["hull"] = _gizmoHull, ["x"] = v.X, ["y"] = v.Y, ["z"] = v.Z });
                 }
             }
@@ -1120,6 +1120,8 @@ public sealed partial class Ui
         else if (_ptTool.Length > 0 && _drag == null)
         {
             _ptTool = ""; // (a piece tool picked: Esc goes back to free dragging, the pick kept: UiShipDesignerPieceTools.cs)
+            if (!_vLinks)
+                Rebuild(); // (its link shows again: DrawScene)
             _ptPicked = -1;
             _sdTip = ModeTip;
         }
@@ -1293,10 +1295,16 @@ public sealed partial class Ui
         {
             var o = s.IndexOf('[', i);
             var c = o < 0 ? -1 : s.IndexOf(']', o);
-            if (o < 0 || c < 0 || c - o - 1 is < 1 or > 5)
+            if (o < 0 || c < 0)
             {
                 yield return (s[i..], false);
                 yield break;
+            }
+            if (!IsKeyName(s[(o + 1)..c])) // (only a key's name: a room called "Bay [2]" keeps its brackets)
+            {
+                yield return (s[i..(c + 1)], false);
+                i = c + 1;
+                continue;
             }
             if (o > i)
                 yield return (s[i..o], false);
@@ -1304,6 +1312,8 @@ public sealed partial class Ui
             i = c + 1;
         }
     }
+
+    private static bool IsKeyName(string k) => k is "Esc" or "Del" or "Tab" or "Shift" or "Ctrl" || (k.Length == 1 && k[0] is >= 'A' and <= 'Z');
 
     private float TipW(string s)
     {

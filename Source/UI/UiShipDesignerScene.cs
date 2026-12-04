@@ -370,7 +370,7 @@ public sealed partial class Ui
             DrawNetwork();
         if (Inside || _vXray || plan)
             DrawPassages(planRooms);
-        if ((_vLinks || _selKind == "piece") && _sdMode is not ("hull" or "slice") && !plan)
+        if ((_vLinks || (_selKind == "piece" && _ptTool.Length == 0)) && _sdMode is not ("hull" or "slice") && !plan) // (a tool's handles on it: its link's dot would sit on them)
             DrawLinks();
         if (Inside || plan)
             DrawDeckPlane();

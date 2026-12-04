@@ -29,18 +29,19 @@ public sealed partial class Ui
     private const uint HandleHot = 0xffff40;
 
     /// <summary>The colour of a handle acting along (or, for a ring, about) <paramref name="dir"/>: the ship's axis nearest it.</summary>
-    private static Vector3 AxisTint(Vector3 dir)
+    private Vector3 AxisTint(Vector3 dir) => Lin(HandleCols[ShipAxis(dir)]);
+
+    /// <summary>The ship's axis nearest a scene direction: 0 across, 1 along, 2 up (a Stacked ship runs along y and up -z).</summary>
+    private int ShipAxis(Vector3 dir)
     {
         float ax = MathF.Abs(dir.X), ay = MathF.Abs(dir.Y), az = MathF.Abs(dir.Z);
-        return Lin(ax >= ay && ax >= az ? HandleCols[0] : ay >= az ? HandleCols[2] : HandleCols[1]);
+        if (ax >= ay && ax >= az)
+            return 0;
+        return (ay >= az) != Stacked ? 2 : 1;
     }
 
     /// <summary>The ship's axis nearest <paramref name="dir"/>, as a drag tag says it.</summary>
-    private static string AxisName(Vector3 dir)
-    {
-        float ax = MathF.Abs(dir.X), ay = MathF.Abs(dir.Y), az = MathF.Abs(dir.Z);
-        return ax >= ay && ax >= az ? "across" : ay >= az ? "up" : "along";
-    }
+    private string AxisName(Vector3 dir) => ShipAxis(dir) switch { 0 => "across", 1 => "along", _ => "up" };
 
     /// <summary>An arrow in a handle's own frame (y along it, 1 = HandleScale): both ways about its middle, or one way out from 0.</summary>
     private static void HandleArrow(GB b, Matrix4x4 m, bool both)
@@ -59,10 +60,10 @@ public sealed partial class Ui
     /// <summary>A size handle in its own frame: a block standing on a stalk out along y.</summary>
     private static void HandleBlock(GB b, Matrix4x4 m)
     {
-        b.M = Matrix4x4.CreateTranslation(0, 0.05f, 0) * m;
-        b.Box(0.3f, 0.3f, 0.3f, 0, 0, 0);
-        b.M = Matrix4x4.CreateTranslation(0, -0.25f, 0) * m;
-        b.Cylinder(0.03f, 0.5f, 6);
+        b.M = Matrix4x4.CreateTranslation(0, 0.09f, 0) * m;
+        b.Box(0.18f, 0.18f, 0.18f, 0, 0, 0); // (Fable, step 3: 60% of the old block, so it reads with the arrows)
+        b.M = Matrix4x4.CreateTranslation(0, -0.2f, 0) * m;
+        b.Cylinder(0.035f, 0.6f, 8); // (as thick as an arrow's shaft)
     }
 
     private string _dragTag = "";
@@ -152,7 +153,7 @@ public sealed partial class Ui
             }
             else
             {
-                if (ToScreen(p + V(h.Dir) * 0.05f * HandleScale(V(h.At))) is not { } c)
+                if (ToScreen(p + V(h.Dir) * 0.09f * HandleScale(V(h.At))) is not { } c) // (the block's middle: HandleBlock)
                     continue;
                 dd = MathF.Sqrt((mouse.X - c.X) * (mouse.X - c.X) + (mouse.Y - c.Y) * (mouse.Y - c.Y)) - 4 * _scale;
             }
