@@ -35,6 +35,13 @@ public sealed partial class Ui
         return Lin(ax >= ay && ax >= az ? HandleCols[0] : ay >= az ? HandleCols[2] : HandleCols[1]);
     }
 
+    /// <summary>The ship's axis nearest <paramref name="dir"/>, as a drag tag says it.</summary>
+    private static string AxisName(Vector3 dir)
+    {
+        float ax = MathF.Abs(dir.X), ay = MathF.Abs(dir.Y), az = MathF.Abs(dir.Z);
+        return ax >= ay && ax >= az ? "across" : ay >= az ? "up" : "along";
+    }
+
     /// <summary>An arrow in a handle's own frame (y along it, 1 = HandleScale): both ways about its middle, or one way out from 0.</summary>
     private static void HandleArrow(GB b, Matrix4x4 m, bool both)
     {

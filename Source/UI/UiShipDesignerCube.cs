@@ -254,8 +254,8 @@ public sealed partial class Ui
             dl.AddRectFilled(p0, p1, Sd8(lit ? ThSurfaceOn : hot && ok ? ThSurfaceHot : ThSurface with { W = 0.92f }), 3 * _scale);
             dl.AddRect(p0, p1, Sd8(lit ? ThAmber : ThLine), 3 * _scale, ImDrawFlags.None, lit ? 1.5f * _scale : 1);
             var col = !ok ? ThDim with { W = 0.45f } : lit ? ThAmber : hot ? ThText : ThDim;
-            RailGlyph(dl, tool, p0 + new float2(sz * 0.46f, sz * 0.46f), sz * 0.5f, Sd8(col));
-            ImGui.PushFont(FontMono, 10);
+            RailGlyph(dl, tool, p0 + new float2(sz * 0.45f, sz * 0.45f), sz * 0.48f, Sd8(col)); // (a little up and left: the key sits bottom right)
+            ImGui.PushFont(FontMono, 11);
             var ks = ImGui.CalcTextSize(key);
             dl.AddText(p1 - ks - new float2(3 * _scale, 2 * _scale), Sd8(ok ? ThDim : ThDim with { W = 0.45f }), key);
             ImGui.PopFont();

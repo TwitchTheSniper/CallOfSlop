@@ -332,7 +332,7 @@ public sealed partial class Ui
                     ["op"] = "movePiece", ["preview"] = true, ["light"] = true, ["id"] = d.Id, ["hull"] = g.P.Hull, ["copy"] = g.P.Copy,
                     ["surface"] = g.P.Surface, ["x"] = to.X, ["y"] = to.Y, ["z"] = to.Z,
                 });
-                DragTag($"{Signed(s)} m {(d.Kind == "mx" ? "up" : "along")}");
+                DragTag($"{Signed(s)} m {AxisName(d.Dir)}"); // (by the ship's axis: a turned piece's own x can run along the ship)
                 return;
             }
             case "ring":
