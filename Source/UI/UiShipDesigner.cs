@@ -776,7 +776,8 @@ public sealed partial class Ui
         var st = ImGui.GetStyle();
         float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
         var groupW = 130 * _scale + st.ItemSpacing.X + Btn("Undo") + Btn("Redo") + Btn("Design file") + Btn("Load") + Btn("Save") + Btn("Save as")
-            + (ShipDesignerDock != null ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : Btn("BACK [Esc]")) + st.WindowPadding.X;
+            + (ShipDesignerDock != null ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : Btn("BACK [Esc]")) + st.WindowPadding.X
+            + (MainMenu ? DesignerSwitcherWidth + st.ItemSpacing.X : 0); // (the Designers drop-down, on the main menu: UiDesigners.cs)
         var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
         ImGui.SetNextItemWidth(130 * _scale);
@@ -869,6 +870,11 @@ public sealed partial class Ui
             if (ImGui.Button("CANCEL [Esc]##sdcancel"u8))
                 CloseShipDesigner();
             return;
+        }
+        if (MainMenu)
+        {
+            DesignerSwitcher("ship"); // hop to another designer (UiDesigners.cs)
+            ImGui.SameLine();
         }
         if (ImGui.Button("BACK [Esc]##sdback"u8))
             CloseShipDesigner();
