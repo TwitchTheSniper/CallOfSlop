@@ -103,6 +103,9 @@ public static partial class DesignScene
     /// <summary>A bore's frame: its width round the hole, and how far it stands proud of the lining it is cut in (m).</summary>
     public const double BoreFrameW = 0.07, BoreFrameProud = 0.03;
 
+    /// <summary>The thickness of the walls lining a bore's sides from the lining it comes in through out to the skin (m).</summary>
+    public const double BoreBlankThick = 0.02;
+
     /// <summary>A void's extent along world axis <paramref name="k"/> (its eight corners').</summary>
     public static (double Lo, double Hi) Span(in Void v, int k)
     {
@@ -138,6 +141,7 @@ public static partial class DesignScene
             if (n != up && r.ToHull)
                 continue;
             int i = n == 0 ? 1 : 0, j = n == 2 ? 1 : 2;
+            var entry = Math.Max((lo[n] - v.O[n]) / v.Y[n], (hi[n] - v.O[n]) / v.Y[n]); // (the face it comes in through from the skin: nearer it)
             foreach (var plane in (double[])[lo[n], hi[n]])
             {
                 var y = (plane - v.O[n]) / v.Y[n]; // (the bore's axis meets the plane this far along its Y)
@@ -172,6 +176,24 @@ public static partial class DesignScene
                 Bar(i1, i1 + fw, j0 - fw, j1 + fw);
                 Bar(i0, i1, j0 - fw, j0);
                 Bar(i0, i1, j1, j1 + fw);
+                if (y == entry && y < -0.05)
+                {
+                    // Its sides lined from the lining out to the skin (Sean, 2026-12-04: "a small blanking sides added to the hole so that you can't
+                    // see through the gap and into the skin area"): four thin walls just outside the bore's sides, 3 mm off the frame's inner faces.
+                    const double bt = BoreBlankThick, off = 0.003;
+                    double s0 = Math.Min(plane, v.O[n] - v.Y[n] * off), s1 = Math.Max(plane, v.O[n] - v.Y[n] * off);
+                    void Side(double a0, double a1, double b0, double b1)
+                    {
+                        var p0 = new double[3];
+                        var p1 = new double[3];
+                        (p0[i], p1[i], p0[j], p1[j], p0[n], p1[n]) = (a0, a1, b0, b1, s0, s1);
+                        m.Box(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], PieceWeapons.TrimColour);
+                    }
+                    Side(i0 - off - bt, i0 - off, j0 - off - bt, j1 + off + bt);
+                    Side(i1 + off, i1 + off + bt, j0 - off - bt, j1 + off + bt);
+                    Side(i0 - off, i1 + off, j0 - off - bt, j0 - off);
+                    Side(i0 - off, i1 + off, j1 + off, j1 + off + bt);
+                }
                 if (floorHoles is not null && n == up && Math.Abs(plane - fl) < 1e-6)
                     floorHoles.Add(i == al ? (i0 - fw, i1 + fw, j0 - fw, j1 + fw) : (j0 - fw, j1 + fw, i0 - fw, i1 + fw)); // (the floor's dressing kept off the hole and its frame: along, then across)
             }
