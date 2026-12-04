@@ -5,6 +5,7 @@ public static partial class DesignScene
     /// <summary>The most triangles one room's interior cladding may add (solid and glow together); past it the rest is left bare.</summary>
     private const double HullSideOff = 0.08; // how much further off its skin's line a side out to the hull is clad (Side; 1.2 cm left the shell showing through the panels in jags on the sloped upper and lower walls, Karl 2026-11-27)
 
+    private const double HoleScrap = 0.15; // a wall piece a bore's hole cuts smaller than this both ways is left out (Sean's Grafter, 2026-12-04: trim between two engines)
     internal const double WearDepth = 0.075; // how far a worn room's panels stand off its wall (the cavity the runs lie in), m
     private const string WearBoard = "#5b6166", WearStud = "#8c9298"; // the cavity's insulation board and its galvanised studs
     private const string WearFoam = "#8b8668", WearDuct = "#a9aeb2"; // sprayed foam insulation, an air duct's galvanised sheet
@@ -509,6 +510,7 @@ public static partial class DesignScene
             // (and each module's bore square through it: the panels cut round the shell's hole, DesignScene.BoreFrames)
             int wn = across ? ax : al, ws = across ? al : ax;
             var wp = plane ?? at - inward * wt / 2;
+            var bored = new List<(double S0, double S1, double H0, double H1)>();
             foreach (var v in voids)
                 if (v.Bore && Math.Abs(v.Y[wn]) > 0.9 && Span(v, wn) is var (n0, n1) && n0 < wp + 0.1 && n1 > wp - 0.1)
                 {
@@ -516,6 +518,7 @@ public static partial class DesignScene
                     var (u0, u1) = Span(v, up);
                     double h0 = sg * (u0 - floor), h1 = sg * (u1 - floor);
                     holes.Add((b0, b1, Math.Min(h0, h1), Math.Max(h0, h1)));
+                    bored.Add((b0, b1, Math.Min(h0, h1), Math.Max(h0, h1)));
                 }
             var framed = DoorHoles(d, own, across ? ax : al, plane ?? at - inward * wt / 2, across ? al : ax, floor, sg, framedOnly: true);
             framed.AddRange(extra);
@@ -531,7 +534,14 @@ public static partial class DesignScene
             bool WBox(DesignMesh into, double sa, double sb, double o0, double o1, double u0, double u1, string col)
             {
                 var any = false;
-                AroundHoles(sa, sb, u0, u1, holes, 0, (a, b2, c, e) => any |= WBox1(into, a, b2, o0, o1, c, e, col));
+                // (a piece a bore's hole cuts down to a scrap, under HoleScrap both ways, is left out: trim between two bores close together)
+                AroundHoles(sa, sb, u0, u1, holes, 0, (a, b2, c, e) =>
+                {
+                    if (b2 - a < HoleScrap && e - c < HoleScrap && (b2 - a < sb - sa - 1e-6 || e - c < u1 - u0 - 1e-6)
+                        && bored.Any(o => a < o.S1 + 0.01 && b2 > o.S0 - 0.01 && c < o.H1 + 0.01 && e > o.H0 - 0.01))
+                        return;
+                    any |= WBox1(into, a, b2, o0, o1, c, e, col);
+                });
                 return any;
             }
             (double, double) Clip(double sa, double sb, double u0, double u1)

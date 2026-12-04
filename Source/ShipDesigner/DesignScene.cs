@@ -265,6 +265,10 @@ public static partial class DesignScene
             {
                 var was = holes.Count;
                 AddCut(w, op.Hx * hs, op.Hz * hs, op.Round, cut);
+                // A socketed engine or an Opening module socket opens the skin under its plate too, as a hand-placed one's cut does (Sean,
+                // 2026-12-04): its module's way out shows from inside, down the hole its bore cuts through the rooms (BoreFrames).
+                if (SkinBore(p) is { } sb)
+                    AddCut(w, sb.Hx * p.Size, sb.Hz * p.Size, sb.Round, (p.Gap, 0, false));
                 if (fo && op.Round && PieceWeapons.MountOf(p.Kind) is not null)
                     for (var t = was; t < holes.Count; t++)
                         trims.Add(t);
