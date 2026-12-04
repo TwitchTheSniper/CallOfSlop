@@ -608,16 +608,19 @@ public sealed partial class Ui
             ImGui.SameLine();
             ImGui.SetNextItemWidth(-1);
             var cut = (float)_roomCut;
-            if (ImGui.SliderFloat("##sdrvcut"u8, ref cut, 0, 100, "%.0f%%"u8, ImGuiSliderFlags.AlwaysClamp | ImGuiSliderFlags.NoInput))
+            if (ImGui.SliderFloat("##sdrvcut"u8, ref cut, 0, 100, "%.0f%%"u8, ImGuiSliderFlags.AlwaysClamp | ImGuiSliderFlags.NoInput) && !_roomCutReset)
             {
                 _roomCut = Math.Round(cut);
                 ApplyCut();
             }
             if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             {
-                _roomCut = 100; // (a double-click resets it, as the inspector's sliders do)
+                _roomCut = 100; // (a double-click resets it, as the inspector's sliders do; the rest of that press drags nothing)
+                _roomCutReset = true;
                 ApplyCut();
             }
+            else if (!ImGui.IsItemActive())
+                _roomCutReset = false;
             Hint("Only this room, with its walls and interior. Click a room beside it to show that one; Solo again or Esc goes back.");
             return;
         }
@@ -841,7 +844,7 @@ public sealed partial class Ui
     }
 
     /// <summary>The Interior left panel's tab: Fit out (else Rooms).</summary>
-    private bool _fitOutTab;
+    private bool _fitOutTab, _roomCutReset;
 
     /// <summary>The Interior tab's views (over the yard): the deck in Cutaway or from the Top, the Whole ship in 3D, or the picked room Solo.</summary>
     private void InsideViews()

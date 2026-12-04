@@ -193,6 +193,9 @@ public sealed partial class Ui
         _sdPending = null;
         _sdFileOpen = false;
         _sdHeld.Clear();
+        _sdResetHold.Clear();
+        _statsPinned = _statsListHovered = false;
+        _checksFirstRunShown = false; // (the next design with first-run steps left opens on Checks too)
         _hullCopies.Clear();
         _slicePiece = null;
         _sliceAdding = false;
@@ -1219,6 +1222,9 @@ public sealed partial class Ui
     /// A slider whose command goes when it is let go. With <paramref name="def"/> (in the slider's own units, from the catalogue's
     /// defaults) a reset button follows it; <paramref name="onReset"/>, when given, sends the default instead of <paramref name="done"/>.
     /// </summary>
+    /// <summary>Sliders whose current press was a double-click reset: what the rest of that press drags is dropped.</summary>
+    private readonly HashSet<string> _sdResetHold = [];
+
     private void Slider(string label, double v, double min, double max, double step, string unit, Action<double> done, string id = "",
         double? def = null, Action<double>? onReset = null)
     {
@@ -1239,22 +1245,30 @@ public sealed partial class Ui
             ImGui.PopStyleColor();
         if (step > 0)
             shown = (float)(Math.Round(shown / step) * step);
-        if (ImGui.IsItemActive())
+        // A double-click's second press grabs the slider too, and it would write the mouse's place on every frame the button stays
+        // down and send it on release: the reset is sent on the press and the rest of that hold is dropped (_sdResetHold).
+        if (def is { } dd && off && ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        {
+            _sdResetHold.Add(key);
+            _sdHeld.Remove(key);
+            (onReset ?? done)(dd);
+        }
+        if (_sdResetHold.Contains(key))
+        {
+            if (!ImGui.IsItemActive())
+                _sdResetHold.Remove(key);
+        }
+        else if (ImGui.IsItemActive())
             _sdHeld[key] = shown;
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        else if (ImGui.IsItemDeactivatedAfterEdit())
         {
             _sdHeld.Remove(key);
             done(shown);
         }
-        else if (!ImGui.IsItemActive())
+        else
             _sdHeld.Remove(key);
         if (def is not { } d)
             return;
-        if (off && ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-        {
-            _sdHeld.Remove(key);
-            (onReset ?? done)(d);
-        }
         if (ImGui.IsItemHovered() && !ImGui.IsItemActive())
             ImGuiSafe.SetTooltip(off ? $"Default {d}{unit}: double-click or right click to reset" : "At its default");
         if (ImGui.BeginPopupContextItem("##rsm" + key))
@@ -1487,8 +1501,11 @@ public sealed partial class Ui
     {
         var w = LabelW;
         var x0 = ImGui.GetCursorPosX();
+        var fits = ImGui.CalcTextSize(text).X + ImGui.GetStyle().ItemSpacing.X <= w;
+        if (fits)
+            ImGui.AlignTextToFramePadding(); // (level with the control beside it: PC look, step 2)
         ImGuiSafe.TextColored(SdLabel, text);
-        if (ImGui.CalcTextSize(text).X + ImGui.GetStyle().ItemSpacing.X <= w)
+        if (fits)
             ImGui.SameLine(x0 + w);
     }
 

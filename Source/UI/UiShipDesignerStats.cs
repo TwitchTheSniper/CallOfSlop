@@ -15,6 +15,9 @@ namespace CallOfSlop;
 public sealed partial class Ui
 {
     private bool _statsPinned, _statsListHovered;
+
+    /// <summary>The full list is up this frame (the mode tip hides while it is).</summary>
+    private bool _statsListShown;
     private (string K, string V, string Tip, string Level)[] _sdStats = [];
 
     private static bool _sdWorldsSet;
@@ -41,7 +44,7 @@ public sealed partial class Ui
     private void StatsTake(JsonElement scene)
     {
         var f = Get(scene, "flight");
-        _sdStats = [.. Arr(f, "lines").Select(l => (Str(l, "k"), Str(l, "v"), Str(l, "tip"), Str(l, "level")))];
+        _sdStats = [.. Arr(f, "lines").Select(l => (Str(l, "k"), One(Str(l, "v")), Str(l, "tip"), Str(l, "level")))];
     }
 
     /// <summary>The strip shows in the 3D views (not Plan, a room alone or Slice), where it covers no deck.</summary>
@@ -49,6 +52,9 @@ public sealed partial class Ui
 
     /// <summary>The strip's height (0 when it isn't shown): the mode tip sits above it.</summary>
     private float StatsStripH => StatsStripShown ? 26 * _scale : 0;
+
+    /// <summary>"1 seats" as "1 seat" (the library's lines count without a singular).</summary>
+    private static string One(string v) => System.Text.RegularExpressions.Regex.Replace(v, @"(?<![\d.])1 (seat|bunk|helm|gunner|store|drive)s\b", "1 $1");
 
     private (string K, string V, string Tip, string Level) StatLine(string k) => _sdStats.FirstOrDefault(x => x.K == k);
 
@@ -67,7 +73,10 @@ public sealed partial class Ui
     private void StatsStrip(ImDrawListPtr dl, float2 min, float2 max)
     {
         if (!StatsStripShown)
+        {
+            _statsPinned = _statsListHovered = false; // (a list out of sight neither holds clicks nor eats an Esc)
             return;
+        }
         var h = StatsStripH;
         var s0 = new float2(min.X, max.Y - h);
         var s1 = max;
@@ -119,40 +128,56 @@ public sealed partial class Ui
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         if (!hot && !_statsPinned && !_statsListHovered)
             return;
+        _statsListShown = true;
         ImGui.SetNextWindowPos(new float2(s0.X + 6 * _scale, s0.Y - 4 * _scale), ImGuiCond.Always, new float2(0, 1));
-        ImGui.SetNextWindowBgAlpha(0.95f);
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, ThWindow);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, ThGlass with { W = 0.95f });
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new float2(10 * _scale, 8 * _scale));
         var open = ImGui.Begin("##sdstatslist"u8, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings
             | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav);
+        ImGui.PopStyleVar();
         ImGui.PopStyleColor();
         if (open)
         {
             _statsListHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
-            ImGui.PushFont(FontHead, 15);
-            ImGuiSafe.TextColored(ThDim, _statsPinned ? "SHIP (CLICK THE STRIP TO CLOSE)" : "SHIP (CLICK THE STRIP TO KEEP THIS OPEN)");
+            ImGui.PushFont(FontHead, 16);
+            ImGuiSafe.TextColored(ThDim, "SHIP");
             ImGui.PopFont();
-            if (ImGui.BeginTable("##sdstatsfull"u8, 2, ImGuiTableFlags.None))
+            // Two columns (Fable's note on step 2: one ran 19 lines tall over the ship): what it does on the left, its sizes on the right.
+            if (ImGui.BeginTable("##sdstatsfull"u8, 4, ImGuiTableFlags.None))
             {
-                ImGui.TableSetupColumn("k"u8, ImGuiTableColumnFlags.WidthFixed, 90 * _scale);
-                ImGui.TableSetupColumn("v"u8, ImGuiTableColumnFlags.WidthFixed, 300 * _scale);
-                foreach (var (k, v, tip, level) in _sdStats)
+                ImGui.TableSetupColumn("k"u8, ImGuiTableColumnFlags.WidthFixed, 74 * _scale);
+                ImGui.TableSetupColumn("v"u8, ImGuiTableColumnFlags.WidthFixed, 250 * _scale);
+                ImGui.TableSetupColumn("k2"u8, ImGuiTableColumnFlags.WidthFixed, 80 * _scale);
+                ImGui.TableSetupColumn("v2"u8, ImGuiTableColumnFlags.WidthFixed, 110 * _scale);
+                var cells = ShipCells();
+                for (var i = 0; i < Math.Max(_sdStats.Length, cells.Length); i++)
                 {
+                    ImGui.TableNextRow();
                     ImGui.TableNextColumn();
-                    ImGuiSafe.TextColored(ThDim, k);
+                    if (i < _sdStats.Length)
+                    {
+                        var (k, v, tip, level) = _sdStats[i];
+                        ImGuiSafe.TextColored(ThDim, k);
+                        ImGui.TableNextColumn();
+                        ImGuiSafe.TextColored(level switch { "ok" => ThGood, "bad" => ThBad, _ => ThText }, v);
+                        if (tip.Length > 0 && ImGui.IsItemHovered())
+                            ImGuiSafe.WrappedTooltip(tip, 420 * _scale);
+                    }
+                    else
+                        ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
-                    ImGuiSafe.TextColored(level switch { "ok" => ThGood, "bad" => ThBad, _ => ThText }, v);
-                    if (tip.Length > 0 && ImGui.IsItemHovered())
-                        ImGuiSafe.WrappedTooltip(tip, 420 * _scale);
-                }
-                foreach (var (v, k) in ShipCells())
-                {
-                    ImGui.TableNextColumn();
-                    ImGuiSafe.TextColored(ThDim, k);
-                    ImGui.TableNextColumn();
-                    ImGui.Text(v);
+                    if (i < cells.Length)
+                    {
+                        ImGuiSafe.TextColored(ThDim, cells[i].K);
+                        ImGui.TableNextColumn();
+                        ImGui.Text(cells[i].V);
+                    }
+                    else
+                        ImGui.TableNextColumn();
                 }
                 ImGui.EndTable();
             }
+            ImGuiSafe.TextColored(ThDim, _statsPinned ? "Click the strip to close." : "Click the strip to keep this open.");
         }
         else
             _statsListHovered = false;

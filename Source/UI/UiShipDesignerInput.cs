@@ -145,10 +145,11 @@ public sealed partial class Ui
 
         var dl = ImGui.GetWindowDrawList();
         // (NewLine puts the cursor back at the window's left edge, under the left panel: the card keeps to the yard's own left)
+        _statsListShown = false;
         StatsStrip(dl, min, max); // (the ship's numbers along the yard's foot: UiShipDesignerStats.cs)
         PlanLabels(dl);
         PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || _planDrag != null || _planPan || _planTurn || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
-        if (_sdTip.Length > 0)
+        if (_sdTip.Length > 0 && !_statsListShown) // (hidden under the open stats list)
         {
             // Kept inside the yard (Karl, 2026-11-30: it ran on under the right panel): broken into lines that fit, from the foot up.
             var lines = TipLines(_sdTip, max.X - min.X - 36 * _scale);

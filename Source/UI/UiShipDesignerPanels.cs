@@ -608,20 +608,42 @@ public sealed partial class Ui
         }
     }
 
-    /// <summary>A folding section of the hull inspector (its look: material, cladding, paint...), closed to start unless asked open (the shape).</summary>
+    /// <summary>Which folds are open, by their id (the label's "##" or "###" part, else the whole label).</summary>
+    private static readonly Dictionary<string, bool> _folds = [];
+
+    /// <summary>
+    /// A folding section of an inspector (its look: material, cladding, paint...), closed to start unless asked open (the shape). Drawn
+    /// as a plain bar (Sean, 2026-12-04, UI review step 1 D: the theme's surface, dim text, no blue bar), the width of the panel's
+    /// content so it ends on the sliders' line (ImGui's own header ran into the panel's padding).
+    /// </summary>
     private static bool Fold(string label, bool open = false)
     {
         ImGui.Spacing();
-        // Plain (Sean, 2026-12-04, UI review step 1 D): the theme's surface, dim text, no blue bar.
-        ImGui.PushStyleColor(ImGuiCol.Text, ThDim);
-        ImGui.PushStyleColor(ImGuiCol.Header, ThSurface);
-        ImGui.PushStyleColor(ImGuiCol.HeaderHovered, ThSurfaceHot);
-        ImGui.PushStyleColor(ImGuiCol.HeaderActive, ThSurfaceOn);
+        var cut = label.IndexOf("##", StringComparison.Ordinal);
+        var text = cut < 0 ? label : label[..cut];
+        var key = cut < 0 ? label : label[cut..].TrimStart('#');
+        if (!_folds.TryGetValue(key, out var isOpen))
+            _folds[key] = isOpen = open;
+        var at = ImGui.GetCursorScreenPos();
+        var w = ImGui.GetContentRegionAvail().X;
+        var h = ImGui.GetFrameHeight();
         ImGui.SetNextItemAllowOverlap(); // (the "?" at its end takes its own clicks: TipFlush)
-        open = ImGui.CollapsingHeader(label, open ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None);
-        ImGui.PopStyleColor(4);
+        if (ImGui.InvisibleButton("##fold" + key, new float2(w, h)))
+            _folds[key] = isOpen = !isOpen;
+        var hot = ImGui.IsItemHovered();
+        var dl = ImGui.GetWindowDrawList();
+        dl.AddRectFilled(at, at + new float2(w, h), Sd8(hot ? ThSurfaceHot : ThSurface), 2);
+        var r = h * 0.16f;
+        var c = new float2(at.X + h * 0.5f, at.Y + h * 0.5f);
+        if (isOpen)
+            dl.AddTriangleFilled(new float2(c.X - r, c.Y - r * 0.5f), new float2(c.X + r, c.Y - r * 0.5f), new float2(c.X, c.Y + r * 0.6f), Sd8(ThDim));
+        else
+            dl.AddTriangleFilled(new float2(c.X - r * 0.5f, c.Y - r), new float2(c.X - r * 0.5f, c.Y + r), new float2(c.X + r * 0.6f, c.Y), Sd8(ThDim));
+        dl.PushClipRect(at, at + new float2(w - h, h), true);
+        dl.AddText(new float2(at.X + h, at.Y + (h - ImGui.GetTextLineHeight()) * 0.5f), Sd8(hot ? ThText : ThDim), text);
+        dl.PopClipRect();
         TipAnchor();
-        return open;
+        return isOpen;
     }
 
     private void SeedRow(string id, int seed, Action<int> set)
@@ -1466,7 +1488,7 @@ public sealed partial class Ui
                 var shapes = new[] { ("Rect", "Square"), ("Round", "Round"), ("Oval", "Oval"), ("Arch", "Arched"), ("Hex", "Hexagon"), (ShipDesigner.DesignWindowCorners.Shape, "Own corners") };
                 if (Choice("Shape", [.. shapes.Select(x => ($"{x.Item2}##sdpws{x.Item1}", shape == x.Item1))]) is var hs and >= 0)
                     Cmd(C("setPiece", ("id", pid), ("shape", shapes[hs].Item1)));
-                if (!Plan && _ptTool == "corners")
+                if (!Plan && _ptTool == "corners" && shape == ShipDesigner.DesignWindowCorners.Shape) // (its buttons only work on Own corners)
                 {
                     // The Corners tool's buttons, here only while the tool is on (UiShipDesignerPieceTools.cs).
                     Label("Corners");
@@ -1660,7 +1682,7 @@ public sealed partial class Ui
             placing.Add($"{Fmt(turn)} deg");
             if ((sock || drive) && roomId != 0 && ById(rooms, roomId) is var pr0 && Found(pr0))
                 placing.Add("into " + RoomName(pr0));
-            if (!Group("Placing", string.Join(", ", placing), "pplace"))
+            if (!Group("Placing", string.Join(", ", placing), "pplace", open: true)) // (open to start: used on nearly every piece)
             {
                 if (DeleteFooter("Delete", "pc"))
                 {
@@ -1811,36 +1833,9 @@ public sealed partial class Ui
         var rid = I(r, "id");
         var rd = I(r, "deck");
         var stacked = Stacked;
-        // One room inspector in every view of the Interior tab (usability step 4): how it joins the rooms round it first, then its own settings.
+        // One room inspector in every view of the Interior tab (usability step 4), its own settings first (Sean, 2026-12-04, UI review:
+        // name, kind, size, the hull ticks, then ladders and lifts folded, the look folds, Merge and Split, Remove room at the foot).
         Subject(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
-        {
-            H3("Ladder or lift from this room");
-            EndRow();
-            foreach (var (k, dir, t) in new[] { ("Ladder", -1, "Ladder down"), ("Ladder", 1, "Ladder up"), ("Lift", -1, "Lift down"), ("Lift", 1, "Lift up") })
-                if (WrapButton($"{t}##sdrr{t}", _placingRiser is { } pr && pr.Room == rid && pr.Kind == k && pr.Dir == dir, OtherDeck(rd, dir) < 0))
-                {
-                    _placingRiser = (k, dir, rid);
-                    _sdDeck = rd;
-                    Rebuild();
-                    _sdTip = $"Click where in {RoomName(r)} the {k.ToLowerInvariant()} goes (it reaches the room {(dir < 0 ? "below" : "above")}).";
-                }
-            EndRow();
-            Note("Then click where in the room it goes; off the room puts it in the middle.");
-            // Doors are pieces now (Karl, 2026-12-02): dragged from Fit out onto the wall two rooms share, not added from here.
-            Note("Doors and windows between rooms: drag a Door, a Sliding door or an Interior window from Fit out onto the wall two rooms share.");
-            ImGui.Separator();
-        }
-        Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));
-        if (B(r, "toHull") && !stacked)
-        {
-            // Short labels, the rest as a tooltip (Sean, 2026-12-04, UI review step 1 A: the long ones ran off the panel).
-            Checkbox("Run on into the nose##sdro", B(r, "runOn"), v => Cmd(C("setRoom", ("id", rid), ("runOn", v))));
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.WrappedTooltip("Its fore end follows the hull; it can't be dragged while on.", 320 * _scale);
-            Checkbox("Run on into the stern##sdra", B(r, "runAft"), v => Cmd(C("setRoom", ("id", rid), ("runAft", v))));
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.WrappedTooltip("Its aft end follows the hull; it can't be dragged while on.", 320 * _scale);
-        }
         Label("Kind");
         ImGui.SetNextItemWidth(-1);
         if (ImGui.BeginCombo("##sdrkind"u8, Str(r, "kind")))
@@ -1870,41 +1865,32 @@ public sealed partial class Ui
         Num("rh" + rid, D(r, "height"), v => Cmd(C("setRoom", ("id", rid), ("height", v))), 0.25);
         Hint("Drag its top to make it taller (through the decks above). Split cuts it in two parts that stay one room, each sized on its own.");
         Note(Str(r, "kind") == "Hold" ? $"{Fmt(D(r, "area") * D(r, "height"))} m3 of cargo." : B(r, "reached") ? "Reached from a way aboard." : "Not reached from any way aboard yet.");
-        if (OnButton("Merge with...##sdmerge", _mergeFrom == rid))
+        Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));
+        if (B(r, "toHull") && !stacked)
         {
-            _mergeFrom = _mergeFrom == rid ? 0 : rid;
-            _mergeAcross = null;
-            Rebuild();
-            _sdTip = _mergeFrom != 0 ? "Click the room to merge into this one (on this deck, or the deck above or below)." : ModeTip;
+            // Short labels, the rest as a tooltip (Sean, 2026-12-04, UI review step 1 A: the long ones ran off the panel).
+            Checkbox("Run on into the nose##sdro", B(r, "runOn"), v => Cmd(C("setRoom", ("id", rid), ("runOn", v))));
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip("Its fore end follows the hull; it can't be dragged while on.", 320 * _scale);
+            Checkbox("Run on into the stern##sdra", B(r, "runAft"), v => Cmd(C("setRoom", ("id", rid), ("runAft", v))));
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip("Its aft end follows the hull; it can't be dragged while on.", 320 * _scale);
         }
-        if (_mergeAcross is { } ma && ma.A == rid && ById(rooms, ma.B) is var o && Found(o))
+        if (Group("Ladders and lifts", "", "rladder"))
         {
-            void Go(string owner)
-            {
-                var a = Cmd(C("mergeRoom", ("a", ma.A), ("b", ma.B), ("owner", owner)));
-                _mergeAcross = null;
-                if (Str(a, "error").Length > 0)
-                    Toast(Str(a, "error"));
-                else
+            EndRow();
+            foreach (var (k, dir, t) in new[] { ("Ladder", -1, "Ladder down"), ("Ladder", 1, "Ladder up"), ("Lift", -1, "Lift down"), ("Lift", 1, "Lift up") })
+                if (WrapButton($"{t}##sdrr{t}", _placingRiser is { } pr && pr.Room == rid && pr.Kind == k && pr.Dir == dir, OtherDeck(rd, dir) < 0))
                 {
-                    var kept = ById(Arr(S, "rooms"), owner == "a" ? rid : ma.B);
-                    if (Found(kept))
-                    {
-                        _sdDeck = I(kept, "deck");
-                        Select("room", I(kept, "id"));
-                    }
-                    Toast("Merged through both decks. Undo splits them again.", true);
+                    _placingRiser = (k, dir, rid);
+                    _sdDeck = rd;
+                    Rebuild();
+                    _sdTip = $"Click where in {RoomName(r)} the {k.ToLowerInvariant()} goes (it reaches the room {(dir < 0 ? "below" : "above")}).";
                 }
-            }
-            Note($"One room through deck {rd + 1} and deck {I(o, "deck") + 1}. Which deck owns it (its plan, and where it is listed)?");
-            if (ImGui.Button($"Deck {rd + 1} ({RoomName(r)})##sdma"))
-                Go("a");
-            Row();
-            if (ImGui.Button($"Deck {I(o, "deck") + 1} ({RoomName(o)})##sdmb"))
-                Go("b");
-            Row();
-            if (ImGui.Button("Cancel##sdmc"u8))
-                _mergeAcross = null;
+            EndRow();
+            Hint("Then click where in the room it goes; off the room puts it in the middle.");
+            // Doors are pieces now (Karl, 2026-12-02): dragged from Fit out onto the wall two rooms share, not added from here.
+            Hint("Doors and windows between rooms: drag a Door, a Sliding door or an Interior window from Fit out onto the wall two rooms share.");
         }
         if (Fold("Extend the room##sdfext"))
         {
@@ -2078,11 +2064,49 @@ public sealed partial class Ui
                 SetI(new JsonObject { ["lights"] = !lights });
             Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear. Worn and Wrecked leave panels missing, broken or hanging, the cables and pipes behind them showing.");
         }
+        // One row: Merge with... and Split (Fable's note on step 2: the room's own settings first, these at its foot).
+        if (OnButton("Merge with...##sdmerge", _mergeFrom == rid))
+        {
+            _mergeFrom = _mergeFrom == rid ? 0 : rid;
+            _mergeAcross = null;
+            Rebuild();
+            _sdTip = _mergeFrom != 0 ? "Click the room to merge into this one (on this deck, or the deck above or below)." : ModeTip;
+        }
+        Row();
         if (ImGui.Button("Split##sdsplitr"u8))
         {
-            var a = Cmd(C("splitRoom", ("id", rid)));
-            if (Str(a, "error").Length == 0)
-                Select("room", I(a, "id"));
+            var sa = Cmd(C("splitRoom", ("id", rid)));
+            if (Str(sa, "error").Length == 0)
+                Select("room", I(sa, "id"));
+        }
+        if (_mergeAcross is { } ma && ma.A == rid && ById(rooms, ma.B) is var o && Found(o))
+        {
+            void Go(string owner)
+            {
+                var a = Cmd(C("mergeRoom", ("a", ma.A), ("b", ma.B), ("owner", owner)));
+                _mergeAcross = null;
+                if (Str(a, "error").Length > 0)
+                    Toast(Str(a, "error"));
+                else
+                {
+                    var kept = ById(Arr(S, "rooms"), owner == "a" ? rid : ma.B);
+                    if (Found(kept))
+                    {
+                        _sdDeck = I(kept, "deck");
+                        Select("room", I(kept, "id"));
+                    }
+                    Toast("Merged through both decks. Undo splits them again.", true);
+                }
+            }
+            Note($"One room through deck {rd + 1} and deck {I(o, "deck") + 1}. Which deck owns it (its plan, and where it is listed)?");
+            if (ImGui.Button($"Deck {rd + 1} ({RoomName(r)})##sdma"))
+                Go("a");
+            Row();
+            if (ImGui.Button($"Deck {I(o, "deck") + 1} ({RoomName(o)})##sdmb"))
+                Go("b");
+            Row();
+            if (ImGui.Button("Cancel##sdmc"u8))
+                _mergeAcross = null;
         }
         if (DeleteFooter("Remove room", "r"))
         {
@@ -2135,7 +2159,7 @@ public sealed partial class Ui
         ImGui.PushFont(FontHead, 17);
         var ts = ImGui.CalcTextSize(text);
         var cs = count.Length > 0 ? ImGui.CalcTextSize(count) : default;
-        var w = ts.X + (count.Length > 0 ? cs.X + 6 * _scale : 0) + 4 * _scale;
+        var w = ts.X + (count.Length > 0 ? cs.X + 13 * _scale : 0) + 4 * _scale;
         var h = ts.Y + 8 * _scale;
         var at = ImGui.GetCursorScreenPos();
         var hit = ImGui.InvisibleButton($"##sdpt{id}", new float2(w, h));
@@ -2143,7 +2167,7 @@ public sealed partial class Ui
         dl.AddText(at + new float2(2 * _scale, 2 * _scale), Sd8(on || hot ? ThText : ThDim), text);
         if (count.Length > 0)
         {
-            var cp = at + new float2(2 * _scale + ts.X + 6 * _scale, 2 * _scale);
+            var cp = at + new float2(2 * _scale + ts.X + 10 * _scale, 2 * _scale); // (clear of the pulse's backing: PC look, step 2)
             var c = countCol;
             if (pulse)
             {
