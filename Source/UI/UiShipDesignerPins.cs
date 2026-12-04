@@ -160,7 +160,7 @@ public sealed partial class Ui
         var mn = ImGui.GetItemRectMin();
         var ts = ImGui.CalcTextSize(s);
         var rr = MathF.Max(ts.X, ts.Y) * 0.5f + 2 * _scale;
-        var c = new float2(mx.X - 2 * _scale, mn.Y + 2 * _scale);
+        var c = new float2(mx.X + rr * 0.6f, mn.Y + 2 * _scale); // (clear of the tab's last letter: PC look, UI review step 2)
         var dl = ImGui.GetWindowDrawList();
         ImDrawListExtensions.AddCircleFilled(dl, in c, rr, Sd8(_tabErrs[tab] > 0 ? SdBad : SdAmber), 16);
         var tp = new float2(c.X - ts.X * 0.5f, c.Y - ts.Y * 0.5f);
