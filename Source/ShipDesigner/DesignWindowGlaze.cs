@@ -1,0 +1,563 @@
+namespace CallOfSlop.ShipDesigner;
+
+/// <summary>
+/// A Hull window glazed into its skin (Sean, 2026-12-04, option C of the window wrap review: a cockpit canopy like a helicopter's, flat
+/// panes joined by frame strips on the nose's creases). It replaces the projection of <see cref="WrapMap"/> for a window with the wrap tick
+/// (<see cref="Piece.Wrap"/>).
+///
+/// A hull is a loft: rings, each a half profile, straight skin between. Every skin point has skin coordinates, along (metres along the
+/// skin's line through the window's middle, fore and aft) and round (metres round the hull at the window's middle, running on over the
+/// spine or keel onto the other side). The window's outline is a polygon in those coordinates, its flat outline's width and height read
+/// as metres on the skin, so a saved design keeps its size. Each hull face (one band between two rings, one profile segment) is clipped
+/// once by that polygon (<see cref="Glaze"/>): inside is a pane, flat on its face; outside is skin. The same clip is the hole in the skin
+/// and the cladding's trim (<see cref="SkinChart.Frame"/> as a <see cref="Cutout"/>'s map), and the frame band between the glass's outline
+/// and the frame's. No rays, no depth grid, no tolerance tests. On a taper a rectangle narrows with the hull (round is a share of the
+/// girth, measured at the middle), and one window lies on one body.
+/// </summary>
+public static partial class DesignScene
+{
+    /// <summary>
+    /// A window's skin coordinates on its body, in the body's own frame (hull-local, the +x copy, unmirrored): <see cref="Frame"/> takes a
+    /// point on or near the skin to the window's outline frame (U along its X, V along its Z, metres, as its flat outline is laid, turned
+    /// with it; N out of the skin), <see cref="Skin"/> the other way. Built from a copy of the body's rings, so it never reads a body the
+    /// editor changes after.
+    /// </summary>
+    internal sealed class SkinChart
+    {
+        private readonly double[] _rz;
+        private readonly double[][] _ah, _ay, _bh, _by;
+        private readonly int[] _n;
+        private readonly double[] _along; // (metres along the skin's line at the middle's share round, at each ring, from the first)
+        private readonly double _sig0, _l0, _a0, _c, _s;
+        public readonly double Front, Back;
+
+        /// <summary>A point further round than this share of the half girth from the middle is on the far side: never in a window.</summary>
+        private const double FarSigma = 0.9;
+
+        /// <summary>A far point's frame place (outside every outline).</summary>
+        public const double Far = 1e6;
+
+        /// <summary>How near a point is to a ring or a profile corner to count as on it (a crease), metres.</summary>
+        private const double OnEps = 1e-5;
+
+        public SkinChart(HullBody h, double z0, double t0, int side, double turnDeg)
+        {
+            var ring = h.Ring;
+            var nb = Math.Max(1, ring.Count - 1);
+            _rz = [.. ring.Select(r => r.Z)];
+            (_ah, _ay, _bh, _by, _n) = (new double[nb][], new double[nb][], new double[nb][], new double[nb][], new int[nb]);
+            for (var i = 0; i < nb && ring.Count > 1; i++)
+            {
+                (_ah[i], _ay[i], _bh[i], _by[i]) = (new double[HullBody.MaxLoft], new double[HullBody.MaxLoft], new double[HullBody.MaxLoft], new double[HullBody.MaxLoft]);
+                _n[i] = h.Pair(i, _ah[i], _ay[i], _bh[i], _by[i]);
+            }
+            (Front, Back) = (_rz[0], _rz[^1]);
+            var t = Math.Clamp(t0, 0, 1);
+            _sig0 = (side < 0 ? -1 : 1) * t;
+            z0 = Math.Clamp(z0, Front, Back);
+            _l0 = Math.Max(1e-3, Girth(z0));
+            // (along: the skin's line through the middle's share round, ring to ring: straight between, so a line of one along is one z)
+            _along = new double[_rz.Length];
+            Span<double> hs = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> ys = stackalloc double[HullBody.MaxLoft + 2];
+            (double H, double Y) prev = default;
+            for (var i = 0; i < _rz.Length; i++)
+            {
+                var b = Math.Min(i, nb - 1);
+                var m = Path(b, _rz[i], hs, ys);
+                var q = PointAt(hs, ys, m, t * Len(hs, ys, m));
+                if (i > 0)
+                    _along[i] = _along[i - 1] + Math.Sqrt(Math.Pow(q.H - prev.H, 2) + Math.Pow(q.Y - prev.Y, 2) + Math.Pow(_rz[i] - _rz[i - 1], 2));
+                prev = (q.H, q.Y);
+            }
+            _a0 = Along(z0);
+            var a = turnDeg * Math.PI / 180;
+            (_c, _s) = (Math.Cos(a), Math.Sin(a));
+        }
+
+        private int Bands => _n.Length;
+
+        private int BandOf(double z)
+        {
+            for (var i = 0; i < Bands - 1; i++)
+                if (z <= _rz[i + 1] + 1e-9)
+                    return i;
+            return Bands - 1;
+        }
+
+        /// <summary>The path round the half profile at z in band b: the keel's middle, the profile's points, the spine's middle.</summary>
+        private int Path(int b, double z, Span<double> hs, Span<double> ys)
+        {
+            var n = _n[b];
+            if (n == 0)
+                return 0;
+            var dz = _rz[b + 1] - _rz[b];
+            var t = dz < 1e-9 ? 0 : Math.Clamp((z - _rz[b]) / dz, 0, 1);
+            for (var k = 0; k < n; k++)
+            {
+                hs[k + 1] = _ah[b][k] + (_bh[b][k] - _ah[b][k]) * t;
+                ys[k + 1] = _ay[b][k] + (_by[b][k] - _ay[b][k]) * t;
+            }
+            (hs[0], ys[0], hs[n + 1], ys[n + 1]) = (0, ys[1], 0, ys[n]);
+            return n + 2;
+        }
+
+        private static double Len(ReadOnlySpan<double> hs, ReadOnlySpan<double> ys, int m)
+        {
+            var l = 0.0;
+            for (var k = 0; k < m - 1; k++)
+                l += Math.Sqrt(Math.Pow(hs[k + 1] - hs[k], 2) + Math.Pow(ys[k + 1] - ys[k], 2));
+            return l;
+        }
+
+        private static (double H, double Y, int K) PointAt(ReadOnlySpan<double> hs, ReadOnlySpan<double> ys, int m, double arc)
+        {
+            for (var k = 0; k < m - 1; k++)
+            {
+                double dx = hs[k + 1] - hs[k], dy = ys[k + 1] - ys[k], l = Math.Sqrt(dx * dx + dy * dy);
+                if (arc <= l || k == m - 2)
+                {
+                    var f = l < 1e-12 ? 0 : Math.Clamp(arc / l, 0, 1);
+                    return (hs[k] + dx * f, ys[k] + dy * f, k);
+                }
+                arc -= l;
+            }
+            return (0, m > 0 ? ys[0] : 0, 0);
+        }
+
+        /// <summary>Half the girth at z: the path's length from the keel's middle round one side to the spine's.</summary>
+        private double Girth(double z)
+        {
+            Span<double> hs = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> ys = stackalloc double[HullBody.MaxLoft + 2];
+            var m = Path(BandOf(z), z, hs, ys);
+            return Len(hs, ys, m);
+        }
+
+        private double Along(double z)
+        {
+            if (z <= _rz[0])
+                return _along[0];
+            for (var i = 0; i < _rz.Length - 1; i++)
+                if (z <= _rz[i + 1])
+                {
+                    var dz = _rz[i + 1] - _rz[i];
+                    return dz < 1e-12 ? _along[i + 1] : _along[i] + (_along[i + 1] - _along[i]) * (z - _rz[i]) / dz;
+                }
+            return _along[^1];
+        }
+
+        private double ZOf(double along)
+        {
+            if (along <= _along[0])
+                return _rz[0];
+            for (var i = 0; i < _rz.Length - 1; i++)
+                if (along <= _along[i + 1])
+                {
+                    var da = _along[i + 1] - _along[i];
+                    return da < 1e-12 ? _rz[i + 1] : _rz[i] + (_rz[i + 1] - _rz[i]) * (along - _along[i]) / da;
+                }
+            return _rz[^1];
+        }
+
+        /// <summary>
+        /// A hull-local point on or near the skin in the window's frame: U and V (metres, as its flat outline lies; <see cref="Far"/> on the
+        /// far side of the body) and N, metres out of the skin.
+        /// </summary>
+        public (double U, double V, double N) Frame(double x, double y, double z)
+        {
+            Span<double> hs = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> ys = stackalloc double[HullBody.MaxLoft + 2];
+            var zc = Math.Clamp(z, Front, Back);
+            var m = Path(BandOf(zc), zc, hs, ys);
+            if (m < 2)
+                return (Far, Far, 0);
+            double ax = Math.Abs(x), total = 0, best = double.MaxValue, arc = 0, n = 0;
+            for (var k = 0; k < m - 1; k++)
+            {
+                double dx = hs[k + 1] - hs[k], dy = ys[k + 1] - ys[k], l = Math.Sqrt(dx * dx + dy * dy);
+                if (l < 1e-12)
+                    continue;
+                var f = Math.Clamp(((ax - hs[k]) * dx + (y - ys[k]) * dy) / (l * l), 0, 1);
+                double ex = ax - (hs[k] + dx * f), ey = y - (ys[k] + dy * f), dd = ex * ex + ey * ey;
+                if (dd < best)
+                    (best, arc, n) = (dd, total + f * l, ((ax - hs[k]) * dy - (y - ys[k]) * dx) / l);
+                total += l;
+            }
+            if (total < 1e-9)
+                return (Far, Far, n);
+            var sig = (x < 0 ? -1 : 1) * arc / total;
+            var ds = sig - _sig0;
+            ds -= 2 * Math.Round(ds / 2);
+            if (Math.Abs(ds) > FarSigma)
+                return (Far, Far, n);
+            double round = ds * _l0, fore = -(Along(zc) - _a0);
+            return (round * _c + fore * _s, fore * _c - round * _s, n);
+        }
+
+        /// <summary>The skin point (hull-local) at frame place (u, v) and the face's outward normal there; null past the body's ends.</summary>
+        public (double[] P, double[] N)? Skin(double u, double v, bool clamp = false)
+        {
+            double round = u * _c - v * _s, fore = u * _s + v * _c;
+            var along = _a0 - fore;
+            if (!clamp && (along < _along[0] - 1e-6 || along > _along[^1] + 1e-6))
+                return null;
+            along = Math.Clamp(along, _along[0], _along[^1]);
+            var z = ZOf(along);
+            var sig = _sig0 + round / _l0;
+            sig -= 2 * Math.Round(sig / 2);
+            var side = sig < 0 ? -1 : 1;
+            Span<double> hs = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> ys = stackalloc double[HullBody.MaxLoft + 2];
+            var b = BandOf(z);
+            var m = Path(b, z, hs, ys);
+            var q = PointAt(hs, ys, m, Math.Abs(sig) * Len(hs, ys, m));
+            return ([side * q.H, q.Y, z], FaceNormal(b, q.K, side));
+        }
+
+        /// <summary>The outward normal of the face of band b on path segment k, side s (from its four corners, so it leans with a taper).</summary>
+        private double[] FaceNormal(int b, int k, int side)
+        {
+            Span<double> ha = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> ya = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> hb = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> yb = stackalloc double[HullBody.MaxLoft + 2];
+            double za = _rz[b], zb = _rz[Math.Min(b + 1, _rz.Length - 1)];
+            var m = Path(b, za, ha, ya);
+            Path(b, zb, hb, yb);
+            k = Math.Clamp(k, 0, Math.Max(0, m - 2));
+            double[] A0 = [side * ha[k], ya[k], za], A1 = [side * ha[k + 1], ya[k + 1], za], B0 = [side * hb[k], yb[k], zb], B1 = [side * hb[k + 1], yb[k + 1], zb];
+            var d1 = new[] { B1[0] - A0[0], B1[1] - A0[1], B1[2] - A0[2] };
+            var d2 = new[] { A1[0] - B0[0], A1[1] - B0[1], A1[2] - B0[2] };
+            var nrm = new[] { d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0] };
+            // (the profile's own outward way: (dy, -dx) round the +x side)
+            double ex = (ha[k + 1] - ha[k] + hb[k + 1] - hb[k]) / 2, ey = (ya[k + 1] - ya[k] + yb[k + 1] - yb[k]) / 2;
+            double[] o = [side * ey, -ex, 0];
+            var l = Math.Sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
+            if (l < 1e-12)
+            {
+                var lo = Math.Max(1e-12, Math.Sqrt(o[0] * o[0] + o[1] * o[1]));
+                return [o[0] / lo, o[1] / lo, 0];
+            }
+            var sg = nrm[0] * o[0] + nrm[1] * o[1] < 0 ? -1 : 1;
+            return [sg * nrm[0] / l, sg * nrm[1] / l, sg * nrm[2] / l];
+        }
+
+        /// <summary>The normals of every face a skin point lies on: one inside a face, two on a crease, more at a corner.</summary>
+        private List<double[]> NormalsAt(double x, double y, double z)
+        {
+            var r = new List<double[]>(4);
+            Span<double> hs = stackalloc double[HullBody.MaxLoft + 2];
+            Span<double> ys = stackalloc double[HullBody.MaxLoft + 2];
+            double ax = Math.Abs(x);
+            var side = x < 0 ? -1 : 1;
+            for (var b = 0; b < Bands; b++)
+            {
+                if (z < _rz[b] - OnEps || z > _rz[b + 1] + OnEps)
+                    continue;
+                var m = Path(b, Math.Clamp(z, _rz[b], _rz[b + 1]), hs, ys);
+                // (the nearest segment, and any other that point is on)
+                double best = double.MaxValue;
+                var bk = 0;
+                for (var k = 0; k < m - 1; k++)
+                {
+                    double dx = hs[k + 1] - hs[k], dy = ys[k + 1] - ys[k], l2 = dx * dx + dy * dy;
+                    var f = l2 < 1e-24 ? 0 : Math.Clamp(((ax - hs[k]) * dx + (y - ys[k]) * dy) / l2, 0, 1);
+                    double ex = ax - (hs[k] + dx * f), ey = y - (ys[k] + dy * f), d = Math.Sqrt(ex * ex + ey * ey);
+                    if (l2 < 1e-24)
+                        continue;
+                    if (d < best)
+                        (best, bk) = (d, k);
+                    if (d < OnEps)
+                        Add(FaceNormal(b, k, side));
+                }
+                if (best >= OnEps)
+                    Add(FaceNormal(b, bk, side));
+            }
+            if (r.Count == 0)
+                r.Add([x < 0 ? -1 : 1, 0, 0]);
+            return r;
+
+            void Add(double[] nv)
+            {
+                foreach (var e in r)
+                    if (e[0] * nv[0] + e[1] * nv[1] + e[2] * nv[2] > 0.99999)
+                        return;
+                r.Add(nv);
+            }
+        }
+
+        /// <summary>
+        /// A skin point carried <paramref name="d"/> metres out of the skin (in, below 0), mitred: on a crease or a corner it lands on every
+        /// face's own offset plane, so pieces laid off neighbouring faces meet there with no gap and no overlap.
+        /// </summary>
+        public (double, double, double) Offset((double X, double Y, double Z) p, double d)
+        {
+            if (d == 0)
+                return p;
+            var ns = NormalsAt(p.X, p.Y, p.Z);
+            double mx, my, mz;
+            if (ns.Count == 1)
+                (mx, my, mz) = (ns[0][0] * d, ns[0][1] * d, ns[0][2] * d);
+            else
+            {
+                // (least squares, n . m = d for every face's n: (sum n n^T + small I) m = d sum n)
+                double a00 = 1e-6, a01 = 0, a02 = 0, a11 = 1e-6, a12 = 0, a22 = 1e-6, b0 = 0, b1 = 0, b2 = 0;
+                foreach (var n in ns)
+                {
+                    (a00, a01, a02, a11, a12, a22) = (a00 + n[0] * n[0], a01 + n[0] * n[1], a02 + n[0] * n[2], a11 + n[1] * n[1], a12 + n[1] * n[2], a22 + n[2] * n[2]);
+                    (b0, b1, b2) = (b0 + n[0] * d, b1 + n[1] * d, b2 + n[2] * d);
+                }
+                var det = a00 * (a11 * a22 - a12 * a12) - a01 * (a01 * a22 - a12 * a02) + a02 * (a01 * a12 - a11 * a02);
+                mx = (b0 * (a11 * a22 - a12 * a12) - a01 * (b1 * a22 - a12 * b2) + a02 * (b1 * a12 - a11 * b2)) / det;
+                my = (a00 * (b1 * a22 - a12 * b2) - b0 * (a01 * a22 - a12 * a02) + a02 * (a01 * b2 - b1 * a02)) / det;
+                mz = (a00 * (a11 * b2 - b1 * a12) - a01 * (a01 * b2 - b1 * a02) + b0 * (a01 * a12 - a11 * a02)) / det;
+                var ml = Math.Sqrt(mx * mx + my * my + mz * mz);
+                var cap = 3 * Math.Abs(d); // (a sharp crease: no spike)
+                if (ml > cap)
+                    (mx, my, mz) = (mx * cap / ml, my * cap / ml, mz * cap / ml);
+            }
+            return (p.X + mx, p.Y + my, p.Z + mz);
+        }
+
+        /// <summary>Every face of the body (hull-local corners, wound out of the skin) whose frame box meets [u0, u1] x [v0, v1].</summary>
+        public IEnumerable<List<(double X, double Y, double Z)>> Faces(double u0, double u1, double v0, double v1)
+        {
+            var ha = new double[HullBody.MaxLoft + 2];
+            var ya = new double[HullBody.MaxLoft + 2];
+            var hb = new double[HullBody.MaxLoft + 2];
+            var yb = new double[HullBody.MaxLoft + 2];
+            for (var b = 0; b < Bands; b++)
+            {
+                if (_n[b] == 0)
+                    continue;
+                double za = _rz[b], zb = _rz[b + 1];
+                if (zb - za < 1e-9)
+                    continue;
+                var m = Path(b, za, ha, ya);
+                Path(b, zb, hb, yb);
+                foreach (var side in new[] { 1, -1 })
+                    for (var k = 0; k < m - 1; k++)
+                    {
+                        (double, double, double) a0 = (side * ha[k], ya[k], za), a1 = (side * ha[k + 1], ya[k + 1], za);
+                        (double, double, double) b0 = (side * hb[k], yb[k], zb), b1 = (side * hb[k + 1], yb[k + 1], zb);
+                        if (Math.Abs(ha[k] - ha[k + 1]) + Math.Abs(ya[k] - ya[k + 1]) + Math.Abs(hb[k] - hb[k + 1]) + Math.Abs(yb[k] - yb[k + 1]) < 1e-9)
+                            continue;
+                        double fu0 = double.MaxValue, fu1 = double.MinValue, fv0 = double.MaxValue, fv1 = double.MinValue;
+                        var far = false;
+                        foreach (var q in new[] { a0, a1, b0, b1 })
+                        {
+                            var f = Frame(q.Item1, q.Item2, q.Item3);
+                            if (f.U >= Far)
+                            {
+                                far = true;
+                                break;
+                            }
+                            (fu0, fu1, fv0, fv1) = (Math.Min(fu0, f.U), Math.Max(fu1, f.U), Math.Min(fv0, f.V), Math.Max(fv1, f.V));
+                        }
+                        if (far || fu1 < u0 || fu0 > u1 || fv1 < v0 || fv0 > v1)
+                            continue;
+                        // (wound so its right-hand normal is out of the skin: the +x side runs keel to spine then aft)
+                        yield return side > 0 ? [a0, a1, b1, b0] : [a0, b0, b1, a1];
+                    }
+            }
+        }
+    }
+
+    /// <summary>A point of a clipped face: hull-local, its window-frame place, and the edge that starts at it (<see cref="GlazeEdge"/>).</summary>
+    internal readonly record struct GlazePt(double X, double Y, double Z, double U, double V, int Tag)
+    {
+        public (double, double, double) P => (X, Y, Z);
+    }
+
+    /// <summary>What an edge of a clipped face lies on: a face's own edge (crease or ring), the glass's outline's edge i
+    /// (<see cref="GlazeRim"/> + i) or the frame's (<see cref="GlazeOuter"/> + i).</summary>
+    internal const int GlazeEdge = -1, GlazeRim = 0, GlazeOuter = 100_000;
+
+    private static GlazePt GlazeAt(SkinChart c, (double X, double Y, double Z) p, int tag)
+    {
+        var f = c.Frame(p.X, p.Y, p.Z);
+        return new GlazePt(p.X, p.Y, p.Z, f.U, f.V, tag);
+    }
+
+    /// <summary>
+    /// The part of polygon <paramref name="p"/> left of the outline's edge a to b (inside a counter-clockwise outline) or, <paramref name="outside"/>,
+    /// right of it; each new point placed by its frame place (as <see cref="Cutout.Subtract"/> cuts the skin, so the hole and the glass
+    /// share one edge), and the run along the edge tagged <paramref name="tag"/>.
+    /// </summary>
+    private static List<GlazePt> GlazeClip(SkinChart c, List<GlazePt> p, (double U, double V) a, (double U, double V) b, bool outside, int tag)
+    {
+        double F(GlazePt q) => (outside ? -1 : 1) * ((b.U - a.U) * (q.V - a.V) - (b.V - a.V) * (q.U - a.U));
+        var r = new List<GlazePt>(p.Count + 2);
+        for (var i = 0; i < p.Count; i++)
+        {
+            var (s, e) = (p[i], p[(i + 1) % p.Count]);
+            double fs = F(s), fe = F(e);
+            if (fs >= 0)
+                r.Add(s);
+            if (fs >= 0 != fe >= 0)
+            {
+                var t = fs / (fs - fe);
+                r.Add(GlazeAt(c, (s.X + (e.X - s.X) * t, s.Y + (e.Y - s.Y) * t, s.Z + (e.Z - s.Z) * t), fs >= 0 ? tag : s.Tag));
+            }
+        }
+        return r;
+    }
+
+    /// <summary>
+    /// The skin clipped by a window's outlines (frame metres, counter-clockwise, convex): each face's part inside <paramref name="rim"/> (a pane),
+    /// and, with <paramref name="outer"/>, each face's part inside it and outside the rim (the frame's band), hull-local.
+    /// </summary>
+    internal static (List<List<GlazePt>> Panes, List<List<GlazePt>> Band) Glaze(SkinChart c, List<(double U, double V)> rim, List<(double U, double V)>? outer)
+    {
+        var big = outer ?? rim;
+        double u0 = big.Min(q => q.U), u1 = big.Max(q => q.U), v0 = big.Min(q => q.V), v1 = big.Max(q => q.V);
+        var panes = new List<List<GlazePt>>();
+        var band = new List<List<GlazePt>>();
+        foreach (var face in c.Faces(u0, u1, v0, v1))
+        {
+            var p = face.Select(q => GlazeAt(c, q, GlazeEdge)).ToList();
+            if (outer is not null)
+            {
+                for (var i = 0; i < outer.Count && p.Count >= 3; i++)
+                    p = GlazeClip(c, p, outer[i], outer[(i + 1) % outer.Count], false, GlazeOuter + i);
+                if (p.Count < 3)
+                    continue;
+            }
+            for (var i = 0; i < rim.Count && p.Count >= 3; i++)
+            {
+                if (outer is not null)
+                {
+                    var o = GlazeClip(c, p, rim[i], rim[(i + 1) % rim.Count], true, GlazeRim + i);
+                    if (o.Count >= 3)
+                        band.Add(o);
+                }
+                p = GlazeClip(c, p, rim[i], rim[(i + 1) % rim.Count], false, GlazeRim + i);
+            }
+            if (p.Count >= 3)
+                panes.Add(p);
+        }
+        return (panes, band);
+    }
+
+    /// <summary>A glazed window's chart, kept by its body's shape and its place on it (capped like every static cache).</summary>
+    private static readonly Dictionary<string, SkinChart> GlazeCharts = [];
+    private const int GlazeChartMax = 64;
+
+    /// <summary>Is window piece p glazed into its skin: wrap ticked, on the skin (on a bow or stern cap it is laid flat until the
+    /// cap is a face a window can run onto, step 3 of the briefs).</summary>
+    internal static bool Glazed(Piece p) => p.Wrap && p.Surface is not ("fore" or "aft");
+
+    internal static SkinChart GlazeChart(HullBody h, Piece p)
+    {
+        var key = h.ShapeKey() + "|" + R(p.Z) + "|" + R(p.T) + "|" + p.Side + "|" + R(p.Turn);
+        lock (GlazeCharts)
+        {
+            if (GlazeCharts.TryGetValue(key, out var hit))
+                return hit;
+            if (GlazeCharts.Count >= GlazeChartMax)
+                GlazeCharts.Clear();
+            var c = new SkinChart(h, p.Z, p.T, p.Side, p.Turn);
+            GlazeCharts[key] = c;
+            return c;
+        }
+    }
+
+    /// <summary>
+    /// A glazed window's chart seen in the ship's frame on its own copy of its body (<see cref="WindowLay.Wrap"/>): <see cref="At"/> takes a
+    /// frame place (metres) to its skin point and normal, <see cref="Off"/> says it is past the body's ends.
+    /// </summary>
+    internal sealed class GlazeView(SkinChart c, double cx, double hy, double hz)
+    {
+        public SkinChart Chart => c;
+
+        public (double, double, double) World((double X, double Y, double Z) p) => (cx + p.X, hy + p.Y, hz + p.Z);
+
+        public (double[] P, double[] N) At(double u, double v)
+        {
+            var (p, n) = c.Skin(u, v, true) ?? ([0, 0, 0], [0, 1, 0]); // (past an end: held at that end's ring, not pulled in to the middle)
+            return ([cx + p[0], hy + p[1], hz + p[2]], n);
+        }
+
+        public bool Off(double u, double v) => c.Skin(u, v) is null;
+    }
+
+    /// <summary>A glazed window's cut through its skin on one copy (world points), as a <see cref="Cutout"/>: its glass's outline in its
+    /// skin's frame (<paramref name="flip"/>: the copy across its body's middle, a mirror or a pair's twin).</summary>
+    private static Cutout GlazeCut(SkinChart c, List<(double U, double V)> poly, double cx, HullBody h, bool flip) =>
+        new([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], poly)
+        {
+            Map = q => c.Frame(flip ? -(q.Item1 - cx) : q.Item1 - cx, q.Item2 - h.Y, q.Item3 - h.Z),
+        };
+
+    /// <summary>
+    /// A glazed window's glass, reveal, frame and (no room behind) plate, into <paramref name="m"/> in the ship's frame (<see cref="LayWindow"/>'s
+    /// parts for a wrapped window). Every point is a skin point carried out of the skin mitred (<see cref="SkinChart.Offset"/>), so the
+    /// panes on two faces meet on their crease and the frame's strip turns it as one piece.
+    /// </summary>
+    private static void LayGlazed(WindowLay l, GlazeView view, DesignMesh m, Func<double, double, bool> shut)
+    {
+        var c = view.Chart;
+        var S = l.S;
+        var rim = l.Rim.Select(q => (q.U * S, q.V * S)).ToList();
+        var outer = l.Outer.Select(q => (q.U * S, q.V * S)).ToList();
+        var (panes, band) = Glaze(c, rim, outer);
+        var glass = DesignMesh.Hex(PieceKinds.Glow);
+        var gun = DesignMesh.Hex(PieceKinds.Gun);
+        var armour = DesignMesh.Hex(PieceKinds.Armour);
+        var rc = l.Recess;
+        var well = l.Depth + 0.06;
+        (double, double, double) Out(GlazePt q, double d) => view.World(c.Offset(q.P, d));
+        // (a polygon wound out of the skin; inward: drawn the other way round, as the flat window's glass is)
+        void Poly(List<GlazePt> p, double d, (byte, byte, byte) col, bool inward)
+        {
+            var w = p.Select(q => Out(q, d)).ToList();
+            for (var i = 1; i < w.Count - 1; i++)
+                if (inward)
+                    m.Tri(w[0], w[i + 1], w[i], col, false);
+                else
+                    m.Tri(w[0], w[i], w[i + 1], col, false);
+        }
+        // (each edge of a polygon on the given outline: its two ends)
+        static IEnumerable<(GlazePt A, GlazePt B)> Edges(List<GlazePt> p, Func<int, bool> on)
+        {
+            for (var i = 0; i < p.Count; i++)
+                if (on(p[i].Tag))
+                    yield return (p[i], p[(i + 1) % p.Count]);
+        }
+        static bool OnRim(int t) => t >= GlazeRim && t < GlazeOuter;
+        static bool OnOuter(int t) => t >= GlazeOuter;
+        // The glass: each pane flat on its face, the inner one its depth in, both recessed as the piece asks.
+        void Panes(double back) => m.Pane(() =>
+        {
+            foreach (var p in panes)
+                Poly(p, -rc - back, glass, true);
+        });
+        if (l.Double)
+            Panes(0.02);
+        Panes(l.Depth);
+        // The reveal from the skin in to just past the inner pane, round the glass's outline.
+        foreach (var p in panes)
+            foreach (var (a, b) in Edges(p, OnRim))
+                m.Quad(Out(b, 0.02 - rc), Out(a, 0.02 - rc), Out(a, -rc - well), Out(b, -rc - well), gun, false);
+        // No room behind a part of it: a plate closes the reveal's inner end there.
+        var plate = DesignMesh.Hex(DesignRecess.RevealColour(null));
+        foreach (var p in panes)
+        {
+            double cu = p.Average(q => q.U), cv = p.Average(q => q.V);
+            if (shut(cu / S, cv / S))
+                Poly(p, -rc - well, plate, true);
+        }
+        // The frame: a strip round the glass on the skin, standing proud of it (as PieceKinds.WindowFrame's armour), its top mitred over
+        // every crease it crosses, its inner side down to the reveal and its outer side into the skin.
+        var top = l.Proud - rc;
+        foreach (var p in band)
+        {
+            Poly(p, top, armour, false);
+            foreach (var (a, b) in Edges(p, OnRim))
+                m.Quad(Out(a, top), Out(b, top), Out(b, 0.02 - rc), Out(a, 0.02 - rc), armour, false);
+            foreach (var (a, b) in Edges(p, OnOuter))
+                m.Quad(Out(a, top), Out(b, top), Out(b, -0.02 - rc), Out(a, -0.02 - rc), armour, false);
+        }
+    }
+}

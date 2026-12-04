@@ -196,6 +196,7 @@ public static partial class DesignScene
         var holeCut = new List<(double Gap, double Band, bool CladOnly)>();
         var holeBand = new Dictionary<int, (double Lo, double Hi)?>(); // (a merged window's slice along its cut, when it curves past the plain cut's reach)
         var holeSkin = new Dictionary<int, Func<double, double, double, bool>>(); // (a wrapped window's: which points of its cut are the skin it lies on)
+        var glazed = new List<(Cutout K, (double Gap, double Band, bool CladOnly) How)>(); // (glazed windows' cuts on this copy, in their skins' frames)
         var trims = new List<int>(); // (the holes a round mount's cladding clearance makes: a trim ring goes over the plates' cut edge, PieceWeapons.TrimRing)
         foreach (var p in Holes ? d.Pieces : [])
         {
@@ -246,17 +247,14 @@ public static partial class DesignScene
                     }
                     continue;
                 }
-                if (p.Wrap)
+                if (Glazed(p))
                 {
-                    // Wrapped round its skin's bends (DesignWindowWrap.cs): its outline cut down its normal, as it is projected, taking
-                    // only the skin it lies on.
-                    if (WrapCut(h, p) is { } wc)
-                    {
-                        (holeBand[holes.Count], holeSkin[holes.Count]) = (wc.Band, wc.OnSkin);
-                        AddCut(wc.W, wc.Poly.Max(q => Math.Abs(q.U)), wc.Poly.Max(q => Math.Abs(q.V)), false, cut, wc.Poly);
-                        if (p.Mirror)
-                            (holeBand[holes.Count - 1], holeSkin[holes.Count - 1]) = (wc.Band, wc.OnSkin);
-                    }
+                    // Glazed into its skin (DesignWindowGlaze.cs, Sean 2026-12-04): its outline in the skin's own frame, so each face is
+                    // cut once along it, as its panes are laid. Mirrored or a pair's twin: the same chart across the body's middle.
+                    var chart = GlazeChart(h, p);
+                    var gp = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p).Select(q => (q.U * hs, q.V * hs)).ToList());
+                    foreach (var flip in own ? (p.Mirror ? new[] { false, true } : [false]) : (p.Mirror ? [true, false] : [true]))
+                        glazed.Add(GlazeCut(chart, gp, cx, h, flip) is var gk ? (gk, cut) : default);
                     continue;
                 }
                 var (cw, chx, chz, cpoly) = PieceCut(d, h, p, pk, w, hs);
@@ -289,6 +287,11 @@ public static partial class DesignScene
         // reach are cut fine first (GlassFacetStep).
         var glassCuts = GlassCuts(d, h).Concat(CanopyCuts(d, h)).ToList();
         cutouts.AddRange(glassCuts);
+        foreach (var (gk, how) in glazed)
+        {
+            (gk.GapSet, gk.Band, gk.CladOnly) = how;
+            cutouts.Add(gk);
+        }
         void Emit(DesignMesh m, (double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) e, (byte, byte, byte) col)
         {
             List<List<(double, double, double)>> polys = [[a, b, c, e]];
@@ -598,8 +601,17 @@ public static partial class DesignScene
             return dmax < Margin;
         }
 
+        /// <summary>A glazed window's (DesignWindowGlaze.cs): a world point to its outline's frame on the skin (U, V, N), instead of the
+        /// plane through O. Its outline then lies on the skin round every crease, and the caps are never cut by it.</summary>
+        public Func<(double, double, double), (double U, double V, double N)>? Map;
+
+        /// <summary>A point a glazed window's chart puts on its body's far side (<see cref="SkinChart.Far"/>): a polygon or cell with one is left whole.</summary>
+        private bool Far((double U, double V, double N) l) => Map is not null && l.U >= SkinChart.Far / 2;
+
         private (double U, double V, double N) Local((double X, double Y, double Z) p)
         {
+            if (Map is not null)
+                return Map(p);
             double dx = p.X - o[0], dy = p.Y - o[1], dz = p.Z - o[2];
             return (dx * x[0] + dy * x[1] + dz * x[2], dx * z[0] + dy * z[1] + dz * z[2], dx * y[0] + dy * y[1] + dz * y[2]);
         }
@@ -609,6 +621,8 @@ public static partial class DesignScene
         {
             var la = Local(a);
             var lc = Local(c);
+            if (Far(la) || Far(lc))
+                return false; // (a glazed window's far side: left whole)
             double mu = (la.U + lc.U) / 2, mv = (la.V + lc.V) / 2, mn = (la.N + lc.N) / 2;
             var half = Math.Sqrt(Math.Pow(la.U - lc.U, 2) + Math.Pow(la.V - lc.V, 2) + Math.Pow(la.N - lc.N, 2)) / 2;
             if (band is { } bd)
@@ -625,6 +639,8 @@ public static partial class DesignScene
         {
             var la = Local(a);
             var lc = Local(c);
+            if (Far(la) || Far(lc))
+                return false;
             double u0 = Math.Min(la.U, lc.U), u1 = Math.Max(la.U, lc.U), v0 = Math.Min(la.V, lc.V), v1 = Math.Max(la.V, lc.V);
             double n0 = Math.Min(la.N, lc.N), n1 = Math.Max(la.N, lc.N);
             var (lo, hi) = band ?? (-0.3, 0.3);
@@ -638,6 +654,8 @@ public static partial class DesignScene
         /// <summary>Whether a world point lies inside the outline (on its plane's side within the band or 0.3 m), for an end cap's cells.</summary>
         public bool Covers((double, double, double) p, double margin = 0.1)
         {
+            if (Map is not null)
+                return false; // (a glazed window lies on the skin, not on a cap)
             var l = Local(p);
             var (lo, hi) = band ?? (-0.3, 0.3);
             if (l.N < lo - margin || l.N > hi + margin || Past(l.N))
@@ -675,7 +693,7 @@ public static partial class DesignScene
                 fz += (p.Item1 - q.Item1) * (p.Item2 + q.Item2);
             }
             var fl = Math.Sqrt(fx * fx + fy * fy + fz * fz);
-            var edgeOn = fl > 1e-9 && Math.Abs((fx * y[0] + fy * y[1] + fz * y[2]) / fl) < edgeMin;
+            var edgeOn = Map is null && fl > 1e-9 && Math.Abs((fx * y[0] + fy * y[1] + fz * y[2]) / fl) < edgeMin;
             if (In != 0 && Deep < double.MaxValue)
             {
                 // Past the wall the mouth opens (the body's far side) stays whole; only the near part is cut.
@@ -707,6 +725,11 @@ public static partial class DesignScene
             foreach (var q in poly0)
             {
                 var l = Local(q);
+                if (Far(l))
+                {
+                    outv.Add(poly0);
+                    return outv;
+                }
                 (pu0, pu1, pv0, pv1) = (Math.Min(pu0, l.U), Math.Max(pu1, l.U), Math.Min(pv0, l.V), Math.Max(pv1, l.V));
             }
             if (pu1 < _u0 || pu0 > _u1 || pv1 < _v0 || pv0 > _v1)
