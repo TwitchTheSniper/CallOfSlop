@@ -365,27 +365,71 @@ public sealed partial class Ui
         }
     }
 
-    /// <summary>A new corner in the middle of edge i (on its curve, each half bent half as much), or the longest edge when none is picked.</summary>
+    /// <summary>
+    /// A new corner in the middle of edge i (on its curve, each half bent so the two follow the curve as it was), or, when none is picked,
+    /// the longest edge the outline takes one on (Sean, 2026-12-04: the second press did nothing; halving the bend kinked a curved outline in
+    /// at the new corner, so it was refused, and the longest edge was tried again on each press).
+    /// </summary>
     private void PtAddCorner(int edge)
     {
         if (PtPiece is not { } p || !DesignWindowCorners.Is(p))
             return;
-        var c = DesignWindowCorners.Corners(p);
-        var b = Enumerable.Range(0, c.Count).Select(i => DesignWindowCorners.Bend(p, i)).ToList();
-        if (c.Count >= DesignWindowCorners.MaxCorners)
+        var c0 = DesignWindowCorners.Corners(p);
+        var b0 = Enumerable.Range(0, c0.Count).Select(i => DesignWindowCorners.Bend(p, i)).ToList();
+        if (c0.Count >= DesignWindowCorners.MaxCorners)
         {
             Toast($"A window has at most {DesignWindowCorners.MaxCorners} corners.");
             return;
         }
-        if (edge < 0)
-            edge = Enumerable.Range(0, c.Count).MaxBy(i => Dist(c[i], c[(i + 1) % c.Count]));
-        var mid = BendPoint(c[edge], c[(edge + 1) % c.Count], b[edge]);
-        var half = b[edge] / 2;
-        c.Insert(edge + 1, mid);
-        b[edge] = half;
-        b.Insert(edge + 1, half);
-        PtSetCorners(p.Id, c, b, false);
-        _ptPicked = -1;
+        var order = edge >= 0 ? [edge] : Enumerable.Range(0, c0.Count).OrderByDescending(i => Dist(c0[i], c0[(i + 1) % c0.Count])).ToList();
+        var why = "";
+        static double Snap(double v) => Math.Round(v / DesignWindowCorners.Step) * DesignWindowCorners.Step; // (as the editor keeps them)
+        foreach (var e in order)
+        {
+            var (a1, a2) = (c0[e], c0[(e + 1) % c0.Count]);
+            var mid = BendPoint(a1, a2, b0[e]);
+            var c = new List<(double X, double Z)>(c0);
+            c.Insert(e + 1, mid);
+            c = [.. c.Select(q => (Snap(q.X), Snap(q.Z)))];
+            // The halves' bend nearest the curve's own that keeps the outline convex: the edge's two halves can't follow a quadratic curve
+            // exactly (each is bent evenly about its own middle), and a round window's corners have no turn to spare.
+            var exact = HalfBend(a1, a2, b0[e]);
+            foreach (var h in Enumerable.Range(0, (int)Math.Round(DesignWindowCorners.MaxBend * 100) + 1).Select(k => k / 100.0).OrderBy(k => Math.Abs(k - exact)))
+            {
+                var b = new List<double>(b0);
+                b[e] = h;
+                b.Insert(e + 1, h);
+                if (DesignWindowCorners.Check(c, b) is { Length: > 0 } err)
+                {
+                    why = err;
+                    continue;
+                }
+                PtSetCorners(p.Id, c, b, false);
+                _ptPicked = -1;
+                return;
+            }
+        }
+        Toast("Can't add a corner there: " + why + ".");
+    }
+
+    /// <summary>
+    /// The bend of each half of a bent edge split at its curve's middle: the quadratic curve's own halves (control points halfway to its
+    /// control point), so the outline keeps its shape and stays convex at the new corner.
+    /// </summary>
+    private static double HalfBend((double X, double Z) a, (double X, double Z) b, double bend)
+    {
+        double dx = b.X - a.X, dz = b.Z - a.Z, len = Math.Sqrt(dx * dx + dz * dz);
+        if (bend <= 0 || len < 1e-9)
+            return 0;
+        var m = BendPoint(a, b, bend);
+        double cx = (a.X + b.X) / 2 + dz / len * 2 * bend * len, cz = (a.Z + b.Z) / 2 - dx / len * 2 * bend * len; // (the curve's control point)
+        double qx = (a.X + cx) / 2, qz = (a.Z + cz) / 2; // (the first half's control point)
+        double hx = m.X - a.X, hz = m.Z - a.Z, hl = Math.Sqrt(hx * hx + hz * hz);
+        if (hl < 1e-9)
+            return 0;
+        // (its middle stands half the control point's distance off its chord, out along the chord's outward normal)
+        var off = (qx - (a.X + m.X) / 2) * (hz / hl) + (qz - (a.Z + m.Z) / 2) * (-hx / hl);
+        return Math.Clamp(off / (2 * hl), 0, DesignWindowCorners.MaxBend);
     }
 
     private static double Dist((double X, double Z) a, (double X, double Z) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));

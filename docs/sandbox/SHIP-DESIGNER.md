@@ -228,11 +228,13 @@ the middle, and the tool says why instead of sending it. Up to 12 corners.
 default) projects its flat outline onto the skin (`DesignWindowWrap.cs`; Sean: "you'll draw a 2D segment and then it's projected onto
 the surface and wrapped around"): each point of its flat place is cast down the window's normal onto the first skin it meets from
 outside, however far down a bend that is, through a grid of casts 3 cm apart whose depths and slopes are eased between, so its glass,
-frame and reveal lie on the skin and round each crease smoothly. A point past the skin's edge as seen from over the window takes the
-last skin on the line in to the middle. Its cut is its outline down that same way as one cutout, within the band of depths it reaches;
+frame and reveal lie on the skin and round each crease smoothly. A point past the skin's edge as seen from over the window, or on skin
+running nearly edge-on to it (over 80 deg, as a roof seen from a side window), takes the last skin facing it on the line in to the middle,
+and the window (glass and frame) ends there; its normals are eased over 12 cm either side and turn at most 75 deg, so its 12 cm proud
+frame rounds a crease instead of fanning out in spikes (Sean, 2026-12-04). Its cut is its outline down that same way as one cutout, within the band of depths it reaches;
 it opens into the rooms behind it by near-flat patches (20 deg, 35 cm), each a doorway's form on its wall, with a sleeve per patch into a
-box room. Its outline is edited flat, as any window's: the Corners handles stay in its flat place. A wrapped window merged with others
-is laid as the merged panel, unwrapped. The first version (PR 1140) walked each point out over the skin from the middle; its creases came
+box room. Its outline is edited flat, as any window's: the Corners handles stay in its flat place. A wrapped window never merges with the windows it
+touches (or its own mirror at the middle): it was drawn as its share of a flat merged panel over its wrapped hole (Sean, 2026-12-04). The first version (PR 1140) walked each point out over the skin from the middle; its creases came
 out jagged and its patch cuts left a sawtooth of skin. Not yet: the page has no tick.
 
 ## The right-click menu (Karl, 2026-11-30)
