@@ -247,11 +247,6 @@ public sealed partial class Ui
             Tick("X-ray##sdvx", ref _vXray, "The hull see-through, with the rooms, risers and passages in it.");
             Tick("Person##sdvpe", ref _vPerson, "A person standing by the ship, for scale.");
             Tick("All socket links##sdvl", ref _vLinks, "Every piece's line to the room it opens into. Off: only the picked piece's.");
-            var stats = _vStats;
-            if (ImGui.Checkbox("Stats##sdvs", ref stats))
-                _vStats = stats; // (the ship's numbers in the corner: UiShipDesignerStats.cs)
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.WrappedTooltip("The ship's numbers in the view's corner: mass, lift, thrust, crew, air, cargo.", 360 * _scale);
             ImGui.EndPopup();
         }
         ImGui.SetCursorScreenPos(back);

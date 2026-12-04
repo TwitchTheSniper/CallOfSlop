@@ -86,7 +86,7 @@ public sealed partial class Ui
         if (!Found(k))
             return;
         var id = I(k, "id");
-        H2("Cabinet column", B(k, "ok") ? $"frame {D(k, "z"):0.0}" : "can't stand");
+        Subject("Cabinet column", B(k, "ok") ? $"frame {D(k, "z"):0.0}" : "can't stand", B(k, "ok"));
         if (!B(k, "ok"))
             ImGuiSafe.TextColoredWrapped(new float4(1f, 0.42f, 0.31f, 1f), Str(k, "why"));
         ImGuiSafe.TextWrapped($"Aisle {D(k, "aisle"):0.00} m, chase {D(k, "chase"):0.00} m, ledge {D(k, "ledge"):0.00} m");
@@ -135,7 +135,7 @@ public sealed partial class Ui
             CabCmd(C("setCabinet", ("id", id), ("finish", fins[hf])));
         ButtonRow("Move", [("1 column aft##sdcabma", () => CabCmd(C("setCabinet", ("id", id), ("z", D(k, "z") - D(k, "w"))))), ("1 column fore##sdcabmf", () => CabCmd(C("setCabinet", ("id", id), ("z", D(k, "z") + D(k, "w"))))),
             ("Other wall##sdcabside", () => CabCmd(C("setCabinet", ("id", id), ("side", -I(k, "side")))))]);
-        if (ImGui.Button("Delete##sdcabdel"u8))
+        if (DeleteFooter("Delete", "cab"))
         {
             Cmd(C("delCabinet", ("id", id)));
             Select(null, 0);

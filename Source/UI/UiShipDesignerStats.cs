@@ -6,14 +6,15 @@ using CallOfSlop.Space;
 namespace CallOfSlop;
 
 /// <summary>
-/// The Ship Designer's stats in the 3D view (Karl, 2026-11-30: "ship stats in the ship designer here? Mass, Takeoff capacity, etc."): a card
-/// in the yard's top left corner, under the view toggles, with the lines the scene's <c>"flight"</c> carries (ShipDesigner/DesignStats.cs,
-/// the same the web page shows): mass, take-off, lift, thrust each way, crew, air, cargo. Each line's meaning is its hover; the
-/// "Stats" toggle hides it.
+/// The Ship Designer's numbers (Karl, 2026-11-30: "ship stats in the ship designer here? Mass, Takeoff capacity, etc."), as one strip at
+/// the yard's foot (Sean, 2026-12-04, UI review step 2 F: a stats card in the view and a Ship table in the right panel said the same
+/// things twice). The strip carries Mass, Take-off, Ahead, Crew, Hold and length x beam x height; hovering it, or a click to keep it
+/// open, shows the full list above it: the scene's <c>"flight"</c> lines (ShipDesigner/DesignStats.cs, the same the web page shows),
+/// each with its meaning, and the ship's sizes and counts.
 /// </summary>
 public sealed partial class Ui
 {
-    private bool _vStats; // (hidden until the player asks: Sean, 2026-11-30, "a toggleable thing you can view"; the HUD stays quiet)
+    private bool _statsPinned, _statsListHovered;
     private (string K, string V, string Tip, string Level)[] _sdStats = [];
 
     private static bool _sdWorldsSet;
@@ -43,44 +44,118 @@ public sealed partial class Ui
         _sdStats = [.. Arr(f, "lines").Select(l => (Str(l, "k"), Str(l, "v"), Str(l, "tip"), Str(l, "level")))];
     }
 
-    /// <summary>The card, at <paramref name="at"/> (the yard's top left under its toggles); its hovered line's meaning as a tooltip.</summary>
-    private void StatsCard(ImDrawListPtr dl, float2 at, float2 yardMax)
+    /// <summary>The strip shows in the 3D views (not Plan, a room alone or Slice), where it covers no deck.</summary>
+    private bool StatsStripShown => _sdLoaded && !Plan && _roomView == null && _sdMode != "slice" && _sdStats.Length > 0;
+
+    /// <summary>The strip's height (0 when it isn't shown): the mode tip sits above it.</summary>
+    private float StatsStripH => StatsStripShown ? 26 * _scale : 0;
+
+    private (string K, string V, string Tip, string Level) StatLine(string k) => _sdStats.FirstOrDefault(x => x.K == k);
+
+    /// <summary>The ship's sizes and counts (once the right panel's Ship table), for the full list.</summary>
+    private (string V, string K)[] ShipCells()
     {
-        if (!_vStats || _sdStats.Length == 0 || Plan || _sdMode == "slice")
+        var st = Get(S, "stats");
+        return new[] { ($"{Fmt(D(st, "length"))} m", "Length"), ($"{Fmt(D(st, "beam"))} m", "Beam"), ($"{Fmt(D(st, "height"))} m", "Height"), ($"{Fmt(D(st, "floor"))} m2", "Floor"),
+            ($"{Fmt(D(st, "hold"))} m3", "Cargo hold"), ($"{I(st, "bunks")}", "Bunks"), ($"{I(st, "rooms")}{(I(st, "podRooms") > 0 ? $" ({I(st, "podRooms")} in pods)" : "")}", "Rooms") }
+            .Concat(I(st, "podRooms") > 0 ? [($"{Fmt(D(st, "podFloor"))} m2", "Pod floor")] : [])
+            .Concat(I(st, "passages") > 0 ? [($"{I(st, "passages")}", "Passages")] : [])
+            .Append(($"{I(st, "pieces")}", "Pieces")).ToArray();
+    }
+
+    /// <summary>The strip along the yard's foot, and the full list over it while it is hovered or pinned.</summary>
+    private void StatsStrip(ImDrawListPtr dl, float2 min, float2 max)
+    {
+        if (!StatsStripShown)
             return;
-        var lh = ImGui.GetTextLineHeight() + 2 * _scale;
-        var pad = 8 * _scale;
-        var keyW = 0f;
-        var valW = 0f;
-        foreach (var (k, v, _, _) in _sdStats)
+        var h = StatsStripH;
+        var s0 = new float2(min.X, max.Y - h);
+        var s1 = max;
+        ImDrawListExtensions.AddRectFilled(dl, in s0, in s1, Sd8(ThGlass), 0, default);
+        var l1 = new float2(s1.X, s0.Y);
+        ImDrawListExtensions.AddLine(dl, in s0, in l1, Sd8(ThLine), 1);
+        var st = Get(S, "stats");
+        string First(string v) => v.Split(',')[0].Trim();
+        var items = new List<(string K, string V, string Level)>();
+        void Add(string label, string key, bool first = true)
         {
-            keyW = MathF.Max(keyW, ImGui.CalcTextSize(k).X);
-            valW = MathF.Max(valW, ImGui.CalcTextSize(v).X);
+            var l = StatLine(key);
+            if (l.K != null)
+                items.Add((label, first ? First(l.V) : l.V, l.Level));
         }
-        var gap = 12 * _scale;
-        var width = MathF.Min(pad * 2 + keyW + gap + valW, yardMax.X - at.X - 10 * _scale);
-        var c0 = at;
-        var c1 = new float2(at.X + width, at.Y + pad * 2 + lh * _sdStats.Length);
-        if (c1.Y > yardMax.Y - 40 * _scale)
-            return; // (a short yard: the card would cover the tips)
-        ImDrawListExtensions.AddRectFilled(dl, in c0, in c1, new ImColor8(14, 19, 23, 200), 4 * _scale, default);
-        var mouse = ImGui.GetIO().MousePos;
-        var hover = -1;
-        for (var i = 0; i < _sdStats.Length; i++)
+        Add("MASS", "Mass");
+        Add("TAKE-OFF", "Takeoff");
+        Add("AHEAD", "Ahead");
+        Add("CREW", "Crew");
+        items.Add(("HOLD", $"{Fmt(D(st, "hold"))} m3", ""));
+        items.Add(("", $"{Fmt(D(st, "length"))} x {Fmt(D(st, "beam"))} x {Fmt(D(st, "height"))} m", ""));
+        var x = s0.X + 12 * _scale;
+        var y = s0.Y + (h - ImGui.GetTextLineHeight()) * 0.5f;
+        ImGui.PushFont(FontMono, 12);
+        foreach (var (k, v, level) in items)
         {
-            var (k, v, _, level) = _sdStats[i];
-            var kp = new float2(at.X + pad, at.Y + pad + i * lh);
-            var vp = new float2(kp.X + keyW + gap, kp.Y);
-            ImDrawListExtensions.AddText(dl, in kp, new ImColor8(140, 156, 166, 255), k);
-            var col = level switch { "ok" => Hex8(0x5cd07a), "bad" => Hex8(0xff8a6a), _ => new ImColor8(232, 238, 242, 255) };
-            ImDrawListExtensions.AddText(dl, in vp, col, v);
-            if (mouse.X >= c0.X && mouse.X < c1.X && mouse.Y >= kp.Y && mouse.Y < kp.Y + lh)
-                hover = i;
+            var kw = k.Length > 0 ? ImGui.CalcTextSize(k).X + 6 * _scale : 0;
+            var vw = ImGui.CalcTextSize(v).X;
+            if (x + kw + vw > s1.X - 10 * _scale)
+                break; // (a narrow yard: the rest stay in the full list)
+            if (k.Length > 0)
+            {
+                var kp = new float2(x, y);
+                ImDrawListExtensions.AddText(dl, in kp, Sd8(ThDim), k);
+            }
+            var vp = new float2(x + kw, y);
+            ImDrawListExtensions.AddText(dl, in vp, Sd8(level switch { "ok" => ThGood, "bad" => ThBad, _ => ThText }), v);
+            x += kw + vw + 18 * _scale;
         }
-        // An item over the card, so a click on it neither picks nor turns the view behind it.
-        ImGui.SetCursorScreenPos(c0);
-        ImGui.InvisibleButton("##sdstats"u8, c1 - c0);
-        if (hover >= 0 && ImGui.IsItemHovered() && _sdStats[hover].Tip.Length > 0)
-            ImGuiSafe.WrappedTooltip(_sdStats[hover].Tip, 420 * _scale);
+        ImGui.PopFont();
+        // An item over the strip, so a click on it neither picks nor turns the view behind it; a click keeps the list open.
+        var back = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos(s0);
+        if (ImGui.InvisibleButton("##sdstatsstrip"u8, s1 - s0))
+            _statsPinned = !_statsPinned;
+        var hot = ImGui.IsItemHovered();
+        ImGui.SetCursorScreenPos(back);
+        if (hot)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        if (!hot && !_statsPinned && !_statsListHovered)
+            return;
+        ImGui.SetNextWindowPos(new float2(s0.X + 6 * _scale, s0.Y - 4 * _scale), ImGuiCond.Always, new float2(0, 1));
+        ImGui.SetNextWindowBgAlpha(0.95f);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, ThWindow);
+        var open = ImGui.Begin("##sdstatslist"u8, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav);
+        ImGui.PopStyleColor();
+        if (open)
+        {
+            _statsListHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+            ImGui.PushFont(FontHead, 15);
+            ImGuiSafe.TextColored(ThDim, _statsPinned ? "SHIP (CLICK THE STRIP TO CLOSE)" : "SHIP (CLICK THE STRIP TO KEEP THIS OPEN)");
+            ImGui.PopFont();
+            if (ImGui.BeginTable("##sdstatsfull"u8, 2, ImGuiTableFlags.None))
+            {
+                ImGui.TableSetupColumn("k"u8, ImGuiTableColumnFlags.WidthFixed, 90 * _scale);
+                ImGui.TableSetupColumn("v"u8, ImGuiTableColumnFlags.WidthFixed, 300 * _scale);
+                foreach (var (k, v, tip, level) in _sdStats)
+                {
+                    ImGui.TableNextColumn();
+                    ImGuiSafe.TextColored(ThDim, k);
+                    ImGui.TableNextColumn();
+                    ImGuiSafe.TextColored(level switch { "ok" => ThGood, "bad" => ThBad, _ => ThText }, v);
+                    if (tip.Length > 0 && ImGui.IsItemHovered())
+                        ImGuiSafe.WrappedTooltip(tip, 420 * _scale);
+                }
+                foreach (var (v, k) in ShipCells())
+                {
+                    ImGui.TableNextColumn();
+                    ImGuiSafe.TextColored(ThDim, k);
+                    ImGui.TableNextColumn();
+                    ImGui.Text(v);
+                }
+                ImGui.EndTable();
+            }
+        }
+        else
+            _statsListHovered = false;
+        ImGui.End();
     }
 }
