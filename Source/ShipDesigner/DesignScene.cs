@@ -203,7 +203,7 @@ public static partial class DesignScene
                 continue;
             var fo = pk.Opening is null;
             var hs = p.Size * p.Hole;
-            var cut = (p.Gap, fo ? 0 : 0.15 * hs + p.Clad, fo);
+            var cut = (p.Gap, fo ? 0 : 0.15 * hs * (Glazed(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1) + p.Clad, fo); // (a glazed one: its own frame width)
             var own = Math.Min(p.Copy, h.Copies - 1) == copy;
             // On the other body of a pair, its twin across the ship.
             if (!own && !(p.Pair && h.Copies == 2))

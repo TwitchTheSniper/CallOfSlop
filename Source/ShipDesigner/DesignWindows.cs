@@ -53,7 +53,7 @@ public static partial class DesignScene
             if (groups.Any(g => g.Any(m => m.P == p)))
                 continue;
             // (glazed into its skin: a doorway's form in the wall behind each of its panes, DesignWindowGlaze.cs)
-            var sets = Glazed(p) ? [.. GlazeLayOf(h, p).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
+            var sets = Glazed(p) ? [.. GlazeLayOf(h, p, d).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             if (p.Mirror)
             {
                 var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
@@ -196,7 +196,7 @@ public static partial class DesignScene
         if (Glazed(p))
         {
             // Glazed into its skin (Sean, 2026-12-04: DesignWindowGlaze.cs): panes flat on the hull's faces, each opening the room behind it.
-            var gl = GlazeLayOf(h, p);
+            var gl = GlazeLayOf(h, p, d);
             if (gl.Panes.Count == 0)
                 return false; // (an outline that meets no face, as one dragged past the body's end: laid flat, so its hole isn't left bare)
             foreach (var pane in gl.Panes)
