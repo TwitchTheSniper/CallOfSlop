@@ -404,8 +404,16 @@ public static partial class DesignScene
     /// handed to <paramref name="keep"/>, each a convex polygon in the cell's winding.
     /// </summary>
     private static void PlateCut(List<(Place W, List<(double U, double V)> Rim, double Size, double Hu, double Hv, bool Covers)> others,
-        List<(double A, double B)> cell, Func<(double A, double B), (double, double, double)> at, Action<List<(double A, double B)>> keep)
+        (int Al, double Lo, double Hi)? span, List<(double A, double B)> cell, Func<(double A, double B), (double, double, double)> at, Action<List<(double A, double B)>> keep)
     {
+        if (span is { } sp)
+        {
+            // (first cut to its room's length, the part inside kept)
+            double Along((double A, double B) q) { var (x, y, z) = at(q); return sp.Al == 1 ? y : z; }
+            cell = Half(Half(cell, q => Along(q) - sp.Lo), q => sp.Hi - Along(q));
+            if (cell.Count < 3)
+                return;
+        }
         var polys = new List<List<(double A, double B)>> { cell };
         foreach (var (p, rim, size, hu, hv, covers) in others)
         {
@@ -463,6 +471,25 @@ public static partial class DesignScene
         }
         foreach (var poly in polys)
             keep(poly);
+
+        // The part of a convex polygon where f is not below nought.
+        static List<(double A, double B)> Half(List<(double A, double B)> poly, Func<(double A, double B), double> f)
+        {
+            var o = new List<(double A, double B)>(poly.Count + 1);
+            for (var i = 0; i < poly.Count; i++)
+            {
+                var j = (i + 1) % poly.Count;
+                double fi = f(poly[i]), fj = f(poly[j]);
+                if (fi >= 0)
+                    o.Add(poly[i]);
+                if (fi >= 0 != fj >= 0)
+                {
+                    var t = fi / (fi - fj);
+                    o.Add((poly[i].A + (poly[j].A - poly[i].A) * t, poly[i].B + (poly[j].B - poly[i].B) * t));
+                }
+            }
+            return o;
+        }
     }
 
     /// <summary>
@@ -721,6 +748,10 @@ public static partial class DesignScene
             // windows side by side each had their plate out to its box across the other's glass, a full-size panel over the window seen
             // from in the room); a narrow gap between two openings keeps only the small cells that close it.
             var others = PlateOthers(d, l);
+            // (and kept to its room's length: a window running on past the room's end wall had its plate on over the next room's lining,
+            // a bright panel round its glass seen from there: Sean's Grafter S, the Cabin's front window seen from the Bridge)
+            int al = d.Stacked ? 1 : 2;
+            (int Al, double Lo, double Hi)? span = l.Wrap is null && Outer(d, opens.Room!) is var ob ? (al, ob[2 * al], ob[2 * al + 1]) : null;
             for (var k = 0; k < rim.Count; k++)
             {
                 var k1 = (k + 1) % rim.Count;
@@ -730,13 +761,14 @@ public static partial class DesignScene
                 var (o0, o1) = (Box(rim[k]), Box(rim[k1]));
                 // (a segment whose plate meets no other window's box is laid whole: tested at nine points over it)
                 var meets = false;
-                for (var i = 0; i < 9 && others.Count > 0 && !meets; i++)
+                for (var i = 0; i < 9 && (others.Count > 0 || span is not null) && !meets; i++)
                 {
                     double ta = i % 3 * 0.5, tb = i / 3 * 0.5;
                     var (pu, pv) = (rim[k].U + (rim[k1].U - rim[k].U) * ta, rim[k].V + (rim[k1].V - rim[k].V) * ta);
                     var (qu, qv) = (o0.Item1 + (o1.Item1 - o0.Item1) * ta, o0.Item2 + (o1.Item2 - o0.Item2) * ta);
                     var (sx, sy, sz) = At(pu + (qu - pu) * tb, pv + (qv - pv) * tb, rimT[k] + (rimT[k1] - rimT[k]) * ta - well);
-                    meets = PlateOver(others, sx, sy, sz, true);
+                    var sa = al == 1 ? sy : sz;
+                    meets = PlateOver(others, sx, sy, sz, true) || span is { } sp && (sa < sp.Lo || sa > sp.Hi);
                 }
                 if (!meets)
                 {
@@ -758,7 +790,7 @@ public static partial class DesignScene
                         double a0 = (double)ia / na, a1 = (double)(ia + 1) / na, b0 = (double)ib / nb, b1 = (double)(ib + 1) / nb;
                         // Each cell cut along the other windows' glass (or, where theirs covers, their boxes), the part outside kept, so the
                         // plate's edge follows the glass's rather than stepping round it cell by cell.
-                        PlateCut(others, [(a0, b0), (a0, b1), (a1, b1), (a1, b0)], Pt, poly =>
+                        PlateCut(others, span, [(a0, b0), (a0, b1), (a1, b1), (a1, b0)], Pt, poly =>
                         {
                             var p0 = Pt(poly[0]);
                             for (var i = 1; i + 1 < poly.Count; i++)
