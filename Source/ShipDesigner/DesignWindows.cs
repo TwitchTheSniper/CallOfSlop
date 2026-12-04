@@ -207,6 +207,7 @@ public static partial class DesignScene
                 Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size),
                 U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
                 Patches = [.. patches.Select(o => (o.C, o.U0, o.U1, o.V0, o.V1, o.N, PieceWindow(d, o.C, o.In, true)))],
+                Own = [p],
             };
             wl.Opens = wl.Patches.Select(q => q.Opens).FirstOrDefault(q => q.Q is not null && q.Room is { ToHull: true }, wl.Patches.Select(q => q.Opens).FirstOrDefault(q => q.Q is not null));
             return LayWindow(d, wl, m);
@@ -219,6 +220,7 @@ public static partial class DesignScene
             U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
             Opens = PieceWindow(d, skin, inward, true),
             Inner = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C,
+            Own = [p],
         };
         return LayWindow(d, lay, m);
     }
@@ -247,6 +249,7 @@ public static partial class DesignScene
         public WrapMap? Wrap; // (wrapped round its skin's bends: DesignWindowWrap.cs; its Ray and Laid's distances then unused)
         public List<(List<double[]> C, double U0, double U1, double V0, double V1, double[] N, (double[]? Q, double T, Room? Room) Opens)>? Patches; // (a wrapped one's patches, metres in its flat place)
         public bool Owns(double u, double v) => Mine is null || Mine(u, v);
+        public Piece[] Own = []; // (its pieces: a merged one's members; other windows' openings are kept clear of its reveal plate)
     }
 
     /// <summary>A window's skin grid (<see cref="LayWindow"/>): its rings' and its frame's distances out to the skin, once found.</summary>
@@ -310,6 +313,62 @@ public static partial class DesignScene
             was = next;
         }
         return best;
+    }
+
+    /// <summary>
+    /// Other hull windows near a window's reveal plate (<see cref="LayWindow"/>): each one's flat place, its glass's outline (frame units,
+    /// grown 2 cm), its size, its box's half sides in metres grown by a plate's 6 cm, and whether its own plate covers that box where a
+    /// plate laid earlier in id order leaves it; its mirror twin as well, but none of the window's own pieces or their twins.
+    /// </summary>
+    private static List<(Place W, List<(double U, double V)> Rim, double Size, double Hu, double Hv, bool Covers)> PlateOthers(ShipDesign d, WindowLay l)
+    {
+        var o = new List<(Place, List<(double U, double V)>, double, double, double, bool)>();
+        var w = l.W;
+        var me = l.Own.Length == 0 ? int.MaxValue : l.Own.Min(q => q.Id);
+        var reach = Math.Max(Math.Max(Math.Abs(l.U0), Math.Abs(l.U1)), Math.Max(Math.Abs(l.V0), Math.Abs(l.V1))) * l.S + 0.5;
+        foreach (var q in d.Pieces)
+        {
+            if (!DesignWindowPieces.Is(q) || Array.IndexOf(l.Own, q) >= 0 || d.Hull(q.Hull) is not { } h)
+                continue;
+            var (gx, gz) = DesignWindowPieces.Extent(q);
+            double hu = gx * q.Size + 0.06, hv = gz * q.Size + 0.06;
+            var wq = Where(h, q);
+            List<(double U, double V)>? rim = null;
+            // (a boxy window lays no plate, so its box is its glass; of two shaped ones, the earlier id's plate covers where the boxes meet)
+            var covers = q.Shape != "Rect" && q.Id < me;
+            void Near(Place p)
+            {
+                var dd = 0.0;
+                for (var k = 0; k < 3; k++)
+                    dd += (p.O[k] - w.O[k]) * (p.O[k] - w.O[k]);
+                if (Math.Sqrt(dd) < reach + Math.Max(hu, hv))
+                    o.Add((p, rim ??= DesignWindowPieces.Outline(q, 0.02 / q.Size), q.Size, hu, hv, covers));
+            }
+            Near(wq);
+            if (q.Mirror)
+                Near(MirrorPlace(wq, h.CopyX(Math.Min(q.Copy, h.Copies - 1))));
+        }
+        return o;
+    }
+
+    /// <summary>
+    /// Whether a point of a window's reveal plate is to be left out for one of <see cref="PlateOthers"/> (within 0.5 m of its plane): over
+    /// its glass, or in its box where its own plate covers.
+    /// </summary>
+    private static bool PlateOver(List<(Place W, List<(double U, double V)> Rim, double Size, double Hu, double Hv, bool Covers)> others, double x, double y, double z)
+    {
+        foreach (var (p, rim, size, hu, hv, covers) in others)
+        {
+            double ex = x - p.O[0], ey = y - p.O[1], ez = z - p.O[2];
+            if (Math.Abs(ex * p.Y[0] + ey * p.Y[1] + ez * p.Y[2]) >= 0.5)
+                continue;
+            double u = ex * p.X[0] + ey * p.X[1] + ez * p.X[2], v = ex * p.Z[0] + ey * p.Z[1] + ez * p.Z[2];
+            if (Math.Abs(u) >= hu || Math.Abs(v) >= hv)
+                continue;
+            if (covers || DesignWindowPieces.Inside(rim, u / size, v / size))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -544,6 +603,10 @@ public static partial class DesignScene
             // plate closes the reveal's inner end out to that box, or the bare skin showed in its corners (2026-11-29, --gaps).
             var col = DesignMesh.Hex(l.RevealClad ? DesignRecess.RevealColour(opens.Room!) : PieceKinds.Gun);
             double bu0 = l.U0 - 0.06 / S, bu1 = l.U1 + 0.06 / S, bv0 = l.V0 - 0.06 / S, bv1 = l.V1 + 0.06 / S;
+            // Laid in small cells, and a cell over another window's opening left out (Sean, 2026-12-04: on the Grafter S two cockpit
+            // windows side by side each had their plate out to its box across the other's glass, a full-size panel over the window seen
+            // from in the room); a narrow gap between two openings keeps only the small cells that close it.
+            var others = PlateOthers(d, l);
             for (var k = 0; k < rim.Count; k++)
             {
                 var k1 = (k + 1) % rim.Count;
@@ -551,7 +614,30 @@ public static partial class DesignScene
                     continue;
                 (double, double) Box((double U, double V) r) { var f = 1 / Math.Max(r.U > 0 ? r.U / bu1 : r.U / bu0, r.V > 0 ? r.V / bv1 : r.V / bv0); return (r.U * f, r.V * f); }
                 var (o0, o1) = (Box(rim[k]), Box(rim[k1]));
-                m.Quad(At(rim[k].U, rim[k].V, rimT[k] - well), At(o0.Item1, o0.Item2, rimT[k] - well), At(o1.Item1, o1.Item2, rimT[k1] - well), At(rim[k1].U, rim[k1].V, rimT[k1] - well), col, false);
+                if (others.Count == 0)
+                {
+                    m.Quad(At(rim[k].U, rim[k].V, rimT[k] - well), At(o0.Item1, o0.Item2, rimT[k] - well), At(o1.Item1, o1.Item2, rimT[k1] - well), At(rim[k1].U, rim[k1].V, rimT[k1] - well), col, false);
+                    continue;
+                }
+                // (a cell at (a along the rim's segment, b out from the rim to the box), 5 cm or so a side)
+                (double U, double V, double T) P(double a, double b) =>
+                    (rim[k].U + (rim[k1].U - rim[k].U) * a + ((o0.Item1 - rim[k].U) * (1 - a) + (o1.Item1 - rim[k1].U) * a) * b,
+                     rim[k].V + (rim[k1].V - rim[k].V) * a + ((o0.Item2 - rim[k].V) * (1 - a) + (o1.Item2 - rim[k1].V) * a) * b,
+                     rimT[k] + (rimT[k1] - rimT[k]) * a - well);
+                double Len(double u0, double v0, double u1, double v1) => Math.Sqrt((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0)) * S;
+                var na = Math.Clamp((int)Math.Ceiling(Len(rim[k].U, rim[k].V, rim[k1].U, rim[k1].V) / 0.05), 1, 8);
+                var nb = Math.Clamp((int)Math.Ceiling(Math.Max(Len(rim[k].U, rim[k].V, o0.Item1, o0.Item2), Len(rim[k1].U, rim[k1].V, o1.Item1, o1.Item2)) / 0.05), 1, 40);
+                for (var ia = 0; ia < na; ia++)
+                    for (var ib = 0; ib < nb; ib++)
+                    {
+                        double a0 = (double)ia / na, a1 = (double)(ia + 1) / na, b0 = (double)ib / nb, b1 = (double)(ib + 1) / nb;
+                        var c = P((a0 + a1) / 2, (b0 + b1) / 2);
+                        var (cx, cy, cz) = At(c.U, c.V, c.T);
+                        if (PlateOver(others, cx, cy, cz))
+                            continue;
+                        var (q00, q10, q11, q01) = (P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1));
+                        m.Quad(At(q00.U, q00.V, q00.T), At(q01.U, q01.V, q01.T), At(q11.U, q11.V, q11.T), At(q10.U, q10.V, q10.T), col, false);
+                    }
             }
         }
         if (l.Patches is { Count: > 0 } wps)
