@@ -472,13 +472,6 @@ public sealed partial class Ui
         }
     }
 
-    private void WdHead(ImString text)
-    {
-        ImGui.PushFont(FontHead, 16 * _scale);
-        ImGui.TextColored(ThAmber, text);
-        ImGui.PopFont();
-    }
-
     /// <summary>
     /// A picture card in a two-column grid: a tile picture (a part or a blueprint slot, -1: none), its name and a line under it. Green
     /// edge and name when picked; dimmed with <paramref name="dimWhy"/> on hover when it can't be taken as things are (still clickable).
@@ -551,7 +544,7 @@ public sealed partial class Ui
     {
         var changed = false;
         SandboxTiles.WantFew();
-        WdHead("MOUNT"u8);
+        WdHeadS("MOUNT");
         _wdMountTiles ??= [WdBlueprintTile("Module Turret S"), WdBlueprintTile("Module Gun 1x1"), WdPartTile("Casemate Cradle S"), WdBlueprintTile("Module Spinal S"), WdBlueprintTile("Module Missile Box 2x3")];
         var col = 0;
         for (var m = 0; m < WdMounts.Length; m++)
@@ -568,7 +561,7 @@ public sealed partial class Ui
         switch (_wd.Mount)
         {
             case WeaponMount.Turret:
-                WdHead("GUNS"u8);
+                WdHeadS("GUNS");
                 var bw = (ImGui.GetContentRegionAvail().X - 3 * ImGui.GetStyle().ItemSpacing.X) / WeaponDesign.GunsMost;
                 for (var n = 1; n <= WeaponDesign.GunsMost; n++)
                 {
@@ -589,7 +582,7 @@ public sealed partial class Ui
                 break;
             case WeaponMount.Hardpoint:
                 // (no size to pick, Sean's rule: one gun or two, and the plug follows: 1x3 for one, 2x3 for a pair)
-                WdHead("GUNS"u8);
+                WdHeadS("GUNS");
                 var hw = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
                 for (var n = 1; n <= 2; n++)
                 {
@@ -610,7 +603,7 @@ public sealed partial class Ui
                 ImGui.TextColored(ThDim, "The cradle follows the gun: a 2x2 plug and a well 1 m deep for an Autocannon, a 3x3 for a Cannon."u8);
                 break;
             case WeaponMount.Launcher:
-                WdHead("LAUNCHER"u8);
+                WdHeadS("LAUNCHER");
                 var c3 = 0;
                 for (var k = 0; k < WeaponDesign.Launchers.Length; k++)
                 {
@@ -722,7 +715,7 @@ public sealed partial class Ui
     private bool WdLeftWholeGuns()
     {
         var changed = false;
-        WdHead("GUN"u8);
+        WdHeadS("GUN");
         ImGui.TextColored(ThDim, "A casemate and a spinal mount take a whole gun: their breech holds the gun by its back."u8);
         SandboxTiles.WantFew();
         var col = 0;
@@ -768,7 +761,7 @@ public sealed partial class Ui
     private bool WdLeftMissiles()
     {
         var changed = false;
-        WdHead("MISSILES"u8);
+        WdHeadS("MISSILES");
         ImGui.TextColored(ThDim, "Missiles designed at an Ordnance Bench, 25 cm across or less, are listed beside the shipped one."u8);
         WdMissileList();
         var col = 0;
@@ -787,7 +780,7 @@ public sealed partial class Ui
     private bool WdLeftWorks()
     {
         var changed = false;
-        WdHead("WORKS"u8);
+        WdHeadS("WORKS");
         var col = 0;
         switch (_wd.Mount)
         {
@@ -850,11 +843,11 @@ public sealed partial class Ui
         var changed = false;
         if (_wd.Mount != WeaponMount.Turret)
         {
-            WdHead("ARMOUR"u8);
+            WdHeadS("ARMOUR");
             ImGui.TextColored(ThDim, "Only a turret has a gunhouse and a pivot to choose: the other mounts wear their own collar or cradle."u8);
             return false;
         }
-        WdHead("GUNHOUSE"u8);
+        WdHeadS("GUNHOUSE");
         var col = 0;
         for (var i = 0; i < WeaponDesign.HouseWords.Length; i++)
             if (WdCard(800 + i, -1, WeaponDesign.HouseWords[i], WdHouseSubs[i], (int)_wd.House == i, null, ref col, WdHouseTips[i], glyph: i) && (int)_wd.House != i)
@@ -865,7 +858,7 @@ public sealed partial class Ui
         if (col == 1)
             ImGui.NewLine();
         ImGui.Spacing();
-        WdHead("PIVOT"u8);
+        WdHeadS("PIVOT");
         col = 0;
         for (var i = 0; i < WeaponDesign.PivotWords.Length; i++)
         {
@@ -988,7 +981,7 @@ public sealed partial class Ui
                     changed = WdInspectKit(k);
                 else
                 {
-                    WdHead("GUN"u8);
+                    WdHeadS("GUN");
                     ImGuiSafe.TextColored(ThText, _wd.Gun);
                     ImGui.TextColored(ThDim, "A catalogue ship gun: its numbers are its own. On a turret or a hardpoint, drop a receiver on it to build one from pieces."u8);
                 }
@@ -1008,13 +1001,13 @@ public sealed partial class Ui
     private bool WdInspectMount()
     {
         var changed = false;
-        WdHead(_wd.Mount switch
+        WdHeadS(_wd.Mount switch
         {
-            WeaponMount.Turret => "TURRET"u8,
-            WeaponMount.Hardpoint => "HARDPOINT"u8,
-            WeaponMount.Casemate => "CASEMATE"u8,
-            WeaponMount.Spinal => "SPINAL"u8,
-            _ => "LAUNCHER"u8,
+            WeaponMount.Turret => "TURRET",
+            WeaponMount.Hardpoint => "HARDPOINT",
+            WeaponMount.Casemate => "CASEMATE",
+            WeaponMount.Spinal => "SPINAL",
+            _ => "LAUNCHER",
         });
         if (_wd.Mount != WeaponMount.Turret)
         {
@@ -1075,7 +1068,7 @@ public sealed partial class Ui
     private bool WdInspectLauncher()
     {
         var changed = false;
-        WdHead("MISSILE"u8);
+        WdHeadS("MISSILE");
         ImGuiSafe.TextColored(ThText, WdMissileName(_wd.Missile));
         if (_wd.Launcher != "Pylon" && _wd.Hoist)
         {
@@ -1236,11 +1229,11 @@ public sealed partial class Ui
         {
             if (_wd.Mount == WeaponMount.Launcher)
                 return WdInspectLauncher();
-            WdHead("WORKS"u8);
+            WdHeadS("WORKS");
             ImGui.TextColored(ThDim, "Nothing to tune: a fixed mount's gun is fed straight from the ship's feed through its plug."u8);
             return false;
         }
-        WdHead("TRUNK AND WORKS"u8);
+        WdHeadS("TRUNK AND WORKS");
         var most = Math.Max(1, _wd.MostSegmentsNow());
         var seg = Math.Clamp(_wd.Segments, 1, most);
         if (most > 1 && WdRowInt(60, "Trunk segments", ref seg, 1, most, "%.0f", "Turret Trunk segments under the floor, down the ring's bore: the works bolt to the last one. The trunk's size follows the guns.") && seg != _wd.Segments)
@@ -1284,7 +1277,7 @@ public sealed partial class Ui
         var changed = false;
         if (_wd.Mount != WeaponMount.Turret)
         {
-            WdHead("ARMOUR"u8);
+            WdHeadS("ARMOUR");
             ImGui.TextColored(ThDim, "Nothing to set on this mount."u8);
             return false;
         }
@@ -1351,7 +1344,7 @@ public sealed partial class Ui
 
     private void WdNumbersPanel(WeaponDesignCheck.Result r)
     {
-        WdHead("NUMBERS"u8);
+        WdHeadS("NUMBERS");
         if (r.Refused != null)
         {
             ImGui.TextColored(ThDim, "The numbers come back once it builds (the reason is over the picture)."u8);

@@ -133,7 +133,7 @@ public sealed partial class Ui
     /// </summary>
     private void WdPieces()
     {
-        WdHead("PIECES"u8);
+        WdHeadS("PIECES");
         _wdSearchInput ??= new ImInputString(48);
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 110 * _scale);
         if (ImGui.InputTextWithHint("##wdsearch"u8, "Search pieces..."u8, _wdSearchInput))
