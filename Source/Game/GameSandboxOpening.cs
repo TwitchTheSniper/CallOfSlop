@@ -86,6 +86,8 @@ public sealed partial class Game
         Array.Clear(_op);
         Array.Clear(_opDone);
         _opOn = false;
+        _opClockDue = false;
+        Array.Clear(_opGearDue);
         _opShip = 0;
         _opHolds.Clear();
         StationsReset(); // (stations' markets and haulers: GameStationMarket.cs)
@@ -114,6 +116,7 @@ public sealed partial class Game
             return from;
         }
         _opOn = true;
+        _opClockDue = script.SunsetIn > 0; // (the clock, once the map's space is up: GameCrashStart.cs)
         Log($"[opening] the {PlayedStart.Name} start on {World.Map.Name} (GameStoryStart.cs)");
         if (script.Ship.Length > 0 && OpeningShip(script, from))
             return from; // (aboard a ship in orbit: GameSpaceStart.cs)
@@ -149,6 +152,8 @@ public sealed partial class Game
     {
         if (!_opOn || now < _opNextLook || Phase != MatchPhase.Playing)
             return;
+        if (_opClockDue)
+            OpeningClock(); // (a fresh crash world's late afternoon: GameCrashStart.cs)
         _opNextLook = now + 0.1;
         for (var id = 0; id < MaxPlayers; id++)
         {
@@ -196,6 +201,7 @@ public sealed partial class Game
         // Straight to where they wake, under the placeholder card. Co-op: friends arriving while a group is still on
         // the card join it, on its clock, so they wake together; anyone later has a card of their own.
         OpeningToWake(p);
+        OpeningArm(p); // (a crash start: the sidearm alone, GameCrashStart.cs)
         for (var id = 0; id < MaxPlayers; id++)
         {
             ref var g = ref _op[id];
@@ -273,7 +279,7 @@ public sealed partial class Game
     {
         if (_opShip != 0 && OpeningAboard(p))
             return; // (a ship start: aboard, in its frame: GameSpaceStart.cs)
-        var at = SbScatter(_opGate + new Vector3(0, 0.5f, 0), 3f);
+        var at = World.Map.Planetoid != null ? OpeningScatter(_opGate, 3f) : SbScatter(_opGate + new Vector3(0, 0.5f, 0), 3f); // (on a round world's slope the flat scatter fails: GameCrashStart.cs)
         p.Teleport(at);
         p.Yaw = _opWakeYaw;
     }
@@ -289,6 +295,7 @@ public sealed partial class Game
         run.Stage = OpeningStage.None;
         OpeningSend(p, OpeningStage.None, 0, 0, default, "", "");
         Log($"[opening] {p.Name}: {(skipped ? "skipped" : "awake")}");
+        OpeningGear(p); // (a crash start's Cap Lamp, or owed until they come back: GameCrashStart.cs)
         SandboxTellKit(p);
     }
 
@@ -439,6 +446,22 @@ public sealed class OpeningScript
     public float SiteGap = 15; // m out past the site's front (its low-z end) where people wake
     public bool SiteStocked; // "siteStocked": its silos and bunkers come full as the blueprint says, in survival as in creative
     public bool SiteIdle; // its Line Consoles built stopped: nothing is ordered until someone starts one
+    /// <summary>
+    /// A place on a planetoid: a named place of the map's (its <c>"places"</c>, brief D's district) or a latitude and longitude
+    /// (degrees). <see cref="Set"/> false: none.
+    /// </summary>
+    public readonly record struct Place(string Name, float Lat, float Lon)
+    {
+        public bool Set => Name is { Length: > 0 } || Lat != 0 || Lon != 0;
+        public bool Named => Name is { Length: > 0 };
+        public override string ToString() => Named ? Name : $"{Lat:0.###},{Lon:0.###}";
+    }
+    public Place CrashAt, SiteAt; // a far wake (the Tangle crash start, 2026-12-05): people wake at CrashAt, the site is built at SiteAt
+    public float CrashGap = 12; // m from the wreck's middle to where people wake (a crash start's wreck lies at CrashAt)
+    public float SunsetIn; // minutes of daylight left at the wake spot when a new world begins (0: the system's own clock)
+    public bool SidearmOnly; // survival: people carry the sidearm alone, with SidearmMags spare magazines, given again at each respawn
+    public int SidearmMags = 2;
+    public bool CapLamp; // survival: a Cap Lamp in each person's backpack as they first wake
     public Vector3[] Wake = []; // where people wake in it, in the ship's own metres (from its first part's middle), one each in turn
     /// <summary>A crewed ship of an NPC faction kind going round with the start's ship, <c>Behind</c> m back along its orbit (GameSpaceStart.cs).</summary>
     public readonly record struct Companion(string Ship, string Faction, float Behind, float Away = 0);
@@ -498,6 +521,22 @@ public sealed class OpeningScript
                 t.SiteStocked = sst.GetBoolean();
             if (root.TryGetProperty("siteIdle", out var si))
                 t.SiteIdle = si.GetBoolean();
+            t.CrashAt = ReadPlace(root, "crashAt");
+            t.SiteAt = ReadPlace(root, "siteAt");
+            if (t.SiteAt.Set && t.Site.Length == 0)
+                throw new FormatException("\"siteAt\" goes with a site start (\"site\")");
+            if (t.CrashAt.Set && t.Ship.Length > 0)
+                throw new FormatException("\"crashAt\" is a wake on the ground: not with a ship start");
+            if (root.TryGetProperty("crashGap", out var cg))
+                t.CrashGap = Math.Clamp(cg.GetSingle(), 3, 60);
+            if (root.TryGetProperty("sunsetIn", out var sun))
+                t.SunsetIn = Math.Clamp(sun.GetSingle(), 0, 600);
+            if (root.TryGetProperty("sidearmOnly", out var so))
+                t.SidearmOnly = so.GetBoolean();
+            if (root.TryGetProperty("sidearmMags", out var sm))
+                t.SidearmMags = Math.Clamp(sm.GetInt32(), 0, 20);
+            if (root.TryGetProperty("capLamp", out var cl))
+                t.CapLamp = cl.GetBoolean();
             // (at most 150 km: past the World's 200 km reach from the planet's centre a ship is parked, GameSpaceJump.SpaceFarDistance,
             // and company held "away" past it has to fit in too)
             if (root.TryGetProperty("orbit", out var ob))
@@ -535,6 +574,22 @@ public sealed class OpeningScript
             t.Problem = $"{Path.GetFileName(path)}: {ex.Message}";
         }
         return t;
+    }
+
+    /// <summary>A place key: a map's place by name, or [lat, lon] in degrees. Missing: none.</summary>
+    private static Place ReadPlace(JsonElement root, string key)
+    {
+        if (!root.TryGetProperty(key, out var v))
+            return default;
+        if (v.ValueKind == JsonValueKind.String)
+            return new Place(Ascii(v.GetString() ?? "", key), 0, 0);
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() != 2)
+            throw new FormatException($"\"{key}\": a place's name or [lat, lon]");
+        var lat = v[0].GetSingle();
+        var lon = v[1].GetSingle();
+        if (!(lat is >= -90 and <= 90) || !float.IsFinite(lon))
+            throw new FormatException($"\"{key}\": latitude -90 to 90");
+        return new Place("", lat, lon);
     }
 
     private static Companion ReadCompanion(JsonElement e)
