@@ -9,6 +9,6 @@
     { "name": "Extruder kit", "parts": { "Extruder": 1, "Die Block": 1, "Run-out Table": 2, "Materials Bin": 2 } },
     { "name": "Building Station kit", "parts": { "Building Station": 1, "Bay Block": 4 } },
     { "name": "Bake Oven kit", "parts": { "Bake Oven": 1, "Oven Bed Block": 4 } },
-    { "name": "Panel Former kit", "parts": { "Panel Former": 1, "Bed Block": 4, "Out Table": 1 } }
+    { "name": "Panel Former kit", "parts": { "Panel Former": 1, "Bed Block": 4, "Out Table": 2 } }
   ]
 }

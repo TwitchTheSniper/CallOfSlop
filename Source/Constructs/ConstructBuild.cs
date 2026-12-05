@@ -1565,6 +1565,8 @@ public static class ConstructBuild
     /// </summary>
     public static List<Construct> SpawnBeside(ConstructWorld world, Construct c, Blueprint bp)
     {
+        if (bp.PartBuilt.Count + bp.Modules.Count + bp.Sleepers.Count > 0)
+            Console.WriteLine($"[build] {bp.Name}: its part-built bodies, module spots and sleepers come only with a site start (GameSiteStart.cs)");
         var made = new List<Construct>(bp.Beside.Count + bp.Loose.Count);
         if (bp.Beside.Count == 0 && bp.Loose.Count == 0)
             return made;

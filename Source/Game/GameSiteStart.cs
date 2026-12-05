@@ -215,6 +215,9 @@ public sealed partial class Game
             Log($"[opening] the site's part-built {name} didn't build: {why}");
             return;
         }
+        if (b.Dirty)
+            b.Rebuild();
+        b.Pos -= Vector3.Transform(Vector3.UnitY, b.Rot) * b.LocalMin.Y; // (its lowest point, the wheels, on the spot: the spot is the floor's top)
         b.PrevPos = b.NetPos = b.NetFromPos = b.Pos;
         b.NetHistReset();
         b.Rebuild();

@@ -586,7 +586,7 @@
     {"type": "chute", "from": 433, "to": 427, "nodes": [[37.625, 2.445, 31.25], [37.625, 5, 31.25], [30.75, 5, 31.25], [23.875, 5, 31.25], [23.875, 5, 29.875], [23.875, 2.815, 29.875]], "paint": "#c9a24a"}
   ],
   "partBuilt": [
-    {"name": "Depot Flatbed (half-finished)", "at": [46, 0.35, 8], "turn": 0}
+    {"name": "Depot Flatbed (half-finished)", "at": [46, 0.32, 8], "turn": 0}
   ],
   "modules": [
     {"at": [55.5, 0.82, 15], "turn": 3},

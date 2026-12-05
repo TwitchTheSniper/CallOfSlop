@@ -598,7 +598,7 @@ public sealed partial class TangleDepot : IPartGenerator
                 for (var i = 0; i <= 1; i++)
                     Slab(i, j, PadPaint);
             Weld("Stockpile Pad", _slabs[(0, -3)], V(-26f, FloorY + 0.204f, -17f), Front, 0, 0, 0); // (medium on the slabs' small sockets: welded, its foot 4 mm over the slab's top)
-            PartBuilt.Add(("Depot Flatbed (half-finished)", ToRest(V(18f, FloorY + 0.05f, 12f)), 0));
+            PartBuilt.Add(("Depot Flatbed (half-finished)", ToRest(V(18f, FloorY + 0.02f, 12f)), 0)); // (the spot is where its wheels stand: the site start sets its lowest point there)
         }
 
         // ---------------------------------------------------------------- the sentries (brief T)
