@@ -196,8 +196,10 @@ public sealed partial class Game
     /// <summary>A map's named place (brief D's district: "start.crash", "start.warehouse"): its direction from the centre.</summary>
     private static bool OpeningNamedPlace(Planetoid pl, string name, out Vector3 dir)
     {
-        dir = default;
-        return false; // (the map's places come with the start district, brief D)
+        if (pl.Place(name, out dir))
+            return true;
+        Console.WriteLine($"[start] REFUSED: the map has no place \"{name}\" (planetoid.places)");
+        return false;
     }
 
     /// <summary>A ground point's height: over a planetoid's centre, else its y.</summary>
