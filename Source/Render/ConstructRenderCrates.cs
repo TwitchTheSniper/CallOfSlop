@@ -113,8 +113,12 @@ public static partial class ConstructRender
         var n = 0;
         for (var k = 0; k < st.KindN; k++)
         {
-            var at = n < _crateTop.Length ? n++ : _crateTop.Length - 1;
-            if (at == _crateTop.Length - 1 && n == _crateTop.Length && st.KindCount![k] <= st.KindCount[_crateTop[at]])
+            int at;
+            if (n < _crateTop.Length)
+                at = n++;
+            else if (st.KindCount![k] > st.KindCount[_crateTop[^1]])
+                at = _crateTop.Length - 1; // (beats the last of a full list: it takes the last place)
+            else
                 continue;
             _crateTop[at] = k;
             for (var j = at; j > 0 && st.KindCount![_crateTop[j]] > st.KindCount[_crateTop[j - 1]]; j--)

@@ -27,6 +27,8 @@ public static class ConstructKits
     public const float RowWidth = 10f; // metres: an unpacked row along the crate's side before the next row starts
     public const float Reach = 8f; // metres from the eye a ghost draws from a crate (ConstructMirror's stock reach)
     public const int MaxKitParts = 4000; // parts a kit may list in all (a sanity cap: a works' blueprint, not a fleet)
+    /// <summary>The spot tests one F may make in all (each tests the bodies near one spot).</summary>
+    public const int MaxSpotTests = 160;
 
     public static string FilePath => Path.Combine(AppFolders.Data, "Constructs", "Kits.json");
 
@@ -129,7 +131,12 @@ public static class ConstructKits
             why = $"no kit or blueprint named {name}";
             return null;
         }
-        var list = counts.Select(kv => (kv.Key, Math.Min(kv.Value, CStore.MaxPerKind))).Take(CStore.MaxKinds).ToArray();
+        if (counts.Count > CStore.MaxKinds || counts.Values.Any(v => v > CStore.MaxPerKind))
+        {
+            why = counts.Count > CStore.MaxKinds ? $"kit {name} has {counts.Count} kinds of part, over a crate's {CStore.MaxKinds}" : $"kit {name} has more than {CStore.MaxPerKind} of one part";
+            return null;
+        }
+        var list = counts.Select(kv => (kv.Key, kv.Value)).ToArray();
         if (list.Length == 0 || list.Sum(x => x.Item2) > MaxKitParts)
         {
             why = list.Length == 0 ? $"kit {name} names no catalogue part" : $"kit {name} is over {MaxKitParts} parts";
@@ -299,7 +306,10 @@ public sealed partial class ConstructWorld
         var floor = mid - up * hy;
         float x = -alongHalf, row = outFrom, rowDeep = 0;
         var made = 0;
-        while (st.KindN > 0 && made < ConstructKits.MaxOpen && HasRoom())
+        _kitVolSeen.Clear();
+        _kitVolumes.Clear();
+        var budget = ConstructKits.MaxSpotTests; // (one F's spot tests in all: a crowded floor stops early, the rest stay packed)
+        while (st.KindN > 0 && made < ConstructKits.MaxOpen && budget > 0 && HasRoom())
         {
             var k = st.KindN - 1;
             if (ConstructParts.Get(st.KindDef![k]) is not { } d)
@@ -318,7 +328,7 @@ public sealed partial class ConstructWorld
             var centreLocal = (d.BoundsMin + d.BoundsMax) * 0.5f;
             Vector3 at = default;
             var free = false;
-            for (var tries = 0; tries < 48 && !free; tries++)
+            for (var tries = 0; tries < 48 && !free && budget-- > 0; tries++)
             {
                 // A spot clear of every body near it (the crate's own, a wall, what this unpack set down already): along the row, then out a row.
                 if (tries > 0)
@@ -362,6 +372,8 @@ public sealed partial class ConstructWorld
     }
 
     private readonly List<Construct> _kitNear = new();
+    private readonly HashSet<Construct> _kitVolSeen = new();
+    private readonly List<(Construct Body, Vector3 Centre, Vector3 Half)> _kitVolumes = new(); // (the Storage Volume boxes of the bodies one unpack has met: found once per body)
 
     /// <summary>Is a box (world centre, half size, turn) clear of every body's parts? Rough: each part's bounds against the box's bounds in that body's frame.</summary>
     private bool KitSpotFree(Vector3 centre, Vector3 half, Quaternion rot)
@@ -378,16 +390,18 @@ public sealed partial class ConstructWorld
             var inv = Quaternion.Conjugate(c.Rot);
             var le = Vector3.Abs(Vector3.Transform(new Vector3(ext.X, 0, 0), inv)) + Vector3.Abs(Vector3.Transform(new Vector3(0, ext.Y, 0), inv)) + Vector3.Abs(Vector3.Transform(new Vector3(0, 0, ext.Z), inv));
             le -= new Vector3(0.03f); // (touching is fine: it stands on the floor beside them)
-            if (c.HasVolumeStore)
+            if (c.HasVolumeStore && _kitVolSeen.Add(c))
                 for (var i = 0; i < c.PartCount; i++)
                     if (c.Parts[i].D.IsVolumeStore)
                     {
                         // A Storage Volume's box (its walls are outside its part's own bounds): kept clear whole.
                         ConstructCargo.Settings(c.Parts[i], c.Parts[i].D, out var vs, out var va);
                         ConstructCargo.BoxFrom(c.Parts[i], vs, va, out var vc, out var vh);
-                        if (MathF.Abs(vc.X - lc.X) < vh.X + le.X && MathF.Abs(vc.Y - lc.Y) < vh.Y + le.Y && MathF.Abs(vc.Z - lc.Z) < vh.Z + le.Z)
-                            return false;
+                        _kitVolumes.Add((c, vc, vh));
                     }
+            foreach (var (vb, vc, vh) in _kitVolumes)
+                if (vb == c && MathF.Abs(vc.X - lc.X) < vh.X + le.X && MathF.Abs(vc.Y - lc.Y) < vh.Y + le.Y && MathF.Abs(vc.Z - lc.Z) < vh.Z + le.Z)
+                    return false;
             var n = c.PartsInBox(lc - le, lc + le, Construct.PartScratch);
             for (var k = 0; k < n; k++)
             {
