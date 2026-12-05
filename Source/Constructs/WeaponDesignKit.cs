@@ -163,11 +163,13 @@ public sealed partial class WeaponDesign
     /// <summary>A barrel's inside over its outside across: its walls a quarter of it each side (brief 2: the designer's bore is the barrel's).</summary>
     public const float BarrelBoreShare = 0.5f;
 
-    /// <summary>The barrel's inside diameter (mm) on a receiver of bore <paramref name="mm"/>: what the designer calls the gun's bore.</summary>
+    /// <summary>The gun's bore (mm), its barrel's inside, on a receiver of bore <paramref name="mm"/>: what the designer calls the bore.</summary>
     public static float BarrelBoreMm(string pattern, int mm)
     {
-        var (a, fine) = BarrelOf(pattern, mm);
-        return (fine > 0 ? fine : a * 10) * BarrelBoreShare;
+        // (the gun's calibre follows the receiver smoothly: the plain barrel's preset across times the receiver's scale, its inside share;
+        // the pressed barrel's body is that rounded to the die's grid, BarrelOf)
+        var a = PlainBarrel is { } b ? Pressed.Across(b.Preset) : 10;
+        return MathF.Round(a * 10 * mm / 10f / Math.Max(1, PresetBore(pattern)) * BarrelBoreShare * 10) / 10;
     }
 
     /// <summary>A barrel's bore in words: "0.3 mm", "4 mm", "5 cm", "0.30 m".</summary>

@@ -609,7 +609,7 @@ public static class ConstructMerge
         // what a round does in damage stays about the same however it is shot.
         var each = pressed && n < 1 ? (int)Math.Clamp(MathF.Min(MathF.Floor(1f / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot)) + 1e-4f), damage0 / Math.Max(1, w.Damage)), 1, MaxRoundShots) : 1;
         g.RoundShots = (ushort)each;
-        if (pressed && n < 1) // (a load holds as many small shots as the catalogue receiver's load holds rounds of its own, by volume: no step where 1 / s squared crosses a whole number)
+        if (pressed) // (a load holds the catalogue receiver's load of ammo, by volume: bigger shots fewer, smaller more, falling as the bore grows; no step where 1 / s squared crosses a whole number)
             w.Mag = (int)Math.Clamp(MathF.Round(mag0 / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot))), 1, 60000);
         else if (each > 1)
             w.Mag = Math.Min(60000, mag0 * each);

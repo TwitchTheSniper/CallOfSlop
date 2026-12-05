@@ -524,20 +524,24 @@ public sealed partial class Ui
         {
             var (lo, hi) = (_wd.ElevMin, _wd.ElevMax);
             ImGui.SetNextItemWidth(110 * _scale);
-            if (ImGui.SliderInt("lowest##wdmin"u8, ref lo, band.MinLo, band.MinHi, "%d deg"u8) && lo != _wd.ElevMin)
+            if (ImGui.SliderInt("##wdmin"u8, ref lo, band.MinLo, band.MinHi, ""u8) && lo != _wd.ElevMin)
             {
                 _wd.ElevMin = lo;
                 changed = true;
             }
             ImGui.SameLine();
+            ImGuiSafe.TextColored(ThText, $"{_wd.ElevMin} deg lowest"); // (the value beside its slider: in it, the knob covered it)
+            ImGui.SameLine();
             ImGui.SetNextItemWidth(110 * _scale);
-            if (ImGui.SliderInt("highest##wdmax"u8, ref hi, band.MaxLo, band.MaxHi, "%d deg"u8) && hi != _wd.ElevMax)
+            if (ImGui.SliderInt("##wdmax"u8, ref hi, band.MaxLo, band.MaxHi, ""u8) && hi != _wd.ElevMax)
             {
                 _wd.ElevMax = hi;
                 changed = true;
             }
             if (ImGui.IsItemHovered())
                 WdTip("How far the guns dip and lift: a wider swing needs a taller pivot and a deeper gunhouse."u8);
+            ImGui.SameLine();
+            ImGuiSafe.TextColored(ThText, $"{_wd.ElevMax} deg highest");
         }
         // The gunhouse: its style and options.
         ImGui.SetNextItemWidth(170 * _scale);
