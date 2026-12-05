@@ -60,6 +60,10 @@ survival-start/BRIEFS.md) wakes everyone far from the site. Places are a map's n
 - `"crashAt"`: the opening's `"wreck"` lies there burnt out (every part broken, nothing works, salvage only; not debris, so it
   never clears away), nose towards the site, and everyone wakes `"crashGap"` m (default 12, 3 to 60) from it on the site's side,
   facing it. Late joiners wake there too (the Opening section keeps the spot).
+- `"shuttle"` with `"shuttleAt"`: a part-built entry (`Constructs/PartBuilt.json`; the Depot Shuttle wreck) built on the ground at
+  that place and its parts left off (`ConstructPlans.Apply`); the whole modules cut out of it are laid at the site blueprint's
+  `"modules"` spots (the depot's engine row), so each fits the ghost its socket shows. A site blueprint's `"sleepers"` are laid prone
+  when a person first comes within 120 m (power-and-links.md "Loose bodies, sleepers and module spots").
 - A death with no bunk to wake in (any death rule but permadeath; with "Last checkpoint", until a Bunk is lain in) brings the
   person back to the crash site, not the map's spawn points.
 - `"sunsetIn"`: minutes of daylight left at the wake spot when a new world begins (Creative too). The server moves the space
@@ -125,8 +129,9 @@ a rejoin carries on. A place the map hasn't got is logged as REFUSED and its mar
   engine), each on a heavy power cable to a Heavy Power Terminal on the floor: power-and-links.md "Heavy power cables".
 - `TangleCrash` ("Crash on Tangle", Sean 2026-12-05; beside the ground start, which stays the default until this one is proven):
   a crash start on Tangle, late afternoon, the sidearm with two spare magazines and a Cap Lamp, no kit, a depot about 450 m
-  off. Until brief W the depot is the Small Outpost (a placeholder) and the wreck a burnt Limpet; until brief D names the
-  district's places the spots are placeholder `[lat, lon]` in the lowland jungle. Survival and Creative.
+  off: the Tangle Depot (brief W, `Source/PartKit/Generators/TangleDepot.cs`: Smelter, Foundry, a bare Press with six dies on racks,
+  painted floor bays, bunk room, genset, roof sentries, four dormant walkers), the Depot Shuttle wreck on its pad 2.5 km west with its
+  four lift engine modules in the depot's east bay. The crash wreck is still a burnt Limpet (look work). Survival and Creative.
 - `Ground` (the default): the map picked on the menu, the shipped start kit round its parts rack in Survival, no opening: what every
   Sandbox world was before the openings.
 - `PenalColony` was removed with the colony and its induction (2026-11-17): a world made with it plays the any-map start.

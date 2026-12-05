@@ -16,6 +16,9 @@ public sealed partial class Game
     private const float SiteRing = 48f; // m between the rings of spots tried
     private const float SiteSample = 24f; // m between the ground samples under a spot
     private const float SiteLevel = 2.5f; // m: ground that varies less than this under the whole footprint is taken at once
+    private const float SleeperWake = 120f; // m: a site's dormant zombies are laid when a person first comes this near (not before: nothing far from everyone is ticked for nothing)
+
+    private readonly List<(Vector3 At, string Type)> _siteSleepers = new(); // world spots of the site's "sleepers" not yet laid (not saved: a world loaded before anyone went near has none)
 
     /// <summary>Server, a fresh world's site start: the site built near <paramref name="from"/> and the wake spot in front of it. False: it couldn't be built.</summary>
     private bool OpeningSite(OpeningScript script, Vector3 from)
@@ -90,6 +93,11 @@ public sealed partial class Game
         c.NetHistReset();
         c.Rebuild();
         var beside = ConstructBuild.SpawnBeside(Constructs, c, bp); // (bodies a blueprint names beside it, each on a heavy power cable; Zero Day Works II had its gensets so until 2026-12-01)
+        _siteSleepers.Clear();
+        foreach (var (at, type) in bp.Sleepers)
+            _siteSleepers.Add((c.ToWorld(at), type)); // (laid when a person first comes near: SiteSleepersTick)
+        if (script.Shuttle.Length > 0)
+            OpeningShuttle(script, c, bp);
         int stores = 0, full = 0;
         for (var i = 0; i < c.PartCount; i++)
             if (ConstructStoreVolume.HasContents(c.Parts[i].D) && Constructs.StoreOf(c, i) is { } st)
@@ -119,6 +127,114 @@ public sealed partial class Game
         Log($"[opening] the site {script.Site} is construct {c.Id}, {max.X - min.X:0} x {max.Z - min.Z:0} m, its middle {Vector3.Distance(best, g0):0} m from the spawn on ground varying {bestSpread:0.0} m "
             + $"({tried} spots tried, {sw.Elapsed.TotalMilliseconds:0} ms){(script.SiteIdle ? $", {stopped} Line Console(s) stopped" : "")}{(beside.Count > 0 ? $", {beside.Count} body(ies) beside it" : "")}; everyone wakes at {wake.X:0},{wake.Y:0},{wake.Z:0}");
         return true;
+    }
+
+    /// <summary>
+    /// Server, a site start with a <c>"shuttle"</c> (the Tangle crash: the Depot Shuttle wreck, brief S; Sean, 2026-12-05: its missing lift
+    /// engines "sitting on a rack back at the warehouse to get the player introduced to the socket mechanic"): the part-built entry built
+    /// on the ground at <c>"shuttleAt"</c>, its parts left off as plans (ConstructPlans.Apply), and the whole modules cut out of it laid at
+    /// the site's <c>"modules"</c> spots, each the very module its socket's ghost was drawn from, standing still until someone moves it.
+    /// </summary>
+    private void OpeningShuttle(OpeningScript script, Construct site, ConstructBuild.Blueprint siteBp)
+    {
+        if (ConstructPlans.FindShipped(script.Shuttle) is not { } spec || OpeningDesign(spec.Design) is not { } bp)
+        {
+            Log($"[opening] the shuttle {script.Shuttle}: no such part-built entry or its design doesn't read");
+            return;
+        }
+        if (OpeningPlaceGround(script.ShuttleAt) is not { } g)
+        {
+            Log($"[opening] the shuttle's place {script.ShuttleAt} isn't on this map: no shuttle");
+            return;
+        }
+        var wreck = ConstructBuild.BuildOnGround(Constructs, bp, g, 0, out var why, beside: false);
+        if (wreck == null)
+        {
+            Log($"[opening] the shuttle {spec.Design} didn't build at {script.ShuttleAt}: {why}");
+            return;
+        }
+        var keep = new List<Construct>();
+        var left = ConstructPlans.Apply(Constructs, wreck, spec, out var modules, keep);
+        var laid = 0;
+        for (var k = 0; k < keep.Count; k++)
+        {
+            var m = keep[k];
+            if (k >= siteBp.Modules.Count)
+            {
+                Log($"[opening] the shuttle's module {k + 1} has no spot at the site ({siteBp.Modules.Count}): it stays by the wreck");
+                continue;
+            }
+            if (m.Dirty)
+                m.Rebuild();
+            var plug = -1; // (the module's plug: the part a socket takes, posed at the spot)
+            for (var i = 0; i < m.PartCount; i++)
+                if (m.DefOf(i).Name.Contains("Module Plug", StringComparison.Ordinal))
+                {
+                    plug = i;
+                    break;
+                }
+            if (plug < 0)
+            {
+                Log($"[opening] the shuttle's module {k + 1} (construct {m.Id}) has no Module Plug: it stays by the wreck");
+                continue;
+            }
+            var (at, turn) = siteBp.Modules[k];
+            ref var pp = ref m.Parts[plug];
+            m.Rot = Quaternion.Normalize(site.Rot * Rot24.Quat((byte)turn) * Quaternion.Conjugate(Rot24.Quat(pp.Rot)));
+            m.Pos = site.ToWorld(at) - Vector3.Transform(pp.Pos, m.Rot);
+            m.Vel = Vector3.Zero;
+            m.AngVel = Vector3.Zero;
+            m.Frozen = true; // (as a kit piece: it stands where it was put until someone moves it, near anyone or not)
+            m.Owner = 255;
+            m.PrevPos = m.NetPos = m.NetFromPos = m.Pos;
+            m.NetHistReset();
+            m.Rebuild();
+            Constructs.StructureDirty.Add(m.Id);
+            laid++;
+        }
+        Constructs.Events.Add($"opening: the shuttle ({spec.Name}) as construct {wreck.Id}");
+        Log($"[opening] the shuttle {spec.Name} is construct {wreck.Id} at {script.ShuttleAt}, {Vector3.Distance(wreck.WorldCom, site.WorldCom):0} m from the site: {left} part(s) left off, {modules} whole module(s), {laid} laid in the site");
+    }
+
+    /// <summary>
+    /// Server, ten times a second while the opening runs: the site's dormant zombies (its blueprint's <c>"sleepers"</c>; the
+    /// Tangle Depot's dark bays, Sean 2026-12-05) laid prone at their spots once a living person comes within
+    /// <see cref="SleeperWake"/> m of any. They wake as any prone lurker does: near, loud or hurt (ZombiesAmbush.cs).
+    /// </summary>
+    private void SiteSleepersTick(double now)
+    {
+        if (_siteSleepers.Count == 0)
+            return;
+        var near = false;
+        foreach (var p in Players.Values)
+        {
+            if (p.Bot != null || !p.Alive)
+                continue;
+            foreach (var s in _siteSleepers)
+                if (Vector3.DistanceSquared(p.Position, s.At) < SleeperWake * SleeperWake)
+                {
+                    near = true;
+                    break;
+                }
+            if (near)
+                break;
+        }
+        if (!near)
+            return;
+        if (World.Map.Sandbox?.Wilds is not { Zombies: > 0 })
+        {
+            Log($"[opening] the site's {_siteSleepers.Count} dormant zombie(s) not laid: this map's wilds raise no zombies");
+            _siteSleepers.Clear();
+            return;
+        }
+        var laid = 0;
+        foreach (var (at, type) in _siteSleepers)
+            if (CheckSpawnLurker(at, type, ZombieLurk.Prone, now) != null)
+                laid++;
+            else
+                Log($"[opening] a site sleeper ({type}) couldn't be laid at {at.X:0.0},{at.Y:0.0},{at.Z:0.0}");
+        Log($"[opening] the site's {laid} of {_siteSleepers.Count} dormant zombie(s) laid: someone came near");
+        _siteSleepers.Clear();
     }
 
     /// <summary>

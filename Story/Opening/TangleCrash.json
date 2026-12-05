@@ -6,8 +6,10 @@
   "format": "call-of-slop-opening/1",
   "warden": "",
   "wreck": "Limpet", // (a stand-in for the craft you came down in, burnt out: every part broken, salvage only)
-  "site": "Small Outpost", // PLACEHOLDER for the depot (brief W, on hold until the storage review)
+  "site": "Tangle Depot", // the depot warehouse (brief W: Source/PartKit/Generators/TangleDepot.cs)
   "siteAt": "start.warehouse", // (its yard levelled 120 x 90 m)
+  "shuttle": "Depot Shuttle (wreck)", // the part-built shuttle to repair (brief S, Constructs/PartBuilt.json): its missing lift engine modules lie in the depot's east bay
+  "shuttleAt": "start.wreck", // (the wreck pad, 70 x 50 m, 2.5 km west)
   "crashAt": "start.crash", // (a glade with a 300 m safe circle, 450 m NW of the depot)
   "crashGap": 12, // m from the wreck to where people wake, on the depot's side
   "sunsetIn": 20, // minutes of daylight left when a new world begins
