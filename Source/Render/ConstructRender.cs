@@ -1477,6 +1477,8 @@ public static partial class ConstructRender
     /// </summary>
     private static int DrawFill(Renderer gfx, Vector3 fc, Vector3 fh, Vector3 colour, byte material, bool upY, in Matrix4x4 frame)
     {
+        if (material != 0 && upY && DrawStock(gfx, fc, fh, colour, RecyclingTable.Current.ShapeOf(material), frame, out var stock))
+            return stock; // (refined stock: stacked pieces, ConstructRenderStock.cs)
         var small = MathF.Min(fh.X, fh.Z);
         var mh = material == 0 || !upY ? 0 : MathF.Min(Math.Clamp(small * 0.16f, 0.02f, 0.3f), fh.Y); // the mound's rise
         gfx.Draw(Matrix4x4.CreateScale(fh.X * 2, fh.Y * 2 - mh, fh.Z * 2) * Matrix4x4.CreateTranslation(fc - new Vector3(0, mh * 0.5f, 0)) * frame, colour, 1f, mode: 0);
