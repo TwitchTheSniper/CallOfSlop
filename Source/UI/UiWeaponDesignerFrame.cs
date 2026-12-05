@@ -97,6 +97,14 @@ public sealed partial class Ui
     /// <summary>A tool run's step (--weapon-designer with --sd-do "wstep N"): shows step N (0 Mount ... 3 Armour).</summary>
     public void WeaponDesignerTestStep(int step) => _wdStep = Math.Clamp(step, 0, 3);
 
+    /// <summary>A scripted run's pose (--sd-do "wpose ELEV [SWING]"): the elevation preview's angle, and Swing on at that turn (deg) or off.</summary>
+    public void WeaponDesignerTestPose(float elev, float swing)
+    {
+        _wdElevDeg = elev;
+        _wdSwing = !float.IsNaN(swing);
+        _wdSwingAt = _wdSwing ? swing * MathF.PI / 180 : 0;
+    }
+
     /// <summary>A tool run's design (--weapon-designer FILE, or the step "wdesign FILE"): opened as File > Start from does; refused ones are logged.</summary>
     public void WeaponDesignerTestLoad(string file)
     {
@@ -932,8 +940,14 @@ public sealed partial class Ui
         var grab = MathF.Max(st.GrabMinSize, 4 * _scale);
         var pad = 2 * _scale;
         var x = mn.X + pad + Math.Clamp(frac, 0, 1) * (mx.X - mn.X - 2 * pad - grab);
+        var dl = ImGui.GetWindowDrawList();
         if (x > mn.X + pad)
-            ImGui.GetWindowDrawList().AddRectFilled(new float2(mn.X + pad, mn.Y + pad), new float2(x, mx.Y - pad), Sd8(ThAmber with { W = 0.45f }), st.GrabRounding);
+            dl.AddRectFilled(new float2(mn.X + pad, mn.Y + pad), new float2(x, mx.Y - pad), Sd8(ThAmber with { W = 0.45f }), st.GrabRounding);
+        // The knob over it, lighter than the fill (the review's look check: a slider at its top value read as one solid button).
+        var k0 = new float2(x, mn.Y + pad);
+        var k1 = new float2(x + grab, mx.Y - pad);
+        dl.AddRectFilled(k0, k1, new ImColor8(246, 236, 214, 255), st.GrabRounding);
+        dl.AddRect(k0, k1, new ImColor8(20, 22, 28, 200), st.GrabRounding, ImDrawFlags.None, 1.2f * _scale);
     }
 
     private bool WdRowInt(int id, string label, ref int v, int lo, int hi, string boxFmt, string? tip = null)

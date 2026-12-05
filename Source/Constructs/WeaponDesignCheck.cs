@@ -24,6 +24,7 @@ public static class WeaponDesignCheck
         public double MostDepth; // the deepest a socket of its size may be
         public string Tag = "";
         public int Missiles; // (ordnance aboard: on its stations and in its magazine)
+        public float TurnDegS; // how fast its ring turns it (deg/s; 0: it doesn't turn)
         public readonly List<GunLine> Guns = [];
         public readonly List<(bool Ok, string Text)> Checks = [];
         public readonly List<string> Warnings = []; // (what a works may not make: the send still goes, the station says what it waits for)
@@ -183,7 +184,10 @@ public static class WeaponDesignCheck
         {
             var pd = c.DefOf(i);
             if (ConstructWorks.IsRing(pd))
+            {
+                res.TurnDegS = pd.MotorSpeed * 180 / MathF.PI;
                 res.Checks.Add((true, $"its ring is {(pd.BoundsMax.X - pd.BoundsMin.X):0.0#} m across: {pd.MotorStrength:0} N m, {pd.MotorSpeed * 180 / MathF.PI:0} deg/s"));
+            }
             else if (pd.WorksKind == WorksKind.Loader)
                 res.Checks.Add((true, $"its Autoloader serves {pd.WorksServes:0.##} gun{(pd.WorksServes == 1 ? "" : "s")} of {d.GunCount}"));
         }

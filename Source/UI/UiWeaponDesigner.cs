@@ -267,6 +267,8 @@ public sealed partial class Ui
         WdBar("Reach", g.Range, h?.Range, 50, 2000, "0 m", true);
         WdBar("Spread", MathF.Max(0.01f, g.SpreadDeg), h is { } hs ? MathF.Max(0.01f, hs.SpreadDeg) : null, 0.05f, 10, "0.00 deg", false);
         WdBar("Kick", MathF.Max(0.1f, g.Kick), h is { } hk ? MathF.Max(0.1f, hk.Kick) : null, 0.5f, 5000, "0 N s", false);
+        if (r.TurnDegS > 0) // (the ring's speed: how fast the turret comes round on a target)
+            WdBar("Turns", r.TurnDegS, t is { TurnDegS: > 0 } ? t.TurnDegS : null, 5, 180, "0 deg/s", true);
         WdBar("Gun mass", MathF.Max(0.1f, r.GunMass), t != null ? MathF.Max(0.1f, t.GunMass) : null, 1, 20000, "0 kg", false);
         // (brief 2's look check: a big gun's own load is a handful; with a ready magazine it fires its share of that first)
         if (g.Reload <= 0)
