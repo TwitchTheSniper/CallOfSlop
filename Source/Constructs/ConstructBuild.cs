@@ -1586,10 +1586,10 @@ public static class ConstructBuild
         foreach (var (step, rounds) in bp.Rounds)
         {
             var i = step >= 0 && step < partOf.Length ? partOf[step] : -1;
-            if (i < 0 || i >= c.PartCount)
-                continue;
-            if (c.DefOf(i).Role == PartRole.AmmoBox)
+            if (i >= 0 && i < c.PartCount && c.DefOf(i).Role == PartRole.AmmoBox)
                 c.Parts[i].Rounds = (ushort)Math.Min(rounds, Math.Min(c.DefOf(i).BoxRounds, ushort.MaxValue));
+            else
+                Console.WriteLine($"[build] REFUSED {bp.Name}: rounds: step {step} is not an Ammo Box it built (left as it came)");
         }
     }
 

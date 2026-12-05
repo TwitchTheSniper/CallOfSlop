@@ -16,6 +16,12 @@ public sealed partial class Game
     /// <summary>Crowd particles read round a sentry, at most (the nearest among them count).</summary>
     private const int SentryCrowdRead = 48;
 
+    /// <summary>Mass zombie slots read round a sentry a tick, at most (a mass horde at a base: bounded whatever its size).</summary>
+    private const int SentryMassRead = 256;
+
+    /// <summary>A map's zombie sentry credits its kills to the nearest living player within this (m), else to nobody (no damage).</summary>
+    private const float SentryCreditReach = 300f;
+
     bool IConstructTargets.ZombieWithin(Vector3 at, float range)
     {
         var r2 = range * range;
@@ -32,6 +38,7 @@ public sealed partial class Game
             return false;
         Crowd.MassCellsNear(l, range, out var c0, out var c1, out var r0, out var r1);
         var cols = Crowd.MassCols;
+        var read = 0;
         for (var cz = r0; cz <= r1; cz++)
             for (var cx = c0; cx <= c1; cx++)
             {
@@ -39,8 +46,8 @@ public sealed partial class Game
                 for (var s = 0; cell < Crowd.MassCount.Length && s < Crowd.MassCount[cell]; s++)
                 {
                     Crowd.MassSpot(cell, s, out var x, out var zz);
-                    if ((x - l.X) * (x - l.X) + (zz - l.Z) * (zz - l.Z) <= r2)
-                        return true;
+                    if ((x - l.X) * (x - l.X) + (zz - l.Z) * (zz - l.Z) <= r2 || ++read >= SentryMassRead)
+                        return true; // (a mass that big in its square is near enough to wake it)
                 }
             }
         return false;
@@ -74,22 +81,24 @@ public sealed partial class Game
                     var x = Crowd.X[i];
                     var zz = Crowd.Z[i];
                     var d2 = (x - l.X) * (x - l.X) + (zz - l.Z) * (zz - l.Z);
-                    SentryKeep(feet, d2s, ref n, Crowd.Frame.ToWorld(new Vector3(x, Crowd.GroundAt(x, zz), zz)), d2);
+                    if (n < SentryLooks || d2 < d2s[n - 1])
+                        SentryKeep(feet, d2s, ref n, Crowd.Frame.ToWorld(new Vector3(x, Crowd.GroundAt(x, zz), zz)), d2);
                 }
             }
             if (Crowd.MassTotal > 0)
             {
                 Crowd.MassCellsNear(l, range, out var c0, out var c1, out var r0, out var r1);
                 var cols = Crowd.MassCols;
-                for (var cz = r0; cz <= r1; cz++)
-                    for (var cx = c0; cx <= c1; cx++)
+                var read = 0;
+                for (var cz = r0; cz <= r1 && read < SentryMassRead; cz++)
+                    for (var cx = c0; cx <= c1 && read < SentryMassRead; cx++)
                     {
                         var cell = cz * cols + cx;
-                        for (var s = 0; cell < Crowd.MassCount.Length && s < Crowd.MassCount[cell]; s++)
+                        for (var s = 0; cell < Crowd.MassCount.Length && s < Crowd.MassCount[cell] && read < SentryMassRead; s++, read++)
                         {
                             Crowd.MassSpot(cell, s, out var x, out var zz);
                             var d2 = (x - l.X) * (x - l.X) + (zz - l.Z) * (zz - l.Z);
-                            if (d2 <= r2)
+                            if (d2 <= r2 && (n < SentryLooks || d2 < d2s[n - 1])) // (the ground only for one it keeps)
                                 SentryKeep(feet, d2s, ref n, Crowd.Frame.ToWorld(new Vector3(x, Crowd.GroundAt(x, zz), zz)), d2);
                         }
                     }
@@ -159,8 +168,10 @@ public sealed partial class Game
     {
         if (ConstructCredit(by, gunPart) is { } credit)
             return credit;
+        if (by == null || by.GunOf(gunPart) is not (var k and >= 0) || by.Guns[k].Sensor == CGun.NoSensor || !ConstructWeapons.WatchesZombies(by, by.Guns[k].Sensor))
+            return null; // (only a zombie sentry: an NPC ship's rounds never hunt a player far off, HordeHurt and the wilds' noise follow the credit)
         Player? best = null;
-        var bestD = float.MaxValue;
+        var bestD = SentryCreditReach * SentryCreditReach;
         foreach (var p in Players.Values)
             if (p.Alive && Vector3.DistanceSquared(p.Position, at) is var d2 && d2 < bestD)
                 (best, bestD) = (p, d2);

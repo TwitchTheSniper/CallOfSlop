@@ -176,7 +176,7 @@ public sealed partial class Game : IConstructTargets
     {
         if (DigAllowed(null, -1))
             BlastCrater(at, radius); // construct guns' explosive rounds dig the ground too (GameTerrainDig.cs), by the rounds' rate limit
-        BlastBodies(at, radius, damage, by != null && by.Owner != 255 && Players.TryGetValue(by.Owner, out var o) ? o : null, by != null ? ZombieCredit(by, -1, at) : null);
+        BlastBodies(at, radius, damage, by != null && by.Owner != 255 && Players.TryGetValue(by.Owner, out var o) ? o : null);
     }
 
     void IConstructTargets.RoundDig(Vector3 at, float damage, Construct by, int gunPart)

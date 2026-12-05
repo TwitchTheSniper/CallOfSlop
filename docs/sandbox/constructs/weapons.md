@@ -84,7 +84,7 @@ so one bomb sets off the next. The Aerial Bomb and Small Nuke parts (Weapons > B
   within 0.7 m of it plus 1.5 cm a metre out, at shins, middle and head (`ConstructWeapons.SentryPersonClear`). So it
   won't shoot a zombie that is on someone. It counts its magazine down and reloads from its boxes or feed like any gun;
   the look line says `sentry: zombies` (or `asleep (no power)`). Its kills go to its owner, else (a map's sentry nobody
-  built) to the nearest living player. The **Zombie Sentry** blueprint is the small one: a Mounted MG on a turntable, an
+  built) to the nearest living player within 300 m. The **Zombie Sentry** blueprint is the small one: a Mounted MG on a turntable, an
   Ammo Box, a 25 m sensor on Zombies and a Battery on a Foundation. A blueprint can start its boxes short
   with `"rounds"` ([parts-and-data.md](parts-and-data.md)). `--sentry-check` tries it headless (Proving Ground: powered,
   no power, a person in its line, starting rounds; `sentry.log`).
