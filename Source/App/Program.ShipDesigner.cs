@@ -4,6 +4,7 @@ namespace CallOfSlop;
 
 /// <summary>
 /// Main menu > SHIP DESIGNER from the command line (a dev's check of the screen): <c>--ship-designer [hull|pieces|interior|plan|slice]</c>
+/// (or <c>--weapon-designer [FILE]</c>, the Weapon Designer, with the steps <c>wstep N</c> and <c>wdesign FILE</c>)
 /// opens it at start in that mode; <c>--sd-shot N</c> also writes a picture after N frames (smoke_shipdesigner.bmp in the log
 /// folder) and quits. Neither writes the kept design (shipdesign.json).
 /// </summary>
@@ -13,15 +14,35 @@ public static unsafe partial class Program
     private static bool _sdOpenAtStart;
     private static string? _sdStartMode;
 
+    private static bool _wdOpenAtStart;
+    private static string? _wdStartFile;
+
     private static void ShipDesignerArgs(string[] args)
     {
+        // --weapon-designer [FILE]: the Weapon Designer at start (a design file to open in it), driven by the same --sd-do steps.
+        var wi = Array.FindIndex(args, a => a.Equals("--weapon-designer", StringComparison.OrdinalIgnoreCase));
+        if (wi >= 0)
+        {
+            _wdOpenAtStart = true;
+            if (wi + 1 < args.Length && !args[wi + 1].StartsWith("--", StringComparison.Ordinal))
+                _wdStartFile = args[wi + 1];
+        }
         var i = Array.FindIndex(args, a => a.Equals("--ship-designer", StringComparison.OrdinalIgnoreCase));
         if (i < 0)
+        {
+            if (wi >= 0)
+                ShipDesignerScript(args);
             return;
+        }
         _sdOpenAtStart = true;
         ShipDesignStore.ReadOnly = true;
         if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
             _sdStartMode = args[i + 1].ToLowerInvariant();
+        ShipDesignerScript(args);
+    }
+
+    private static void ShipDesignerScript(string[] args)
+    {
         var s = Array.FindIndex(args, a => a.Equals("--sd-shot", StringComparison.OrdinalIgnoreCase));
         if (s >= 0 && s + 1 < args.Length && int.TryParse(args[s + 1], out var n))
             _sdShotIn = n;
@@ -102,12 +123,21 @@ public static unsafe partial class Program
             case "cam": Ui.ShipDesignerTestCam(new(F(1), F(2), F(3)), new(F(4), F(5), F(6))); break; // the view from X Y Z at X Y Z
             case "pick": Ui.ShipDesignerTestPick(w[1], (int)F(2)); break; // pick a piece, room, ... by id, as a click does
             case "handles": Ui.ShipDesignerTestHandles(); break; // print the picked piece's tool handles' screen points (UiShipDesignerPieceTools.cs)
+            case "wstep": Ui.WeaponDesignerTestStep((int)F(1)); break; // the Weapon Designer's step tab, from 0 (Mount, Gun, Works, Armour)
+            case "wdesign": Ui.WeaponDesignerTestLoad(step[8..].Trim()); break; // a Weapon Designer design file
             case "quit": QuitBecause("the Ship Designer tool run's quit step"); break;
         }
     }
 
     private static void ShipDesignerShotFrame()
     {
+        if (_wdOpenAtStart && _session == null)
+        {
+            _wdOpenAtStart = false;
+            Ui.OpenWeaponDesigner();
+            if (_wdStartFile != null)
+                Ui.WeaponDesignerTestLoad(_wdStartFile);
+        }
         if (_sdOpenAtStart && _session == null)
         {
             _sdOpenAtStart = false;
