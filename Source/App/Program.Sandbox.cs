@@ -529,7 +529,7 @@ public static unsafe partial class Program
         }
         else if (Pressed(GameAction.Interact) && !magFill && storage != null && storeNear && hit.Body.DefOf(hit.Part).IsPieceRack && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0))
             g.SandboxSend(ShiftHeld ? CActKind.RackDrop : CActKind.Bin, body: hit.Body.Id, part: (ushort)hit.Part); // (a Piece Rack: the piece looked at into the hands; Shift: that kind loose over the rack)
-        else if (Pressed(GameAction.Interact) && !magFill && storage != null && storeNear && (hit.SlotPlus1 > 0 || hit.Body.DefOf(hit.Part).IsBin || hit.Body.DefOf(hit.Part).IsAssembler || hit.Body.DefOf(hit.Part).IsPress))
+        else if (Pressed(GameAction.Interact) && !magFill && storage != null && storeNear && (hit.SlotPlus1 > 0 || hit.Body.DefOf(hit.Part).IsBin || hit.Body.DefOf(hit.Part).IsAssembler || hit.Body.DefOf(hit.Part).IsPress || hit.Body.DefOf(hit.Part).IsKitCrate))
         {
             // F on a stored part takes it into the hands; on a bin tips your scrap in (or takes a load out).
             if (hit.SlotPlus1 > 0)
@@ -1263,6 +1263,8 @@ public static unsafe partial class Program
             return _sbStoreText = ConstructBeacons.Look(cd, st, hit.Body.Parts[hit.Part].Broken);
         if (cd.IsTerminal && hit.SlotPlus1 == 0)
             return _sbStoreText = ConstructTerminals.Look(cd, st, hit.Body.Parts[hit.Part].Broken);
+        if (cd.IsKitCrate)
+            return _sbStoreText = ConstructKits.Look(hit.Body, hit.Part, st, near, held == null); // (a Kit Crate: its kit, what is left, F to unpack)
         if (cd.IsVolumeStore)
             return _sbStoreText = ConstructStoreVolume.Look(hit.Body, hit.Part, st, near, inv, held);
         if (cd.IsPanelDesigner && hit.RackPlus1 == 0)

@@ -559,6 +559,9 @@ public static class ConstructBuild
         public List<int> StepFuse = new(); // each step's fused unit ("fuse": 1, 2, ...: the steps with one number are one unit, under a new tag when built; 0: none; ConstructFuse.cs)
         public List<byte> StepFinish = new(); // each step's texture ("finish": a material's name, Materials/Surfaces.json; 0: its own materials, or a name this build doesn't have; ConstructFinish.cs)
         public List<ConstructCargo.CarrySpec> Carry = new(); // craft it is built carrying in its docks ("carry": [{"blueprint", "at", "turn"}]: the Zero Day's Shuttle; ConstructCargo.BuildCarry)
+        public List<ConstructCargo.CarrySpec> Loose = new(); // loose bodies spawned with it ("loose": [{"blueprint", "at", "turn"}]: what a building holds on its floor, the Tangle Depot's engine modules), each its own body, no cable (SpawnBeside)
+        public List<(Vector3 At, string Type)> Sleepers = new(); // zombies lying dormant in it ("sleepers": [{"at", "type"}], at most 16; the Tangle Depot's dark bays): laid prone by a site start when a person first comes near (GameSiteStart.cs), in its frame like "loose"
+        public List<(Vector3 At, int Turn)> Modules = new(); // spots for modules a site start supplies ("modules": [{"at", "turn"}], at most 16; the Tangle Depot's engine row): a part-built wreck's cut-out modules are laid there, a module's plug at the spot turned as its own Rot24 (GameSiteStart.cs)
         public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets until 2026-12-01), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
@@ -584,6 +587,9 @@ public static class ConstructBuild
     public static string BlueprintFolder => Path.Combine(AppFolders.Data, "Constructs", "Blueprints");
 
     public static IReadOnlyList<Blueprint> Blueprints => _blueprints.Value;
+
+    /// <summary>The shipped blueprints are loaded (false while they load: their own build check must not look them up again, ConstructKits).</summary>
+    public static bool BlueprintsReady => _blueprints.IsValueCreated;
 
     public static IReadOnlyList<string> RefusedBlueprints
     {
@@ -856,6 +862,36 @@ public static class ConstructBuild
                         throw new ConstructPartException($"{file}: \"beside\" lists up to 16 bodies");
                     foreach (var by in p.Value.EnumerateArray())
                         bp.Beside.Add(ConstructCargo.ParseCarry(by, file, bp.Beside.Count, "beside"));
+                    break;
+                case "loose":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 32)
+                        throw new ConstructPartException($"{file}: \"loose\" lists up to 32 bodies");
+                    foreach (var lo in p.Value.EnumerateArray())
+                        bp.Loose.Add(ConstructCargo.ParseCarry(lo, file, bp.Loose.Count, "loose"));
+                    break;
+                case "modules":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 16)
+                        throw new ConstructPartException($"{file}: \"modules\" lists up to 16 spots");
+                    foreach (var mo in p.Value.EnumerateArray())
+                    {
+                        if (!mo.TryGetProperty("at", out var ma) || ma.ValueKind != JsonValueKind.Array || ma.GetArrayLength() != 3)
+                            throw new ConstructPartException($"{file}: module spot {bp.Modules.Count}: \"at\" is [x, y, z] in its frame");
+                        var mt = mo.TryGetProperty("turn", out var mtu) ? mtu.GetInt32() : 0;
+                        if (mt is < 0 or >= 24)
+                            throw new ConstructPartException($"{file}: module spot {bp.Modules.Count}: \"turn\" is a Rot24 (0 to 23)");
+                        bp.Modules.Add((new Vector3(ma[0].GetSingle(), ma[1].GetSingle(), ma[2].GetSingle()), mt));
+                    }
+                    break;
+                case "sleepers":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 16)
+                        throw new ConstructPartException($"{file}: \"sleepers\" lists up to 16 zombies");
+                    foreach (var sl in p.Value.EnumerateArray())
+                    {
+                        if (!sl.TryGetProperty("at", out var sa) || sa.ValueKind != JsonValueKind.Array || sa.GetArrayLength() != 3)
+                            throw new ConstructPartException($"{file}: sleeper {bp.Sleepers.Count}: \"at\" is [x, y, z] in its frame");
+                        var st = sl.TryGetProperty("type", out var sty) ? sty.GetString() ?? "walker" : "walker";
+                        bp.Sleepers.Add((new Vector3(sa[0].GetSingle(), sa[1].GetSingle(), sa[2].GetSingle()), st));
+                    }
                     break;
                 case "tow":
                     bp.Tow = p.Value.GetString() ?? "";
@@ -1448,6 +1484,8 @@ public static class ConstructBuild
         if (part >= 0 && step < bp.StepText.Count && bp.StepText[step] is { } texts)
             for (var k = 0; k < texts.Length && k < def.TextSlots; k++)
                 LogicText.Set(ref c.Parts[part], k, texts[k]);
+        if (part >= 0 && def.IsKitCrate && (world.Creative || !world.PlayerBuild))
+            world.PackKit(c, part); // (a Kit Crate the game builds comes packed with the kit its text names; a player's survival build comes empty: ConstructKits.cs)
         if (part >= 0 && def.IsMedia && step < bp.StepMedia.Count && bp.StepMedia[step] is { } lines)
             ConstructMedia.SetList(ref c.Parts[part], lines); // (bad lines are left out: a blueprint is someone's file)
         if (part >= 0 && bp.OrdersOnly.Contains(step) && WorkOrders.TakesOrders(def) && c.Parts[part].Orders == null)
@@ -1512,11 +1550,32 @@ public static class ConstructBuild
     /// </summary>
     public static List<Construct> SpawnBeside(ConstructWorld world, Construct c, Blueprint bp)
     {
-        var made = new List<Construct>(bp.Beside.Count);
-        if (bp.Beside.Count == 0)
+        var made = new List<Construct>(bp.Beside.Count + bp.Loose.Count);
+        if (bp.Beside.Count == 0 && bp.Loose.Count == 0)
             return made;
         if (c.Dirty)
             c.Rebuild();
+        // The loose bodies first ("loose": what stands on its floor, a body each, no cable): built at their spots in its frame, its owner's.
+        foreach (var spec in bp.Loose)
+        {
+            if (FindBlueprint(spec.Blueprint) is not { } sub || sub.Beside.Count > 0 || sub.Loose.Count > 0)
+            {
+                Console.WriteLine($"[build] {bp.Name}: loose: no blueprint \"{spec.Blueprint}\" (or it has bodies of its own): left out");
+                continue;
+            }
+            var b = Build(world, sub, c.ToWorld(spec.At), Quaternion.Normalize(c.Rot * Rot24.Quat(spec.Turn)), out var why);
+            if (b == null)
+            {
+                Console.WriteLine($"[build] {bp.Name}: loose: {spec.Blueprint} didn't build: {why}");
+                continue;
+            }
+            b.Owner = c.Owner;
+            b.NpcFaction = c.NpcFaction;
+            b.PrevPos = b.NetPos = b.NetFromPos = b.Pos;
+            b.NetHistReset();
+            b.Rebuild();
+            made.Add(b);
+        }
         foreach (var spec in bp.Beside)
         {
             if (FindBlueprint(spec.Blueprint) is not { } sub || sub.Beside.Count > 0)

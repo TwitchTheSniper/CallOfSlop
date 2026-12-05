@@ -1315,7 +1315,10 @@ public static partial class ConstructRender
         {
             if (cd.IsVolumeStore)
                 fh -= new Vector3(0.015f); // (the box ends on the player's walls: clear of their faces)
-            drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, st.Amount > 0 ? st.Material : (byte)0, AxisOf(p.Rot) == 1, seg * body);
+            if (cd.IsVolumeStore && st.Amount == 0 && st.KindN > 0)
+                drawn += DrawCrates(gfx, c, i, st, fc, Vector3.Max(fh, new Vector3(0.01f)), seg * body); // (parts: stacked crates, ConstructRenderCrates.cs)
+            else
+                drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, st.Amount > 0 ? st.Material : (byte)0, AxisOf(p.Rot) == 1, seg * body);
         }
         if (StoreLabels.HasGauge(in p, cd))
             drawn += StoreLabels.Gauge(gfx, c, i, st, seg * body); // (a bunker's or a walled volume's level mark)
@@ -2001,6 +2004,7 @@ public static partial class ConstructRender
             }
         }
         DrawSelection(gfx, pulse);
+        DrawStockMark(gfx, now, pulse); // (the Planner Console's Stock tab: ConstructRenderStockMark.cs)
         DrawBlueprintGhost(gfx, pulse); // (ConstructRenderBlueprintGhost.cs)
         if (AimBody is { } ab && AimPart >= 0 && AimPart < ab.PartCount && !NoAimGlow)
         {

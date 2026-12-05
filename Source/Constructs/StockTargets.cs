@@ -20,7 +20,7 @@ public struct StockTarget
 /// ranks below every order, so a refill never starves a build. It never takes stock from other stores: it only makes. Setting the
 /// count to 0 ends its targets (an unstarted order leaves its maker). Checked with the crafting step (2 Hz), only while targets exist.
 /// </summary>
-public static class StockTargets
+public static partial class StockTargets
 {
     public const int MaxTargets = 256, PerStore = 8, MaxKeep = 200;
     public const int ScanTicks = 2 * World.TickRate; // ticks between looks for racks whose setting changed (2 s; ConstructCrafting.Step)
@@ -129,6 +129,14 @@ public static class StockTargets
             var part = c == null ? -1 : ConstructLogistics.PartOfStore(c, t.Store);
             if (c == null || part < 0)
                 continue; // (Scan removes it)
+            if (t.Entry == 0 && (short)(step - t.NextStep) >= 0 && ConstructParts.Get(t.Kind) is { } pk && BakedParts.IsPacked(pk))
+            {
+                if (world.StoreOf(c, part) is { } ps)
+                    PackedStep(world, c, part, ps, pk, ConstructCrafting.Holds(ps, t.Kind), ref t); // (a welded group: carried in or built, never made: StockTargetsPacked.cs)
+                continue;
+            }
+            if (t.Entry == 0 && ConstructParts.Get(t.Kind) is { } pk2 && BakedParts.IsPacked(pk2))
+                continue; // (waiting out its look's pause)
             if (t.Entry != 0 && !ConstructLogisticsPlan.Open(world, c, part, t.Entry))
             {
                 t.Entry = 0; // (its refill closed: the next no sooner than 5 s on)

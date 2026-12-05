@@ -62,6 +62,7 @@ public partial class BlueprintScript
     private readonly List<string> _links = new();
     private readonly List<string> _cargo = new();
     private readonly List<(int Step, string Table)> _loot = new();
+    private readonly List<(int Step, int Rounds)> _rounds = new();
     private readonly List<(int Step, int Slot, string Part, int Count)> _stored = new();
     private readonly List<(Vector3 Min, Vector3 Max)> _cargoBoxes = new();
     private Vector3 _origin;
@@ -587,6 +588,14 @@ public partial class BlueprintScript
     /// <summary>How many containers fill from a loot table, and how many loose cargo pieces ride aboard (VehicleRoles.cs measures a role's loot by these).</summary>
     public int LootSpots => _loot.Count;
 
+    /// <summary>An Ammo Box that starts with <paramref name="rounds"/> rounds, not full (the blueprint's <c>"rounds"</c>: a building's sentry reserve).</summary>
+    public void Rounds(VPart box, int rounds)
+    {
+        if (rounds < 0 || rounds > ushort.MaxValue)
+            throw new VehicleKitException($"a {box.Name}'s rounds: 0 to {ushort.MaxValue}");
+        _rounds.Add((box.Step, rounds));
+    }
+
     public int CargoPieces => _cargo.Count;
 
     /// <summary>The loot tables its containers fill from, one a container.</summary>
@@ -677,6 +686,13 @@ public partial class BlueprintScript
     /// <summary>Bodies spawned beside this one ("beside": ConstructBuild.SpawnBeside), each tied by a heavy power cable: (blueprint, its frame's origin here, its Rot24 turn).</summary>
     public List<(string Blueprint, Vector3 At, int Turn)> Beside { get; } = new();
 
+    /// <summary>Loose bodies spawned with this one ("loose": ConstructBuild.SpawnBeside), a body each with no cable: (blueprint, its frame's origin here, its Rot24 turn).</summary>
+    public List<(string Blueprint, Vector3 At, int Turn)> Loose { get; } = new();
+    /// <summary>Zombies lying dormant in it ("sleepers": a site start lays them prone when a person first comes near, GameSiteStart.cs): (its frame's spot, zombie type).</summary>
+    public List<(Vector3 At, string Type)> Sleepers { get; } = new();
+    /// <summary>Spots for modules a site start supplies ("modules": a part-built wreck's cut-out modules laid there, GameSiteStart.cs): (its frame's spot for a module's plug, the plug's Rot24 turn).</summary>
+    public List<(Vector3 At, int Turn)> ModuleSpots { get; } = new();
+
     public string Text()
     {
         using var time = KitProfile.Time(KitProfile.S.Text);
@@ -727,8 +743,16 @@ public partial class BlueprintScript
             sb.Append(",\n  \"tow\": ").Append(Quote(Tow));
         if (Beside.Count > 0)
             sb.Append(",\n  \"beside\": [\n    ").Append(string.Join(",\n    ", Beside.Select(b => $"{{\"blueprint\": {Quote(b.Blueprint)}, \"at\": [{N(b.At.X)}, {N(b.At.Y)}, {N(b.At.Z)}], \"turn\": {b.Turn}}}"))).Append("\n  ]");
+        if (ModuleSpots.Count > 0)
+            sb.Append(",\n  \"modules\": [\n    ").Append(string.Join(",\n    ", ModuleSpots.Select(m => $"{{\"at\": [{N(m.At.X)}, {N(m.At.Y)}, {N(m.At.Z)}], \"turn\": {m.Turn}}}"))).Append("\n  ]");
+        if (Sleepers.Count > 0)
+            sb.Append(",\n  \"sleepers\": [\n    ").Append(string.Join(",\n    ", Sleepers.Select(z => $"{{\"at\": [{N(z.At.X)}, {N(z.At.Y)}, {N(z.At.Z)}], \"type\": {Quote(z.Type)}}}"))).Append("\n  ]");
+        if (Loose.Count > 0)
+            sb.Append(",\n  \"loose\": [\n    ").Append(string.Join(",\n    ", Loose.Select(b => $"{{\"blueprint\": {Quote(b.Blueprint)}, \"at\": [{N(b.At.X)}, {N(b.At.Y)}, {N(b.At.Z)}], \"turn\": {b.Turn}}}"))).Append("\n  ]");
         if (_loot.Count > 0)
             sb.Append(",\n  \"loot\": [").Append(string.Join(", ", _loot.Select(l => $"{{\"step\": {l.Step}, \"table\": {Quote(l.Table)}}}"))).Append(']');
+        if (_rounds.Count > 0)
+            sb.Append(",\n  \"rounds\": [").Append(string.Join(", ", _rounds.Select(l => $"{{\"step\": {l.Step}, \"rounds\": {l.Rounds}}}"))).Append(']');
         if (_stored.Count > 0)
             sb.Append(",\n  \"stored\": [\n    ").Append(string.Join(",\n    ", _stored.Select(x => $"{{\"step\": {x.Step}, \"slot\": {x.Slot}, \"part\": {Quote(x.Part)}, \"count\": {x.Count}}}"))).Append("\n  ]");
         if (_bill.Count > 0)

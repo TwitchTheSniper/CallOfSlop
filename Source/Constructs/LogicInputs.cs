@@ -205,8 +205,12 @@ public sealed partial class ConstructEdits
             return $"a {d.Name} takes no text";
         if (Vector3.Distance(eye, ReachPoint(c, part, eye)) > ConstructConfig.Reach)
             return "too far away";
+        if (d.IsKitCrate && !InfiniteParts)
+            return $"a {d.Name}'s kit is packed at a works: its label can't change in survival";
         LogicText.Set(ref c.Parts[part], slot, text);
         world.StructureDirty.Add(c.Id);
+        if (d.IsKitCrate)
+            world.PackKit(c, part); // (creative: the crate packs the kit its new text names, ConstructKits.cs)
         return null;
     }
 }

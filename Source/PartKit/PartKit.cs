@@ -68,6 +68,7 @@ public static class PartKit
         new Generators.DoorParts(),
         new Generators.StationParts(),
         new Generators.ShelfParts(),
+        new Generators.KitCrateParts(), // (Kit Crates, storage brief F: a packed machine's parts by count, ConstructKits.cs)
         new Generators.LinearParts(),
         new Generators.ScoopParts(),
         new Generators.RigParts(), // (the ore extraction kit's dragline, shovel and grab pieces: before the press, which presses them)
@@ -166,6 +167,7 @@ public static class PartKit
         new Generators.HallShowcase(), // (the Hall Bay: the Hall Crane, pads and roller runs on the block rules)
         new Generators.ZeroDayWorks(), // (the Zero Day works: the factory that builds the frigate, Sean 2026-11-22; after the machines it lays)
         new Generators.ZeroDayWorks2(), // (Zero Day Works II: Sean's Factory Lab layout, 2026-11-25; after the machines it lays)
+        new Generators.TangleDepot(), // (the Tangle Depot: the Crash on Tangle start's site, survival brief W; after the machines it lays)
         new Generators.LinkedLogisticsShowcase(), // (linked logistics: a works, a yard and a hauler) // (sub-blueprints: a pod, a skiff that uses it twice, a yard of two stations and an arm)
     ];
 

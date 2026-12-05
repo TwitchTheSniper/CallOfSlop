@@ -614,7 +614,7 @@ public static class ConstructStorage
     internal static void ParseStorage(ConstructPartDef d, JsonElement b, string file)
     {
         var bw = $"{file}, storage";
-        ConstructParts.Known(b, ["ammoStore", "gasLitres", "slots", "bulk", "maxMass", "gunBench", "ordnanceBench", "recycler", "gather", "grow", "refine", "assemble", "extrude", "wheel", "panel", "cut", "beacon", "scoop", "terminal", "press", "pieces", "auger", "bake"], bw);
+        ConstructParts.Known(b, ["ammoStore", "gasLitres", "slots", "bulk", "maxMass", "gunBench", "ordnanceBench", "recycler", "gather", "grow", "refine", "assemble", "extrude", "wheel", "panel", "cut", "beacon", "scoop", "terminal", "press", "pieces", "auger", "bake", "kit"], bw);
         if (ConstructParts.Opt(b, "pieces") is { } pc)
         {
             // A Piece Rack (ConstructConveyor.cs): whole pieces by kind, the largest section and length it holds and how many.
@@ -672,6 +672,11 @@ public static class ConstructStorage
             }
             if (d.IsCraftTerminal)
                 d.DataIn = ["Orders"]; // (a Line Console's wire into it brings that console's machines: ConstructCrafting.cs)
+        }
+        if (ConstructParts.Opt(b, "kit") is { ValueKind: JsonValueKind.True })
+        {
+            d.IsKitCrate = true; // (a Kit Crate: its kinds and counts, ConstructKits.cs; its one text is the kit's name)
+            d.TextSlots = Math.Max(d.TextSlots, 1);
         }
         d.IsGunBench = ConstructParts.Opt(b, "gunBench") is { ValueKind: System.Text.Json.JsonValueKind.True };
         d.IsOrdnanceBench = ConstructParts.Opt(b, "ordnanceBench") is { ValueKind: System.Text.Json.JsonValueKind.True };
@@ -910,8 +915,8 @@ public static class ConstructStorage
             d.IsTerminal = true;
             d.DataIn = [ConstructGatherer.RunPort];
         }
-        if (slots.Count == 0 && d.BulkCapacity == 0 && !d.IsBeacon && !d.IsPieceRack && !d.IsBakeOven)
-            throw new ConstructPartException($"{file}: a storage part needs \"slots\", \"bulk\" or \"pieces\"");
+        if (slots.Count == 0 && d.BulkCapacity == 0 && !d.IsBeacon && !d.IsPieceRack && !d.IsBakeOven && !d.IsKitCrate)
+            throw new ConstructPartException($"{file}: a storage part needs \"slots\", \"bulk\" or \"pieces\" (or \"kit\": true)");
         if (slots.Count > 0 && d.BulkCapacity > 0)
             throw new ConstructPartException($"{file}: a storage part has \"slots\" or \"bulk\", not both");
         for (var k = 0; k < slots.Count; k++)
@@ -1546,6 +1551,8 @@ public sealed partial class ConstructWorld
             ConstructStorage.FillBox(c, part, st, out boxMid, out _);
         if (cd.IsAssembler)
             boxMid = cp.Pos + Rot24.Apply(cp.Rot, (cd.InFillMin + cd.InFillMax) * 0.5f);
+        if (cd.IsKitCrate)
+            boxMid = cp.Pos + Rot24.Apply(cp.Rot, (cd.BoundsMin + cd.BoundsMax) * 0.5f); // (a broken Kit Crate spills where it stood)
         if (st.KindN > 0)
             SpillParts(c, st, boxMid, q, t, ref spilled, ref lost);
         for (var k = 0; k < st.SlotCount; k++)

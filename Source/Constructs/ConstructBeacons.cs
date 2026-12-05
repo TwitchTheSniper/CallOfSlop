@@ -474,7 +474,7 @@ public sealed partial class ConstructBeacons
     public const int DistanceStep = 5; // metres: the out-of-range line's steps (fewer messages as a player walks)
 
     /// <summary>The kinds of store. A new one goes first if it speaks for parts the shipped kind would also take.</summary>
-    public static readonly INetworkStore[] Kinds = [VolumeStore.Instance, RackStore.Instance, SlotStore.Instance]; // (phase 3 of inventory-run-time-parts.md: Piece Racks before the slots, which would serve them as storage with no slots)
+    public static readonly INetworkStore[] Kinds = [VolumeStore.Instance, KitStore.Instance, RackStore.Instance, SlotStore.Instance]; // (phase 3 of inventory-run-time-parts.md: Piece Racks before the slots, which would serve them as storage with no slots)
 
     private struct Node
     {
