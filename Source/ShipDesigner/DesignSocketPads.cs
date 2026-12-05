@@ -35,6 +35,9 @@ public static class DesignSocketPads
     /// </summary>
     public const double LidOut = 0.06, LidIn = 0.04, LidDrop = 0.02;
 
+    /// <summary>How far an engine's skirt stands out past its ring (m): at <see cref="Out"/> (5 mm) it showed a flickering line along the ring's edge seen edge-on from metres off (PC, 2026-12-05).</summary>
+    public const double EngineOut = 0.012;
+
     /// <summary>How far under the plate's face the skirt's top edge stands (m): at 2 mm its edge flickered along an engine ring's (PC, 2026-12-05).</summary>
     public const double SkirtUnder = 0.008;
 
@@ -184,7 +187,7 @@ public static class DesignSocketPads
     /// </summary>
     public static void Skirt(HullBody h, Pad pad, DesignMesh m, (byte, byte, byte) colour, bool controls)
     {
-        var o = controls ? LidOut : Out;
+        var o = controls ? LidOut : EngineOut;
         if (pad.Lift <= 0 && !Falls(h, pad))
             return;
         var n = pad.Round ? 48 : 40;
