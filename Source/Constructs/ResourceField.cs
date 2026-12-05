@@ -269,10 +269,14 @@ public sealed partial class ResourceField
                     continue;
                 }
                 var (face, x, z) = (0, p.X, p.Z);
-                if (_planet != null)
-                    LocateDir(Planetoid.DirOfLatLon(p.Lat, p.Lon), out face, out x, out z);
-                _placed.Add(_deposits.Count);
                 var (cos, sin) = (MathF.Cos(p.Yaw * MathF.PI / 180f), MathF.Sin(p.Yaw * MathF.PI / 180f));
+                if (_planet != null)
+                {
+                    var dir = Planetoid.DirOfLatLon(p.Lat, p.Lon);
+                    LocateDir(dir, out face, out x, out z);
+                    (cos, sin) = FaceYaw(face, dir, p.Yaw);
+                }
+                _placed.Add(_deposits.Count);
                 var dep = new Deposit { Face = (byte)face, Kind = kind, X = x, Z = z, Rx = p.Radius, Rz = p.Radius * p.Aspect, Cos = cos, Sin = sin };
                 MakeBody(ref dep, table.Kinds[kind], Mix(Mix(_seed ^ 0x9AC3D000u, (uint)_placed.Count), (uint)kind), p.Cover, p.Grade, p.Thickness);
                 _deposits.Add(dep);

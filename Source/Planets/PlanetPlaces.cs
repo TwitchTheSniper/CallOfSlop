@@ -41,6 +41,22 @@ public sealed partial class Planetoid
         return true;
     }
 
+    /// <summary>The "places" line of the map file (empty with none), so <see cref="ToJson"/> reads back to the same places.</summary>
+    private string PlacesJson(string indent)
+    {
+        if (Places.Count == 0)
+            return "";
+        static string Js(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        var parts = Places.Select(kv =>
+        {
+            var pts = new List<string>();
+            for (var i = 0; i + 1 < kv.Value.Length; i += 2)
+                pts.Add($"[{Js(kv.Value[i])}, {Js(kv.Value[i + 1])}]");
+            return $"{JsonSerializer.Serialize(kv.Key)}: [{string.Join(", ", pts)}]";
+        });
+        return $"{indent}\"places\": {{ {string.Join(", ", parts)} }},\n";
+    }
+
     private static void ParsePlaces(Planetoid p, JsonElement e, string where)
     {
         if (e.ValueKind != JsonValueKind.Object)

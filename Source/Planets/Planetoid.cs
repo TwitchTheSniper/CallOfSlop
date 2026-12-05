@@ -2398,6 +2398,7 @@ public sealed partial class Planetoid
                + (Base != 0 ? $"{i2}\"base\": {Base.ToString("R", System.Globalization.CultureInfo.InvariantCulture)},\n" : "")
                + $"{i2}\"surface\": {TerrainSpec.SurfaceJson(Surface)},\n"
                + (BiomesJson != null ? $"{i2}\"biomes\": {BiomesJson},\n" : "")
+               + PlacesJson(i2)
                + (Crust > 0 ? $"{i2}\"cavity\": {{ \"crust\": {Js(Crust)}, \"glow\": [{Js(Glow.X)}, {Js(Glow.Y)}, {Js(Glow.Z)}], \"core\": {Js(CoreRadius)} }},\n" : "")
                + TerrainSpec.FeaturesJson(Features, i2) + $"\n{indent}}}";
 
