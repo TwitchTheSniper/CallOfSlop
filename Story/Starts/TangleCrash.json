@@ -1,0 +1,16 @@
+{
+  // The Tangle crash (Sean, 2026-12-05: the survival start design, brief A; /mnt/project-files/survival-start/BRIEFS.md): you come
+  // down in the jungle of Tangle with your tools, a sidearm and a Cap Lamp, late in the afternoon, and walk to an abandoned depot.
+  // Beside the ground start, which stays the default (Sean: until this one is proven). Survival and Creative. The opening
+  // (Story/Opening/TangleCrash.json) builds the depot at its own spot and lays the wreck at the crash site, where everyone wakes.
+  "format": "call-of-slop-start/1",
+  "name": "Crash on Tangle",
+  "order": 12,
+  "character": "Survivor",
+  "background": "",
+  "about": "You come down in the jungle of Tangle late in the afternoon, with your tools, a sidearm with two spare magazines and a Cap Lamp. An old depot stands about 450 m off. Reach it before dark. Until you sleep in a bunk, a death brings you back to the wreck.",
+  "map": "Tangle",
+  "opening": "TangleCrash.json",
+  "tutorial": "none",
+  "kit": [] // no kit: what you need is in the depot (brief W; a placeholder until then)
+}
