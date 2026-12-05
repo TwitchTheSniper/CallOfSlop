@@ -111,6 +111,8 @@ public static unsafe partial class Program
             return SelfTest.CrowdWorldCheck(args); // headless: the crowd tier on a round world, its window laid, moved and sent (SelfTestCrowdWorld.cs)
         if (args.Any(a => a.Equals("--wilds-check", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.WildsCheck(args); // headless: a planetoid's wild zombies round a still host, its trunks and zombie fields (SelfTestWildsCheck.cs)
+        if (args.Any(a => a.Equals("--sentry-check", StringComparison.OrdinalIgnoreCase)))
+            return SelfTest.SentryCheck(args); // headless: the Zombie Sentry against walkers, with and without power, a person in its line (SelfTestSentry.cs)
         if (args.Any(a => a.Equals("--zombie-planet-check", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.ZombiePlanetCheck(args); // headless: single zombies on a planetoid's round ground and water (SelfTestZombiePlanet.cs)
         if (args.Any(a => a.Equals("--zombie-probe", StringComparison.OrdinalIgnoreCase)))
