@@ -1,14 +1,14 @@
 {
   // The Tangle crash start's opening (Story/Starts/TangleCrash.json; docs/story/STARTS.md "A crash start"). A site start whose people
   // wake far from the site: the site is built at "siteAt" and everyone wakes "crashGap" m from the burnt wreck at "crashAt"
-  // (GameSiteStart.cs, GameCrashStart.cs). Places are a map's named places or [lat, lon]. These are placeholders in Tangle's lowland
-  // jungle: brief D's spots as numbers until its places merge, then "start.crash" and "start.warehouse" by name.
+  // (GameSiteStart.cs, GameCrashStart.cs). Places are a map's named places or [lat, lon]: here Tangle's start district's
+  // (Source/Planets/Worlds/TangleDistrict.cs, "planetoid.places" in Maps/Planetoids/Tangle.json), so a seed can move them.
   "format": "call-of-slop-opening/1",
   "warden": "",
   "wreck": "Limpet", // (a stand-in for the craft you came down in, burnt out: every part broken, salvage only)
   "site": "Small Outpost", // PLACEHOLDER for the depot (brief W, on hold until the storage review)
-  "siteAt": [47.0, 118.0], // brief D's "start.warehouse" (its yard levelled 120 x 90 m)
-  "crashAt": [48.13328, 116.28299], // brief D's "start.crash" (a glade with a 300 m safe circle, 450 m NW of the depot)
+  "siteAt": "start.warehouse", // (its yard levelled 120 x 90 m)
+  "crashAt": "start.crash", // (a glade with a 300 m safe circle, 450 m NW of the depot)
   "crashGap": 12, // m from the wreck to where people wake, on the depot's side
   "sunsetIn": 20, // minutes of daylight left when a new world begins
   "sidearmOnly": true, // survival: the sidearm alone (no rifle) ...
