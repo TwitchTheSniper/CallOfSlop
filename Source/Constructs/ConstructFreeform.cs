@@ -354,6 +354,7 @@ public sealed partial class ConstructWorld
         keep.Charge += mover.Charge;
         keep.Cap += mover.Cap; // (the capacitors' charge too: the rebuild clamps it to the banks' sum)
         keep.Damaged |= mover.Damaged;
+        ConstructPlans.Merge(keep, mover, Vector3.Zero, 0, seg, seg); // (a part-built body's ghosts: they stay in the weld's frame, its segments shifted as its parts are)
         keep.Wreck = false;
         var from2 = mover.Id;
         Remove(mover);

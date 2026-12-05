@@ -80,7 +80,7 @@ A mark unlocks for a person once they come within `"near"` m of its `"after"` pl
 they come within `"reach"` m of its place; of the unlocked, unreached marks they see the last in the list. `"to": "site"` is the
 site's `"siteAt"` place. The Tangle crash points at the depot until you reach it, then at the shuttle wreck once you have been to
 the iron bed. The server works it out once a second (`Source/Game/GameLocator.cs`) and sends a person their mark when it changes
-(`Msg.Locator`, protocol 574); each person's progress is two bits a mark in their world record (the save's Locator section), so
+(`Msg.Locator`, protocol 576); each person's progress is two bits a mark in their world record (the save's Locator section), so
 a rejoin carries on. A place the map hasn't got is logged as REFUSED and its mark never shows. The Depot Wall Map (a part,
 `DistrictMap.cs`) shows the rest of the district: [buildings.md](../sandbox/constructs/buildings.md) "The Depot Wall Map".
 

@@ -2224,6 +2224,7 @@
     {"output": "Baffle L", "materials": {"steel": 1521}, "seconds": 72, "techTier": 3},
     {"output": "Round Module Socket 4 m", "materials": {"steel": 214, "concrete": 43}, "seconds": 34.0, "techTier": 2},
     {"output": "Round Module Plug 4 m", "materials": {"steel": 151, "concrete": 30}, "seconds": 24.6, "techTier": 2},
-    {"output": "Round Module Stand 4 m", "materials": {"steel": 276, "concrete": 55}, "seconds": 43.5, "techTier": 2}
+    {"output": "Round Module Stand 4 m", "materials": {"steel": 276, "concrete": 55}, "seconds": 43.5, "techTier": 2},
+    {"output": "Large Shelf Bay 4", "materials": {"planks": 40, "steel": 60}, "seconds": 20}
   ]
 }

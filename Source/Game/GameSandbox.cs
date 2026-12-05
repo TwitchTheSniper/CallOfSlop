@@ -696,6 +696,7 @@ public sealed partial class Game
                 using var sent = Perf.Measure(PerfArea.SwFlushBodies);
                 if (c.Dirty)
                     c.Rebuild();
+                ConstructPlans.Settle(c); // (a part-built body: a part fitted at its ghost takes that ghost off)
                 SandboxBroadcastBody(c);
                 if (c.ConveyedCount > 0)
                     Constructs.RidersChanged(c); // (its links may have been renumbered)

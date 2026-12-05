@@ -253,6 +253,7 @@ public static class ConstructWorks
 {
     public const int KindCount = 14; // (WorksKind's values)
     private const int MountSteps = 4; // joints a head may stand on between it and its mount (a gun's hinge and ring)
+    private const int GunMountSteps = 10; // a gun's: the far gun of four side by side, spacers between, is nine steps off its ring
 
     public static readonly string[] KindNames = ["", "mount", "core", "pump", "exchanger", "turbopump", "manifold", "conditioner", "loader", "lasergen", "hoist", "injector", "train", "trunk"];
 
@@ -989,7 +990,8 @@ public static class ConstructWorks
         int n = 0, at = 0;
         queue[n++] = (ushort)head;
         var depthEnd = n;
-        for (var depth = 0; depth < MountSteps && at < n; depth++)
+        var steps = c.Parts[head].D.Role == PartRole.Gun ? GunMountSteps : MountSteps; // (only a gun walks the longer way, through the guns beside it)
+        for (var depth = 0; depth < steps && at < n; depth++)
         {
             for (; at < depthEnd; at++)
                 for (var e = c.FirstLink(queue[at]); e >= 0; e = c.NextLink(e))
@@ -1002,8 +1004,8 @@ public static class ConstructWorks
                         return MountUnder(c, head, plate); // (a module's thruster on its plug: an engine socket's plate is its mount, module-sockets.md 2.2)
                     if (d.ModPart == ModPart.Plug && c.Parts[head].D.Role == PartRole.Thruster && InjectorFedHead(c.Parts[head].D))
                         return o; // (a bell on any other plug, a whole engine module: the plug is its mount and its train is welded to the bell, Sean 2026-11-24)
-                    if ((d.HasJoint || d.WorksKind == WorksKind.Trunk || d.Role == PartRole.Gun && c.Parts[head].D.Role == PartRole.Gun) && n < queue.Length && queue[..n].IndexOf((ushort)o) < 0)
-                        queue[n++] = (ushort)o; // (a joint, a turret's floor or trunk on its ring's leaf, or a gun beside a gun: twin guns side by side on one cradle share its ring, weapon assemblies)
+                    if ((d.HasJoint || d.WorksKind == WorksKind.Trunk || (d.Role == PartRole.Gun || TurretPieces.IsSpacer(d)) && c.Parts[head].D.Role == PartRole.Gun) && n < queue.Length && queue[..n].IndexOf((ushort)o) < 0)
+                        queue[n++] = (ushort)o; // (a joint, a turret's floor or trunk on its ring's leaf, or a gun beside a gun, through a spacer between them: twin guns side by side on one cradle share its ring, weapon assemblies)
                 }
             depthEnd = n;
         }

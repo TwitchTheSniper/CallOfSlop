@@ -240,7 +240,7 @@ public sealed partial class WeaponDesign
             if (fit < bd.FitLo - 1e-4f || fit > bd.FitHi + 1e-4f)
                 continue;
             var (w, l) = (like.X * blank.W / (float)p.Preset.W, like.Z * blank.L / (float)p.Preset.L);
-            if (mount is { } m && (m == WeaponMount.Turret ? w > 2 * ShipWorksParts.GunHalf + 1e-4 : w > 0.9f || l > 1.0f))
+            if (mount is { } m && m != WeaponMount.Turret && (w > 0.9f || l > 1.0f)) // (a turret's pivot is made to the gun: its limit is the biggest ring and socket, TurretFit)
                 continue;
             list.Add(mm);
         }
@@ -270,6 +270,8 @@ public sealed partial class WeaponDesign
     {
         var k = Kit!;
         var (least, most) = KitCalibresMm(k.Pattern, KitBoreMm);
+        if (Mount == WeaponMount.Turret)
+            return (least, most); // (a turret's barrels may overhang its socket: what they sweep is checked against the ship, brief 1)
         var room = L * 0.5f + (Style == "Proud" ? ModuleSocketTable.Current.Side : ModuleCut.WellSide) - 0.002f;
         var at = Mount == WeaponMount.Hardpoint ? L * 0.5f - 0.5f : 0; // (a hardpoint's guns on the back row's middle: HardpointText)
         var free = room + at;
@@ -527,8 +529,8 @@ public sealed partial class WeaponDesign
             var gap = MathF.Abs(l.At.X - r.At.X);
             if (bd.BoundsMax.X - bd.BoundsMin.X > gap - 0.005f)
                 return $"a {BarrelOf(k.Pattern, KitBoreMm).Across / 100f:0.00} m barrel is too wide for a Twin Splitter: its outputs are {gap:0.00} m apart";
-            if (Twin && ConstructParts.Find(KitReceiver()) is { } rd && rd.BoundsMax.X - rd.BoundsMin.X < split.BoundsMax.X - split.BoundsMin.X - 1e-3f)
-                return $"twin guns side by side are {rd.BoundsMax.X - rd.BoundsMin.X:0.00} m apart: their Twin Splitters ({split.BoundsMax.X - split.BoundsMin.X:0.00} m across) would meet; a wider receiver, or one barrel";
+            if (Twin && Mount != WeaponMount.Turret && ConstructParts.Find(KitReceiver()) is { } rd && rd.BoundsMax.X - rd.BoundsMin.X + SpacingCm / 100f < split.BoundsMax.X - split.BoundsMin.X - 1e-3f)
+                return $"twin guns side by side are {rd.BoundsMax.X - rd.BoundsMin.X:0.00} m apart: their Twin Splitters ({split.BoundsMax.X - split.BoundsMin.X:0.00} m across) would meet; set them further apart, or one barrel";
         }
         if (k.Charge < PowderCharge.Min || k.Charge > PowderCharge.Max || k.Charge % 5 != 0)
             return $"its powder charge is {PowderCharge.Min} to {PowderCharge.Max}%, in 5% steps";
@@ -569,10 +571,10 @@ public sealed partial class WeaponDesign
         {
             // (a seat caps the bore: name the biggest any kit mount takes, so a giant bore says where it could go, or that nothing does yet)
             var most = KitMounts.Select(m => (m, KitBoresMm(m, k.Pattern) is { Count: > 0 } b ? b[^1] : 0)).MaxBy(x => x.Item2);
-            return $"a {BoreWords(mm)} bore needs a larger mount: a {mount}'s seat takes a {k.Pattern} receiver up to {BoreWords(bores[^1])}{(Mount == WeaponMount.Turret ? " (a gun's place on the trunnion)" : " (its plug's 1 m cell)")}"
+            return $"a {BoreWords(mm)} bore needs a larger mount: a {mount}'s seat takes a {k.Pattern} receiver up to {BoreWords(bores[^1])}{(Mount == WeaponMount.Turret ? "" : " (its plug's 1 m cell)")}"
                 + (most.Item2 > bores[^1] ? $"; a {MountNames[(int)most.m]}'s up to {BoreWords(most.Item2)}" : $"; no mount the designer has seats a bigger one yet (the Receiver die presses up to {BoreWords(pressed[^1])})");
         }
-        return $"a {k.Pattern} receiver on a {mount} is {BoreWords(bores[0])} to {BoreWords(bores[^1])} across, in the designer's steps{(Mount == WeaponMount.Turret ? ": no wider than a gun's place on the trunnion" : "")}";
+        return $"a {k.Pattern} receiver on a {mount} is {BoreWords(bores[0])} to {BoreWords(bores[^1])} across, in the designer's steps";
     }
 
     /// <summary>The mounts that take a gun built from pieces.</summary>
@@ -593,7 +595,7 @@ public sealed partial class WeaponDesign
     /// A receiver's pieces (after every step whose index a wire or link names): its barrel (or Twin Splitter and two barrels) on its front,
     /// a muzzle device on each barrel, the feed on its <paramref name="side"/> (its outer side), the action on its back and the scope on its top.
     /// </summary>
-    private void KitSteps(List<string> steps, int rec, string side)
+    private void KitSteps(List<string> steps, int rec, string side, bool feed = true)
     {
         var k = Kit!;
         var barrel = KitBarrel();
@@ -612,7 +614,7 @@ public sealed partial class WeaponDesign
         }
         else
             BarrelOn(rec, "front");
-        if (k.Feed.Length > 0)
+        if (k.Feed.Length > 0 && feed)
             steps.Add(Step(k.Feed, rec, side, side == "left" ? "right" : "left"));
         if (k.Action.Length > 0)
             steps.Add(Step(k.Action, rec, "back", "front"));

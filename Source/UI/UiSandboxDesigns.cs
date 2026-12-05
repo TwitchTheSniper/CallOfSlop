@@ -13,6 +13,7 @@ public sealed partial class Ui
     private List<ShipDesignStore.Listed>? _sbDesigns;
     private string[] _sbDesignLabels = [];
     private bool _sbDesignsShown;
+    private string[] _sbPartBuiltLabels = [];
 
     private void SbDrawDesigns(Game game, Player me)
     {
@@ -46,6 +47,25 @@ public sealed partial class Ui
                     CloseSandboxParts();
                     break;
                 }
+            // Part-built placings of shipped designs (Constructs/PartBuilt.json, ConstructPlans.cs): the named parts left off as ghosts, supplied loose beside it.
+            var pb = ConstructPlans.Shipped;
+            if (pb.Count > 0)
+            {
+                ImGui.Spacing();
+                ImGui.TextColored(Dim, "Part-built: its missing parts show as ghosts and lie loose beside it; fit them with the attach tool."u8);
+                for (var i = 0; i < pb.Count; i++)
+                {
+                    if (_sbPartBuiltLabels.Length != pb.Count)
+                        _sbPartBuiltLabels = pb.Select((s, k) => $"{s.Name}  (part-built {s.Design})##sbpb{k}").ToArray();
+                    if (ImGui.Button(_sbPartBuiltLabels[i]) && _sbDesigns.Find(d => d.Shipped && d.Name.Equals(pb[i].Design, StringComparison.OrdinalIgnoreCase)) is { Json: not null } sd)
+                    {
+                        game.SandboxSay("");
+                        game.SandboxPrepareDesign(sd.Json, sd.Name, pb[i].Name);
+                        CloseSandboxParts();
+                        break;
+                    }
+                }
+            }
         }
         ImGui.EndChild();
     }

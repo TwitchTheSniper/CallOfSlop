@@ -363,8 +363,8 @@ public static partial class DesignParts
                 return "its wires run it";
         var at = LiftStop(c, slots);
         int to;
-        if (IsRampLift(me.Id))
-            to = at > 0 ? 0 : n; // (a boarding ramp: down and run out, or in and up, as one: its joints are a JointChain)
+        if (IsRampLift(me.Id) || IsSkipLift(me.Id))
+            to = at > 0 ? 0 : n; // (a tipping skip: tipped or set down, DesignParts.Skips.cs; a boarding ramp: down and run out, or in and up, as one: its joints are a JointChain)
         else if (what.SequenceEqual("car"))
             to = at >= n ? 0 : at + 1;
         else
