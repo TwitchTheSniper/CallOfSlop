@@ -932,6 +932,7 @@ public sealed partial class ConstructPartDef
     public float GatherTorque; // ...and the torque it takes off the shaft while it works, N m (storage.gather.shaftTorque)
     public int DriveInSocket = -1; // ...and the socket its shaft input stands on
     public int Tier = 1; // a machine's tier, 1 to MaxTier ("tier"): a deposit or a recipe may ask for a minimum (docs/sandbox/CONSTRUCTS.md "Machine tiers")
+    public bool Gauge; // a bulk bin with a level mark on its side, filled to its level in the material's colour ("gauge" in storage.bulk; StoreLabels.cs)
     public int ChuteLoad = ConstructRoutes.ChuteLoad; // bulk a chute moves at a time from or to this bin ("chuteLoad" in storage.bulk)
     public Vector3 WorkMin, WorkMax; // a gathering module: its work box (part frame)
     public bool IsTerminal; // a Smart Terminal: lists its chute network to whoever stands at it and pulls a chosen item to its tray (storage.terminal; ConstructTerminal.cs)
