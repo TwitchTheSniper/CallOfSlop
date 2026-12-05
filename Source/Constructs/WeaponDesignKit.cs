@@ -160,6 +160,45 @@ public sealed partial class WeaponDesign
     /// <summary>A barrel's across (cm) on a receiver of <paramref name="bore"/> cm (its body's: <see cref="BarrelOf"/>).</summary>
     public static int BarrelAcross(string pattern, int bore) => BarrelOf(pattern, bore * 10).Across;
 
+    /// <summary>A barrel's inside over its outside across: its walls a quarter of it each side (brief 2: the designer's bore is the barrel's).</summary>
+    public const float BarrelBoreShare = 0.5f;
+
+    /// <summary>The barrel's inside diameter (mm) on a receiver of bore <paramref name="mm"/>: what the designer calls the gun's bore.</summary>
+    public static float BarrelBoreMm(string pattern, int mm)
+    {
+        var (a, fine) = BarrelOf(pattern, mm);
+        return (fine > 0 ? fine : a * 10) * BarrelBoreShare;
+    }
+
+    /// <summary>A barrel's bore in words: "0.3 mm", "4 mm", "5 cm", "0.30 m".</summary>
+    public static string BarrelBoreWords(float mm) => mm < 1 ? mm.ToString("0.0#", CultureInfo.InvariantCulture) + " mm"
+        : mm < 10 ? mm.ToString("0.#", CultureInfo.InvariantCulture) + " mm"
+        : mm < 1000 ? (mm / 10f).ToString("0.#", CultureInfo.InvariantCulture) + " cm" : (mm / 1000f).ToString("0.00", CultureInfo.InvariantCulture) + " m";
+
+    /// <summary>
+    /// The receiver bores (mm) this design's mount takes (brief 2: the slider stops there): a turret's up to what its biggest round socket,
+    /// or its pinned one, holds with this gun (its fit: TurretFit), anything else's <see cref="KitBoresMm"/>. On a kit change only.
+    /// </summary>
+    public List<int> KitBoresTaken()
+    {
+        var k = Kit!;
+        var all = KitBoresMm(Mount, k.Pattern);
+        if (Mount != WeaponMount.Turret || all.Count == 0 || FromJson(ToJson(), out _, false) is not { Kit: not null } copy)
+            return all;
+        int lo = 0, hi = all.Count - 1, best = -1;
+        while (lo <= hi) // (a bigger bore never fits where a smaller one didn't: the largest that fits, by halves)
+        {
+            var mid = (lo + hi) / 2;
+            copy.SetKitBore(all[mid]);
+            copy.KitClampBarrel();
+            if (copy.Fit().Why == null)
+                (best, lo) = (mid, mid + 1);
+            else
+                hi = mid - 1;
+        }
+        return best < 0 ? all.GetRange(0, 1) : all.GetRange(0, best + 1);
+    }
+
     /// <summary>A part name for a pressed key: the catalogue part when the key is a preset's, else the key.</summary>
     private static string NameOfKey(string key) => PressTable.Current.PresetByKey.TryGetValue(key, out var preset) ? preset.Name : key;
 

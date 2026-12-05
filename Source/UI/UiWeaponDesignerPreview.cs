@@ -70,13 +70,13 @@ public sealed partial class Ui
             v = texAspect / (w / h);
         else
             u = w / h / texAspect;
-        if (tex != 0)
+        if (tex != 0) // (a refused design shows the last good picture dimmed and tinted red, the reason over it)
             dl.AddImage(new ImTextureRef { _TexID = new ImTextureID((nint)tex) }, at, p1,
-                new float2(0.5f - u * 0.5f, 0.5f + v * 0.5f), new float2(0.5f + u * 0.5f, 0.5f - v * 0.5f), new ImColor8(255, 255, 255, 255));
-        else if (why != null)
+                new float2(0.5f - u * 0.5f, 0.5f + v * 0.5f), new float2(0.5f + u * 0.5f, 0.5f - v * 0.5f), why == null ? new ImColor8(255, 255, 255, 255) : new ImColor8(200, 120, 120, 150));
+        if (why != null)
         {
             dl.PushClipRect(at, p1, true);
-            dl.AddText(new float2(at.X + 8 * _scale, at.Y + 8 * _scale), new ImColor8(150, 160, 170, 255), why);
+            dl.AddText(ImGui.GetFont(), ImGui.GetFontSize(), new float2(at.X + 8 * _scale, at.Y + 8 * _scale), new ImColor8(235, 150, 140, 255), "Can't be built: " + why, w - 16 * _scale);
             dl.PopClipRect();
         }
 
