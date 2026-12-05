@@ -8,7 +8,7 @@ public enum PivotKind : byte
 {
     Cradle, // two arms, the pivot at the gun's mount point (its balance), -10 to 70 deg by default
     Fork, // tall arms, the pivot at the breech, up to 90 deg
-    Ball, // the gun through a ball in a thick front plate, about 20 deg either way
+    Ball, // the gun through a ball in a thick front plate, -10 to 20 deg by default
     Fixed, // no swing: the gun held at one set angle, the ring alone aims it
 }
 
@@ -73,7 +73,7 @@ public sealed partial class WeaponDesign
     public static (int Min, int Max, int MinLo, int MinHi, int MaxLo, int MaxHi) PivotBand(PivotKind k) => k switch
     {
         PivotKind.Fork => (-5, 90, -15, 0, 45, 90),
-        PivotKind.Ball => (-20, 20, -25, 0, 0, 25),
+        PivotKind.Ball => (-10, 20, -15, 0, 0, 20), // (its swing capped so the breech stays under a low roof)
         PivotKind.Fixed => (0, 0, -10, 85, -10, 85),
         _ => (ShipWorksParts.TrunnionMin, ShipWorksParts.TrunnionMax, -20, 0, 30, 80),
     };
@@ -221,13 +221,21 @@ public sealed partial class WeaponDesign
         (f.Min, f.Max) = Pivot == PivotKind.Fixed ? (ElevMin, ElevMin) : (ElevMin, ElevMax);
         // The pivot: where the gun's bottom socket sits from the axis, so its middle is on it, then the axis high enough for the breech to clear the floor.
         var hh = g.H / 2;
-        f.BallR = Pivot == PivotKind.Ball ? Rnd(MathF.Max(1.6f * g.BarrelR, 0.12f * k) + 0.02f * k) : 0;
-        f.LeafZ = Pivot switch
+        f.LeafZ = Pivot == PivotKind.Fork ? Rnd(-g.Back - 0.02f * k) : 0;
+        if (Pivot == PivotKind.Ball)
         {
-            PivotKind.Fork => Rnd(-g.Back - 0.02f * k),
-            PivotKind.Ball => Rnd(MathF.Max(f.BallR, 0.4f * hh) + 0.1f * k - g.Front),
-            _ => 0,
-        };
+            // A ball mantlet (look check, 2026-12-05): the ball round the receiver's front, the barrel out through it and the receiver
+            // close behind, so one gun's house is short enough for a 2 m socket. The ball takes the receiver's front where it can (a
+            // row's balls no wider than their pitch); else the receiver stands just behind the plate, clear of it through the swing.
+            var ballLeast = MathF.Max(1.6f * g.BarrelR, 0.12f * k) + 0.02f * k;
+            var hw = MathF.Min(g.W, g.Seat > 0 ? g.Seat : g.W) / 2;
+            var want = MathF.Max(ballLeast, 0.92f * MathF.Sqrt(hw * hw + hh * hh) + 0.02f * k);
+            f.BallR = Rnd(f.N > 1 ? MathF.Max(ballLeast, MathF.Min(want, f.Half - 0.005f)) : want);
+            var a = MathF.Max(MathF.Abs(f.Min), MathF.Abs(f.Max)) * MathF.PI / 180;
+            var plate = 0.1f * k; // (the front plate's half thickness: ShipWorksParts.TurretPivot's)
+            var through = hh * MathF.Cos(a) + plate * MathF.Sin(a) <= f.BallR - 0.01f * k && hw <= f.BallR + (f.N - 1) * f.Half;
+            f.LeafZ = Rnd((through ? 0.02f * k : (plate + hh * MathF.Sin(a)) / MathF.Cos(a) + 0.02f * k) - g.Front);
+        }
         Span<(float, float)> body = [(-hh, f.LeafZ + g.Front), (hh, f.LeafZ + g.Front), (-hh, f.LeafZ + g.Back), (hh, f.LeafZ + g.Back)];
         var sw = Sweep(body, f.Min, f.Max, float.MaxValue, float.MaxValue);
         f.Hp = cat ? (float)ShipWorksParts.TrunnionH : Rnd(MathF.Max(0.5f * k, -sw.LoY + 0.06f * k + 0.05f));
@@ -263,12 +271,28 @@ public sealed partial class WeaponDesign
         f.Back = Rnd(MathF.Max((f.N == 1 ? 0.75f : 0.95f) * k, sw.BackZ + 0.1f * k + f.Wall) + BustleCm / 100f);
         if (f.Back < f.SlotBack + 0.2f * k)
             f.Back = Rnd(f.SlotBack + 0.2f * k);
+        if (House == HouseStyle.Faceted)
+            for (var i = 0; i < 4; i++)
+            {
+                // (a faceted roof's edges are cut by c down (ShipWorksParts.TurretHouse's rule): the house stands tall enough that a breech
+                // swinging up behind the back cut passes under it)
+                var c = MathF.Min(0.25f * f.Roof, f.Wo - f.Slot - 0.02f * k);
+                if (c < 2 * f.Wall)
+                    break;
+                var hb = Sweep(body, f.Min, f.Max, float.MaxValue, f.Back - c - 0.02f * k).HiYBehind;
+                var need = f.Hp + hb + 0.03f * k + c;
+                if (hb == float.MinValue || f.Roof >= need - 1e-4f)
+                    break;
+                f.Roof = Rnd(need + 0.005f);
+            }
         // The low front plate under the mantlet's lowest sweep (the shipped house's 0.19 m), and a low mount's base under the gun's.
         Span<(float, float)> mant = [(-f.MantDown, f.MantZ1), (-f.MantDown, f.MantZ0)];
         var ms = Sweep(mant, f.Min, f.Max, float.MaxValue, float.MaxValue);
         f.LowTop = Pivot == PivotKind.Ball ? Rnd(f.Hp + MathF.Max(f.BallR + 0.15f * k, roofOver)) // (a ball mantlet's plate top: the house's brow stands on it)
             : Rnd(MathF.Max(0.03f * k, f.Hp + ms.LoY - 0.03f * k));
         f.Low = Rnd(MathF.Max(0.1f * k, f.Hp + sw.LoY - 0.04f * k));
+        if (House == HouseStyle.Low) // (a low mount's skirt: its sides up to just under the pivot's hubs; the front under the guns' swing)
+            f.LowTop = Rnd(MathF.Max(f.Low, f.Hp - 0.15f * k));
         (f.Sight, f.Hatch, f.Vents) = (Sight, Hatch, Vents);
         // The trunk's class from the guns it serves, the ring the least that takes it and carries the house, widened for torque.
         f.Trunk = f.N <= 1 ? 0 : f.N == 2 ? 1 : 2;

@@ -1002,7 +1002,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 576: sidearm rounds from bulk ammo (survival brief F, 2026-12-05): Msg.Reload (client -> server) may end with a u8, the bulk ammo
     //      units the reload took into a counted sidearm reserve (GameSandboxSidearmAmmo.cs).
     // 577: the locator (survival brief L, 2026-12-05): Msg.Locator takes the slot of RemovedFragments (Msg is full); the Depot Wall Map part moves later part ids.
-    public const ushort ProtocolVersion = 577;
+    // 578: turret pieces reshaped (Weapon Designer style rework, 2026-12-05): a Low mount house, a Faceted house and a ball mantlet's
+    //      pivot build other boxes from the same name, so a host and client must agree on the generator.
+    public const ushort ProtocolVersion = 578;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
