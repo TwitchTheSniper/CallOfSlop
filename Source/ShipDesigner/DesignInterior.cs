@@ -3,7 +3,7 @@ namespace CallOfSlop.ShipDesigner;
 public static partial class DesignScene
 {
     /// <summary>The most triangles one room's interior cladding may add (solid and glow together); past it the rest is left bare.</summary>
-    private const double HullSideOff = 0.08; // how much further off its skin's line a side out to the hull is clad (Side; 1.2 cm left the shell showing through the panels in jags on the sloped upper and lower walls, Karl 2026-11-27)
+    internal const double HullSideOff = 0.08; // how much further off its skin's line a side out to the hull is clad (Side; 1.2 cm left the shell showing through the panels in jags on the sloped upper and lower walls, Karl 2026-11-27)
 
     private const double HoleScrap = 0.15; // a wall piece a bore's hole cuts smaller than this both ways is left out (Sean's Grafter, 2026-12-04: trim between two engines)
     internal const double WearDepth = 0.075; // how far a worn room's panels stand off its wall (the cavity the runs lie in), m
