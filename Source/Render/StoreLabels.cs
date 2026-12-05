@@ -151,6 +151,8 @@ public static class StoreLabels
     /// <summary>A Shelf Bay (ShelfParts.cs): its rack slots open at the front (+z), each holding one kind. Hexkey bays keep their own look.</summary>
     private static bool IsShelfBay(ConstructPartDef d)
     {
+        if (_shelf.Count > 4096)
+            _shelf.Clear(); // (defs of earlier part loads: a reload or a mod)
         if (!_shelf.TryGetValue(d, out var yes))
             _shelf[d] = yes = d.Section == "Shelves" && d.Name.Contains("Shelf Bay", StringComparison.Ordinal) && !d.Name.StartsWith("Hexkey", StringComparison.Ordinal);
         return yes;
@@ -181,7 +183,10 @@ public static class StoreLabels
                 continue;
             var w = s.Max.X - s.Min.X;
             var h = Math.Clamp(w * 0.16f, 0.05f, 0.12f);
-            var local = new Vector3((s.Min.X + s.Max.X) * 0.5f, s.Min.Y - h * 0.5f - 0.002f, MathF.Max(s.Max.Z, cd.BoundsMax.Z) + 0.004f + PlateT * 0.5f);
+            // Under the slot's floor, over the board's front edge, inside the bay's front face (a part set flush in front can't cut it);
+            // the bottom tier's sits up on its floor instead, so it never sinks below the bay.
+            var y = MathF.Max(s.Min.Y - h * 0.5f - 0.002f, cd.BoundsMin.Y + h * 0.5f + 0.005f);
+            var local = new Vector3((s.Min.X + s.Max.X) * 0.5f, y, cd.BoundsMax.Z - PlateT * 0.5f - 0.003f);
             var at = p.Pos + Rot24.Apply(p.Rot, local);
             if (Vector3.DistanceSquared(eye, Vector3.Transform(at, frame)) > ShelfRange * ShelfRange)
                 continue;
