@@ -70,8 +70,13 @@ public static unsafe class WeaponPreview
             else
             {
                 Build(design, !trial);
-                kept.Clear();
-                kept.AddRange(Boxes);
+                if (_why != null && Boxes.Count == 0 && kept.Count > 0)
+                    Boxes.AddRange(kept); // (a refused design: the last good picture stays, drawn dimmed with the reason over it, never a blank view)
+                else
+                {
+                    kept.Clear();
+                    kept.AddRange(Boxes);
+                }
                 if (trial)
                     (_trialKey, _trialWhy) = (key, _why);
                 else
@@ -80,7 +85,7 @@ public static unsafe class WeaponPreview
             _dirty = true;
         }
         why = _why ?? (_glBroken ? "no picture (see the log)" : null);
-        return _why == null && _drawn && !_glBroken ? _tex : 0;
+        return (_why == null || Boxes.Count > 0) && _drawn && !_glBroken ? _tex : 0;
     }
 
     /// <summary>Turns the view (a drag: radians), zooms it (the wheel's steps) or puts it back (<paramref name="reset"/>).</summary>
@@ -143,7 +148,7 @@ public static unsafe class WeaponPreview
         {
             if (d.Refusal() is { } refused)
             {
-                _why = $"no picture: {refused}";
+                _why = refused;
                 return;
             }
             var bp = ConstructBuild.ParseBlueprint(d.PreviewText(), $"{d.Name}.json");
@@ -151,7 +156,7 @@ public static unsafe class WeaponPreview
             var c = ConstructBuild.Build(world, bp, Vector3.Zero, Quaternion.Identity, out var whyNot);
             if (c == null)
             {
-                _why = $"no picture: it doesn't build ({whyNot})";
+                _why = $"it doesn't build ({whyNot})";
                 return;
             }
             SandboxTiles.CollectBuilt(c, Boxes);

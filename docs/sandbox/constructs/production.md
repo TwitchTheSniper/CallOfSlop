@@ -39,7 +39,7 @@ from a **Foundry**, which mixes two first tier ones.
   base with iron and stone but no copper can keep its turrets and guns fed. Rounds are not pressed. A one-material recipe runs when that material is all the input
   holds; with bronze in too, the recipe that uses both does (`ConstructRefining.MixRecipe`: the first that uses all of what is there and has a whole batch). A
   Foundry set to the bronze recipe (its recipe setting) waits for its bronze instead of working its steel alone. The steel-only row is last in
-  `Refining.json`, so saved recipe settings keep their places.
+  `Refining.json`, so saved recipe settings keep their places. The crash start's sidearm reloads from carried bulk ammo too, 10 rounds a unit (docs/story/STARTS.md).
 - **Fuel** (the same brief): no recipe makes it. A Gas Compressor set to Fuel turns hydrogen (a Smelter on dirt) into fuel down its pipe, 80 l a unit (flight.md "Gas").
 
 | Second tier | In | Out | Seconds | From tier | Chains |

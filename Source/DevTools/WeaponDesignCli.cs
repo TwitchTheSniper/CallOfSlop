@@ -33,6 +33,28 @@ public static class WeaponDesignCli
             foreach (var w in r.Warnings)
                 Console.WriteLine($"[design]        ~~ {w}");
         }
+        if (arg != null && arg.Equals("bores", StringComparison.OrdinalIgnoreCase))
+        {
+            // (brief 2: every bore of each pattern on a turret and a hardpoint, as a table: the barrel's bore, the receiver's, a shot, rate, load, reach)
+            foreach (var mount in WeaponDesign.KitMounts)
+                foreach (var pattern in GunKit.Patterns)
+                {
+                    Console.WriteLine($"[bores] {mount} {pattern}: bore | receiver | dmg | rpm | load | reach m | socket");
+                    foreach (var mm in WeaponDesign.KitBoresMm(mount, pattern))
+                    {
+                        var d = new WeaponDesign { Name = $"{pattern} {mm}", Mount = mount, Size = 'S', Kit = new GunKit { Pattern = pattern, Calibres = 9 } };
+                        d.SetKitBore(mm);
+                        d.KitClampBarrel();
+                        var r = WeaponDesignCheck.Run(d);
+                        var bore = WeaponDesign.BarrelBoreWords(WeaponDesign.BarrelBoreMm(pattern, mm));
+                        if (r.Refused != null || r.Guns.Count == 0)
+                            Console.WriteLine($"[bores]   {bore} | {WeaponDesign.BoreWords(mm)} | refused: {r.Refused}");
+                        else
+                            Console.WriteLine($"[bores]   {bore} | {WeaponDesign.BoreWords(mm)} | {r.Guns[0].Damage:0.#} | {r.Guns[0].Rpm:0} | {r.Guns[0].Mag} | {r.Guns[0].Range:0} | {d.SocketName}");
+                    }
+                }
+            return fails;
+        }
         if (arg != null && !arg.StartsWith("--") && !arg.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             var d = WeaponDesign.FromJson(File.ReadAllText(arg), out var why);

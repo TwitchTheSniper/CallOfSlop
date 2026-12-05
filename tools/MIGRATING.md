@@ -317,3 +317,7 @@ A Motor Hinge, Turntable or Piston pressed bigger or smaller than its catalogue 
 ### Tangle's start district and one-hour day (2026-12-05)
 
 Tangle now turns once an hour (it took 18), so its days and nights come in one session. A district for the survival start lies round 47 N, 118 E: its yard, the crash glade, a wreck pad and old depot tracks re-level and replant the ground there, so a base built there in a world saved before this build may be left standing off or sunk into the new ground: move it. The district adds five ore bodies, so a Tangle world saved before this build has a different number of deposits and every deposit starts full again. No nest stands within 1.8 km of the district's warehouse any more, so a nest you were fighting there is gone.
+
+### Pressed gun receivers: load and reach (2026-12-05)
+
+A gun receiver pressed to a bore other than its catalogue one now follows one rule either side of the old 15 cm step. At every size, a load holds the catalogue receiver's load divided by the scale squared, so it no longer jumps at 15 cm and a bigger bore never holds more rounds. At any size, reach grows with the square root of the scale. Catalogue receivers and the shipped turrets are unchanged. A gun you built before on a pressed receiver may hold more rounds and reach a little further or shorter than it did.

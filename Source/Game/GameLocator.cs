@@ -175,7 +175,7 @@ public sealed partial class Game
             (LocatorAt, LocatorLabel) = (m.At, m.Label);
     }
 
-    /// <summary>Client: Msg.Locator (u8 1, 3 x f32 where, text label; or u8 0: none; protocol 576).</summary>
+    /// <summary>Client: Msg.Locator (u8 1, 3 x f32 where, text label; or u8 0: none; protocol 577).</summary>
     private void ReadLocator(ref PacketReader r)
     {
         if (!r.Has(1))
