@@ -530,13 +530,15 @@ is in `DesignParts.cs` (the bill of materials):
   2%); `--bake-budget MS` and `--frame-ms MS` (0: straight on) set the pace.
   **Leaks** (Sean's Grafter S, 2026-12-05: light patches on the skin under a window, black blocks on cockpit walls): a lamp's flood
   goes one solid voxel past the first it meets (`Voxels.SolidDepth`; a sloped wall or a lining off the hull is a band of solid voxels,
-  and the cells between its first voxel and the wall got no rays), and the lamps' rays stop at windows (`Ship.Still` holds the
-  windows; the sky's rays use `SkyStill`, without them): a room's light out through a window lit the cells over the skin round it,
-  which the skin read a cell and a half off. Light through glass between two rooms is lost with it. (Carrying the light's direction
-  into dark cells was tried too: it turned the side faces of switches and trim strips black, since the old fill was all that lit
-  them.) `--light-bake --leaks` reads every still triangle's middle as the shader does and against the lamps traced to it: leaks (lit
+  and the cells between its first voxel and the wall got no rays), and a lamp's ray from a cell stops at a window it meets more than
+  `GlassPass` (0.7 m) from the cell (`Ship.Glass`, its own tree; `Occluders`, and the GPU's `PastGlass`; the sky's rays go through):
+  a room's light out through a window lit the cells over the skin round it, which the skin read a cell and a half off, while a
+  window's own sill, jambs and frame, just past the pane, keep their light (stopped at the pane itself they went black; at 0.8 m the
+  skin under the Grafter S's 4.5 m window began to light). Light through glass between two rooms more than that apart is lost.
+  (Carrying the light's direction into dark cells was tried too: it turned the side faces of switches and trim strips black, since
+  the old fill was all that lit them.) `--light-bake --leaks` reads every still triangle's middle as the shader does and against the lamps traced to it: leaks (lit
   by the grid, no lamp seen a few cm off it) and dark (lit by the lamps, under 40% in the grid), the worst places and pieces;
-  `--leaks-out FILE` writes the probes. The Grafter S 2: hull-skin leaks 385 to 121, black probes 112 to 46; leaks left are mostly
+  `--leaks-out FILE` writes the probes. The Grafter S 2: black probes 357 to 255 and no leak left on the skin under the side window (213 probes on main); leaks left are mostly
   faces inside wall cavities, which no one sees, and undersides by the hull's step.
 - **Baked sky** (dark-first lighting L1, Sean 2026-12-02: option B, dark where unknown, a 3% floor; `ShipLightBake.Sky.cs`): the
   same bake stores how open the sky is at every cell, so a design's own pixels no longer ask the dark interiors' camera-centred maps

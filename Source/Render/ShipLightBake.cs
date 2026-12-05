@@ -89,15 +89,15 @@ public static partial class ShipLightBake
         public string Name = "";
         internal Lamp[] Lamps = [];
         internal Vector3[] Eff = []; // (each lamp's switch as last baked: its colour times this)
-        internal Bvh Still = null!, Doors = null!; // (Still: what stops a lamp's ray, the windows too)
-        internal Bvh SkyStill = null!; // (...and the sky's: the still parts less their windows)
+        internal Bvh Still = null!, Doors = null!;
+        internal Bvh? Glass; // (the still parts' windows: a lamp's ray stops at one past GlassPass, Occluders; the sky's go through)
         internal float[] DoorTris = []; // (the doors' triangles as last baked)
         internal int DoorTriCount;
         internal Voxels Vox = null!;
         internal SkyCells Sky = null!; // (each cell's sky: ShipLightBake.Sky.cs)
 
         /// <summary>Does a still part stand between rest-frame point <paramref name="p"/> and <paramref name="p"/> + <paramref name="d"/> (the gun's sun at the eye; the doors left out: a worker may be changing them)?</summary>
-        public bool SkyBlocked(Vector3 p, Vector3 d) => SkyStill.Blocked(p, p + d);
+        public bool SkyBlocked(Vector3 p, Vector3 d) => Still.Blocked(p, p + d);
         internal long SkyRays;
         internal double SkyMs;
         internal Accum Sums = null!; // (every lamp's light summed, kept: a door's bake takes a lamp's off and puts it back. 12 KB a brick: 67 MB on the Zero Day)
@@ -275,7 +275,7 @@ public static partial class ShipLightBake
         int nx = (int)MathF.Ceiling(size.X / cell), ny = (int)MathF.Ceiling(size.Y / cell), nz = (int)MathF.Ceiling(size.Z / cell);
         var ship = new Ship
         {
-            Name = s.Name, Lamps = [.. s.Lamps], Eff = [.. s.Eff], StillCount = s.StillCount, SkyStill = new Bvh(still, stillCount),
+            Name = s.Name, Lamps = [.. s.Lamps], Eff = [.. s.Eff], StillCount = s.StillCount, Still = new Bvh(still, stillCount),
             Vox = new Voxels(lo, cell * 2f, (nx + 1) / 2, (ny + 1) / 2, (nz + 1) / 2),
             DoorPart = new int[s.Doors.Count], DoorQ = new Quaternion[s.Doors.Count], DoorT = new Vector3[s.Doors.Count], DoorShown = new bool[s.Doors.Count],
             DoorLo = dlo, DoorHi = dhi,
@@ -285,18 +285,15 @@ public static partial class ShipLightBake
         ship.Vox.Still(still, stillCount);
         var glass = PlaceGlass(s.Still, out var glassCount);
         ship.Vox.Glass(glass, glassCount);
-        // (the lamps' rays stop at the windows too: a room's light stays in the ship, Sean's Grafter S, 2026-12-05. Out through a
-        // window it lit the cells over the skin round it, and the skin, reading them a cell and a half off, showed patches of light
-        // where no lamp reaches. The sky's rays still go through: SkyStill.)
-        ship.Still = glassCount == 0 ? ship.SkyStill : new Bvh([.. still.AsSpan(0, stillCount * 9), .. glass.AsSpan(0, glassCount * 9)], stillCount + glassCount);
+        ship.Glass = new Bvh(glass, glassCount); // (the lamps' rays stop at windows past GlassPass: Occluders)
         ship.Vox.Doors(doors, doorCount);
         ship.Doors = new Bvh(doors, doorCount);
         (ship.DoorTris, ship.DoorTriCount) = (doors, doorCount);
-        var occ = new Occluders(ship.Still, ship.Doors);
+        var occ = new Occluders(ship.Still, ship.Doors, ship.Glass);
         var acc = ship.Sums = new Accum(0, 0, 0, nx, ny, nz);
         long rays = -1;
         string how = "CPU";
-        if (ship.Lamps.Length > 0 && ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, null))
+        if (ship.Lamps.Length > 0 && ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, null, ship.Glass))
         {
             // (the GPU's tracer: ShipLightGpu.cs; the floods here on the pool, every lamp's cells and rays there)
             var tasks = new List<GpuLamp>();
@@ -305,7 +302,7 @@ public static partial class ShipLightBake
                     tasks.Add(new GpuLamp(ship.Lamps[li] with { Colour = ship.Lamps[li].Colour * ship.Eff[li] }, lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1));
             ship.Vox.FloodAll(tasks, new Vector3(float.MaxValue), new Vector3(float.MinValue)); // (no door)
             var prep = sw.Elapsed.TotalMilliseconds;
-            rays = ShipLightGpu.Run(new ShipLightGpu.Job(s.Name, lo, cell, nx, ny, nz, ship.Still, ship.Doors, null, tasks, acc), out var gpuHow);
+            rays = ShipLightGpu.Run(new ShipLightGpu.Job(s.Name, lo, cell, nx, ny, nz, ship.Still, ship.Doors, null, ship.Glass, tasks, acc), out var gpuHow);
             if (rays >= 0)
                 how = $"GPU ({prep:0} ms floods and setup, {gpuHow})";
             else
@@ -327,7 +324,7 @@ public static partial class ShipLightBake
         ship.Sky = new SkyCells(nx, ny, nz);
         ship.Grid = new Grid { Origin = lo, Cell = cell, NX = nx, NY = ny, NZ = nz };
         ship.Vox.FloodSky();
-        ship.SkyRays = SkyCellsIn(ship, new Occluders(ship.SkyStill, ship.Doors), 0, 0, 0, nx - 1, ny - 1, nz - 1, false);
+        ship.SkyRays = SkyCellsIn(ship, new Occluders(ship.Still, ship.Doors, null), 0, 0, 0, nx - 1, ny - 1, nz - 1, false);
         ship.SkyMs = sw.Elapsed.TotalMilliseconds - lampMs;
         var grid = acc.Pack(nx, ny, nz, ship.Sky);
         (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, ship.Lamps.Length, rays);
@@ -400,7 +397,7 @@ public static partial class ShipLightBake
             (ship.DoorLo, ship.DoorHi) = (dlo, dhi);
             (ship.Doors, ship.DoorTris, ship.DoorTriCount) = (new Bvh(doors, doorCount), doors, doorCount);
         }
-        if (ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, oldDoors))
+        if (ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, oldDoors, ship.Glass))
         {
             var gr = LocalGpu(ship, s, r, sw, moved, switched, blo, bhi, oldDoors, doors, doorCount);
             if (gr != null)
@@ -461,7 +458,7 @@ public static partial class ShipLightBake
         Vector3 rlo = new(float.MaxValue), rhi = new(float.MinValue);
         int bx0 = int.MaxValue, by0 = int.MaxValue, bz0 = int.MaxValue, bx1 = -1, by1 = -1, bz1 = -1;
         // On as it is now, then (the doors' voxels as they were again) off as it was baked.
-        var occ = new Occluders(ship.Still, ship.Doors);
+        var occ = new Occluders(ship.Still, ship.Doors, ship.Glass);
         foreach (var n in work)
         {
             if (s.Eff[n.Li] != Vector3.Zero)
@@ -477,7 +474,7 @@ public static partial class ShipLightBake
         {
             if (moved > 0)
                 ship.Vox.Doors(oldTris, oldCount);
-            var was = new Occluders(ship.Still, oldDoors);
+            var was = new Occluders(ship.Still, oldDoors, ship.Glass);
             foreach (var n in work)
                 if (ship.Eff[n.Li] != Vector3.Zero)
                 {
@@ -714,7 +711,7 @@ public static partial class ShipLightBake
         var how = "GPU";
         if (on.Count > 0)
         {
-            rays = ShipLightGpu.Run(new ShipLightGpu.Job(ship.Name, g.Origin, g.Cell, g.NX, g.NY, g.NZ, ship.Still, ship.Doors, moved > 0 ? oldDoors : null, on, ship.Sums), out var gpuHow);
+            rays = ShipLightGpu.Run(new ShipLightGpu.Job(ship.Name, g.Origin, g.Cell, g.NX, g.NY, g.NZ, ship.Still, ship.Doors, moved > 0 ? oldDoors : null, ship.Glass, on, ship.Sums), out var gpuHow);
             if (rays < 0)
             {
                 if (gpuHow != "untouched")
@@ -990,10 +987,28 @@ public static partial class ShipLightBake
     private static sbyte Snorm(float v) => (sbyte)Math.Clamp(MathF.Round(v * 127f), -127f, 127f);
 
     /// <summary>What stands in a ray's way: the still parts' tree and the doors' as they are now.</summary>
-    internal readonly struct Occluders(Bvh still, Bvh doors)
+    internal readonly struct Occluders(Bvh still, Bvh doors, Bvh? glass, float glassPass = GlassPass)
     {
-        public bool Blocked(Vector3 from, Vector3 to) => doors.Blocked(from, to) || still.Blocked(from, to); // (the doors' small tree first: a door's bake's rays mostly cross a door)
+        public bool Blocked(Vector3 from, Vector3 to) => doors.Blocked(from, to) || still.Blocked(from, to) || glass != null && PastGlass(from, to); // (the doors' small tree first: a door's bake's rays mostly cross a door)
+
+        private bool PastGlass(Vector3 from, Vector3 to)
+        {
+            var d = to - from;
+            var len = d.Length();
+            return len > glassPass && glass!.Blocked(from + d * (glassPass / len), to);
+        }
     }
+
+    /// <summary>
+    /// How far past a window a lamp's light still reaches a cell (m; the GPU's tracer reads it as uGlassPass). A room's light out through
+    /// a window lit the cells over the skin round it, and the skin, reading the grid a cell and a half off, showed patches of light
+    /// where no lamp reaches (Sean's Grafter S, 2026-12-05); stopped at the glass itself, the window's own sill and jambs read the dark
+    /// cells just past it and went black. So a ray from a cell to a lamp stops at glass it meets more than this far from the cell: the
+    /// cells just outside a pane keep their light, the skin round it gets none. Measured with `--light-bake --leaks` on the Grafter S:
+    /// at 0.3 m its side windows' sills kept 2% of their light, at 0.7 m 71% with no light yet on the skin under the 4.5 m window,
+    /// at 0.8 m that skin began to light (a tenth of a lit wall) and at 1 m a quarter.
+    /// </summary>
+    public const float GlassPass = 0.7f;
 
     /// <summary>
     /// One lamp into the sums (<paramref name="sign"/> -1: taken off them): every cell in its reach within cells <c>(x0..x1, y0..y1,

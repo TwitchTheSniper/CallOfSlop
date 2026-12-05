@@ -178,7 +178,7 @@ public static partial class ShipLightBake
         if (x0 > x1 || y0 > y1 || z0 > z1)
             return 0;
         ship.Vox.FloodSky();
-        var rays = SkyCellsIn(ship, new Occluders(ship.SkyStill, ship.Doors), x0, y0, z0, x1, y1, z1, true);
+        var rays = SkyCellsIn(ship, new Occluders(ship.Still, ship.Doors, null), x0, y0, z0, x1, y1, z1, true);
         (bx0, by0, bz0) = (Math.Min(bx0, x0 / Brick), Math.Min(by0, y0 / Brick), Math.Min(bz0, z0 / Brick));
         (bx1, by1, bz1) = (Math.Max(bx1, (x1 + 1) / Brick), Math.Max(by1, (y1 + 1) / Brick), Math.Max(bz1, (z1 + 1) / Brick));
         (rlo, rhi) = (Vector3.Min(rlo, new Vector3(x0, y0, z0)), Vector3.Max(rhi, new Vector3(x1 + 1, y1 + 1, z1 + 1)));

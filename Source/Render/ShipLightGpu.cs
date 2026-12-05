@@ -44,12 +44,12 @@ public static unsafe class ShipLightGpu
     private const int StackMax = 60; // (the shader's stack is 64)
 
     /// <summary>Can the trees go to the GPU (each shallow enough for the shader's stack)?</summary>
-    internal static bool Fits(ShipLightBake.Bvh still, ShipLightBake.Bvh doors, ShipLightBake.Bvh? old) =>
-        !Off && still.Depth <= StackMax && doors.Depth <= StackMax && (old == null || old.Depth <= StackMax);
+    internal static bool Fits(ShipLightBake.Bvh still, ShipLightBake.Bvh doors, ShipLightBake.Bvh? old, ShipLightBake.Bvh? glass = null) =>
+        !Off && still.Depth <= StackMax && doors.Depth <= StackMax && (old == null || old.Depth <= StackMax) && (glass == null || glass.Depth <= StackMax);
 
     /// <summary>A bake's lamps for the GPU: the grid, the trees (the doors now and, for a door's bake, as they were), the lamps' passes and the sums they go into.</summary>
     internal sealed class Job(string name, Vector3 origin, float cell, int nx, int ny, int nz, ShipLightBake.Bvh still, ShipLightBake.Bvh doors, ShipLightBake.Bvh? old,
-        List<ShipLightBake.GpuLamp> lamps, ShipLightBake.Accum sums)
+        ShipLightBake.Bvh? glass, List<ShipLightBake.GpuLamp> lamps, ShipLightBake.Accum sums)
     {
         public readonly string Name = name;
         public readonly Vector3 Origin = origin;
@@ -57,12 +57,13 @@ public static unsafe class ShipLightGpu
         public readonly int BX = (nx + ShipLightBake.Brick - 1) / ShipLightBake.Brick, BY = (ny + ShipLightBake.Brick - 1) / ShipLightBake.Brick, BZ = (nz + ShipLightBake.Brick - 1) / ShipLightBake.Brick;
         public readonly ShipLightBake.Bvh Still = still, Doors = doors;
         public readonly ShipLightBake.Bvh? Old = old;
+        public readonly ShipLightBake.Bvh? Glass = glass is { Count: > 0 } ? glass : null; // (the windows: in the doors' buffer after the old doors, from GlassAt)
         public readonly List<ShipLightBake.GpuLamp> Lamps = lamps;
         public readonly ShipLightBake.Accum Sums = sums;
 
         // (made by the worker before it's queued)
         public uint[] StillWords = [], DoorWords = [], Entries = [], Lists = []; // (Entries, Lists and the maps pooled: given back when it finishes)
-        public int DoorWordCount, EntryWords, ListWords, OldAt; // (OldAt: where the old doors' tree starts in DoorWords, in vec4s)
+        public int DoorWordCount, EntryWords, ListWords, OldAt, GlassAt; // (OldAt: where the old doors' tree starts in DoorWords, in vec4s)
         public int CoarseWords;
         public readonly List<(int E0, int E1, int[] Bricks, uint[] Map)> Batches = [];
 
@@ -142,10 +143,12 @@ public static unsafe class ShipLightGpu
         j.StillWords = j.Still.GpuWords();
         var now = j.Doors.GpuWords();
         var old = j.Old?.GpuWords() ?? [];
-        j.DoorWords = new uint[Math.Max(4, now.Length + old.Length)];
+        var glass = j.Glass?.GpuWords() ?? [];
+        j.DoorWords = new uint[Math.Max(4, now.Length + old.Length + glass.Length)];
         now.CopyTo(j.DoorWords, 0);
         old.CopyTo(j.DoorWords, now.Length);
-        (j.DoorWordCount, j.OldAt) = (now.Length + old.Length, now.Length / 4);
+        glass.CopyTo(j.DoorWords, now.Length + old.Length);
+        (j.DoorWordCount, j.OldAt, j.GlassAt) = (now.Length + old.Length + glass.Length, now.Length / 4, (now.Length + old.Length) / 4);
         // Each lamp's pass (36 words) and its voxels, one list after another.
         var total = 0L;
         foreach (var l in j.Lamps)
@@ -240,7 +243,7 @@ public static unsafe class ShipLightGpu
     private static long _pumpFrame = -1;
     private static bool _tried;
     private static GlCompute? _kernel;
-    private static int _uEntry, _uFine, _uStart, _uN, _uOrigin, _uCell, _uBricks, _uStill, _uNow, _uOld;
+    private static int _uEntry, _uFine, _uStart, _uN, _uOrigin, _uCell, _uBricks, _uStill, _uNow, _uOld, _uGlass, _uGlassPass;
     private static Pass? _run;
 
     /// <summary>Where the job running now is: its buffers, what is sent, the batch, the lamp and how far through its threads.</summary>
@@ -365,6 +368,8 @@ public static unsafe class ShipLightGpu
         _uCell = Loc(p, "uCell"u8);
         _uBricks = Loc(p, "uBricks"u8);
         _uStill = Loc(p, "uStill"u8);
+        _uGlass = Loc(p, "uGlass"u8);
+        _uGlassPass = Loc(p, "uGlassPass"u8);
         _uNow = Loc(p, "uNow"u8);
         _uOld = Loc(p, "uOld"u8);
         Console.WriteLine($"[shiplight] the GPU's tracer is ready ({RenderCaps.Renderer}; batches of {MaxSlots:N0} bricks)");
@@ -678,6 +683,11 @@ public static unsafe class ShipLightGpu
             Native.glUniform4i(_uOld, j.OldAt, j.OldAt + j.Old.Nodes * 2, j.Old.Count, 0);
         else
             Native.glUniform4i(_uOld, 0, j.Doors.Nodes * 2, j.Doors.Count, 0);
+        if (j.Glass != null)
+            Native.glUniform4i(_uGlass, j.GlassAt, j.GlassAt + j.Glass.Nodes * 2, j.Glass.Count, 0);
+        else
+            Native.glUniform4i(_uGlass, 0, 0, 0, 0);
+        Native.glUniform1f(_uGlassPass, ShipLightBake.GlassPass);
     }
 
     /// <summary>
@@ -728,7 +738,8 @@ public static unsafe class ShipLightGpu
         uniform vec3 uOrigin;
         uniform float uCell;
         uniform ivec3 uBricks;
-        uniform ivec4 uStill, uNow, uOld; // (a tree's first node, first triangle and triangle count)
+        uniform ivec4 uStill, uNow, uOld, uGlass; // (a tree's first node, first triangle and triangle count; uGlass in the doors' buffer, z 0: none)
+        uniform float uGlassPass; // (ShipLightBake.GlassPass)
         const float Range = 6.0, StripFill = 0.05, StripPiece = 0.9;
 
         vec3 At = vec3(0.0), Hl = vec3(0.0), Face = vec3(0.0), Col = vec3(0.0);
@@ -800,7 +811,13 @@ public static unsafe class ShipLightGpu
             return false;
         }
 
-        bool Blocked(vec3 from, vec3 to) { return BlockedIn(true, Occ == 1 ? uOld : uNow, from, to) || BlockedIn(false, uStill, from, to); } // (the doors' small tree first: a door's bake's rays mostly cross a door)
+        bool PastGlass(vec3 from, vec3 to)
+        {
+            vec3 d = to - from;
+            float len = length(d);
+            return uGlass.z > 0 && len > uGlassPass && BlockedIn(true, uGlass, from + d * (uGlassPass / len), to);
+        }
+        bool Blocked(vec3 from, vec3 to) { return BlockedIn(true, Occ == 1 ? uOld : uNow, from, to) || BlockedIn(false, uStill, from, to) || PastGlass(from, to); } // (the doors' small tree first: a door's bake's rays mostly cross a door)
 
         bool Reaches(vec3 p, float more)
         {

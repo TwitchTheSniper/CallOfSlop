@@ -42,7 +42,7 @@ public static partial class ShipLightBake
 
             Vector3 P(int i) => t + Vector3.Transform(new Vector3(look.Pos[i * 3], look.Pos[i * 3 + 1], look.Pos[i * 3 + 2]), q);
         }
-        var occ = new Occluders(ship.Still, ship.Doors);
+        var occ = new Occluders(ship.Still, ship.Doors, ship.Glass, 0f); // (the lamps' light stops at the glass itself)
         var off = ship.Grid.Cell * 1.5f; // (Renderer.Design.cs: ShipGridGpu.Offset)
         var res = new Probe[pts.Count];
         Parallel.For(0, pts.Count, i =>
