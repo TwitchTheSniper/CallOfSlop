@@ -964,7 +964,7 @@ public static class ConstructConfig
                 CfgKey.Grain => d.ThrustKind == ThrustKind.Solid,
                 CfgKey.Stabilised => d.Logic == CLogic.TurretModule,
                 CfgKey.FuseRange => d.Sight == SightKind.Lead,
-                CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven || ProductionLines.IsConsole(d) || d.IsLayDownPad && StockTargets.IsStore(d), // (a Bake Oven: Bake or Un-bake; a Line Console: its planner Role, PlannerSettings.cs; a pad: its Pad role, ConstructPads.IsOutput)
+                CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven || d.GasLitres > 0 || ProductionLines.IsConsole(d) || d.IsLayDownPad && StockTargets.IsStore(d), // (a Bake Oven: Bake or Un-bake; a Line Console: its planner Role, PlannerSettings.cs; a pad: its Pad role, ConstructPads.IsOutput)
                 CfgKey.Seconds => d.Logic is CLogic.Delay or CLogic.Filter or CLogic.PlannerConsole, // (a Planner Console: its Die grouping)
                 CfgKey.Grip => d.Role == PartRole.Panel || d.Walk != WalkKind.None,
                 CfgKey.Height when d.IsBakeOven => true, // (a Bake Oven: its tunnel's clear height over the rollers)
