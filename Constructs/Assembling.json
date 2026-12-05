@@ -973,6 +973,7 @@
     {"output": "Compass", "materials": {"steel": 1, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 2.1, "techTier": 3},
     {"output": "Counter", "materials": {"steel": 1, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 2.1, "techTier": 3},
     {"output": "Data Bus", "materials": {"steel": 1, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 2.1, "techTier": 3},
+    {"output": "Depot Wall Map", "materials": {"steel": 3, "rubber": 1}, "seconds": 2.5},
     {"output": "Dial Gauge", "materials": {"steel": 1, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 2.1, "techTier": 3},
     {"output": "Graph Screen", "materials": {"steel": 1, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 2.1, "techTier": 3},
     {"output": "Joystick", "materials": {"steel": 1, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 2.1, "techTier": 3},
