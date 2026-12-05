@@ -1462,17 +1462,22 @@ public static class ModuleSockets
         {
             var s = c.ModSockets[c.Modules[mi].Socket];
             Vector3 lo = s.RoomMin - new Vector3(0.006f), hi = s.RoomMax + new Vector3(0.006f);
-            if (a.X < lo.X || a.Y < lo.Y || a.Z < lo.Z || b.X > hi.X || b.Y > hi.Y || b.Z > hi.Z)
-                return "keep it inside the socket's room: it would stick out of the module's room";
-            // On a turret's turning trunk (a turntable's load): the circle it sweeps behind the plate's face stays in the room too, as a fit holds it (FitRefusal).
+            // On a turret's turning head (a turntable's load): what turns in front of the plate's face is held by its swing against the ship
+            // (ModuleSweep, as a fit holds it: FitRefusal), so a barrel may overhang the socket (Weapon Designer brief 1); what it sweeps behind
+            // the face stays in the room.
             Vector3 sa = a, sb = b;
-            if (!c.Rigid(c.Parts[target].Seg) && Swept(c, c.Parts[target].Seg, ref sa, ref sb) && PlateRest(c, s.Plate, out _, out var faceAt, out var plateDir))
+            var turning = !c.Rigid(c.Parts[target].Seg) && Swept(c, c.Parts[target].Seg, ref sa, ref sb);
+            var front = false;
+            if (turning && PlateRest(c, s.Plate, out _, out var faceAt, out var plateDir))
             {
                 int axis = plateDir >> 1;
                 var behind = (plateDir & 1) == 0 ? sa[axis] < faceAt[axis] : sb[axis] > faceAt[axis];
                 if (behind && (sa.X < lo.X || sa.Y < lo.Y || sa.Z < lo.Z || sb.X > hi.X || sb.Y > hi.Y || sb.Z > hi.Z))
                     return "keep it inside the socket's room: it would leave the module's room as the turret turns";
+                front = !behind;
             }
+            if (!front && (a.X < lo.X || a.Y < lo.Y || a.Z < lo.Z || b.X > hi.X || b.Y > hi.Y || b.Z > hi.Z))
+                return "keep it inside the socket's room: it would stick out of the module's room";
             var t = ModuleSocketTable.Current;
             if (c.Modules[mi].Mass + def.Mass > t.MassRating(s))
                 return $"the module would weigh {(c.Modules[mi].Mass + def.Mass) / 1000f:0.#} t: the socket holds {t.MassRating(s) / 1000f:0.#} t";

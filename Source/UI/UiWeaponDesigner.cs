@@ -426,30 +426,175 @@ public sealed partial class Ui
 
     private bool WdTurret()
     {
-        var changed = WdSize("S: 2 m, one gun", "M: 3 m, twin guns", "Ring, trunnion, gunhouse, trunk and autoloader all come in the turret's size; M carries a pair of guns side by side.");
-        // The ring's size (sized pieces, Sean's answer Q5): from the turret's own to four fifths of its plug, in 10 cm steps; off S, M and L
-        // the works' press makes it to order.
-        var (least, mostCm) = (WeaponDesign.RingLeastCm(_wd.Size), WeaponDesign.RingMostCm(_wd.Size));
-        var ring = Math.Clamp(_wd.RingAcross, least, mostCm) / WeaponDesign.RingStepCm;
-        ImGui.SetNextItemWidth(160 * _scale);
-        if (ImGui.SliderInt("Ring across##wdring"u8, ref ring, least / WeaponDesign.RingStepCm, mostCm / WeaponDesign.RingStepCm, "%d0 cm"u8) && ring * WeaponDesign.RingStepCm != _wd.RingAcross)
+        var changed = false;
+        // Brief 1 (Sean 2026-12-05): no turret size to pick. The guns, the pivot and the gunhouse are chosen; the pivot, gunhouse, floor,
+        // ring and socket are made round them (WeaponDesign.Fit).
+        ImGui.TextColored(ThDim, "Guns"u8);
+        for (var n = 1; n <= WeaponDesign.GunsMost; n++)
         {
-            _wd.RingCm = ring * WeaponDesign.RingStepCm == least ? 0 : ring * WeaponDesign.RingStepCm;
-            _wd.Segments = Math.Min(_wd.Segments, Math.Max(1, _wd.MostSegmentsNow()));
-            changed = true;
+            ImGui.SameLine();
+            if (ImGui.RadioButton($"{n}##wdguns{n}", _wd.TurretGuns == n) && _wd.TurretGuns != n)
+            {
+                _wd.TurretGuns = n;
+                _wd.Serves = 0; // (the loader serves every gun again)
+                changed = true;
+            }
         }
         if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip($"The Turret Ring's diameter: {least / 100f:0.0#} m (the size's own) to {mostCm / 100f:0.0#} m. A wider ring holds more torque and turns slower; 1, 1.6 and 2.4 m are the catalogue rings S, M and L, any other is pressed to order.");
+            ImGui.SetTooltip("Guns side by side on one pivot: the pivot, gunhouse, ring and socket grow round them."u8);
+        if (_wd.TurretGuns > 1)
+        {
+            ImGui.SameLine();
+            var gap = _wd.SpacingCm;
+            ImGui.SetNextItemWidth(120 * _scale);
+            if (ImGui.SliderInt("apart##wdgap"u8, ref gap, 0, WeaponDesign.SpacingMostCm, "%d cm"u8) && gap != _wd.SpacingCm)
+            {
+                _wd.SpacingCm = gap;
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("A gap between the guns, filled by a spacer block: wider guns sweep wider, but feeds and splitters have room."u8);
+        }
+        // The pivot: what lifts the guns, and its limits.
+        ImGui.SetNextItemWidth(170 * _scale);
+        var kind = (int)_wd.Pivot;
+        if (ImGui.BeginCombo("Pivot##wdpivot"u8, WeaponDesign.PivotWords[kind]))
+        {
+            for (var i = 0; i < WeaponDesign.PivotWords.Length; i++)
+            {
+                if (ImGui.Selectable(WeaponDesign.PivotWords[i], i == kind) && i != kind)
+                {
+                    _wd.Pivot = (PivotKind)i;
+                    var b = WeaponDesign.PivotBand(_wd.Pivot);
+                    (_wd.ElevMin, _wd.ElevMax) = (b.Min, b.Max);
+                    changed = true;
+                }
+                if (ImGui.IsItemHovered())
+                    ImGuiSafe.SetTooltip(WdPivotTips[i]);
+            }
+            ImGui.EndCombo();
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip(WdPivotTips[kind]);
+        var band = WeaponDesign.PivotBand(_wd.Pivot);
+        if (_wd.Pivot == PivotKind.Fixed)
+        {
+            ImGui.SameLine();
+            var a = _wd.ElevMin;
+            ImGui.SetNextItemWidth(120 * _scale);
+            if (ImGui.SliderInt("held at##wdfixed"u8, ref a, band.MinLo, band.MinHi, "%d deg"u8) && a != _wd.ElevMin)
+            {
+                (_wd.ElevMin, _wd.ElevMax) = (a, a);
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The angle the guns are held at: the turret still turns, the guns never lift."u8);
+        }
+        else
+        {
+            var (lo, hi) = (_wd.ElevMin, _wd.ElevMax);
+            ImGui.SetNextItemWidth(110 * _scale);
+            if (ImGui.SliderInt("lowest##wdmin"u8, ref lo, band.MinLo, band.MinHi, "%d deg"u8) && lo != _wd.ElevMin)
+            {
+                _wd.ElevMin = lo;
+                changed = true;
+            }
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(110 * _scale);
+            if (ImGui.SliderInt("highest##wdmax"u8, ref hi, band.MaxLo, band.MaxHi, "%d deg"u8) && hi != _wd.ElevMax)
+            {
+                _wd.ElevMax = hi;
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("How far the guns dip and lift: a wider swing needs a taller pivot and a deeper gunhouse."u8);
+        }
+        // The gunhouse: its style and options.
+        ImGui.SetNextItemWidth(170 * _scale);
+        var style = (int)_wd.House;
+        if (ImGui.BeginCombo("Gunhouse##wdstyle"u8, WeaponDesign.HouseWords[style]))
+        {
+            for (var i = 0; i < WeaponDesign.HouseWords.Length; i++)
+            {
+                if (ImGui.Selectable(WeaponDesign.HouseWords[i], i == style) && i != style)
+                {
+                    _wd.House = (HouseStyle)i;
+                    changed = true;
+                }
+                if (ImGui.IsItemHovered())
+                    ImGuiSafe.SetTooltip(WdHouseTips[i]);
+            }
+            ImGui.EndCombo();
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip(WdHouseTips[style]);
+        if (_wd.House != HouseStyle.None)
+        {
+            var bustle = _wd.BustleCm;
+            ImGui.SetNextItemWidth(110 * _scale);
+            if (ImGui.SliderInt("bustle##wdbustle"u8, ref bustle, 0, 150, "%d cm"u8) && bustle != _wd.BustleCm)
+            {
+                _wd.BustleCm = bustle;
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Room behind the guns past what they need: a longer house, swinging wider."u8);
+            ImGui.SameLine();
+            var armour = _wd.ArmourMm;
+            ImGui.SetNextItemWidth(110 * _scale);
+            if (ImGui.SliderInt("plate##wdarmour"u8, ref armour, 0, 300, armour == 0 ? "to gun"u8 : "%d mm"u8) && armour != _wd.ArmourMm)
+            {
+                _wd.ArmourMm = armour;
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The gunhouse's plate: 0 makes it to the gun (40 mm on the shipped Autocannon's), thicker is heavier and slower to turn."u8);
+            changed |= ImGui.Checkbox("Sight##wdsight"u8, ref _wd.Sight);
+            ImGui.SameLine();
+            changed |= ImGui.Checkbox("Hatch##wdhatch"u8, ref _wd.Hatch);
+            ImGui.SameLine();
+            changed |= ImGui.Checkbox("Vents##wdvents"u8, ref _wd.Vents);
+        }
+        // The socket: the smallest that takes it, or a pinned one.
+        ImGui.SetNextItemWidth(170 * _scale);
+        if (ImGui.BeginCombo("Fit to socket##wdpin"u8, _wd.FitPin == 0 ? "Smallest it fits" : $"{_wd.FitPin} m"))
+        {
+            for (var i = 0; i <= 4; i++)
+                if (ImGui.Selectable(i == 0 ? "Smallest it fits" : $"{i} m", i == _wd.FitPin) && i != _wd.FitPin)
+                {
+                    _wd.FitPin = i;
+                    _wd.RingCm = 0;
+                    changed = true;
+                }
+            ImGui.EndCombo();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Pin the round socket the turret must fit (a ship already cut for one): what outgrows it is named. Off, the smallest it fits is picked."u8);
+        // The ring: the least that carries the house and its torque, widened by hand up to four fifths of the biggest socket (or the pinned one).
+        var (least, mostCm) = (_wd.RingLeast(), _wd.RingMost);
+        if (mostCm > least)
+        {
+            var ring = Math.Clamp(_wd.RingAcross, least, mostCm) / WeaponDesign.RingStepCm;
+            ImGui.SetNextItemWidth(160 * _scale);
+            if (ImGui.SliderInt("Ring across##wdring"u8, ref ring, least / WeaponDesign.RingStepCm, mostCm / WeaponDesign.RingStepCm, "%d0 cm"u8) && ring * WeaponDesign.RingStepCm != _wd.RingAcross)
+            {
+                _wd.RingCm = ring * WeaponDesign.RingStepCm == least ? 0 : ring * WeaponDesign.RingStepCm;
+                _wd.Segments = Math.Min(_wd.Segments, Math.Max(1, _wd.MostSegmentsNow()));
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip($"The Turret Ring's diameter: {least / 100f:0.0#} m (the least that carries this gunhouse and turns it) to {mostCm / 100f:0.0#} m. A wider ring holds more torque and turns slower, and may need a bigger socket; 1, 1.6 and 2.4 m are the catalogue rings S, M and L, any other is pressed to order.");
+        }
         var most = _wd.MostSegmentsNow();
-        var seg = Math.Clamp(_wd.Segments, 1, most);
+        var seg = Math.Clamp(_wd.Segments, 1, Math.Max(1, most));
         ImGui.SetNextItemWidth(160 * _scale);
-        if (ImGui.SliderInt("Trunk segments##wdseg"u8, ref seg, 1, most) && seg != _wd.Segments)
+        if (ImGui.SliderInt("Trunk segments##wdseg"u8, ref seg, 1, Math.Max(1, most)) && seg != _wd.Segments)
         {
             _wd.Segments = seg;
             changed = true;
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Turret Trunk segments under the floor, down the ring's bore: the works bolt to the last one."u8);
+            ImGui.SetTooltip("Turret Trunk segments under the floor, down the ring's bore: the works bolt to the last one. The trunk's size follows the guns."u8);
         changed |= ImGui.Checkbox("Autoloader##wdload"u8, ref _wd.Loader);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Reloads the guns from the ring's feed while the turret turns."u8);
@@ -457,25 +602,25 @@ public sealed partial class Ui
         {
             ImGui.SameLine();
             var serves = _wd.LoaderServes;
+            var loaderMost = WeaponDesign.LoaderMostFor(_wd.Trunk, _wd.D);
             ImGui.SetNextItemWidth(120 * _scale);
-            if (ImGui.SliderFloat("guns served##wdserves"u8, ref serves, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size), "%.1f"u8))
+            if (ImGui.SliderFloat("guns served##wdserves"u8, ref serves, WeaponDesign.LoaderLeast, loaderMost, "%.1f"u8))
             {
-                serves = Math.Clamp(MathF.Round(serves * 2) / 2, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size));
-                var own = _wd.Size == 'M' ? 2 : 1;
+                serves = Math.Clamp(MathF.Round(serves * 2) / 2, WeaponDesign.LoaderLeast, loaderMost);
                 if (serves != _wd.LoaderServes)
                 {
-                    _wd.Serves = serves == own ? 0 : serves;
+                    _wd.Serves = serves == _wd.TurretGuns ? 0 : serves;
                     changed = true;
                 }
             }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("How many guns the Autoloader keeps loaded, up to what fits inside the plug's hole: 1, 2 and 4 are the catalogue Autoloaders S, M and L, any other a loader pressed to its size. Short of the guns, each gun loads that share faster."u8);
         }
-        if (_wd.Size == 'M')
+        if (_wd.Trunk >= 1)
         {
             changed |= ImGui.Checkbox("Ready magazine##wdready"u8, ref _wd.Ready);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("An Ammo Container on the trunk: the guns' burst, refilled from the ship's feed."u8);
+                ImGui.SetTooltip("An Ammo Container on the trunk: the guns' burst, refilled from the ship's feed. Two guns or more (a trunk M or L) have room for it."u8);
             if (_wd.Ready)
             {
                 ImGui.SameLine();
@@ -500,9 +645,30 @@ public sealed partial class Ui
                 }
             }
         }
-        changed |= ImGui.Checkbox("Gunhouse##wdhouse"u8, ref _wd.Gunhouse);
+        else
+            _wd.Ready = false;
+        // What it came to: the socket and why, the swing, the ring and the pivot.
+        ImGuiSafe.TextColoredWrapped(ThDim, _wd.FitWords());
         return changed;
     }
+
+    private static readonly string[] WdPivotTips =
+    [
+        "Trunnion cradle: the guns lift on side pins in a cradle, -10 to 70 deg. The shipped turrets' pivot.",
+        "High-angle fork: tall fork arms let the guns lift to 90 deg for anti-air, at more weight and torque.",
+        "Ball mantlet: each gun swings in a ball in an armoured front plate, a narrow 20 deg either way, well protected.",
+        "Fixed elevation: no pivot motor; the guns are held at one angle and the turret only turns.",
+    ];
+
+    private static readonly string[] WdHouseTips =
+    [
+        "Slab: upright walls and a flat roof, the shipped gunhouse's look.",
+        "Wedge: a long sloped glacis at the front, the sides running under it.",
+        "Faceted: every plate bevelled, a cut-edged look.",
+        "Shield: a front plate and cheeks only, open behind.",
+        "Low mount: a low armoured base under the guns' lowest swing, the guns open above.",
+        "None: the guns and pivot bare on the floor, lightest.",
+    ];
 
     private bool WdHardpoint()
     {
@@ -603,8 +769,8 @@ public sealed partial class Ui
         if (r.Refused != null)
         {
             ImGuiSafe.TextColoredWrapped(ThBad, $"It can't be built: {r.Refused}.");
-            if (r.Refused.Contains("Gunhouse", StringComparison.Ordinal))
-                ImGui.TextColored(ThDim, "A bigger gun may fit without the gunhouse."u8);
+            if (_wd.Mount == WeaponMount.Turret && r.Refused.Contains("outgrows", StringComparison.Ordinal))
+                ImGui.TextColored(ThDim, "A smaller gun, fewer guns, a narrower swing or a slimmer gunhouse may fit."u8);
         }
         else
         {
