@@ -10,7 +10,7 @@ namespace CallOfSlop;
 /// cliffs from 32 degrees; cloud base above the peaks; clearer calm days. Every metre here is the ground's own (the old
 /// Python tool wrote it at a quarter size and grew it; the values below are those grown ones where unchanged).
 /// </summary>
-public static class TangleWorld
+public static partial class TangleWorld
 {
     public static PlanetDef Make()
     {
@@ -26,6 +26,7 @@ public static class TangleWorld
             ["clouds"] = new JsonObject { ["coverage"] = 0.48, ["density"] = 0.65, ["altitude"] = 2300, ["speed"] = 8 }, // (base above the 1.7 km peaks)
             ["haze"] = new JsonObject { ["color"] = "#c8d6c4", ["strength"] = 0.55 },
             ["ambient"] = 0.65,
+            ["twilight"] = 2.5, // (the one-hour day, Frostreach.json: the sun's light fails from about 14 degrees up to 6 under, some five minutes)
         };
         w.Rain = new JsonObject { ["seed"] = 11, ["haze"] = 0.28 }; // (calm days see about 4 km; storms and their mist still close in)
         w.Surface = new JsonObject
@@ -196,6 +197,7 @@ public static class TangleWorld
             RiverAlongRift(16000, 0, -60, 110, 14000, 600, 2080, 35, 12, 30, 387, 0.06, ("bends", 35.0), ("bendLength", 450.0), ("zigzag", 0.5)), // the Abyss's river
             RiverAlongRift(16000, -10, 220, 160, 10400, 500, 1600, 32, 10, 26, 388, 0.06, ("bends", 30.0), ("bendLength", 420.0)),
         ]);
+        AddStartDistrict(w); // (after the wilds and features it adds to: TangleDistrict.cs)
         w.Sites.Add(("home", 25, 100, 80, -335, 140)); // (on the Throat's level floor)
         w.Sites.Add(("data", -30, 40, 110, -100, 160));
         w.Biomes = Biomes();
@@ -258,6 +260,8 @@ public static class TangleWorld
                 ["tea garden"] = Row(3, 4, 0.25, 1, ("walker", 3), ("armoured", 0.3)),
                 ["palm grove"] = Row(6, 4, 0.25, 1, ("walker", 3), ("dropper", 1), ("pouncer", 0.5)),
                 ["glade"] = Row(0, 3, 0, 1), // a place to breathe and build
+                ["depot track"] = Row(6, 3.5, 0.25, 1, ("walker", 4), ("stalker", 1)), // the start district's old tracks: fewer than the jungle round them
+                ["depot yard"] = Row(0, 3, 0, 1), // its yards: nothing rises on the hard standing
             },
             // Nests (thread E, Sean 2026-12-02: sources by biome, mostly structures, rarely a matriarch; cleared for good): sites at
             // least 1.5 km apart, none within 1.5 km of the landing; a territory of 320 m where the count climbs and the crowd
@@ -401,6 +405,8 @@ public static class TangleWorld
                 Plant("understory", 0.0006, 3, 6, "#244a1a", ("bark", "#3a2e20")),
                 Plant("grass", 0.3, 0.6, 1.0, "#3e5a22", ("patch", 0.4))),
         };
+        foreach (var b in DistrictBiomes()) // (the start district's tracks and yards: TangleDistrict.cs)
+            list.Add(b);
         return new JsonObject
         {
             ["seed"] = 7, ["tempPole"] = 22, ["tempEquator"] = 31, ["lapse"] = 6.5, ["tempNoise"] = 1.5, ["tempScale"] = 2400,

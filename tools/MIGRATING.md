@@ -313,3 +313,7 @@ A designed bomb or missile's **kit** is now one pressed segment for each row of 
 ### Pressed joints turn at their pressed size (2026-12-01)
 
 A Motor Hinge, Turntable or Piston pressed bigger or smaller than its catalogue size now turns and holds at the speed and torque of its pressed size; before, it kept its catalogue part's. In a saved world, such a joint whose Speed or Torque you never set takes its pressed size's numbers, and one you set outside its new range is held to that range. Turret Rings, Turret Trunks and Autoloaders can now be pressed at any size (S, M and L are unchanged).
+
+### Tangle's start district and one-hour day (2026-12-05)
+
+Tangle now turns once an hour (it took 18), so its days and nights come in one session. A district for the survival start lies round 47 N, 118 E: its yard, the crash glade, a wreck pad and old depot tracks re-level and replant the ground there, so a base built there in a world saved before this build may be left standing off or sunk into the new ground: move it. The district adds five ore bodies, so a Tangle world saved before this build has a different number of deposits and every deposit starts full again. No nest stands within 1.8 km of the district's warehouse any more, so a nest you were fighting there is gone.

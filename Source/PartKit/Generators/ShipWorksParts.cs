@@ -19,7 +19,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// side), its inner face z -0.3. A works piece's origin is the middle of its front face (+z, towards the mount or the section
 /// before it), its cylinder along -z on that axis, its saddles' feet at y -(r + <see cref="Saddle"/>).
 /// </summary>
-public sealed class ShipWorksParts : IPartGenerator
+public sealed partial class ShipWorksParts : IPartGenerator
 {
     public string Name => "ship_works";
 

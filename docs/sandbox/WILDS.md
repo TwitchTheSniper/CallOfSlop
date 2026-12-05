@@ -19,6 +19,7 @@ A map's `"sandbox"` section may hold `"wilds"` (`SandboxWilds`, MapSandbox.cs; T
 | `danger` | 1 | Health scale of the zombies risen (the Sandbox has no rounds). |
 | `quiet`, `quietScale` | 0.3, 600 | On a planetoid: the share of the ground a slow noise mask (that many metres across) keeps quiet. |
 | `slope` | 42 | Nothing rises on ground steeper than this (degrees; a planetoid's). |
+| `held`, `heldSight` | 60, 120 | Held ground (below): nothing rises within `held` m of a standing structure a person has taken (0: off); a rising moved out of it goes where no person within `heldSight` m sees it. |
 | `safe` | none | Circles where nothing rises: `{"lat", "lon", "radius"}` on a planetoid, `{"x", "z", "radius"}` on a flat map. Zombies may still follow a person in. |
 | `biomes` | none | Rows by planetoid biome name (fields included): `zombies`, `every`, `runners`, `danger`, `cast` (type key to weight), `surge` and `crawlers` (Ambushes). A row's unset values are the section's. |
 | `nests` | none | On a planetoid: the sources of the hordes (Nests, below). |
@@ -26,6 +27,48 @@ A map's `"sandbox"` section may hold `"wilds"` (`SandboxWilds`, MapSandbox.cs; T
 Survival and Creative alike. Server only: they are ordinary zombies of the Sandbox's horde (nobody's, under the host's
 zombie cap and the individual tier's), so clients see them through the zombie stream as any spawned zombie. People are
 hunted; spawned bots are not counted as people (enemy bots are on nobody's side, friendly bots fight them).
+
+### Held ground (survival start brief B, Sean 2026-12-05)
+
+Sean: the player never sees a zombie appear; they come at a base on foot from the jungle (`Source/Game/GameSandboxHeld.cs`).
+Held ground is the box of every standing structure (an anchored or pinned body, or one with a Rotary Head: a lone drill rig
+counts) plus the `held` band beyond it. Vehicles, loose pieces, wrecks and nest structures hold nothing, and a structure
+holds its ground only once taken: a person has stood within its band with no live zombie inside it (a site start's
+building counts once it is cleared), and never while a live nest's territory covers it. It lapses when the body goes or
+stops standing.
+
+A rising try whose ground lands on held ground (`WildQuiet.Held`) is not dropped: it walks on out along its bearing,
+away from the person, in 16 m steps until it leaves every band, then 10 m more, and rises there only if no person within
+`heldSight` sees it (a clear line from their eye to its head past the ground, trunks, rocks, constructs and dense cover),
+so as many come. Such a zombie isn't sent away nearer than where it rose plus 40 m (`Zombie.SbGone`), and counts toward
+the person's number while it walks in; that leave shrinks 0.8 m a second (a walker makes 1.3), so one stuck out there still goes. The surge's crowd groups take their spot the same way; a perch or a hide is never
+on held ground. Zombies still walk in, follow people in and attack what is there.
+
+Cost: the bodies are looked at 512 a tick in a rolling pass, never per rising (whether a free body carries a Rotary Head is kept on the body per part count); a finished pass lays a hash of 64 m cells
+naming the structures that reach each (only when what stands changed), so a try asks one cell's few boxes. With Zero Day
+Works II standing on Tangle (one 5,646-part body, 323 m across) the held tick was 0.002-0.015 ms mean.
+
+### Machine noise (survival start brief C, Sean 2026-12-05)
+
+A base is attacked because it is loud; a silent base is left alone (`Source/Constructs/MachineNoise.cs`,
+`Source/Game/GameSandboxNoise.cs`, numbers in `Constructs/Noise.json`). Each kind of running machine makes a number of
+noise (`kinds`: genset 1; press, Extruder, formers, cutters, ovens 2; refiner, recycler, gatherer 3; smelter, Foundry,
+drill head, digging pieces 4; a part's own name in `parts` wins). Running is the machine's own working state (its lamp's
+Running and a busy store; a fuel plant giving power; an engine genset's engine running), so both peers read it alike.
+
+Once a second, over held ground's standing bodies (the held pass: it runs with `held` 0 too), each body's level eases
+towards its noise now: up in a few seconds, down over `fade` (60 s) once machines stop, times `night` (1.5) after dark.
+A person within `carry` (250 m) of bodies whose levels add to `threshold` (0.5) or more draws waves on top of the biome's
+rows: one every `waveEvery` / level seconds (240 / level, between `minEvery` 30 and `maxEvery` 300; sooner as it gets
+louder), of `waveSize` x level zombies (2 a level, at most `maxWave` 120), shared among the people there. A wave takes
+its spot as any rising (past held ground, out of sight), goes into the crowd where the crowd covers it and rises as
+wild individuals elsewhere. From `surgeAt` (3) the person also counts as making noise (their biome row's noise surge),
+so a lone genset is a trickle (2 every 4 minutes), a drill rig brings 8 a minute and the row's surge, a full line at
+night much more. Nothing running: nothing comes.
+
+Shown: a running machine's look line ends `noise N (quiet|loud|...)`, and the Planner Console has a Noise bar under its
+settings line (the machines running within `carry` of its desk, eased the same way, with the wave it brings). This and
+held ground together answer terrain brief O (wild zombies wrecked a parked rig in a minute).
 
 ### By biome (Sean, 2026-12-02)
 
@@ -171,7 +214,10 @@ stay cleared; nests feed endless hordes until destroyed). `Source/Game/GameSandb
 - **Where.** `wilds.nests` (`WildNests`, MapSandbox.cs) scatters sites by its `seed` over a jittered Fibonacci lattice
   (one candidate per lattice cell, a step of 1.15 x `spacing`): kept where a seeded roll passes `chance`, the ground is
   land a zombie stands on (not water, not past the wilds' `slope`, not a high flat top), its strongest biome names a kind
-  in `biomes`, it is at least `spacing` from every kept site and `clear` from every safe circle's centre (the landing). A
+  in `biomes`, it is at least `spacing` from every kept site, `clear` from every safe circle's centre (the landing) and
+  outside every `keep` circle (`[{"lat", "lon", "radius"}]`: no nest there, but zombies still rise). Nests in `placed`
+  (`[{"lat", "lon", "kind"}]`: Tangle's start district's hive on its rich copper) are laid first, where they are put, as
+  structures with ids from `WildNestSites.PlacedIds` (20,000) on, and the scatter keeps its spacing from them. A
   site is a `matriarch` instead of a structure by its `share`. The scatter is a function of the map, laid on a worker at
   the first tick (Tangle: 458 nests in about 20 ms), so a site's id is its place in the lattice and only what changed is
   saved: the world file's NEST section (cleared, or hurt and its health), read on a load and on landing on a planetoid.
@@ -290,7 +336,13 @@ landing's safe ring), 700 m off it (87.5, 0) and in Tangle's jungle (30, 60; or 
 walk into it, then S seconds of the wilds (raised, sent away, reached the host, stood stuck; risings by biome and by
 type, spawn tries refused by reason; a shot at three quarters of the run and what a surge wanted past the cap), the
 fields (laid, solved, blocked and reachable cells, their cost warm, a relay after the host steps 30 m) and the tick, to
-`wildscheck.log`. A host inside a safe circle must see nothing rise. On the cloud box (2026-12-02), 60 s at 30, 60: 25
+`wildscheck.log`. A host inside a safe circle must see nothing rise. `--base NAME [--base-off M]` stands a blueprint M m (40)
+to the host's right first: held ground's structures, those taken, tries moved out and refused as seen, and any wild
+zombie that rose on held ground (a problem). On the cloud box (2026-12-05), Zero Day Works II at 30, 60 for 180 s: 164
+tries moved out, none rose on held ground; at 87.5, 0 for 120 s zombies still reached the host. At 30, 60 the host is
+reached by none and a third stand stuck in 180 s with or without a base (so on main before held ground). The same run
+prints the base's machine noise (its running machines, its level, the host's noise, waves due and sent); at 87.5, 0 for
+120 s Zero Day Works II's smelters and sawmills (noise 48 at the start, 72 at night) sent 3 waves of 290 zombies. On the cloud box (2026-12-02), 60 s at 30, 60: 25
 raised (lowland and highland jungle, a noise surge after the shot), the whole tick 0.66 ms mean; at the pole, nothing.
 The 2026-11-30 figures in thick jungle at 5, 100: 13 raised, 11 reached the host, the fields 0.01 ms a tick.
 

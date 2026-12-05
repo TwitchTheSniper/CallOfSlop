@@ -99,6 +99,9 @@ public sealed partial class Game : IConstructTargets
     /// <summary>Construct gun hits on crowd and mass zombies (log, self-test).</summary>
     public int CwCrowdHits;
 
+    /// <summary>Construct gun rounds that hit a player or a bot (the sentry check: a zombie sentry's never should).</summary>
+    public int CwPlayerHits;
+
     /// <summary>Who a construct's shots are credited to: the gunner in the gun's seat, else whoever last built on it, else nobody.</summary>
     private Player? ConstructCredit(Construct? by, int gunPart)
     {
@@ -139,18 +142,19 @@ public sealed partial class Game : IConstructTargets
         var now = SandboxNow;
         if (id == CwZombieTarget)
         {
-            if (_cwZombie is { } z && credit != null && amount > 0)
-                DamageZombie(credit, z, amount, false, melee: false, now);
+            if (_cwZombie is { } z && amount > 0 && (credit ?? ZombieCredit(by, gunPart, at)) is { } zc)
+                DamageZombie(zc, z, amount, false, melee: false, now); // (a map's sentry nobody built: the nearest player's, GameSentryZombies.cs)
             _cwZombie = null;
             return;
         }
         if (id == CwCrowdTarget)
         {
-            CwCrowdHit(credit, amount, now);
+            CwCrowdHit(credit ?? ZombieCredit(by, gunPart, at), amount, now);
             return;
         }
         if (!Players.TryGetValue((byte)id, out var victim) || !victim.Alive)
             return;
+        CwPlayerHits++;
         var by2 = credit ?? victim; // (nobody to credit: like a driverless car, the victim's own)
         var hp = victim.Health;
         DamagePlayer(by2, victim, amount, false, killId, now, DamageKind.Bullet, at - dir * 2f);
@@ -217,7 +221,7 @@ public sealed partial class Game : IConstructTargets
         else if (crater > 0)
             BlastCraterSized(at, crater); // (a shell digs through the same path as a bomb: GameTerrainDig.cs)
         var credit = ConstructCredit(by, gunPart);
-        BlastBodies(at, radius, damage, credit);
+        BlastBodies(at, radius, damage, credit, ZombieCredit(by, gunPart, at));
         if (!burns)
             return;
         foreach (var victim in Players.Values)
@@ -226,7 +230,7 @@ public sealed partial class Game : IConstructTargets
     }
 
     /// <summary>A blast on the players and zombies in reach.</summary>
-    private void BlastBodies(Vector3 at, float radius, float damage, Player? credit)
+    private void BlastBodies(Vector3 at, float radius, float damage, Player? credit, Player? zombieCredit = null)
     {
         var now = SandboxNow;
         foreach (var victim in Players.Values)
@@ -244,8 +248,8 @@ public sealed partial class Game : IConstructTargets
             if (amount > 0)
                 DamagePlayer(credit ?? victim, victim, amount, false, Throwables.KillIdBase, now, DamageKind.Explosive, at);
         }
-        if (Horde.Count > 0 && credit != null)
-            BlastZombies(credit, at, radius, damage, now);
+        if (Horde.Count > 0 && (credit ?? zombieCredit) is { } zc)
+            BlastZombies(zc, at, radius, damage, now); // (a map's sentry nobody built: the nearest player's)
     }
 
     /// <summary>Server, after the constructs' step: the tick's fire events go out (and the host draws them).</summary>

@@ -857,13 +857,14 @@ public sealed partial class Game : IDisposable
         {
             var changed = Slots[0].Def != primary || Slots[1].Def != secondary;
             Slots[0] = new WeaponState(primary);
-            Slots[1] = new WeaponState(secondary);
+            Slots[1] = p.Primary == p.Secondary ? Slots[0] : new WeaponState(secondary); // (one gun in both slots, a crash start's sidearm: one magazine)
             Slots[2] = new WeaponState(p.BuiltExtra[0] ?? primary); // slots 3-4 (GameCart.cs): only reachable once unlocked
             Slots[3] = new WeaponState(p.BuiltExtra[1] ?? secondary);
             if (Mode == GameMode.Zombies)
                 for (var i = 0; i < Slots.Length; i++)
                     Slots[i].Reserve = Slots[i].Def.Mag * ZRules.StartReserveMags; // Zombies: reserve ammo (wall ammo refills it)
             LauncherReserves(); // launchers carry a few spare rounds, not endless reloads (GameLaunchersNet.cs)
+            CarriedReserves(); // a crash start's spare magazines (GameCrashStart.cs)
             ActiveSlot = 0;
             _burstLeft = 0;
             Bloom = 0;
@@ -1551,7 +1552,9 @@ public sealed partial class Game : IDisposable
         if (sw.Slot != Slot.Secondary)
             sw = Weapons.DefaultSecondary;
         if (SandboxOn && !SandboxInfiniteParts && p.Bot == null)
-            (pw, sw, primaryKit, secondaryKit) = (Weapons.DefaultPrimary, Weapons.DefaultSecondary, Attachments.DefaultKit(Weapons.DefaultPrimary), Attachments.DefaultKit(Weapons.DefaultSecondary)); // (Survival: SurvivalStockLoadout)
+            (pw, sw, primaryKit, secondaryKit) = OpeningSidearmMags >= 0
+                ? (Weapons.DefaultSecondary, Weapons.DefaultSecondary, Attachments.DefaultKit(Weapons.DefaultSecondary), Attachments.DefaultKit(Weapons.DefaultSecondary)) // (a crash start: the sidearm alone, GameCrashStart.cs)
+                : (Weapons.DefaultPrimary, Weapons.DefaultSecondary, Attachments.DefaultKit(Weapons.DefaultPrimary), Attachments.DefaultKit(Weapons.DefaultSecondary)); // (Survival: SurvivalStockLoadout)
         p.WantPrimary = pw.Id;
         p.WantSecondary = sw.Id;
         p.WantPrimaryKit = Attachments.Sanitize(pw, primaryKit);

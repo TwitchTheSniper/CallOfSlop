@@ -296,11 +296,17 @@ public static class ConstructFluid
         return moved;
     }
 
-    /// <summary>A machine's gas goes into a tank that has room for it (<see cref="Room"/>).</summary>
+    /// <summary>A machine's gas (or a Gas Compressor's fuel) goes into a tank that has room for it (<see cref="Room"/>).</summary>
     public static void Give(Construct c, int part, Fluid fluid, float litres)
     {
         ref var q = ref c.Parts[part];
         var d = q.D;
+        if (d.Role == PartRole.FuelTank && d.TankFluid == fluid)
+        {
+            c.Fuel = MathF.Min(c.FuelCapacity(), c.Fuel + litres); // (the body's pooled fuel, as Move fills it)
+            Changed(c);
+            return;
+        }
         if (d.Role != PartRole.FluidTank)
             return;
         if (Held(q, d) == null)

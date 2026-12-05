@@ -34,6 +34,12 @@ public static class PlanetGen
         /// <summary>Flattened last, in this order: (kind "home" or "data", lat, lon, radius, height, edge).</summary>
         public List<(string Kind, double Lat, double Lon, double Radius, double Height, double Edge)> Sites = new();
 
+        /// <summary>Named places (<c>"planetoid": {"places"}</c>, PlanetPlaces.cs): each a list of (lat, lon), one for a spot, more for a line.</summary>
+        public readonly List<(string Name, List<(double Lat, double Lon)> Points)> Places = new();
+
+        /// <summary>Deposits set by hand (<c>"sandbox": {"resources": {"deposits"}}</c>, by lat and lon), beside the seeded ones.</summary>
+        public readonly List<JsonObject> Deposits = new();
+
         /// <summary>A concrete post at the pole (where the creative starts land).</summary>
         public bool PolePost = true;
     }
@@ -107,6 +113,18 @@ public static class PlanetGen
         };
         if (w.Biomes != null)
             planetoid["biomes"] = w.Biomes.DeepClone();
+        if (w.Places.Count > 0)
+        {
+            var places = new JsonObject();
+            foreach (var (name, pts) in w.Places)
+            {
+                var list = new JsonArray();
+                foreach (var (la, lo) in pts)
+                    list.Add(Arr(la, lo));
+                places[name] = list;
+            }
+            planetoid["places"] = places;
+        }
         planetoid["features"] = features;
 
         double Y(double x, double z, double lift = 0) => Math.Round(Math.Sqrt(top * top - x * x - z * z) + lift, 3);
@@ -128,7 +146,10 @@ public static class PlanetGen
         if (w.Rain != null)
             map["rain"] = w.Rain.DeepClone();
         map["planetoid"] = planetoid;
-        var sandbox = new JsonObject { ["resources"] = new JsonObject { ["mix"] = w.Ore.DeepClone() } };
+        var resources = new JsonObject { ["mix"] = w.Ore.DeepClone() };
+        if (w.Deposits.Count > 0)
+            resources["deposits"] = new JsonArray(w.Deposits.Select(d => (JsonNode)d.DeepClone()).ToArray());
+        var sandbox = new JsonObject { ["resources"] = resources };
         if (w.Wilds != null)
             sandbox["wilds"] = w.Wilds.DeepClone();
         map["sandbox"] = sandbox;

@@ -33,8 +33,14 @@ from a **Foundry**, which mixes two first tier ones.
   with a 1 x 1 and a few more. A chute moves 10 a second, more with a higher tier machine or a bigger Smelter at either end. The rates are a
   bare Smelter Core's: its squares multiply them ([the numbers](#the-numbers)). No Smelter recipe asks for a tier any more: a bare Core smelts
   copper, gold and levite ore too.
-- **The Foundry's recipes** (machine `foundry`). A recipe lists `inputs`, 2 to 4 of `{"material", "units"}`, in place of `input` and `unitsIn`, and all of a machine's recipes
+- **The Foundry's recipes** (machine `foundry`). A recipe lists `inputs`, 1 to 4 of `{"material", "units"}`, in place of `input` and `unitsIn`, and all of a machine's recipes
   are one kind or the other: a mixed machine's `RefineMix` makes its input `CStore`'s mixed one. Same material twice, a repeat of the same set, or the two kinds on one machine are refused.
+- **Ammunition** (survival start brief F, 2026-12-05). Bulk `ammo` has two Foundry recipes: 1 steel + 1 bronze gives 8, and **1 steel alone gives 3**, so a starter
+  base with iron and stone but no copper can keep its turrets and guns fed. Rounds are not pressed. A one-material recipe runs when that material is all the input
+  holds; with bronze in too, the recipe that uses both does (`ConstructRefining.MixRecipe`: the first that uses all of what is there and has a whole batch). A
+  Foundry set to the bronze recipe (its recipe setting) waits for its bronze instead of working its steel alone. The steel-only row is last in
+  `Refining.json`, so saved recipe settings keep their places.
+- **Fuel** (the same brief): no recipe makes it. A Gas Compressor set to Fuel turns hydrogen (a Smelter on dirt) into fuel down its pipe, 80 l a unit (flight.md "Gas").
 
 | Second tier | In | Out | Seconds | From tier | Chains |
 | --- | --- | --- | --- | --- | --- |

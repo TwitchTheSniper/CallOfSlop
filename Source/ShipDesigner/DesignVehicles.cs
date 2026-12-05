@@ -23,7 +23,21 @@ public static class DesignVehicles
 
     public const string Group = "Wheels";
 
-    public const string Wheel = "Wheel", HeavyWheel = "Heavy wheel", Battery = "Battery pack", Genset = "Genset", Tank = "Fuel tank", CabDoor = "Cab door";
+    public const string Wheel = "Wheel", HeavyWheel = "Heavy wheel", Battery = "Battery pack", Genset = "Genset", Tank = "Fuel tank", CabDoor = "Cab door", Skip = "Tipping skip";
+
+    /// <summary>
+    /// The tipping skip (brief V, the starter flatbed: "a small electric flatbed whose bed is a tipping ore skip"): the game's Tipper Body on a
+    /// hinge along one side of a bed frame, with a tip lever at its front end. Frame: X across, Y up out of the deck, Z along. Its half sizes
+    /// (the Tipper Body's own, Constructs/Parts/Scoops/TipperBody.json), the bearers' height under it, the hinge's line (X) and its tip angle
+    /// (past the body's 55 degree spill, so it pours over the hinge side).
+    /// </summary>
+    public const double SkipHx = 1.0, SkipHz = 1.25, SkipBearer = 0.08, SkipTip = 75;
+
+    /// <summary>The part a tipping skip's bed is (the game's own, a bulk store with a scoop's pour).</summary>
+    public const string SkipPart = "Tipper Body";
+
+    /// <summary>The Tipper Body's mass (kg, its part file's), for the designer's stats (the web page has no part table).</summary>
+    public const double SkipKg = 374.4;
 
     /// <summary>A cab door's socket and its opening's half sizes (m: up and along, on a side wall): a seated person's door, 1 m tall and 0.9 m wide.</summary>
     public const string CabDoorSocket = "cabdoor";
@@ -81,7 +95,33 @@ public static class DesignVehicles
             m.Box(-hx, 0, -hz - 0.1, hx, 0.06, -hz, PieceKinds.Armour); m.Box(-hx, 0, hz, hx, 0.06, hz + 0.1, PieceKinds.Armour);
             PieceKinds.Well(m, hx, hz, 0.15);
         }),
+        new(Skip, Group, "skin", null, "", "A tipping ore skip on the deck (the game's Tipper Body, 2.2 cubic metres): it rides a hinge along its -X side. F on its lever tips it to pour its load over that side, and F again sets it down. Drop it on the top of a flat bed.", DrawSkip),
     ];
+
+    /// <summary>The skip's frame: two bearers and the hinge's knuckles (the piece); the skip itself (leaf 0, the game's Tipper Body in play) and its tip lever (leaf 1).</summary>
+    private static void DrawSkip(DesignMesh m)
+    {
+        const double hx = SkipHx, hz = SkipHz, b = SkipBearer;
+        m.Box(-hx + 0.15, 0, -hz + 0.05, -hx + 0.27, b, hz - 0.05, PieceKinds.Gun);
+        m.Box(hx - 0.27, 0, -hz + 0.05, hx - 0.15, b, hz - 0.05, PieceKinds.Gun);
+        foreach (var z in (ReadOnlySpan<double>)[-hz + 0.2, 0, hz - 0.2])
+            m.Box(-hx - 0.04, 0, z - 0.1, -hx + 0.15, b + 0.03, z + 0.1, PieceKinds.Armour); // (the hinge's knuckles along its pour side)
+        m.Leaf(0, () =>
+        {
+            const string bed = "#b8862a", rim = "#8a6420";
+            m.Box(-hx, b + 0.005, -hz, hx, b + 0.055, hz, bed);
+            m.Box(-hx, b + 0.055, -hz, -hx + 0.05, b + 0.6, hz, bed);
+            m.Box(hx - 0.05, b + 0.055, -hz, hx, b + 0.6, hz, bed);
+            m.Box(-hx + 0.05, b + 0.055, -hz, hx - 0.05, b + 0.6, -hz + 0.05, bed);
+            m.Box(-hx + 0.05, b + 0.055, hz - 0.05, hx - 0.05, b + 0.75, hz, rim); // (its front, raised as a cab guard)
+        });
+        m.Leaf(1, () =>
+        {
+            m.Box(hx - 0.22, 0, hz + 0.04, hx - 0.12, 0.6, hz + 0.14, PieceKinds.Gun);
+            m.Box(hx - 0.25, 0.6, hz + 0.01, hx - 0.09, 0.68, hz + 0.17, PieceKinds.Amber);
+        });
+    }
+
 
     /// <summary>The table rows for the Wheels group (DesignRealParts.Table).</summary>
     public static readonly DesignRealParts.Real[] Table =
@@ -116,7 +156,7 @@ public static class DesignVehicles
     // ---- the starts
 
     /// <summary>The Vehicle Designer's "New from..." list.</summary>
-    public static readonly string[] Starts = ["Buggy", "Pickup", "Light tank", "Mining hauler", "Blank chassis"];
+    public static readonly string[] Starts = ["Buggy", "Pickup", "Flatbed", "Light tank", "Mining hauler", "Blank chassis"];
 
     public static bool IsStart(string name) => Array.IndexOf(Starts, name) >= 0;
 
@@ -125,12 +165,13 @@ public static class DesignVehicles
     {
         "Buggy" => "Two-seat runabout, 3.8 m, four off-road wheels",
         "Pickup" => "Cab and open bed, 5.2 m, four wheels",
+        "Flatbed" => "Depot runabout, 5.4 m, six wheels, a tipping skip, a tow hitch, a power lead socket",
         "Light tank" => "Sloped armour hull, 6 m, six road wheels a side, a turret socket",
         "Mining hauler" => "Heavy rig, 11 m, four big tyres on the heavy hubs",
         _ => "One plain body with a cab, 4 m, four wheels",
     };
 
-    private const string Militia = "#7f8a8f", Sand = "#b39a6b", Olive = "#6f7652", Rig = "#c7a23a";
+    private const string Militia = "#7f8a8f", Sand = "#b39a6b", Olive = "#6f7652", Rig = "#c7a23a", Depot = "#c47b35", Chassis = "#5f6467";
 
     // Unit half profiles, keel first: (half width, height) as shares of a station's half width and height.
     private static readonly (double, double)[] Slab = [(0.85, 0), (1, 0.15), (1, 0.6), (0.7, 1)];
@@ -223,6 +264,36 @@ public static class DesignVehicles
                 Belly(d, h, Battery, 1.2);
                 Belly(d, bed, Genset, 0.8);
                 Belly(d, bed, Tank, 1.8);
+                break;
+            }
+            case "Flatbed":
+            {
+                // The starter flatbed (brief V, the Tangle crash start: "a small electric flatbed whose bed is a tipping ore skip"): a depot
+                // runabout, not a military truck. A two-seat cab forward on six Off-Road Wheels, a low bed behind it with a tipping skip on
+                // top (DesignParts.Skips.cs) that tips over its starboard side, two work lights at the cab's front corners, a tow hitch on the
+                // bed's end for the starter drill rig, a Power Lead Socket on the bed's side (a Power Lead Reel charges it) and four Battery
+                // Packs under the floor for a round trip to the shuttle wreck (6 km) on a charge.
+                var h = Body(d, "Cab", Depot, St(0, Slab, 0.8, 0.5, 0.6), St(0.6, Slab, 0.85, 0.35, 1.0), St(1.0, Cab, 0.85, 0.35, 1.75), St(2.2, Cab, 0.85, 0.35, 1.75), St(2.25, Box, 0.85, 0.35, 1.0));
+                var bed = Body(d, "Bed", Chassis, St(0, Box, 0.85, 0.35, 0.6), St(3.0, Box, 0.85, 0.35, 0.6));
+                bed.Z = 2.15;
+                bed.Tidy();
+                d.Decks.Add(new Deck { Floor = 0.5, Height = 1.45 });
+                var cab = Room(d, 0, -0.7, 0.7, 1.05, 2.15, "Bridge", "Cab");
+                Seats(d, h, cab, 1.6, 0.35, true);
+                Side(d, h, CabDoor, 1.6, 1.1, mirror: false);
+                foreach (var light in (Piece[])[Side(d, h, "Floodlight S", 0.3, 0.75)])
+                    (light.Pitch, light.Yaw) = (75, 0); // (work lights: off the cab's sides, swung round to shine ahead)
+                Side(d, h, Wheel, 0.75, 0.45);
+                Side(d, bed, Wheel, 1.55, 0.45); // (two axles under the skip: a full skip is about 3.6 t of ore on 1 t hubs)
+                Side(d, bed, Wheel, 2.55, 0.45);
+                d.Pieces.Add(new Piece { Id = d.NewId(), Kind = Skip, Hull = bed.Id, Z = 1.5, T = 1, Mirror = false, Pair = false });
+                d.Pieces.Add(new Piece { Id = d.NewId(), Kind = "Tow hitch", Hull = bed.Id, Surface = "aft", U = 0, V = 0.5, Mirror = false, Pair = false });
+                var socket = Side(d, bed, DesignCatalogue.Kind, 2.7, 0.65, mirror: false);
+                socket.Part = "Power Lead Socket";
+                Belly(d, h, Battery, 1.4);
+                Belly(d, bed, Battery, 0.8);
+                Belly(d, bed, Battery, 1.6);
+                Belly(d, bed, Battery, 2.4);
                 break;
             }
             case "Light tank":

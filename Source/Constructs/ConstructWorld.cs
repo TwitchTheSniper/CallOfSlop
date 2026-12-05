@@ -2265,8 +2265,8 @@ public sealed partial class ConstructWorld
         for (var i = Bodies.Count - 1; i >= 0; i--)
         {
             var c = Bodies[i];
-            if (!c.Wreck)
-                continue;
+            if (!c.Wreck || c.Plans != null)
+                continue; // (a part-built wreck was placed on purpose: ConstructPlans.cs)
             if (c.IdleSince < 0)
                 c.IdleSince = now;
             var com = c.WorldCom;

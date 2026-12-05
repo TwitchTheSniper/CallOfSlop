@@ -256,20 +256,33 @@ public sealed partial class ResourceField
                     for (var x = 0; x < _nx[k]; x++)
                         Generate(k, kind, chance, f, x, z);
         }
-        if (_planet != null)
-            SphereReady();
-        if (rules != null && _planet == null)
+        if (rules != null)
             foreach (var p in rules.Deposits)
             {
                 var kind = table.IndexOf(p.Kind);
-                if (kind < 0)
+                // A planetoid takes placed deposits by latitude and longitude only (survival start brief D: the start district's
+                // ore), each on the cube face its middle lies on; a flat map by x and z.
+                if (kind < 0 || p.OnSphere != (_planet != null) || _planet != null && table.Kinds[kind].Surface)
+                {
+                    if (kind >= 0)
+                        Console.WriteLine($"[resources] REFUSED placed {p.Kind}: {(_planet != null ? "a planetoid's deposit needs lat and lon, and no forest" : "a flat map's deposit needs x and z")}");
                     continue;
-                _placed.Add(_deposits.Count);
+                }
+                var (face, x, z) = (0, p.X, p.Z);
                 var (cos, sin) = (MathF.Cos(p.Yaw * MathF.PI / 180f), MathF.Sin(p.Yaw * MathF.PI / 180f));
-                var dep = new Deposit { Kind = kind, X = p.X, Z = p.Z, Rx = p.Radius, Rz = p.Radius * p.Aspect, Cos = cos, Sin = sin };
-                MakeBody(ref dep, table.Kinds[kind], Mix(Mix(_seed ^ 0x9AC3D000u, (uint)_placed.Count), (uint)kind));
+                if (_planet != null)
+                {
+                    var dir = Planetoid.DirOfLatLon(p.Lat, p.Lon);
+                    LocateDir(dir, out face, out x, out z);
+                    (cos, sin) = FaceYaw(face, dir, p.Yaw);
+                }
+                _placed.Add(_deposits.Count);
+                var dep = new Deposit { Face = (byte)face, Kind = kind, X = x, Z = z, Rx = p.Radius, Rz = p.Radius * p.Aspect, Cos = cos, Sin = sin };
+                MakeBody(ref dep, table.Kinds[kind], Mix(Mix(_seed ^ 0x9AC3D000u, (uint)_placed.Count), (uint)kind), p.Cover, p.Grade, p.Thickness);
                 _deposits.Add(dep);
             }
+        if (_planet != null)
+            SphereReady();
         foreach (var b in map.Solid)
             BlockLattice(b);
         BuildForestMask();
@@ -344,7 +357,7 @@ public sealed partial class ResourceField
                 }
         }
         foreach (var di in _placed)
-            if (_table.Kinds[_deposits[di].Kind].Surface == surface)
+            if (_deposits[di].Face == face && _table.Kinds[_deposits[di].Kind].Surface == surface)
                 Consider(di, x, z, withLeft, ref best, ref found);
         return found;
     }
