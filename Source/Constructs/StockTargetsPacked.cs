@@ -10,14 +10,15 @@ namespace CallOfSlop;
 /// <item><b>Carried</b>: a lifter (an arm, a crane) that reaches both this pad and another store holding the kind gets a hand order to
 /// carry it (ConstructLifterOrders.cs): it shows on the lifter's panel, is saved with it, and a player may cancel it. The other store's
 /// own keep is left alone.</item>
-/// <item><b>Built</b>: with none to carry, an idle Building Station on the pad's body, or within
+/// <item><b>Built</b>: with none to carry, an idle, powered Building Station (idle, or done with no repeats left) on the pad's body, or on a body of the same
+/// owner within
 /// <see cref="StationReach"/> of it, starts the blueprint the kind was last built from
 /// (<see cref="ConstructWorld.PackedMakers"/>: noted when a station's build is packed onto a pad), one at a time. Where the built group
 /// goes is the works' layout: a roll-out run onto a pad, or an arm or crane that packs it (then the carry above brings it on).</item>
 /// </list>
 /// What is coming counts as riding: the lifter orders to the pad for the kind (count less done), and a station building that blueprint.
-/// Server only, with the targets' 2 Hz step; a look costs a walk over the world's lifters and their points, at most once per target every
-/// <see cref="PackedEverySteps"/>.
+/// Server only, with the targets' 2 Hz step: a target above its low mark costs a count; a low one walks the world's lifters and the
+/// stations near at most once every <see cref="PackedEverySteps"/>.
 /// </summary>
 public static partial class StockTargets
 {
@@ -29,14 +30,14 @@ public static partial class StockTargets
         var keep = Keep(c, part);
         if (keep <= 0 || have > Low(keep))
             return; // (the usual answer, and a cheap one: the walks below run only for a low target)
+        t.NextStep = (ushort)(world.ChainStepNo + PackedEverySteps); // (a low target looks again in 5 s, whatever it finds: the walks below are over the world's lifters and the stations near)
         var coming = ConstructLifters.OrdersTo(world, c.Id, part, (ushort)d.Id);
         var building = world.PackedMakers.TryGetValue(d.Name, out var bp) ? Building(world, c, bp) : 0;
-        if (keep <= 0 || have + coming + building > Low(keep))
+        if (have + coming + building > Low(keep))
             return;
         var want = keep - have - coming - building;
         if (want <= 0)
             return;
-        t.NextStep = (ushort)(world.ChainStepNo + PackedEverySteps);
         var carried = ConstructLifters.StockCarry(world, c, part, d, want);
         if (carried > 0)
         {
@@ -48,13 +49,13 @@ public static partial class StockTargets
         var at = ConstructRender.PartCentre(c, part);
         foreach (var b in world.Bodies)
         {
-            if (b != c && Vector3.Distance(b.WorldCom, at) > b.Radius + StationReach)
-                continue;
+            if (b != c && (b.Owner != c.Owner || Vector3.Distance(b.WorldCom, at) > b.Radius + StationReach))
+                continue; // (only the pad's own works, or a body of the same owner's beside it: never someone else's station)
             for (var p = 0; p < b.PartCount; p++)
             {
-                if (!b.DefOf(p).IsBuildStation || b.Parts[p].Broken || b.Parts[p].Station is { State: StationState.Costing or StationState.Building }
-                    || b != c && Vector3.Distance(ConstructRender.PartCentre(b, p), at) > StationReach)
-                    continue;
+                if (!b.DefOf(p).IsBuildStation || b.Parts[p].Broken || b.Parts[p].Station is { State: not StationState.Idle } and not { State: StationState.Done, Repeat: 0 }
+                    || b != c && Vector3.Distance(ConstructRender.PartCentre(b, p), at) > StationReach || !ConstructRecycler.Powered(world, b, p))
+                    continue; // (idle, or done with no repeats left, and powered: a station busy with its own work is left alone)
                 if (ConstructStation.Start(world, b, p, bp, 0) is not null)
                     continue; // (its bay isn't clear, or it is busy: the next)
                 Console.WriteLine($"[stock] body {c.Id} part {part} keeps {keep} {d.Name}: none to carry, so the station {p} on body {b.Id} builds {bp} (holds {have})");
@@ -73,7 +74,7 @@ public static partial class StockTargets
         var at = ConstructRender.PartCentre(c, 0);
         foreach (var b in world.Bodies)
         {
-            if (b != c && Vector3.Distance(b.WorldCom, at) > b.Radius + c.Radius + StationReach)
+            if (b != c && (b.Owner != c.Owner || Vector3.Distance(b.WorldCom, at) > b.Radius + c.Radius + StationReach))
                 continue;
             for (var p = 0; p < b.PartCount; p++)
                 if (b.Parts[p].Station is { State: StationState.Costing or StationState.Building } j && j.Name == bp && b.DefOf(p).IsBuildStation)

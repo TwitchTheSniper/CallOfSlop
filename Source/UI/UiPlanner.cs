@@ -49,6 +49,7 @@ public sealed partial class Ui
         PlannerBuildAsk = null;
         PlannerDetailReset();
         PlannerMapReset();
+        _plStockView = null;
     }
 
     public void ClosePlanner()

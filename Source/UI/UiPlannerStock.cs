@@ -21,6 +21,7 @@ public sealed partial class Ui
     private int _plStockSort, _plStockSortSeen = -1, _plStockVersion = -1, _plStockKindSeen = -1;
     private bool _plStockHideSeen;
     private string _plStockFindSeen = "";
+    private PlannerStock.View? _plStockView; // (the view the order was made for: another console's has its own versions)
     private int[] _plStockOrder = new int[PlannerStock.MaxRows];
     private int _plStockShown;
     private string _plStockTotals = "";
@@ -54,7 +55,7 @@ public sealed partial class Ui
         var find = ImGuiSafe.Text(_plStockFind);
         if (!string.Equals(find, _plStockFindText, StringComparison.Ordinal))
             _plStockFindText = find;
-        if (v.Version != _plStockVersion || _plStockKind != _plStockKindSeen || _plStockSort != _plStockSortSeen || _plStockHideEmpty != _plStockHideSeen
+        if (!ReferenceEquals(v, _plStockView) || v.Version != _plStockVersion || _plStockKind != _plStockKindSeen || _plStockSort != _plStockSortSeen || _plStockHideEmpty != _plStockHideSeen
             || !ReferenceEquals(_plStockFindSeen, _plStockFindText))
             PlStockFilter(v);
 
@@ -131,6 +132,7 @@ public sealed partial class Ui
     /// <summary>The rows the search, the kind and Hide empty leave, in the sort's order (made again only when one of them or the view changed).</summary>
     private void PlStockFilter(PlannerStock.View v)
     {
+        _plStockView = v;
         (_plStockVersion, _plStockKindSeen, _plStockSortSeen, _plStockHideSeen, _plStockFindSeen) = (v.Version, _plStockKind, _plStockSort, _plStockHideEmpty, _plStockFindText);
         var find = _plStockFindText.Trim().ToLowerInvariant();
         _plStockShown = 0;

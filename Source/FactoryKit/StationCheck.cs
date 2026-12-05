@@ -1301,12 +1301,8 @@ public static class StationCheck
     }
 
     /// <summary>
-    /// The Planner Console's Map tab as text (--planner-map): each console's floors, every machine's footprint, floor, line and state (and how
-    /// long it has held it), and the links between them, read the way the panel reads them.
-    /// </summary>
-    /// <summary>
     /// The Planner Console's Stock tab as text (--planner-stock): each console's stores by kind, the rows, the time a list and a read take
-    /// (the second of each: no JIT), and the bytes the stores it reads already cost a joining client (the tab itself sends nothing).
+    /// (the best of three lists: no JIT), and the bytes the stores it reads already cost a joining client (the tab itself sends nothing).
     /// </summary>
     private static void PlannerStockDump(ConstructWorld w, Construct c, double now)
     {
@@ -1346,6 +1342,10 @@ public static class StationCheck
         }
     }
 
+    /// <summary>
+    /// The Planner Console's Map tab as text (--planner-map): each console's floors, every machine's footprint, floor, line and state (and how
+    /// long it has held it), and the links between them, read the way the panel reads them.
+    /// </summary>
     private static void PlannerMapDump(ConstructWorld w, Construct c, double now)
     {
         var map = new PlannerMap();
