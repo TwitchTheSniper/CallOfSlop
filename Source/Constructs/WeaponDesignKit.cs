@@ -14,25 +14,37 @@ namespace CallOfSlop;
 /// </summary>
 public sealed class GunKit
 {
-    /// <summary>The receiver patterns a kit is pressed from (the Receiver die's auto ones): the bore class they fire.</summary>
-    public static readonly string[] Patterns = ["rifle", "heavy", "shell"];
+    /// <summary>
+    /// The receiver patterns a kit is pressed from: every pattern of the Receiver die whose catalogue part is a receiver gun (the rifle,
+    /// heavy and shell ones first, then the Workbench's other receivers, brief 3), each pressed to any bore by the same law.
+    /// </summary>
+    public static string[] Patterns => WeaponDesign.ReceiverPatterns();
+
+    /// <summary>The Receiver die's own auto patterns (rifle, heavy and shell): the ones `--weapon-design` sweeps over every bore and mount.</summary>
+    public static readonly string[] CorePatterns = ["rifle", "heavy", "shell"];
 
     public string Pattern = "heavy";
     public int BoreCm; // the receiver's across (cm; 0: its pattern's own, the catalogue receiver)
     public int BoreMm; // the receiver's across in mm when it isn't whole centimetres (0: BoreCm says it; WeaponDesign.BoreLatticeMm, SetKitBore)
     public int Calibres = 7; // the barrel's length over its across (7: what a turret S's room takes ahead of its own heavy receiver)
-    public int Barrels = 1; // 1, or 2 on a Twin Splitter
+    public string Barrel = ""; // the barrel's kind: a Barrel die pattern ("marksman", "bigiron"...), pressed to the bore; "" the plain Gun Barrel
+    public string Splitter = ""; // a splitter on the receiver's front (a construct part: Twin Splitter, Y-Splitter...), a barrel on each output; "" one barrel
     public string Action = ""; // the action bolted on the receiver's back (a construct part); "" its own stock action
     public string Feed = ""; // the feed on its side (a construct part); "" none: fed straight (the ring's feed, the plug's Ammo A)
     public string Muzzle = ""; // the muzzle device on each barrel; "" none
     public int Charge = PowderCharge.Default; // the receiver's powder charge (%)
-    public bool Scope; // a Gun Scope on its top (spread x0.6)
+    public string Optic = ""; // an optic on its top (Gun Scope, any Workbench optic: spread x0.6); "" none
+    public string Ammo = ""; // the rounds it is loaded with (ConstructAmmo.Types; a ready magazine and a ship designer socket's store are filled with it); "" FMJ
+    public string Fitting = ""; // a utility, upgrade or multiplier part on its free side (upgrades and multipliers: Creative only); "" none
+
+    /// <summary>How many barrels it has: its splitter's outputs, else one.</summary>
+    public int Barrels => Splitter.Length > 0 ? Math.Max(1, WeaponDesign.SplitterOutputs(Splitter).Count) : 1;
 
     public GunKit Copy() => (GunKit)MemberwiseClone();
 
     public JsonObject ToJson()
     {
-        var o = new JsonObject { ["pattern"] = Pattern, ["calibres"] = Calibres, ["barrels"] = Barrels };
+        var o = new JsonObject { ["pattern"] = Pattern, ["calibres"] = Calibres, ["barrels"] = Barrels }; // ("barrels": an older game's, which knows one or a Twin Splitter's two)
         if (BoreCm != 0)
             o["bore"] = BoreCm;
         if (BoreMm != 0)
@@ -45,24 +57,48 @@ public sealed class GunKit
             o["muzzle"] = Muzzle;
         if (Charge != PowderCharge.Default)
             o["charge"] = Charge;
-        if (Scope)
-            o["scope"] = true;
+        if (Barrel.Length > 0)
+            o["barrel"] = Barrel;
+        if (Splitter.Length > 0)
+            o["splitter"] = Splitter;
+        if (Optic.Length > 0)
+            o["optic"] = Optic;
+        if (Optic == "Gun Scope")
+            o["scope"] = true; // (an older game's)
+        if (Ammo.Length > 0)
+            o["ammo"] = Ammo;
+        if (Fitting.Length > 0)
+            o["fitting"] = Fitting;
         return o;
     }
 
-    public static GunKit FromJson(JsonObject o) => new()
+    /// <summary>A kit from its design file: an older file's six places (one barrel or a Twin Splitter's two, "scope") read as the same gun.</summary>
+    public static GunKit FromJson(JsonObject o)
     {
-        Pattern = (string?)o["pattern"] ?? "heavy",
-        BoreCm = (int?)o["bore"] ?? 0,
-        BoreMm = (int?)o["boreMm"] ?? 0,
-        Calibres = (int?)o["calibres"] ?? 7,
-        Barrels = (int?)o["barrels"] ?? 1,
-        Action = (string?)o["action"] ?? "",
-        Feed = (string?)o["feed"] ?? "",
-        Muzzle = (string?)o["muzzle"] ?? "",
-        Charge = (int?)o["charge"] ?? PowderCharge.Default,
-        Scope = (bool?)o["scope"] ?? false,
-    };
+        var k = new GunKit
+        {
+            Pattern = (string?)o["pattern"] ?? "heavy",
+            BoreCm = (int?)o["bore"] ?? 0,
+            BoreMm = (int?)o["boreMm"] ?? 0,
+            Calibres = (int?)o["calibres"] ?? 7,
+            Barrel = (string?)o["barrel"] ?? "",
+            Splitter = (string?)o["splitter"] ?? "",
+            Action = (string?)o["action"] ?? "",
+            Feed = (string?)o["feed"] ?? "",
+            Muzzle = (string?)o["muzzle"] ?? "",
+            Charge = (int?)o["charge"] ?? PowderCharge.Default,
+            Optic = (string?)o["optic"] ?? "",
+            Ammo = (string?)o["ammo"] ?? "",
+            Fitting = (string?)o["fitting"] ?? "",
+        };
+        if (k.Splitter.Length == 0 && ((int?)o["barrels"] ?? 1) == 2)
+            k.Splitter = WeaponDesign.TwinSplitter;
+        if (k.Optic.Length == 0 && ((bool?)o["scope"] ?? false))
+            k.Optic = "Gun Scope";
+        if (k.Barrel == "plain")
+            k.Barrel = "";
+        return k;
+    }
 }
 
 public sealed partial class WeaponDesign
@@ -98,6 +134,70 @@ public sealed partial class WeaponDesign
     private static PressDie? ReceiverDie => PressTable.Current.Die("receiver");
     private static PressDie? BarrelDie => PressTable.Current.Die("barrel");
     private static PressPattern? PlainBarrel => BarrelDie?.Pattern("plain");
+
+    /// <summary>A barrel kind's Barrel die pattern ("" the plain one).</summary>
+    private static PressPattern? BarrelPat(string kind) => BarrelDie?.Pattern(kind.Length > 0 ? kind : "plain") ?? PlainBarrel;
+
+    /// <summary>The hand-made splitter an older design's "barrels": 2 means.</summary>
+    public const string TwinSplitter = "Twin Splitter";
+
+    private static string[]? _receiverPatterns;
+    private static PressDie? _receiverPatternsOf;
+
+    /// <summary>The Receiver die's patterns whose catalogue part is a receiver gun, in the die's order (rifle, heavy, shell first).</summary>
+    public static string[] ReceiverPatterns()
+    {
+        var die = ReceiverDie;
+        if (die == null)
+            return ["rifle", "heavy", "shell"];
+        if (!ReferenceEquals(die, _receiverPatternsOf) || _receiverPatterns == null)
+        {
+            _receiverPatterns = [.. die.Patterns.Where(p => p.Like.IsReceiverGun && Parts.Find(p.Like.GunReceiver) is { Receiver: not null }).Select(p => p.Id)];
+            _receiverPatternsOf = die;
+        }
+        return _receiverPatterns;
+    }
+
+    /// <summary>The barrel kinds a kit may have: the Barrel die's patterns ("plain" the Gun Barrel), in its order.</summary>
+    public static List<string> BarrelKinds() => BarrelDie is { } d ? [.. d.Patterns.Select(p => p.Id)] : ["plain"];
+
+    /// <summary>A barrel kind's name ("" or "plain": Gun Barrel).</summary>
+    public static string BarrelKindName(string kind) => BarrelPat(kind)?.Like.Name ?? "Gun Barrel";
+
+    private static readonly Dictionary<string, List<string>> _outputs = [];
+
+    /// <summary>A splitter's barrel outputs (its sockets on its front: "front-1".., a Twin Splitter's "front-l" and "front-r"); none for a part that isn't one.</summary>
+    public static List<string> SplitterOutputs(string part)
+    {
+        lock (_outputs)
+        {
+            if (_outputs.TryGetValue(part, out var have))
+                return have;
+            var list = new List<string>();
+            if (ConstructParts.Find(part) is { } d && Parts.Find(d.GunPartName) is { Category: PartCategory.Splitter })
+                foreach (var so in d.Sockets)
+                    if (so.Name.StartsWith("front", StringComparison.Ordinal))
+                        list.Add(so.Name);
+            return _outputs[part] = list;
+        }
+    }
+
+    /// <summary>The nearest two of a splitter's outputs (m, across its face): a barrel wider than that meets its neighbour.</summary>
+    public static float SplitterGap(string part)
+    {
+        if (ConstructParts.Find(part) is not { } d)
+            return 0;
+        var outs = SplitterOutputs(part);
+        var gap = float.MaxValue;
+        for (var i = 0; i < outs.Count; i++)
+            for (var j = i + 1; j < outs.Count; j++)
+            {
+                var a = Array.Find(d.Sockets, x => x.Name == outs[i])!.At;
+                var b = Array.Find(d.Sockets, x => x.Name == outs[j])!.At;
+                gap = MathF.Min(gap, MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)));
+            }
+        return gap == float.MaxValue ? 0 : gap;
+    }
 
     /// <summary>A pattern's own receiver across (cm): its preset's.</summary>
     public static int PresetBore(string pattern) => ReceiverDie?.Pattern(pattern) is { } p ? Pressed.Across(p.Preset) : 25;
@@ -144,9 +244,9 @@ public sealed partial class WeaponDesign
     /// across times the receiver's scale on the 5 cm lattice while that sits in the die's fit band (every key the designer made before), else
     /// the die's least blank with the scaled bore to 0.1 mm.
     /// </summary>
-    public static (int Across, float BoreMm) BarrelOf(string pattern, int mm)
+    public static (int Across, float BoreMm) BarrelOf(string pattern, int mm, string kind = "")
     {
-        var b = PlainBarrel;
+        var b = BarrelPat(kind);
         var a = b == null ? 10 : Pressed.Across(b.Preset);
         var s = mm / 10f / Math.Max(1, PresetBore(pattern));
         var least = BarrelDie?.AcrossMin ?? 10;
@@ -223,9 +323,9 @@ public sealed partial class WeaponDesign
     public string KitBarrel()
     {
         var k = Kit!;
-        var (a, bore) = BarrelOf(k.Pattern, KitBoreMm);
-        if (BarrelDie is not { } die || PlainBarrel is not { } p || Pressed.ParseBlank($"{ShapeWord(p.Preset)} {a}x{a}x{a * k.Calibres} steel") is not { } blank)
-            return "Gun Barrel";
+        var (a, bore) = BarrelOf(k.Pattern, KitBoreMm, k.Barrel);
+        if (BarrelDie is not { } die || BarrelPat(k.Barrel) is not { } p || Pressed.ParseBlank($"{ShapeWord(p.Preset)} {a}x{a}x{a * k.Calibres} steel") is not { } blank)
+            return BarrelKindName(k.Barrel);
         return NameOfKey(Pressed.KeyOf(die, p, blank, bore));
     }
 
@@ -246,7 +346,7 @@ public sealed partial class WeaponDesign
     public float KitScale => Kit is { } k ? KitBoreMm / 10f / Math.Max(1, PresetBore(k.Pattern)) : 1;
 
     /// <summary>The barrel's length (m).</summary>
-    public float KitBarrelM => Kit is { } k ? BarrelOf(k.Pattern, KitBoreMm).Across * k.Calibres / 100f : 0;
+    public float KitBarrelM => Kit is { } k ? BarrelOf(k.Pattern, KitBoreMm, k.Barrel).Across * k.Calibres / 100f : 0;
 
     /// <summary>The bores (cm) a pattern's receiver may be pressed at on this mount, in whole centimetres (<see cref="KitBoresMm"/> has them all).</summary>
     public static List<int> KitBores(WeaponMount mount, string pattern) => KitBoresMm(mount, pattern).Where(mm => mm % 10 == 0).Select(mm => mm / 10).ToList();
@@ -292,11 +392,11 @@ public sealed partial class WeaponDesign
     public static (int Least, int Most) KitCalibres(string pattern, int bore) => KitCalibresMm(pattern, bore * 10);
 
     /// <summary><see cref="KitCalibres"/> at a bore in mm.</summary>
-    public static (int Least, int Most) KitCalibresMm(string pattern, int mm)
+    public static (int Least, int Most) KitCalibresMm(string pattern, int mm, string kind = "")
     {
         if (BarrelDie is not { } d)
             return (2, 16);
-        var a = BarrelOf(pattern, mm).Across;
+        var a = BarrelOf(pattern, mm, kind).Across;
         var least = Math.Max(2, (int)MathF.Ceiling(d.AspectMin - 1e-4f));
         var most = Math.Min((int)MathF.Floor(d.AspectMax + 1e-4f), d.LengthMax / Math.Max(1, a));
         return (least, Math.Max(least, most));
@@ -310,7 +410,7 @@ public sealed partial class WeaponDesign
     public (int Least, int Most) KitLengths()
     {
         var k = Kit!;
-        var (least, most) = KitCalibresMm(k.Pattern, KitBoreMm);
+        var (least, most) = KitCalibresMm(k.Pattern, KitBoreMm, k.Barrel);
         if (Mount == WeaponMount.Turret)
             return (least, most); // (a turret's barrels may overhang its socket: what they sweep is checked against the ship, brief 1)
         var room = L * 0.5f + (Style == "Proud" ? ModuleSocketTable.Current.Side : ModuleCut.WellSide) - 0.002f;
@@ -318,143 +418,222 @@ public sealed partial class WeaponDesign
         var free = room + at;
         if (ConstructParts.Find(KitReceiver()) is { } rd)
             free -= -rd.BoundsMin.Z; // (its front, ahead of its bottom socket's middle)
-        if (k.Barrels == 2 && ConstructParts.Find("Twin Splitter") is { } sp)
+        if (k.Splitter.Length > 0 && ConstructParts.Find(k.Splitter) is { } sp)
             free -= sp.BoundsMax.Z - sp.BoundsMin.Z;
         if (k.Muzzle.Length > 0 && ConstructParts.Find(k.Muzzle) is { } md)
             free -= md.BoundsMax.Z - md.BoundsMin.Z;
-        var fits = (int)MathF.Floor(free * 100 / Math.Max(1, BarrelOf(k.Pattern, KitBoreMm).Across) + 1e-3f);
+        var fits = (int)MathF.Floor(free * 100 / Math.Max(1, BarrelOf(k.Pattern, KitBoreMm, k.Barrel).Across) + 1e-3f);
         return (least, Math.Max(least - 1, Math.Min(most, fits)));
     }
 
-    /// <summary>A kit piece offered: its construct part, the builder part it is, and what it does in words.</summary>
-    public sealed record KitPiece(string Part, string Builder, string About);
+    /// <summary>A kit piece offered: its construct part (a barrel kind: its Barrel die pattern; ammo: its type), the builder part it is, and what it does in words.</summary>
+    public sealed record KitPiece(string Part, string Builder, string About, bool Creative = false);
 
-    private static readonly Dictionary<(string, PartCategory), List<KitPiece>> _pieces = [];
+    private static readonly Dictionary<(string, KitSlot), List<KitPiece>> _pieces = [];
+
+    /// <summary>The builder categories a place takes (a fitting: a utility, an upgrade or a multiplier).</summary>
+    private static bool SlotTakes(KitSlot s, PartCategory c) => s switch
+    {
+        KitSlot.Action => c == PartCategory.Action,
+        KitSlot.Feed => c == PartCategory.Feed,
+        KitSlot.Muzzle => c == PartCategory.Muzzle,
+        KitSlot.Optic => c == PartCategory.Optic,
+        KitSlot.Splitter => c == PartCategory.Splitter,
+        KitSlot.Fitting => c is PartCategory.Utility or PartCategory.Upgrade or PartCategory.Multiplier,
+        _ => false,
+    };
 
     /// <summary>
-    /// The construct gun parts of builder category <paramref name="cat"/> (action, feed, muzzle) that the builder's rules let on this
-    /// pattern's receiver (BuildRules.SocketWhy: a feed's bores, an action's kind); one part per builder part, in the part list's order.
+    /// The pieces place <paramref name="slot"/> of a <paramref name="pattern"/> receiver takes, one per builder part in the part list's
+    /// order: the Workbench's own parts that the builder's rules let on that receiver (BuildRules.SocketWhy: a feed's bores, an action's
+    /// kind, a splitter's barrels), the Barrel die's kinds a barrel socket takes, the ammo types its ammo socket takes. Optics go on any
+    /// receiver (a mounted gun's optic narrows its spread). Upgrades and multipliers are offered, marked Creative only.
     /// </summary>
-    public static List<KitPiece> KitPieces(string pattern, PartCategory cat)
+    public static List<KitPiece> SlotPieces(string pattern, KitSlot slot)
     {
         lock (_pieces)
         {
-            if (_pieces.TryGetValue((pattern, cat), out var have))
+            if (_pieces.TryGetValue((pattern, slot), out var have))
                 return have;
             var list = new List<KitPiece>();
             if (ReceiverDie?.Pattern(pattern)?.Like is { } rd && Parts.Find(rd.GunReceiver) is { Receiver: not null } rec)
             {
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var barrel = Parts.Find("Standard Barrel");
-                foreach (var d in ConstructParts.All)
+                var root = new BuildNode(rec);
+                var barrelSock = Array.Find(rec.Sockets, x => x.Type == "barrel");
+                string? AnyWhy(PartDef bp)
                 {
-                    if (d.Role != PartRole.GunPart || d.Retired || d.Legacy || d.Stage || d.CreativeOnly || Parts.Find(d.GunPartName) is not { } bp || bp.Category != cat || !seen.Add(bp.Name))
-                        continue;
-                    var root = new BuildNode(rec);
-                    string? why;
-                    if (cat == PartCategory.Muzzle)
+                    string? first = null;
+                    foreach (var so in rec.Sockets)
+                        if (BuildRules.SocketWhy(root, so, bp) is not { } w)
+                            return null;
+                        else
+                            first ??= w;
+                    return first ?? "no socket";
+                }
+                if (slot == KitSlot.Barrel)
+                {
+                    foreach (var p in BarrelDie?.Patterns ?? [])
+                        if (Parts.Find(p.Like.GunPartName) is { } bp && barrelSock != null && BuildRules.SocketWhy(root, barrelSock, bp) == null)
+                            list.Add(new KitPiece(p.Id, bp.Name, p.Id == "plain" ? "the plain barrel" : Flavor(bp)));
+                }
+                else if (slot == KitSlot.Ammo)
+                {
+                    var sock = Array.Find(rec.Sockets, x => x.Type == "ammo");
+                    foreach (var t in ConstructAmmo.Types)
+                        if (Parts.Find(t) is { } ap && (sock == null || BuildRules.SocketWhy(root, sock, ap) == null))
+                            list.Add(new KitPiece(t, t, Flavor(ap)));
+                }
+                else if (slot is not KitSlot.Receiver)
+                {
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var barrel = Parts.Find("Standard Barrel");
+                    foreach (var d in ConstructParts.All)
                     {
-                        if (barrel == null || Array.Find(rec.Sockets, x => x.Type == "barrel") is not { } bs || Array.Find(barrel.Sockets, x => x.Type == "muzzle") is not { } ms)
+                        if (d.Role != PartRole.GunPart || d.Retired || d.Legacy || d.Stage || Parts.Find(d.GunPartName) is not { } bp || !SlotTakes(slot, bp.Category) || !seen.Add(bp.Name))
                             continue;
-                        var bn = root.Attach(bs.Name, barrel);
-                        why = BuildRules.SocketWhy(bn, ms, bp);
+                        var creative = d.CreativeOnly || ConstructWeaponParts.Current.CreativeOnly.Contains(bp.Category);
+                        if (creative && slot != KitSlot.Fitting)
+                            continue;
+                        string? why;
+                        if (slot == KitSlot.Muzzle)
+                        {
+                            if (barrel == null || barrelSock == null || Array.Find(barrel.Sockets, x => x.Type == "muzzle") is not { } ms)
+                                continue;
+                            why = BuildRules.SocketWhy(root.Attach(barrelSock.Name, barrel), ms, bp);
+                            root = new BuildNode(rec);
+                        }
+                        else if (slot == KitSlot.Optic)
+                            why = null;
+                        else if (slot == KitSlot.Splitter)
+                            why = barrelSock != null ? BuildRules.SocketWhy(root, barrelSock, bp) : "no barrel socket";
+                        else
+                            why = AnyWhy(bp);
+                        if (why != null)
+                            continue;
+                        var about = slot switch
+                        {
+                            KitSlot.Action when bp.Action is { } a => $"{a.FireType}, {a.Rpm} rpm",
+                            KitSlot.Splitter => $"{SplitterOutputs(d.Name).Count} barrels",
+                            _ => Flavor(bp),
+                        };
+                        list.Add(new KitPiece(d.Name, bp.Name, creative ? "Creative only: " + about : about, creative));
                     }
-                    else
-                        why = Array.Find(rec.Sockets, x => x.Type == bp.Mount) is { } s ? BuildRules.SocketWhy(root, s, bp) : "no socket";
-                    if (why != null)
-                        continue;
-                    var about = cat switch
-                    {
-                        PartCategory.Action when bp.Action is { } a => $"{a.FireType}, {a.Rpm} rpm",
-                        PartCategory.Feed => $"{bp.Name}",
-                        _ => bp.Name,
-                    };
-                    list.Add(new KitPiece(d.Name, bp.Name, about));
                 }
             }
-            _pieces[(pattern, cat)] = list;
+            _pieces[(pattern, slot)] = list;
             return list;
         }
     }
 
+    /// <summary>A builder part's flavour line, cut to its first sentence and 60 characters (the pieces list's second line).</summary>
+    public static string Flavor(PartDef p)
+    {
+        var f = p.Flavor;
+        var dot = f.IndexOf(". ", StringComparison.Ordinal);
+        if (dot > 0)
+            f = f[..(dot + 1)];
+        return f.Length > 60 ? f[..57] + "..." : f;
+    }
+
+    /// <summary>The construct gun parts of builder category <paramref name="cat"/> (action, feed, muzzle) a pattern's receiver takes (<see cref="SlotPieces"/>).</summary>
+    public static List<KitPiece> KitPieces(string pattern, PartCategory cat) => cat switch
+    {
+        PartCategory.Action => SlotPieces(pattern, KitSlot.Action),
+        PartCategory.Feed => SlotPieces(pattern, KitSlot.Feed),
+        PartCategory.Muzzle => SlotPieces(pattern, KitSlot.Muzzle),
+        PartCategory.Optic => SlotPieces(pattern, KitSlot.Optic),
+        PartCategory.Splitter => SlotPieces(pattern, KitSlot.Splitter),
+        _ => [],
+    };
+
     // ---- Placing pieces (the Weapon Designer's drag and drop) ----------------------------------------------------------------------
 
-    /// <summary>The places on a kit's gun a piece goes: the receiver, its barrel (one, or a Twin Splitter and two), a muzzle device on each barrel, the action on its back, a feed on its side and a scope on its top.</summary>
-    public enum KitSlot { Receiver, Barrel, Muzzle, Action, Feed, Scope }
+    /// <summary>
+    /// The places on a kit's gun a piece goes: the receiver, its barrel's kind, a muzzle device on each barrel, the action on its back, a feed
+    /// on its side, an optic on its top, a splitter between receiver and barrels, the rounds it is loaded with and a fitting on its free side.
+    /// </summary>
+    public enum KitSlot { Receiver, Barrel, Muzzle, Action, Feed, Optic, Splitter, Ammo, Fitting }
 
-    public const int KitSlots = 6;
+    public const int KitSlots = 9;
 
     /// <summary>The catalogue receiver of a pattern (the Receiver die's preset part), or null.</summary>
     public static ConstructPartDef? PatternReceiver(string pattern) => ReceiverDie?.Pattern(pattern)?.Like;
 
-    /// <summary>The builder category of a slot's pieces (actions, feeds and muzzle devices are listed per receiver pattern: <see cref="KitPieces"/>).</summary>
-    public static PartCategory? SlotCategory(KitSlot s) => s switch
-    {
-        KitSlot.Action => PartCategory.Action,
-        KitSlot.Feed => PartCategory.Feed,
-        KitSlot.Muzzle => PartCategory.Muzzle,
-        _ => null,
-    };
-
-    /// <summary>The receiver patterns whose receiver takes <paramref name="part"/> in slot <paramref name="s"/> (every pattern for the other slots).</summary>
+    /// <summary>The receiver patterns whose receiver takes <paramref name="part"/> in slot <paramref name="s"/> (every pattern for the receiver).</summary>
     public static List<string> PatternsTaking(KitSlot s, string part)
     {
         var list = new List<string>();
         foreach (var p in GunKit.Patterns)
-            if (SlotCategory(s) is not { } cat || KitPieces(p, cat).Exists(x => x.Part == part))
+            if (s == KitSlot.Receiver || SlotPieces(p, s).Exists(x => x.Part == part))
                 list.Add(p);
         return list;
     }
 
     /// <summary>
-    /// Puts a piece on the gun (the Weapon Designer's drop): a receiver pattern, "1" or "2" barrels, an action, feed or muzzle device by part
-    /// name, or the scope ("" takes the piece off). A whole gun is set aside for a kit. A new receiver pattern drops the pieces its receiver
-    /// doesn't take. The barrel is cut back to what fits. Returns why it can't go on (null: it went on).
+    /// Puts a piece on the gun (the Weapon Designer's drop): a receiver pattern, a barrel kind (a Barrel die pattern), a splitter, action, feed,
+    /// muzzle device, optic or fitting by part name, or an ammo type ("" takes the piece off). A whole gun is set aside for a kit. A new
+    /// receiver drops the pieces it doesn't take. The barrel is cut back to what fits. Returns why it can't go on (null: it went on).
     /// </summary>
     public string? KitFit(KitSlot slot, string value)
     {
         if (!KitMount(Mount))
             return "a casemate and a spinal mount take a whole gun (their breech takes the gun by its back)";
         var k = Kit ??= new GunKit();
-        switch (slot)
+        if (slot == KitSlot.Barrel && value == "plain")
+            value = "";
+        if (slot == KitSlot.Receiver)
         {
-            case KitSlot.Receiver:
-                if (Array.IndexOf(GunKit.Patterns, value) < 0)
-                    return $"a gun's receiver is a {string.Join(", ", GunKit.Patterns)} one";
-                if (k.Pattern == value)
-                    return null;
-                k.Pattern = value;
-                (k.BoreCm, k.BoreMm) = (0, 0);
-                if (!KitPieces(value, PartCategory.Action).Exists(x => x.Part == k.Action))
-                    k.Action = "";
-                if (!KitPieces(value, PartCategory.Feed).Exists(x => x.Part == k.Feed))
-                    k.Feed = "";
-                if (!KitPieces(value, PartCategory.Muzzle).Exists(x => x.Part == k.Muzzle))
-                    k.Muzzle = "";
-                break;
-            case KitSlot.Barrel:
-                k.Barrels = value == "2" ? 2 : 1;
-                break;
-            case KitSlot.Scope:
-                k.Scope = value.Length > 0;
-                break;
-            default:
-                var cat = SlotCategory(slot)!.Value;
-                if (value.Length > 0 && !KitPieces(k.Pattern, cat).Exists(x => x.Part == value))
-                {
-                    var takes = PatternsTaking(slot, value);
-                    return takes.Count == 0 ? $"the {value} fits none of these receivers" : $"the {value} fits a {string.Join(" or ", takes)} receiver, not this {k.Pattern} one";
-                }
-                if (slot == KitSlot.Action)
-                    k.Action = value;
-                else if (slot == KitSlot.Feed)
-                    k.Feed = value;
-                else
-                    k.Muzzle = value;
-                break;
+            if (Array.IndexOf(GunKit.Patterns, value) < 0)
+                return $"a gun's receiver is one the Receiver die presses ({string.Join(", ", GunKit.Patterns)})";
+            if (k.Pattern == value)
+                return null;
+            k.Pattern = value;
+            (k.BoreCm, k.BoreMm) = (0, 0);
+            foreach (var s in new[] { KitSlot.Barrel, KitSlot.Splitter, KitSlot.Action, KitSlot.Feed, KitSlot.Muzzle, KitSlot.Ammo, KitSlot.Fitting })
+                if (KitHeld(k, s) is { Length: > 0 } held && !SlotPieces(value, s).Exists(x => x.Part == held))
+                    KitSet(k, s, "");
+        }
+        else
+        {
+            if (value.Length > 0 && !SlotPieces(k.Pattern, slot).Exists(x => x.Part == value))
+            {
+                var takes = PatternsTaking(slot, value);
+                var what = slot == KitSlot.Barrel ? BarrelKindName(value) : value;
+                return takes.Count == 0 ? $"the {what} fits none of these receivers" : $"the {what} fits {(takes.Count > 4 ? $"{takes.Count} other" : $"a {string.Join(" or ", takes)}")} receiver{(takes.Count > 4 ? "s" : "")}, not this {k.Pattern} one";
+            }
+            KitSet(k, slot, value);
         }
         KitClampBarrel();
         return null;
+    }
+
+    /// <summary>What a kit holds in a place, as <see cref="KitFit"/> takes it ("" for a receiver: it always has one).</summary>
+    public static string KitHeld(GunKit k, KitSlot s) => s switch
+    {
+        KitSlot.Barrel => k.Barrel,
+        KitSlot.Splitter => k.Splitter,
+        KitSlot.Action => k.Action,
+        KitSlot.Feed => k.Feed,
+        KitSlot.Muzzle => k.Muzzle,
+        KitSlot.Optic => k.Optic,
+        KitSlot.Ammo => k.Ammo,
+        KitSlot.Fitting => k.Fitting,
+        _ => "",
+    };
+
+    private static void KitSet(GunKit k, KitSlot s, string v)
+    {
+        switch (s)
+        {
+            case KitSlot.Barrel: k.Barrel = v; break;
+            case KitSlot.Splitter: k.Splitter = v; break;
+            case KitSlot.Action: k.Action = v; break;
+            case KitSlot.Feed: k.Feed = v; break;
+            case KitSlot.Muzzle: k.Muzzle = v; break;
+            case KitSlot.Optic: k.Optic = v; break;
+            case KitSlot.Ammo: k.Ammo = v; break;
+            case KitSlot.Fitting: k.Fitting = v; break;
+        }
     }
 
     /// <summary>The kit's barrel cut back to the lengths that fit (a wider bore, a splitter or a muzzle device may leave less room).</summary>
@@ -464,47 +643,81 @@ public sealed partial class WeaponDesign
             k.Calibres = Math.Clamp(k.Calibres, lo, hi);
     }
 
-    /// <summary>What sits in a slot now (a part name, or "" when it is empty), for the designer's slot labels.</summary>
+    /// <summary>What sits in a place now (a part name, an ammo type, or "" when it is empty), for the designer's labels.</summary>
     public string KitInSlot(KitSlot s) => Kit is not { } k ? "" : s switch
     {
         KitSlot.Receiver => KitReceiver(),
-        KitSlot.Barrel => k.Barrels == 2 ? "Twin Splitter" : KitBarrel(),
-        KitSlot.Muzzle => k.Muzzle,
-        KitSlot.Action => k.Action,
-        KitSlot.Feed => k.Feed,
-        _ => k.Scope ? "Gun Scope" : "",
+        KitSlot.Barrel => KitBarrel(),
+        _ => KitHeld(k, s),
     };
 
     /// <summary>
+    /// The kit as the weapon builder's tree (its builder parts, as ConstructWeapons.BuildReceiver puts them together): the receiver, its action
+    /// (<paramref name="action"/> when given, "" its stock one), feed, ammo, the barrel (or a splitter and a barrel on each output) with a
+    /// muzzle device on each, and the fitting on the first free socket that takes it. Null when a piece doesn't go on (the built module says why).
+    /// </summary>
+    public BuildNode? KitTree(string? action = null)
+    {
+        if (Kit is not { } k || ReceiverDie?.Pattern(k.Pattern)?.Like is not { } rd || Parts.Find(rd.GunReceiver) is not { Receiver: not null } rec)
+            return null;
+        var root = new BuildNode(rec);
+        PartDef? Builder(string part) => part.Length > 0 && ConstructParts.Find(part) is { } d ? Parts.Find(d.GunPartName) : null;
+        bool On(BuildNode n, string type, PartDef? p)
+        {
+            if (p == null || Array.Find(n.Part.Sockets, x => x.Type == type) is not { } so || BuildRules.SocketWhy(n, so, p) != null)
+                return false;
+            n.Attach(so.Name, p);
+            return true;
+        }
+        var act = action ?? k.Action;
+        On(root, "action", act.Length > 0 ? Builder(act) : Parts.Find(rd.GunAction));
+        On(root, "feed", Builder(k.Feed));
+        On(root, "ammo", Parts.Find(k.Ammo.Length > 0 ? k.Ammo : "FMJ"));
+        var barrel = BarrelPat(k.Barrel) is { } bpat ? Parts.Find(bpat.Like.GunPartName) : null;
+        var muzzle = Builder(k.Muzzle);
+        if (barrel == null || Array.Find(rec.Sockets, x => x.Type == "barrel") is not { } bs)
+            return null;
+        if (Builder(k.Splitter) is { } split)
+        {
+            if (BuildRules.SocketWhy(root, bs, split) != null)
+                return null;
+            var sn = root.Attach(bs.Name, split);
+            foreach (var o in split.Sockets.Where(x => x.Type == "barrel"))
+                if (BuildRules.SocketWhy(sn, o, barrel) == null)
+                {
+                    var bn = sn.Attach(o.Name, barrel);
+                    On(bn, "muzzle", muzzle);
+                }
+        }
+        else
+        {
+            if (BuildRules.SocketWhy(root, bs, barrel) != null)
+                return null;
+            On(root.Attach(bs.Name, barrel), "muzzle", muzzle);
+        }
+        if (Builder(k.Fitting) is { } fit)
+            foreach (var so in rec.Sockets)
+                if (root.Child(so.Name) == null && BuildRules.SocketWhy(root, so, fit) == null)
+                {
+                    root.Attach(so.Name, fit);
+                    break;
+                }
+        return root;
+    }
+
+    /// <summary>
     /// The fire rate (rpm) this kit would have with action <paramref name="action"/> (a construct part, "" its stock one): the builder's own
-    /// numbers (BuildStats.ReceiverStats on its pieces) and the pressed receiver's rate law (ReceiverMerge.json), as BuildReceiver puts them
-    /// together. For the designer's action list; the numbers shown for the design itself are read off the built module.
+    /// numbers (BuildStats.ReceiverStats on its tree, <see cref="KitTree"/>) and the pressed receiver's rate law (ReceiverMerge.json), as
+    /// BuildReceiver puts them together. For the designer's action list; the numbers shown for the design itself are read off the built module.
     /// </summary>
     public int KitRpm(string action)
     {
-        if (Kit is not { } k || ReceiverDie?.Pattern(k.Pattern)?.Like is not { } rd || Parts.Find(rd.GunReceiver) is not { Receiver: not null } rec)
+        if (Kit is not { } k || ReceiverDie?.Pattern(k.Pattern)?.Like is not { } rd)
             return 0;
         try
         {
-            var root = new BuildNode(rec);
-            var act = action.Length > 0 ? ConstructParts.Find(action) is { } ad ? Parts.Find(ad.GunPartName) : null : Parts.Find(rd.GunAction);
-            if (act != null && Array.Find(rec.Sockets, x => x.Type == "action") is { } asock)
-                root.Attach(asock.Name, act);
-            if (k.Feed.Length > 0 && ConstructParts.Find(k.Feed) is { } fd && Parts.Find(fd.GunPartName) is { } fp && Array.Find(rec.Sockets, x => x.Type == "feed") is { } fs)
-                root.Attach(fs.Name, fp);
-            if (Parts.Find("FMJ") is { } ammo && Array.Find(rec.Sockets, x => x.Type == "ammo") is { } ms)
-                root.Attach(ms.Name, ammo);
-            if (Parts.Find("Standard Barrel") is { } barrel && Array.Find(rec.Sockets, x => x.Type == "barrel") is { } bs)
-            {
-                if (k.Barrels == 2 && Parts.Find("Y-Splitter") is { } split)
-                {
-                    var sn = root.Attach(bs.Name, split);
-                    foreach (var o in split.Sockets.Where(x => x.Type == "barrel"))
-                        sn.Attach(o.Name, barrel);
-                }
-                else
-                    root.Attach(bs.Name, barrel);
-            }
+            if (KitTree(action) is not { } root)
+                return 0;
             var res = BuildStats.ReceiverStats(rd.Name, root, null, k.Charge);
             return Math.Max(1, (int)MathF.Round(res.Def.Rpm * ReceiverMergeRules.Times(KitScale, ReceiverMergeRules.Current.FireRate)));
         }
@@ -514,15 +727,44 @@ public sealed partial class WeaponDesign
         }
     }
 
-    /// <summary>The pieces the kit's gun is built of, by part name (one gun's; a twin mount has two of each).</summary>
+    /// <summary>
+    /// Fills the kit's empty places (the Workbench's auto-complete, its rule: the rarest piece that fits first): a muzzle device, an optic and,
+    /// on a Survival-made gun, no fitting (a fitting is a choice, not a need). Returns what went on, by name.
+    /// </summary>
+    public List<string> KitAutoComplete()
+    {
+        var put = new List<string>();
+        if (Kit is not { } k)
+            return put;
+        foreach (var s in new[] { KitSlot.Muzzle, KitSlot.Optic })
+        {
+            if (KitHeld(k, s).Length > 0)
+                continue;
+            var best = SlotPieces(k.Pattern, s).Where(p => !p.Creative && Parts.Find(p.Builder) is not null)
+                .OrderByDescending(p => Parts.Find(p.Builder)!.Rarity).ThenBy(p => p.Part, StringComparer.Ordinal).ToList();
+            foreach (var p in best)
+            {
+                var was = Kit.Copy();
+                if (KitFit(s, p.Part) == null && KitRefusal() == null)
+                {
+                    put.Add(p.Part);
+                    break;
+                }
+                Kit = was;
+            }
+        }
+        return put;
+    }
+
+    /// <summary>The pieces the kit's gun is built of, by part name (one gun's; a turret of several guns has as many of each: they are alike).</summary>
     public List<string> KitPartNames()
     {
         var list = new List<string>();
         if (Kit is not { } k)
             return list;
         list.Add(KitReceiver());
-        if (k.Barrels == 2)
-            list.Add("Twin Splitter");
+        if (k.Splitter.Length > 0)
+            list.Add(k.Splitter);
         for (var b = 0; b < k.Barrels; b++)
         {
             list.Add(KitBarrel());
@@ -533,8 +775,10 @@ public sealed partial class WeaponDesign
             list.Add(k.Feed);
         if (k.Action.Length > 0)
             list.Add(k.Action);
-        if (k.Scope)
-            list.Add("Gun Scope");
+        if (k.Optic.Length > 0)
+            list.Add(k.Optic);
+        if (k.Fitting.Length > 0)
+            list.Add(k.Fitting);
         return list;
     }
 
@@ -554,24 +798,28 @@ public sealed partial class WeaponDesign
         if (!KitMount(Mount))
             return "a casemate and a spinal mount take a whole gun (their breech takes the gun by its back)";
         if (Array.IndexOf(GunKit.Patterns, k.Pattern) < 0)
-            return $"a gun's receiver is a {string.Join(", ", GunKit.Patterns)} one";
+            return $"a gun's receiver is one the Receiver die presses, not \"{k.Pattern}\"";
         if (BoreRefusal() is { } boreWhy)
             return boreWhy;
         var (least, most) = KitLengths();
         if (most < least)
-            return $"no barrel fits ahead of this receiver inside the socket's room{(k.Muzzle.Length > 0 || k.Barrels == 2 ? " (without its muzzle device or splitter one might)" : "")}";
+            return $"no barrel fits ahead of this receiver inside the socket's room{(k.Muzzle.Length > 0 || k.Splitter.Length > 0 ? " (without its muzzle device or splitter one might)" : "")}";
         if (k.Calibres < least || k.Calibres > most)
-            return $"its barrel is {least} to {most} calibres long here: {(k.Calibres > most && most < KitCalibresMm(k.Pattern, KitBoreMm).Most ? "a longer one reaches past the socket's room" : "what the Barrel die presses")}";
-        if (k.Barrels is not (1 or 2))
-            return "a gun has one barrel, or two on a Twin Splitter";
-        if (k.Barrels == 2 && ConstructParts.Find("Twin Splitter") is { } split && ConstructParts.Find(KitBarrel()) is { } bd
-            && Array.Find(split.Sockets, x => x.Name == "front-l") is { Name: not null } l && Array.Find(split.Sockets, x => x.Name == "front-r") is { Name: not null } r)
+            return $"its barrel is {least} to {most} calibres long here: {(k.Calibres > most && most < KitCalibresMm(k.Pattern, KitBoreMm, k.Barrel).Most ? "a longer one reaches past the socket's room" : "what the Barrel die presses")}";
+        if (k.Barrel.Length > 0 && !SlotPieces(k.Pattern, KitSlot.Barrel).Exists(p => p.Part == k.Barrel))
+            return $"a {BarrelKindName(k.Barrel)} doesn't go on a {k.Pattern} receiver";
+        if (k.Splitter.Length > 0)
         {
-            var gap = MathF.Abs(l.At.X - r.At.X);
-            if (bd.BoundsMax.X - bd.BoundsMin.X > gap - 0.005f)
-                return $"a {BarrelOf(k.Pattern, KitBoreMm).Across / 100f:0.00} m barrel is too wide for a Twin Splitter: its outputs are {gap:0.00} m apart";
+            if (!SlotPieces(k.Pattern, KitSlot.Splitter).Exists(p => p.Part == k.Splitter) || ConstructParts.Find(k.Splitter) is not { } split || SplitterOutputs(k.Splitter).Count == 0)
+                return $"the {k.Splitter} isn't a splitter a {k.Pattern} receiver takes";
+            var gap = SplitterGap(k.Splitter);
+            var across = BarrelOf(k.Pattern, KitBoreMm, k.Barrel).Across / 100f;
+            if (SplitterOutputs(k.Splitter).Count > 1 && across > gap - 0.005f)
+                return across <= (BarrelDie?.AcrossMin ?? 10) / 100f + 1e-3f
+                    ? $"its barrels are {across:0.00} m across (the Barrel die's thinnest), and a {k.Splitter}'s outputs are {gap:0.00} m apart: a splitter with its outputs further apart, or one barrel"
+                    : $"a {across:0.00} m barrel is too wide for a {k.Splitter}: its outputs are {gap:0.00} m apart (a splitter isn't pressed to the bore: a smaller bore, a wider splitter, or one barrel)";
             if (Twin && Mount != WeaponMount.Turret && ConstructParts.Find(KitReceiver()) is { } rd && rd.BoundsMax.X - rd.BoundsMin.X + SpacingCm / 100f < split.BoundsMax.X - split.BoundsMin.X - 1e-3f)
-                return $"twin guns side by side are {rd.BoundsMax.X - rd.BoundsMin.X:0.00} m apart: their Twin Splitters ({split.BoundsMax.X - split.BoundsMin.X:0.00} m across) would meet; set them further apart, or one barrel";
+                return $"twin guns side by side are {rd.BoundsMax.X - rd.BoundsMin.X:0.00} m apart: their {k.Splitter}s ({split.BoundsMax.X - split.BoundsMin.X:0.00} m across) would meet; set them further apart, or one barrel";
         }
         if (k.Charge < PowderCharge.Min || k.Charge > PowderCharge.Max || k.Charge % 5 != 0)
             return $"its powder charge is {PowderCharge.Min} to {PowderCharge.Max}%, in 5% steps";
@@ -581,6 +829,19 @@ public sealed partial class WeaponDesign
             return $"the {k.Feed} isn't a feed a {k.Pattern} receiver takes";
         if (k.Muzzle.Length > 0 && !KitPieces(k.Pattern, PartCategory.Muzzle).Exists(p => p.Part == k.Muzzle))
             return $"the {k.Muzzle} isn't a muzzle device for its barrel";
+        if (k.Optic.Length > 0 && !SlotPieces(k.Pattern, KitSlot.Optic).Exists(p => p.Part == k.Optic))
+            return $"the {k.Optic} isn't an optic";
+        if (k.Ammo.Length > 0 && !SlotPieces(k.Pattern, KitSlot.Ammo).Exists(p => p.Part == k.Ammo))
+            return $"a {k.Pattern} receiver doesn't fire {k.Ammo}";
+        if (k.Fitting.Length > 0)
+        {
+            if (!SlotPieces(k.Pattern, KitSlot.Fitting).Exists(p => p.Part == k.Fitting))
+                return $"the {k.Fitting} doesn't go on a {k.Pattern} receiver";
+            if (Mount == WeaponMount.Turret && GunCount > 1 && k.Feed.Length > 0)
+                return $"a fitting goes on a gun's free side, and on a turret of {GunCount} guns the outer sides carry the feeds: take the feed off (the ring feeds the guns), or one gun";
+            if (Mount == WeaponMount.Hardpoint && Box)
+                return "a fitting goes on the gun's free side, which its ammo box takes: no ammo box (feed it from the ship), or no fitting";
+        }
         foreach (var part in new[] { KitReceiver(), KitBarrel() })
         {
             if (part.Length > ConstructParts.MaxRuntimeName)
@@ -626,17 +887,19 @@ public sealed partial class WeaponDesign
     {
         var k = Kit!;
         var inv = CultureInfo.InvariantCulture;
-        return string.Create(inv, $"a {k.Pattern} gun built from pieces: a {BoreWords(KitBoreMm)} {k.Pattern} receiver, {(k.Barrels == 2 ? "a Twin Splitter and two barrels" : "a barrel")} {KitBarrelM:0.00} m long ({k.Calibres} calibres){(k.Muzzle.Length > 0 ? $" with a {k.Muzzle}" : "")}{(k.Feed.Length > 0 ? $", a {k.Feed}" : "")}{(k.Action.Length > 0 ? $", a {k.Action}" : "")}{(k.Scope ? ", a Gun Scope" : "")}{(k.Charge != PowderCharge.Default ? $", a {k.Charge}% charge" : "")}");
+        var barrel = k.Barrel.Length > 0 ? BarrelKindName(k.Barrel).ToLowerInvariant() : "barrel";
+        return string.Create(inv, $"a {k.Pattern} gun built from pieces: a {BoreWords(KitBoreMm)} {k.Pattern} receiver, {(k.Splitter.Length > 0 ? $"a {k.Splitter} and {k.Barrels} {barrel}s" : $"a {barrel}")} {KitBarrelM:0.00} m long ({k.Calibres} calibres){(k.Muzzle.Length > 0 ? $" with a {k.Muzzle}" : "")}{(k.Feed.Length > 0 ? $", a {k.Feed}" : "")}{(k.Action.Length > 0 ? $", a {k.Action}" : "")}{(k.Optic.Length > 0 ? $", a {k.Optic}" : "")}{(k.Fitting.Length > 0 ? $", a {k.Fitting}" : "")}{(k.Ammo.Length > 0 ? $", loaded with {k.Ammo}" : "")}{(k.Charge != PowderCharge.Default ? $", a {k.Charge}% charge" : "")}");
     }
 
     /// <summary>A receiver step's config: its powder charge when not the standard load.</summary>
     private string KitConfig() => Kit is { } k && k.Charge != PowderCharge.Default ? $", \"config\": {{ \"charge\": {k.Charge} }}" : "";
 
     /// <summary>
-    /// A receiver's pieces (after every step whose index a wire or link names): its barrel (or Twin Splitter and two barrels) on its front,
-    /// a muzzle device on each barrel, the feed on its <paramref name="side"/> (its outer side), the action on its back and the scope on its top.
+    /// A receiver's pieces (after every step whose index a wire or link names): its barrel (or a splitter and a barrel on each output) on
+    /// its front, a muzzle device on each barrel, the feed on its <paramref name="side"/> (its outer side), the action on its back, the optic
+    /// on its top and the fitting on <paramref name="fitSide"/> (null: none here).
     /// </summary>
-    private void KitSteps(List<string> steps, int rec, string side, bool feed = true)
+    private void KitSteps(List<string> steps, int rec, string side, bool feed = true, string? fitSide = null)
     {
         var k = Kit!;
         var barrel = KitBarrel();
@@ -646,12 +909,12 @@ public sealed partial class WeaponDesign
             if (k.Muzzle.Length > 0)
                 steps.Add(Step(k.Muzzle, steps.Count - 1, "front", "back"));
         }
-        if (k.Barrels == 2)
+        if (k.Splitter.Length > 0)
         {
-            steps.Add(Step("Twin Splitter", rec, "front", "back"));
+            steps.Add(Step(k.Splitter, rec, "front", "back"));
             var split = steps.Count - 1;
-            BarrelOn(split, "front-l");
-            BarrelOn(split, "front-r");
+            foreach (var o in SplitterOutputs(k.Splitter))
+                BarrelOn(split, o);
         }
         else
             BarrelOn(rec, "front");
@@ -659,7 +922,15 @@ public sealed partial class WeaponDesign
             steps.Add(Step(k.Feed, rec, side, side == "left" ? "right" : "left"));
         if (k.Action.Length > 0)
             steps.Add(Step(k.Action, rec, "back", "front"));
-        if (k.Scope)
-            steps.Add(Step("Gun Scope", rec, "top", "bottom"));
+        if (k.Optic.Length > 0)
+            steps.Add(Step(k.Optic, rec, "top", "bottom"));
+        if (k.Fitting.Length > 0 && fitSide != null)
+            steps.Add(Step(k.Fitting, rec, fitSide, fitSide == "left" ? "right" : "left"));
     }
+
+    /// <summary>Where a turret's gun <paramref name="g"/> of <paramref name="n"/> takes its fitting: one gun's side away from its feed, else the row's outer sides when no feed has them.</summary>
+    private string? TurretFitSide(int g, int n) => Kit is not { Fitting.Length: > 0 } k ? null
+        : n == 1 ? "right"
+        : k.Feed.Length > 0 || g != 0 && g != n - 1 ? null
+        : g == 0 ? "left" : "right";
 }

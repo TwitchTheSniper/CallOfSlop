@@ -547,7 +547,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 steps.Add(Kit != null ? Step("Ammo Box", g, "right", "left") : Step("Ammo Box", g, "top", "bottom")); // (a kit's top takes its scope)
         if (Kit != null)
             foreach (var g in guns.ToArray())
-                KitSteps(steps, g, "left");
+                KitSteps(steps, g, "left", fitSide: Box ? null : "right");
         return Blueprint(Name, Words(about ?? About(), $"Fit it to a {SocketName} in Proud style, its guns' line clear: they fire along the socket's -z. Run the ship's ammo feed into the plate's Ammo A.", by),
             SquareModule("turret"), steps, guns, guns);
     }
@@ -640,12 +640,12 @@ public sealed partial class WeaponDesign : IPreviewDesign
         if (Loader) // (across the guns, on the trunk's flat side)
             steps.Add($"    {{ \"part\": \"{LoaderPart()}\", \"on\": {last}, \"socket\": \"+x\", \"by\": \"front\" }}");
         if (Ready) // the ready magazine on the trunk's other side (ConstructWeapons.Autoload): ReadyDepth x 0.7 x 0.8 m, its near face 5 mm off the trunk's face (the container's +x socket, at 0.2), so its middle at 0.195 - depth/2 (-0.105 at the shipped 0.6), its top under the ring's base
-            steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": {Num(ReadyDepth)}, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": {Math.Round(0.195 - ReadyDepth / 2, 3).ToString("0.0##", CultureInfo.InvariantCulture)}, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\" }} }}");
+            steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": {Num(ReadyDepth)}, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": {Math.Round(0.195 - ReadyDepth / 2, 3).ToString("0.0##", CultureInfo.InvariantCulture)}, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\"{(Kit is { Ammo.Length: > 0 } ka ? $", \"ammoType\": \"{ka.Ammo}\"" : "")} }} }}");
         if (parts[1] is { } house)
             steps.Add($"    {{ \"part\": \"{house}\", \"on\": 2, \"socket\": \"house\", \"by\": \"base\" }}"); // (the gunhouse last, so the steps the wires name keep their places)
         if (Kit != null) // (a kit's pieces after everything, so no step index moves: the feed on the row's outer sides only)
             for (var k = 0; k < guns.Count; k++)
-                KitSteps(steps, guns[k], k == 0 ? "left" : "right", k == 0 || k == guns.Count - 1);
+                KitSteps(steps, guns[k], k == 0 ? "left" : "right", k == 0 || k == guns.Count - 1, TurretFitSide(k, guns.Count));
         return "{\n" +
             "  \"format\": \"call-of-slop-construct-blueprint/1\",\n" +
             $"  \"name\": \"{Name}\",\n" +
@@ -685,7 +685,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     [
         new() { Name = "Module Turret S Assembled", Size = 'S', Kit = new GunKit { Pattern = "heavy", Calibres = 7, Action = "Autocannon Drive" } },
         new() { Name = "Module Turret M Assembled", Size = 'M', TurretGuns = 2, Ready = true, Kit = new GunKit { Pattern = "heavy", Calibres = 11, Action = "Autocannon Drive", Muzzle = "Gun Muzzle Brake" } },
-        new() { Name = "Module Hardpoint S Assembled", Mount = WeaponMount.Hardpoint, Size = 'S', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Barrels = 2, Feed = "Box Magazine", Scope = true } },
+        new() { Name = "Module Hardpoint S Assembled", Mount = WeaponMount.Hardpoint, Size = 'S', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Splitter = WeaponDesign.TwinSplitter, Feed = "Box Magazine", Optic = "Gun Scope" } },
         new() { Name = "Module Hardpoint M Cannons", Mount = WeaponMount.Hardpoint, Size = 'M', Gun = "Cannon", Box = true }, // (the Ship Designer's hull railgun socket's place, brief F: PieceWeapons.HardpointM)
         new() { Name = "Module Missile Box 2x3", Mount = WeaponMount.Launcher, Launcher = "Box" },
         new() { Name = "Module Missile Cells 3x3", Mount = WeaponMount.Launcher, Launcher = "Cells" },

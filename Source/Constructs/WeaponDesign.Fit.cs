@@ -117,7 +117,7 @@ public sealed partial class WeaponDesign
             var back = hi.Z;
             if (k.Action.Length > 0 && ConstructParts.Find(k.Action) is { } ad)
                 back += ad.BoundsMax.Z - ad.BoundsMin.Z;
-            if (k.Scope && ConstructParts.Find("Gun Scope") is { } sd)
+            if (k.Optic.Length > 0 && ConstructParts.Find(k.Optic) is { } sd)
                 h += sd.BoundsMax.Y - sd.BoundsMin.Y;
             var feed = 0f;
             if (k.Feed.Length > 0 && ConstructParts.Find(k.Feed) is { } fd)
@@ -128,15 +128,21 @@ public sealed partial class WeaponDesign
                 h = MathF.Max(h, hi.Y / 2 + fh / 2 + 0.02f);
                 back = MathF.Max(back, zc + fl / 2 + 0.02f);
             }
+            if (k.Fitting.Length > 0 && ConstructParts.Find(k.Fitting) is { } xd) // (on a side: as wide out as a feed, the wider of the two)
+            {
+                feed = MathF.Max(feed, xd.BoundsMax.X - xd.BoundsMin.X);
+                h = MathF.Max(h, hi.Y / 2 + (xd.BoundsMax.Y - xd.BoundsMin.Y) / 2 + 0.02f);
+            }
             var muzzle = lo.Z - KitBarrelM;
-            if (k.Barrels == 2 && ConstructParts.Find("Twin Splitter") is { } sp)
+            if (k.Splitter.Length > 0 && ConstructParts.Find(k.Splitter) is { } sp)
             {
                 muzzle -= sp.BoundsMax.Z - sp.BoundsMin.Z;
-                w = MathF.Max(w, sp.BoundsMax.X - sp.BoundsMin.X + 0.02f); // (the splitter and its two barrels pass the roof slot and the next gun)
+                w = MathF.Max(w, sp.BoundsMax.X - sp.BoundsMin.X + 0.02f); // (the splitter and its barrels pass the roof slot and the next gun)
+                h = MathF.Max(h, hi.Y / 2 + (sp.BoundsMax.Y - sp.BoundsMin.Y) / 2 + 0.02f); // (an over-under or a tower stands tall)
             }
             if (k.Muzzle.Length > 0 && ConstructParts.Find(k.Muzzle) is { } md)
                 muzzle -= md.BoundsMax.Z - md.BoundsMin.Z;
-            var br = BarrelOf(k.Pattern, KitBoreMm).Across / 200f;
+            var br = BarrelOf(k.Pattern, KitBoreMm, k.Barrel).Across / 200f;
             var mass = like.Mass * sx * sy * sz + k.Barrels * MathF.PI * br * br * KitBarrelM * 7850 * 0.4f;
             return new GunBody(w, h, lo.Z, back, muzzle, mass, br, feed, seat);
         }
@@ -196,7 +202,7 @@ public sealed partial class WeaponDesign
     /// <summary>The turret's derived pieces (a turret design only): worked out on a change of what it is built from, else the last.</summary>
     public TurretFit Fit()
     {
-        var key = string.Create(CultureInfo.InvariantCulture, $"{Gun}|{(Kit is { } kk ? $"{kk.Pattern},{kk.BoreCm},{kk.BoreMm},{kk.Calibres},{kk.Barrels},{kk.Action},{kk.Feed},{kk.Muzzle},{kk.Scope}" : "")}|{TurretGuns}|{SpacingCm}|{Pivot}|{ElevMin}|{ElevMax}|{House}|{BustleCm}|{ArmourMm}|{Sight}{Hatch}{Vents}|{FitPin}|{RingCm}|{Serves}|{Loader}|{Ready}|{ReadyX}");
+        var key = string.Create(CultureInfo.InvariantCulture, $"{Gun}|{(Kit is { } kk ? $"{kk.Pattern},{kk.BoreCm},{kk.BoreMm},{kk.Calibres},{kk.Barrel},{kk.Splitter},{kk.Action},{kk.Feed},{kk.Muzzle},{kk.Optic},{kk.Fitting}" : "")}|{TurretGuns}|{SpacingCm}|{Pivot}|{ElevMin}|{ElevMax}|{House}|{BustleCm}|{ArmourMm}|{Sight}{Hatch}{Vents}|{FitPin}|{RingCm}|{Serves}|{Loader}|{Ready}|{ReadyX}");
         if (_fit != null && key == _fitKey)
             return _fit;
         var f = MakeFit();

@@ -74,7 +74,7 @@ public static partial class DesignParts
         x = x.LengthSquared() > 1e-6f ? Vector3.Normalize(x) : Vector3.Cross(n, z);
         var sh = SockStoreHalf(k.Module);
         var sm = a.O - n * (SockStoreUnder + sh.Y) + x * ((float)k.Module * 0.5f + SockStoreAside + sh.X);
-        a.Els.Add(new Element { Id = e.Id + ".ammo", Kind = "ammo", Name = "ammo store", Fn = SockStoreFn, Kg = SockStoreKg, BoxMin = sm - sh, BoxMax = sm + sh, StoreAt = sm, NoCollider = true, FeedInto = a.At });
+        a.Els.Add(new Element { Id = e.Id + ".ammo", Kind = "ammo", Name = "ammo store", Fn = SockStoreFn, Kg = SockStoreKg, BoxMin = sm - sh, BoxMax = sm + sh, StoreAt = sm, NoCollider = true, FeedInto = a.At, TurretJson = a.P.ModuleDesign });
         Weld(a.Els, a.At, a.Els.Count - 1);
     }
 
@@ -136,6 +136,8 @@ public static partial class DesignParts
         if (float.IsNaN(o.X))
             return;
         var size = e.BoxMax - e.BoxMin;
+        // (the rounds its socket's gun is designed to fire, Weapon Designer brief 3: the store holds that type, so the gun loads it; read without the design's checks)
+        var ammo = e.TurretJson.Length > 0 && WeaponDesign.FromJson(e.TurretJson, out _, check: false) is { Kit.Ammo.Length: > 0 } wd ? Array.IndexOf(ConstructAmmo.Types, wd.Kit.Ammo) : -1;
         def.NamedPorts = [.. ConstructParts.Need(SockStorePart).NamedPorts.Select(n => new NamedPort
         {
             Name = n.Name, Type = n.Type, In = n.In, Out = n.Out, Socket = -1, Face = n.Face, Fluid = n.Fluid, NoEffect = n.NoEffect,
@@ -150,6 +152,7 @@ public static partial class DesignParts
             CfgKey.AtX => c.Copy(dflt: Math.Clamp(o.X, c.Min, c.Max)),
             CfgKey.AtY => c.Copy(dflt: Math.Clamp(o.Y, c.Min, c.Max)),
             CfgKey.AtZ => c.Copy(dflt: Math.Clamp(o.Z, c.Min, c.Max)),
+            CfgKey.AmmoType when ammo >= 0 => c.Copy(dflt: ammo),
             _ => c,
         })];
         def.DesignWalled = true; // (sealed but its top, as a design's bin: nothing pours out of it)
@@ -213,7 +216,7 @@ public static partial class DesignParts
             if (made.Elements[k].Fn == SockStoreFn)
             {
                 var put = world.Deposit(c, partOf[k], ConstructStorage.Capacity(c, partOf[k]), ammo);
-                Console.WriteLine($"[design] \"{made.E.Name}\": the ammo store {made.Elements[k].Id} holds {put * ConstructAmmo.RoundsPerUnit} rounds, at ({made.Elements[k].Origin.X:0.00} {made.Elements[k].Origin.Y:0.00} {made.Elements[k].Origin.Z:0.00})");
+                Console.WriteLine($"[design] \"{made.E.Name}\": the ammo store {made.Elements[k].Id} holds {put * ConstructAmmo.RoundsPerUnit} rounds of {ConstructAmmo.Types[ConstructAmmo.TypeOf(c, partOf[k])]}, at ({made.Elements[k].Origin.X:0.00} {made.Elements[k].Origin.Y:0.00} {made.Elements[k].Origin.Z:0.00})");
             }
     }
 

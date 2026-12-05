@@ -324,7 +324,7 @@ public sealed partial class Ui
     private int WdRpm(string action)
     {
         var k = _wd.Kit!;
-        var key = (k.Pattern, _wd.KitBoreMm, k.Barrels, k.Feed, k.Charge);
+        var key = (k.Pattern, _wd.KitBoreMm, k.Barrels, $"{k.Feed}|{k.Barrel}|{k.Splitter}|{k.Fitting}|{k.Ammo}|{k.Muzzle}", k.Charge);
         if (key != _wdRpmFor)
         {
             _wdRpmFor = key;
@@ -451,6 +451,33 @@ public sealed partial class Ui
         ImGuiSafe.TextColored(ThText, _wdActionNow);
         // What it is built of: the pieces a works (or a player at a Gun Bench) puts together.
         ImGuiSafe.TextColoredWrapped(ThDim, _wdBuiltOf);
+        // (brief 3: the Workbench's auto-complete, its rule: the rarest piece that fits each empty place)
+        if (ImGui.Button("Auto-complete##wdauto"u8))
+        {
+            var d = _wd.Copy();
+            var put = d.KitAutoComplete();
+            if (put.Count == 0)
+                _wdSaid = "Nothing to fill: every place that takes a piece has one (or none that fits is left).";
+            else
+            {
+                _wd = d;
+                WdChanged();
+                changed = false; // (the design is a new copy: WdChanged has seen it)
+                _wdSaid = $"Auto-complete put on the {string.Join(" and the ", put)} (Undo takes them off).";
+            }
+        }
+        if (ImGui.IsItemHovered())
+            WdTip("Fills the gun's empty places with the rarest piece that fits each, as the Workbench's A key does: a muzzle device and an optic. A feed, a fitting and the rounds stay your choice."u8);
+        if (_wd.GunCount > 1)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(ThDim, "Every gun on the mount is built alike."u8);
+        }
+        ImGui.TextColored(ThDim, "Rounds"u8);
+        ImGui.SameLine();
+        ImGuiSafe.TextColored(ThText, k.Ammo.Length > 0 ? k.Ammo : "FMJ (drag an ammo piece on to change)");
+        if (ImGui.IsItemHovered())
+            WdTip("What the gun is loaded with. Its ready magazine and a Ship Designer socket's store are filled with this type; a store you build yourself takes any type: set its Ammo type to match."u8);
         return changed;
     }
 
@@ -799,6 +826,56 @@ public sealed partial class Ui
         return changed;
     }
 
+    // ---- Stat bars (brief 3: the Workbench's bars, with the trial's values while a piece is dragged over the gun) ----------------------
+
+    private WeaponDesign? _wdTrialCheckOf;
+    private WeaponDesignCheck.Result? _wdTrialCheck;
+
+    /// <summary>The dragged piece's trial design built and read (once per piece and design), or null when nothing is dragged or it doesn't build.</summary>
+    private WeaponDesignCheck.Result? WdTrialCheck()
+    {
+        if (!_wdDragging || WdTrial() is not { } t)
+            return null;
+        if (!ReferenceEquals(t, _wdTrialCheckOf))
+        {
+            _wdTrialCheckOf = t;
+            _wdTrialCheck = WeaponDesignCheck.Run(t);
+        }
+        return _wdTrialCheck is { Refused: null, Guns.Count: > 0 } ? _wdTrialCheck : null;
+    }
+
+    /// <summary>A bar on a log scale from <paramref name="lo"/> to <paramref name="hi"/> (WbBar, the Workbench's: grey now, green or red the trial's change).</summary>
+    private void WdBar(string label, float now, float? then, float lo, float hi, string fmt, bool higherIsBetter)
+    {
+        float Fill(float v) => v <= lo ? 0.02f : Math.Clamp(MathF.Log(v / lo) / MathF.Log(hi / lo), 0.02f, 1f);
+        WbBar(label, now, then, Fill(now), then is { } t ? Fill(t) : null, fmt, higherIsBetter);
+    }
+
+    private void WdStatBars(WeaponDesignCheck.Result r, WeaponDesignCheck.Result? t)
+    {
+        var g = r.Guns[0];
+        WeaponDesignCheck.GunLine? h = t != null ? t.Guns[0] : null;
+        var n = Math.Max(1, r.Guns.Count);
+        ImGuiSafe.TextColored(ThText, n > 1 ? $"{g.Name}, x{n}" : g.Name);
+        float Dps(WeaponDesignCheck.GunLine x) => x.Damage * x.Rpm / 60f;
+        WdBar("Damage", g.Damage, h?.Damage, 1, 3000, "0.# a shot", true);
+        WdBar("Fire rate", g.Rpm, h?.Rpm, 10, 3600, "0 rpm", true);
+        WdBar("DPS", Dps(g) * n, h is { } hd ? Dps(hd) * Math.Max(1, t!.Guns.Count) : null, 1, 20000, "0 a s", true);
+        WdBar("Load", g.Mag, h?.Mag, 1, 5000, "0 rounds", true);
+        WdBar("Reload", MathF.Max(0.05f, g.Reload), h is { } hr ? MathF.Max(0.05f, hr.Reload) : null, 0.05f, 60, "0.0 s", false);
+        WdBar("Reach", g.Range, h?.Range, 50, 2000, "0 m", true);
+        WdBar("Spread", MathF.Max(0.01f, g.SpreadDeg), h is { } hs ? MathF.Max(0.01f, hs.SpreadDeg) : null, 0.05f, 10, "0.00 deg", false);
+        WdBar("Kick", MathF.Max(0.1f, g.Kick), h is { } hk ? MathF.Max(0.1f, hk.Kick) : null, 0.5f, 5000, "0 N s", false);
+        WdBar("Gun mass", MathF.Max(0.1f, r.GunMass), t != null ? MathF.Max(0.1f, t.GunMass) : null, 1, 20000, "0 kg", false);
+        // (brief 2's look check: a big gun's own load is a handful; with a ready magazine it fires its share of that first)
+        if (g.Ready && g.OwnMag > 0 && g.OwnMag != g.Mag)
+            ImGuiSafe.TextColoredWrapped(ThDim, $"Load: {g.Mag} a gun from the ready magazine ({g.OwnMag} in the gun's own load).");
+        if (g.Reload <= 0)
+            ImGui.TextColored(ThDim, "Fed as it fires: no reload."u8);
+        if (g.Problem.Length > 0)
+            ImGuiSafe.TextColoredWrapped(ThBad, $"The gun: {g.Problem}.");
+    }
+
     private void WdNumbers(WeaponDesignCheck.Result r)
     {
         ImGui.TextColored(ThAmber, "NUMBERS"u8);
@@ -813,8 +890,8 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(ThText, $"{r.Parts} parts, {r.Mass / 1000:0.0} t.  Socket: {_wd.SocketName}, {_wd.Style}{(r.Depth > 0 ? $", {r.Depth:0.00} m deep" : "")}.");
             if (r.Missiles > 0)
                 ImGuiSafe.TextColored(ThText, $"{r.Missiles} missiles aboard: a salvo of {r.Missiles - (_wd.Hoist && _wd.Launcher != "Pylon" ? 2 * _wd.Magazine : 0)}{(_wd.Hoist && _wd.Launcher != "Pylon" ? $", {2 * _wd.Magazine} in the magazine for the hoist" : ", no reloads")}.");
-            foreach (var g in r.Guns)
-                ImGuiSafe.TextColoredWrapped(ThText, $"{g.Name}: {g.Damage:0} a shot, {g.Rpm:0} rpm, {g.Mag} a load{(g.Reload > 0 ? $", reload {g.Reload:0.0} s" : ", fed as it fires")}{(g.Ready ? " (ready magazine)" : "")}, reach {g.Range:0} m, spread {g.SpreadDeg:0.0} deg");
+            if (r.Guns.Count > 0)
+                WdStatBars(r, WdTrialCheck());
             ImGui.Spacing();
             ImGui.TextColored(ThAmber, "CHECKS"u8);
             foreach (var (ok, text) in r.Checks)
