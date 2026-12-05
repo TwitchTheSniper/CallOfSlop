@@ -57,17 +57,27 @@ public static class PartBuiltCheck
             world.Step(World.Query, World.TickDt);
         var bodies = world.Bodies.Count;
         var parts = c.PartCount;
-        var n = ConstructPlans.Apply(world, c, spec);
+        if (!spec.Loose)
+        {
+            // (an entry whose parts something else supplies, a cache's rack: put beside it here, so each can be fitted back)
+            spec = spec.With(loose: true);
+            Console.WriteLine("[partbuilt] (its parts are supplied elsewhere: laid beside it for this check)");
+        }
+        var n = ConstructPlans.Apply(world, c, spec, out var modules);
         var want = spec.Missing.Sum(m => m.Count > 0 ? m.Count : 1);
-        Console.WriteLine($"[partbuilt] \"{spec.Name}\": {n} part(s) left off ({ConstructPlans.Note(c)}), {c.PartCount} parts on it, {world.Bodies.Count - bodies} loose beside it");
+        var wantModules = spec.Modules.Sum(m => m.Count > 0 ? m.Count : 1);
+        Console.WriteLine($"[partbuilt] \"{spec.Name}\": {n} part(s) left off ({modules} whole module(s); {ConstructPlans.Note(c)}), {c.PartCount} parts on it, {world.Bodies.Count - bodies} loose beside it");
         if (n == 0)
             Fail("nothing was left off");
-        if (spec.Missing.All(m => m.Count > 0) && n != want)
-            Fail($"{n} left off, the entry asks for {want}");
+        var inModules = world.Bodies.Where(b => b != c && b.PartCount > 1).Sum(b => b.PartCount);
+        if (spec.Missing.All(m => m.Count > 0) && n - inModules != want)
+            Fail($"{n - inModules} parts left off, the entry asks for {want}");
+        if (spec.Modules.Count > 0 && modules == 0 || spec.Modules.All(m => m.Count > 0) && modules != wantModules)
+            Fail($"{modules} modules left off, the entry asks for {wantModules}");
         if (c.PartCount != parts - n)
             Fail($"{parts - n - c.PartCount} part(s) split away with what was left off");
-        if (spec.Loose && world.Bodies.Count - bodies != n)
-            Fail($"{world.Bodies.Count - bodies} loose bodies beside it for {n} parts left off");
+        if (spec.Loose && world.Bodies.Count - bodies != n - inModules + modules)
+            Fail($"{world.Bodies.Count - bodies} loose bodies beside it for {n - inModules} parts and {modules} modules left off");
         if (spec.Unowned && (c.Owner != 255 || !c.Wreck))
             Fail("it isn't an unowned wreck");
         for (var k = 0; k < 120; k++)
@@ -102,6 +112,38 @@ public static class PartBuiltCheck
             Fail("no PLAN bytes for a part-built body");
         // Fitting: each loose part merged in exactly at its plan (as the attach tool's socket attach puts it), welded where its sockets meet.
         var first = true;
+        // Whole modules first: each loose module seated onto an empty socket whose plan it fills (as a pull-in seats it).
+        var edits = new ConstructEdits();
+        foreach (var body in world.Bodies.Where(b => b != c && b.PartCount > 1).ToList())
+        {
+            var plug = ConstructEdits.RootPlug(body);
+            var fitted = false;
+            for (var si = 0; si < c.ModSockets.Length && plug >= 0 && !fitted; si++)
+            {
+                if (c.Dirty)
+                    c.Rebuild();
+                if (c.ModSockets[si].Module >= 0)
+                    continue;
+                var held = c.Plans?.Count ?? 0;
+                if (edits.FitBody(world, 255, c, si, body, plug) is not null)
+                    continue;
+                c.Rebuild();
+                ConstructPlans.Settle(c);
+                fitted = true;
+                Console.WriteLine($"[partbuilt] a module of {body.PartCount} parts seated on socket {c.DefOf(c.ModSockets[si].Plate).Name}: {held - (c.Plans?.Count ?? 0)} ghosts off");
+                if (held - (c.Plans?.Count ?? 0) != body.PartCount)
+                {
+                    Fail($"the module seated on {c.DefOf(c.ModSockets[si].Plate).Name} took {held - (c.Plans?.Count ?? 0)} ghosts off for its {body.PartCount} parts");
+                    for (var k = 0; k < (c.Plans?.Count ?? 0) && k < 6; k++)
+                        Console.WriteLine($"[partbuilt]   ghost left: {c.Plans![k].Def.Name} at {c.Plans[k].Pos} turn {c.Plans[k].Rot} seg {c.Plans[k].Seg}");
+                }
+            }
+            if (!fitted)
+                Fail($"a loose module ({body.PartCount} parts) fits no empty socket");
+            if (first && fitted)
+                Client("after the first module seated");
+            first &= !fitted;
+        }
         while (c.Plans is { Count: > 0 } plans)
         {
             var pl = plans[^1];

@@ -41,11 +41,24 @@ public static class ConstructPlans
         public string Name = "";
         public string Design = "";
         public readonly List<(string Part, int Count)> Missing = [];
+
+        /// <summary>Whole modules left off their sockets ("module NAME" in the list): the socket plate's name, and how many (0: every match).</summary>
+        public readonly List<(string Socket, int Count)> Modules = [];
         public bool Loose = true, EmptyTanks, FlatBattery, Unowned;
 
+        /// <summary>A copy, its parts left loose beside it or not.</summary>
+        public Spec With(bool loose)
+        {
+            var s = new Spec { Name = Name, Design = Design, Loose = loose, EmptyTanks = EmptyTanks, FlatBattery = FlatBattery, Unowned = Unowned };
+            s.Missing.AddRange(Missing);
+            s.Modules.AddRange(Modules);
+            return s;
+        }
+
         /// <summary>
-        /// <c>{"missing": ["Off-Road Wheel x2", "Battery Pack"], "loose": true, "emptyTanks": false, "flatBattery": false, "unowned": false}</c>
-        /// (and <c>"name"</c>, <c>"design"</c> in a list's entry). Throws FormatException with the reason.
+        /// <c>{"missing": ["Off-Road Wheel x2", "Battery Pack", "module p20"], "loose": true, "emptyTanks": false, "flatBattery": false, "unowned": false}</c>
+        /// (and <c>"name"</c>, <c>"design"</c> in a list's entry). "module NAME" takes the module off each socket whose plate is NAME (a design
+        /// socket's element id names its mirrored copies too: "p20" is "p20.0" and "p20.1"). Throws FormatException with the reason.
         /// </summary>
         public static Spec Parse(JsonNode node)
         {
@@ -61,9 +74,15 @@ public static class ConstructPlans
                 var x = t.LastIndexOf(" x", StringComparison.Ordinal);
                 if (x > 0 && int.TryParse(t.AsSpan(x + 2), NumberStyles.None, CultureInfo.InvariantCulture, out var k) && k > 0)
                     (t, count) = (t[..x].TrimEnd(), k);
+                var module = t.StartsWith("module ", StringComparison.OrdinalIgnoreCase);
+                if (module)
+                    t = t[7..].Trim();
                 if (t.Length == 0)
                     throw new FormatException("an empty name in \"missing\"");
-                s.Missing.Add((t, count));
+                if (module)
+                    s.Modules.Add((t, count));
+                else
+                    s.Missing.Add((t, count));
             }
             s.Loose = (bool?)o["loose"] ?? true;
             s.EmptyTanks = (bool?)o["emptyTanks"] ?? false;
@@ -119,18 +138,36 @@ public static class ConstructPlans
     /// (the parts dropped loose beside it, fuel and charge emptied, unowned). A name that matches nothing, a joint's part (its segment would
     /// go with it) and anything past <see cref="Max"/> are refused with a log line. Returns how many parts were left off.
     /// </summary>
-    public static int Apply(ConstructWorld world, Construct c, Spec spec)
+    public static int Apply(ConstructWorld world, Construct c, Spec spec) => Apply(world, c, spec, out _);
+
+    /// <inheritdoc cref="Apply(ConstructWorld, Construct, Spec)"/>
+    /// <param name="modules">How many whole modules came off their sockets (their parts are in the count returned).</param>
+    /// <param name="keep">
+    /// When the spec's parts aren't loose: the cut-out modules are added here, bodies of their own where they sat, for the caller to put
+    /// where they are supplied (a cache's module stands); null: they go. Each is the very module the ghosts were drawn from, so it fits them.
+    /// </param>
+    public static int Apply(ConstructWorld world, Construct c, Spec spec, out int modules, List<Construct>? keep = null)
     {
+        var plans = c.Plans ?? [];
+        var had = plans.Count;
+        var built = c.PartCount;
+        var pieces = TakeModules(world, c, spec, plans);
+        modules = pieces.Count;
+        var inModules = plans.Count - had; // (a plan per module part: a submodule's parts go with it unghosted)
+        var cut = 0;
+        foreach (var piece in pieces)
+            cut += piece.PartCount;
+        if (c.PartCount != built - cut)
+            Console.WriteLine($"[partbuilt] construct {c.Id}: {built - cut - c.PartCount} part(s) hung only on the modules left off and split away with them");
         if (c.Dirty)
             c.Rebuild();
         var doomed = new bool[c.PartCount];
-        var plans = c.Plans ?? [];
         foreach (var (name, count) in spec.Missing)
         {
             var took = 0;
             for (var i = 0; i < c.PartCount && (count == 0 || took < count); i++)
             {
-                if (doomed[i] || !c.DefOf(i).Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                if (doomed[i] || !Named(c.DefOf(i), name, family: false))
                     continue;
                 if (IsJointPart(c, i))
                 {
@@ -152,15 +189,17 @@ public static class ConstructPlans
             else if (count > 0 && took < count)
                 Console.WriteLine($"[partbuilt] construct {c.Id} has only {took} \"{name}\" to leave off of {count} asked");
         }
-        var n = plans.Count - (c.Plans?.Count ?? 0);
+        var n = plans.Count - had;
         if (n == 0)
             return 0;
         var before = c.PartCount;
         var joints = c.JointCount;
         var defs = new List<ConstructPartDef>(n);
-        for (var k = plans.Count - n; k < plans.Count; k++)
+        for (var k = had + inModules; k < plans.Count; k++)
             defs.Add(plans[k].Def);
-        world.RemoveParts(c, doomed);
+        if (defs.Count > 0)
+            world.RemoveParts(c, doomed);
+        before += inModules; // (the modules' parts were cut out before: counted in n)
         if (c.PartCount != before - n)
             Console.WriteLine($"[partbuilt] construct {c.Id}: {before - n - c.PartCount} part(s) hung only on what was left off and split away with it");
         if (c.JointCount != joints)
@@ -174,10 +213,80 @@ public static class ConstructPlans
         if (spec.Unowned)
             (c.Owner, c.Wreck) = (255, true);
         if (spec.Loose)
-            DropBeside(world, c, defs);
+            DropBeside(world, c, defs, pieces);
+        else if (keep != null)
+            keep.AddRange(pieces); // (supplied by whatever placed it: a cache's module stands)
+        else if (pieces.Count > 0)
+            DropBeside(world, c, [], pieces); // (no one to supply them, a Creative placing: a design's module is made of its own parts, so it is laid beside it)
         world.StructureDirty.Add(c.Id);
-        Console.WriteLine($"[partbuilt] construct {c.Id} placed part-built: {n} part(s) left off ({string.Join(", ", defs.GroupBy(d => d.Name).Select(g => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key))}){(spec.Loose ? ", loose beside it" : "")}{(spec.Unowned ? ", unowned" : "")}");
+        Console.WriteLine($"[partbuilt] construct {c.Id} placed part-built: {n} part(s) left off ({(pieces.Count > 0 ? $"{pieces.Count} whole module(s) of {inModules} parts{(defs.Count > 0 ? ", " : "")}" : "")}{string.Join(", ", defs.GroupBy(d => d.Name).Select(g => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key))}){(spec.Loose ? ", loose beside it" : "")}{(spec.Unowned ? ", unowned" : "")}");
         return n;
+    }
+
+    /// <summary>
+    /// The spec's whole modules cut off their sockets (ConstructEdits.CutModule: the module and any submodule on it, as an eject takes it),
+    /// each part a plan where it sat, the socket's plate left on. Returns the cut-out modules, each a body of its own where it was.
+    /// </summary>
+    private static List<Construct> TakeModules(ConstructWorld world, Construct c, Spec spec, List<CPlan> plans)
+    {
+        var pieces = new List<Construct>();
+        if (spec.Modules.Count == 0)
+            return pieces;
+        var edits = new ConstructEdits();
+        foreach (var (name, count) in spec.Modules)
+        {
+            var took = 0;
+            for (var si = 0; count == 0 || took < count; si++)
+            {
+                if (c.Dirty)
+                    c.Rebuild();
+                if (si >= c.ModSockets.Length)
+                    break;
+                var s = c.ModSockets[si];
+                var plate = DesignParts.ElementIdOf(c.DefOf(s.Plate)) ?? c.DefOf(s.Plate).Name;
+                if (s.Module < 0 || !Named(c.DefOf(s.Plate), name, family: true))
+                    continue;
+                var of = c.ModuleOf!;
+                var marked = new List<CPlan>();
+                for (var j = 0; j < c.PartCount; j++)
+                    if (of[j] == s.Module)
+                        marked.Add(new CPlan { Def = c.Parts[j].D, Pos = c.Parts[j].Pos, Rot = c.Parts[j].Rot, Seg = c.Parts[j].Seg });
+                if (plans.Count + marked.Count > Max)
+                {
+                    Console.WriteLine($"[partbuilt] REFUSED leaving the module on {plate} off construct {c.Id}: past {Max} missing parts");
+                    break;
+                }
+                if (edits.CutModule(world, 255, c, si, out var piece, out var cut) is { } why)
+                {
+                    Console.WriteLine($"[partbuilt] REFUSED leaving the module on {plate} off construct {c.Id}: {why}");
+                    continue;
+                }
+                if (cut != marked.Count)
+                    Console.WriteLine($"[partbuilt] construct {c.Id}: the module on {plate} took {cut} parts with its submodules, {marked.Count} drawn as ghosts");
+                plans.AddRange(marked);
+                pieces.Add(piece!);
+                took++;
+                si = -1; // (the rebuild may renumber the sockets: from the first again, the taken ones now empty)
+            }
+            if (took == 0)
+                Console.WriteLine($"[partbuilt] REFUSED \"module {name}\" on construct {c.Id}: no socket plate by that name holds a module");
+            else if (count > 0 && took < count)
+                Console.WriteLine($"[partbuilt] construct {c.Id} has only {took} modules on \"{name}\" to leave off of {count} asked");
+        }
+        return pieces;
+    }
+
+    /// <summary>
+    /// Is <paramref name="d"/> the part <paramref name="name"/> names: its def's name, or a design part's element id ("p20.0"; with
+    /// <paramref name="family"/>, "p20" names its mirrored copies "p20.0" and "p20.1" too)?
+    /// </summary>
+    private static bool Named(ConstructPartDef d, string name, bool family)
+    {
+        if (d.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (DesignParts.ElementIdOf(d) is not { } id)
+            return false;
+        return id.Equals(name, StringComparison.OrdinalIgnoreCase) || family && id.Length > name.Length && id[name.Length] == '.' && id.StartsWith(name, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsJointPart(Construct c, int part)
@@ -188,8 +297,8 @@ public static class ConstructPlans
         return false;
     }
 
-    /// <summary>The left-off parts as loose parts in a row beside the body (its +x side, a metre out), resting on the ground.</summary>
-    private static void DropBeside(ConstructWorld world, Construct c, List<ConstructPartDef> defs)
+    /// <summary>The left-off parts as loose parts in a row beside the body (its +x side, a metre out), resting on the ground, then its cut-out modules after them.</summary>
+    private static void DropBeside(ConstructWorld world, Construct c, List<ConstructPartDef> defs, List<Construct> pieces)
     {
         var right = Vector3.Transform(Vector3.UnitX, c.Rot);
         var fwd = Vector3.Transform(Vector3.UnitZ, c.Rot);
@@ -204,6 +313,18 @@ public static class ConstructPlans
             along += half * 2 + 0.4f;
             if (ConstructEdits.DropLoose(world, d, at, c.Rot) is null)
                 Console.WriteLine($"[partbuilt] REFUSED dropping the {d.Name} beside construct {c.Id}: the world is full");
+        }
+        foreach (var piece in pieces)
+        {
+            if (piece.Dirty)
+                piece.Rebuild();
+            var size = piece.LocalMax - piece.LocalMin;
+            var half = MathF.Max(size.X, size.Z) * 0.5f;
+            var mid = (piece.LocalMin + piece.LocalMax) * 0.5f;
+            piece.Rot = piece.PrevRot = c.Rot;
+            piece.Pos = piece.PrevPos = c.Pos + right * (hi.X + 1f + half - mid.X) + fwd * (along + half - mid.Z) + up * (lo.Y - piece.LocalMin.Y + 0.3f);
+            piece.Vel = piece.AngVel = Vector3.Zero;
+            along += half * 2 + 0.4f;
         }
     }
 
