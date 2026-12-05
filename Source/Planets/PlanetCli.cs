@@ -330,6 +330,8 @@ public static class PlanetCli
             Console.WriteLine("in no star system (no body in Systems/*.json names this map)");
 
         var wilds = m.Sandbox?.Wilds;
+        if (p.Places.Count > 0)
+            Places(m, p, cell, wilds);
         if (png != null)
         {
             var rgb = new byte[w * hgt * 3];
@@ -505,6 +507,120 @@ public static class PlanetCli
             sb.Append($" {t * ang * p.Radius:0}:{p.HeightAt(ax * wa + bx * wb, ay * wa + by * wb, az * wa + bz * wb):0.0}");
         }
         Console.WriteLine(sb.ToString());
+    }
+
+    /// <summary>
+    /// The map's named places (PlanetPlaces.cs; survival start brief D): each spot's ground (room to build, its biome, the ore
+    /// under it, the nearest nest) and each line's length and steepest grade a vehicle meets along it; then how long the
+    /// sun's light takes to fail at the first spot (a dusk: SkySettings.Light's band, times the sky's twilight).
+    /// </summary>
+    private static void Places(Map m, Planetoid p, double cell, SandboxWilds? wilds)
+    {
+        var nests = wilds?.Nests != null ? WildNestSites.Lay(wilds, p) : null;
+        var ww = new float[PlanetBiomes.MaxBiomes];
+        foreach (var (name, ll) in p.Places)
+        {
+            if (ll.Length == 2)
+            {
+                double la = ll[0], lo = ll[1];
+                double worst = 0, hMin = double.MaxValue, hMax = double.MinValue;
+                for (var a = 0; a < 8; a++)
+                for (var r = 0; r <= 2; r++)
+                {
+                    var dl = r * 20 / p.Radius;
+                    var la2 = la * Math.PI / 180 + dl * Math.Cos(a * Math.PI / 4);
+                    var lo2 = lo * Math.PI / 180 + dl * Math.Sin(a * Math.PI / 4) / Math.Max(Math.Cos(la * Math.PI / 180), 0.05);
+                    worst = Math.Max(worst, Slope(p, Math.Clamp(la2, -Math.PI / 2, Math.PI / 2), lo2, cell, out var h));
+                    hMin = Math.Min(hMin, h);
+                    hMax = Math.Max(hMax, h);
+                }
+                var d = Planetoid.DirOfLatLon(la, lo);
+                var hh = (float)p.HeightAt(d.X, d.Y, d.Z);
+                var biome = "";
+                if (p.Biomes is { } bi)
+                {
+                    bi.Weights(d.X, d.Y, d.Z, p.Radius, hh, (float)worst, ww, p, out _);
+                    var k = 0;
+                    for (var i = 1; i < bi.List.Count; i++)
+                        if (ww[i] > ww[k])
+                            k = i;
+                    biome = bi.List[k].Name;
+                }
+                var ore = m.Resources?.KindAt(p.Center + d * (float)(p.Radius + hh), false)?.Name ?? "none";
+                var nest = "";
+                if (nests is { Count: > 0 })
+                {
+                    var best = nests.MaxBy(s => Vector3.Dot(s.Dir, d));
+                    var km = Math.Acos(Math.Clamp(Vector3.Dot(best.Dir, d), -1f, 1f)) * p.Radius;
+                    nest = $"; nearest nest {km:0} m ({(best.Id >= WildNestSites.PlacedIds ? "placed" : "scattered")} {wilds!.Nests!.Kinds[best.Kind].Key})";
+                }
+                Console.WriteLine($"place {name} at {la:0.#####}, {lo:0.#####}: height {hMin:0.0} to {hMax:0.0} m within 40 m, steepest {worst:0.0} degrees; {biome}; ore under it: {ore}{nest}");
+                continue;
+            }
+            // A line: its length and the steepest grade over 5 m along it, and the biggest step between 1 m samples.
+            double len = 0, steep = 0, step = 0;
+            for (var i = 2; i < ll.Length; i += 2)
+            {
+                var a = Planetoid.DirOfLatLon(ll[i - 2], ll[i - 1]);
+                var b = Planetoid.DirOfLatLon(ll[i], ll[i + 1]);
+                var leg = Math.Acos(Math.Clamp(Vector3.Dot(a, b), -1f, 1f)) * p.Radius;
+                var n = Math.Max((int)(leg / 1), 1);
+                double prev = p.HeightAt(a.X, a.Y, a.Z), back5 = prev;
+                for (var j = 1; j <= n; j++)
+                {
+                    var q = Vector3.Normalize(Vector3.Lerp(a, b, j / (float)n));
+                    var h = p.HeightAt(q.X, q.Y, q.Z);
+                    step = Math.Max(step, Math.Abs(h - prev));
+                    if (j % 5 == 0)
+                    {
+                        steep = Math.Max(steep, Math.Atan(Math.Abs(h - back5) / (5 * leg / n)) * 180 / Math.PI);
+                        back5 = h;
+                    }
+                    prev = h;
+                }
+                len += leg;
+            }
+            Console.WriteLine($"place {name}: a line of {ll.Length / 2} points, {len:0} m; steepest {steep:0.0} degrees over 5 m, biggest step {step:0.00} m a metre");
+        }
+        if (nests != null)
+        {
+            var placed = nests.Count(s => s.Id >= WildNestSites.PlacedIds);
+            Console.WriteLine($"places: {placed} placed nest(s) among {nests.Count}");
+        }
+        if (Space.StarSystems.ForMap(m.Name, out var entry, out var body))
+        {
+            var sys = entry.System;
+            var bubble = new Space.SpaceBubble(sys, body);
+            var turn = sys.Bodies[body].RotationPeriod > 0 ? sys.Bodies[body].RotationPeriod : 86400;
+            var first = p.Places.First();
+            var up = Planetoid.DirOfLatLon(first.Value[0], first.Value[1]);
+            // The sun's height over the place's level through a turn, a second at a time: the minutes over which its light fails
+            // (SkySettings.Light: from sin 0.10 to -0.04 times the sky's twilight).
+            var tw = m.Skybox?.Twilight ?? 1f;
+            double hiDeg = Math.Asin(0.10 * tw) * 180 / Math.PI, loDeg = Math.Asin(-0.04 * tw) * 180 / Math.PI;
+            double Elev(double t)
+            {
+                var sd = bubble.SunDirection(Space.SpaceTime.FromSeconds(sys.Start.Seconds + t));
+                return Math.Asin(Math.Clamp(Vector3.Dot(Vector3.Normalize(sd), up), -1, 1)) * 180 / Math.PI;
+            }
+            double? down6 = null, up6 = null;
+            var day = 0.0;
+            var was = Elev(0);
+            for (var t = 1.0; t <= turn * 2; t += 1)
+            {
+                var e = Elev(t);
+                if (e > 0)
+                    day += t <= turn ? 1 : 0;
+                if (was >= hiDeg && e < hiDeg && up6 == null)
+                    up6 = t;
+                if (up6 != null && was >= loDeg && e < loDeg && down6 == null)
+                    down6 = t;
+                was = e;
+            }
+            Console.WriteLine(up6 != null && down6 != null
+                ? $"places: at {first.Key} a turn is {turn / 60:0} min, the sun up {day / 60:0} min of it; its light fails from {hiDeg:0} degrees up to {-loDeg:0} under over {(down6.Value - up6.Value) / 60:0.0} min"
+                : $"places: at {first.Key} the sun never crosses {hiDeg:0} degrees up and {-loDeg:0} under in a turn");
+        }
     }
 
     private static void Dir(double lat, double lon, out double x, out double y, out double z)

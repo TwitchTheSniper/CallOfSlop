@@ -25,7 +25,7 @@ keeps what floats can't hold (PLANETS.md "Origin").
 | Frostreach | Caledon | 24 km, 11 | bens with snow on top, long glens, heather slopes, bog | the Glen's floor | a shelf under Ben Slop |
 | Frostreach | Mille | 4 km, 8 | hollow: a golden crust stepped in layers, 254 m thick, round a glowing cavity | a terrace | inside the cavity |
 | Frostreach (moonlet of Mille) | Crumb | 2.4 km, 1.5 | a grey lump of rubble pocked with craters; the sky's edge only 2.8 km up (`"sky"` in make_worlds.py) | none | the Magpie start wakes over it (docs/story/STARTS.md): iron, stone and sand, the ores a tier 1 drill works |
-| Frostreach (moon of Caledon) | Tangle | 16 km, 10 | jungle from pole to pole: emergent giants over a closed canopy, palms, ferns, karst towers on the slopes, ridged volcanic peaks with cloud forest, gorges, crater lakes and murky seas with palm swamp (Karl, 2026-11-29) | none yet | gold and copper; to be populated with zombies |
+| Frostreach (moon of Caledon) | Tangle | 16 km, 10 | jungle from pole to pole: emergent giants over a closed canopy, palms, ferns, karst towers on the slopes, ridged volcanic peaks with cloud forest, gorges, crater lakes and murky seas with palm swamp (Karl, 2026-11-29); a one-hour day | the start district (below) | gold and copper; wild zombies; the survival start's crash |
 | Frostreach (moon of Glacier) | Slopolis | 14 km, 10 | hills and old quarries under a dusk sky (its city went on 2026-12-02) | none: the free port | the Traders' Slopolis Exchange overhead |
 
 ## Places kept flat
@@ -157,8 +157,40 @@ bowl, gold steep veins, levite a deep pipe, stone and sand near-surface layers, 
 | Mille | levite, gold, sand | iron |
 | Crumb | iron, stone, sand (31% of its ground is over a deposit) | no copper, gold, helium or levite |
 
-Not on a planetoid yet: forests (trees stand along +Y), deposits a map places by hand, and a hole dug from inside a hollow
-world's cavity (a drill on the cavity's wall taps but digs nothing).
+Deposits a map places by hand go on a planetoid by latitude and longitude (`"deposits": [{"kind": "iron vein", "lat": 44.3,
+"lon": 115.5, "radius": 75, "aspect": 0.4, "yaw": 30, "cover": 0.5, "grade": 0.6, "thickness": 8}]`; `cover`, `grade` and
+`thickness` are optional and set the body by hand instead of drawing it from the kind's ranges; the plan's radius is the
+file's own, not scaled by `"planet"`). Tangle's start district uses them. Not on a planetoid yet: forests (trees stand
+along +Y), and a hole dug from inside a hollow world's cavity (a drill on the cavity's wall taps but digs nothing).
+
+## The start district (Tangle, survival start brief D, 2026-12-05)
+
+One fixed district in lowland jungle at a middle latitude, the same in every world, for the "Crash on Tangle" start
+(design https://claude.ai/artifact/CzveujTB6Bda9UmgJDRipD). It is written in `Source/Planets/Worlds/TangleDistrict.cs` as
+metres east and north of the warehouse (`WarehouseLat`, `WarehouseLon`: 47, 118), so a seed can move it later by moving
+that one spot. Chosen with `--check-planetoid ... --zoom 47,118,10` and `--at`: no river, the savanna's edge to the
+north-west, the karst field beyond the nest to the east.
+
+| Place | Lat, lon | From the warehouse | What is there |
+| --- | --- | --- | --- |
+| `start.warehouse` | 47, 118 | | a levelled yard 120 x 90 m (field biome "depot yard") |
+| `start.crash` | 48.133, 116.283 | 450 m north-west | a glade; a 300 m safe circle; no nest within 2 km |
+| `start.stone`, `start.sand` | 46.094, 116.451; 47.888, 119.335 | 390 m, 350 m | a stone seam and a sand bed just under the ground |
+| `start.iron` | 44.286, 115.499 | 900 m south-south-west | a shallow iron bed (0.5 m cover, grade 0.6) with its outcrop |
+| `start.copper.poor` | 49.090, 112.073 | 1.25 km north-west | a small, poor copper bowl (grade 0.15) on the savanna's open edge |
+| `start.copper.rich`, `start.nest` | 44.542, 126.302 | 1.76 km east-south-east | a rich copper bowl (grade 0.6) under a placed hive nest |
+| `start.wreck` | 47.805, 104.811 | 2.5 km west | a levelled pad 70 x 50 m on open savanna for the shuttle wreck |
+| `start.track.iron`, `.copper`, `.wreck` | lines | 0.9, 1.25, 2.6 km | old depot tracks: 10 m wide fields of grass and fern ("depot track"), no trunks, from the warehouse to the iron, the poor copper and on to the wreck; they follow the ground (steepest 21 degrees over 5 m) |
+
+No scattered nest stands within 1.8 km of the warehouse (`nests.keep`). **Places** are how code finds them: the planet
+generator writes `"planetoid": { "places": { "start.crash": [[lat, lon]], "start.track.iron": [[lat, lon], ...] } }` and
+the game reads `Planetoid.Places`, `Place(name, out dir)` and `PlaceOnGround(name, out at)` (`PlanetPlaces.cs`).
+`--check-planetoid` prints each place's ground, biome, the ore under it and the nearest nest, each track's length and
+steepest grade, and how long a dusk's light takes to fail at the first place.
+
+**Tangle's day is one hour** (`Systems/Frostreach.json`, `"rotation": {"hours": 1}`; it was 18), so a night comes in a
+session. Its sky's `"twilight": 2.5` widens the band of sun heights over which the sun's light fails (SkySettings.Light:
+from about 14 degrees up to 6 under), so a dusk at the warehouse still gives about five minutes of failing light.
 
 ## Not yet
 

@@ -2195,6 +2195,7 @@ public sealed partial class Planetoid
                 case "cavity": ParseCavity(p, kv.Value, where + ".cavity"); break;
                 case "landing": ParseLanding(p, kv.Value, where + ".landing"); break;
                 case "biomes": p.Biomes = PlanetBiomes.Parse(kv.Value, where + ".biomes"); p.BiomesJson = kv.Value.GetRawText(); break;
+                case "places": ParsePlaces(p, kv.Value, where + ".places"); break;
                 case "features":
                     if (kv.Value.ValueKind != JsonValueKind.Array)
                         throw new MapFileException($"{where}.features should be a list");
@@ -2203,7 +2204,7 @@ public sealed partial class Planetoid
                         p.Features.Add(ParseFeature(fe, $"{where}.features[{k++}]"));
                     break;
                 default:
-                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: radius, cell, strength, base, surface, cavity, landing, biomes, features)");
+                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: radius, cell, strength, base, surface, cavity, landing, biomes, places, features)");
             }
         }
         var arc = p.Radius * Math.PI / 2;
