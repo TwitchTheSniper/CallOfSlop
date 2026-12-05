@@ -57,30 +57,67 @@ public static class DesignSocketPads
         var (sx, sy, sz) = MountFrame(w);
         var (tx, ty, tz) = TrueFrame(w);
         DesignEngines.Part part;
-        double[] x, y, z;
+        Func<double[], double[], double[], (double[], double[], double[])> axes;
         if (DesignEngines.Socketed(p.Kind) && DesignEngines.PartOf(DesignEngines.MountOf(p.Kind)) is { Known: true } mp)
         {
             // (the engine socket: its own x the engine's, y out of the skin, z the engine's -y: DesignEngines.PlateFrame, PartAxes)
-            (part, x, y, z) = (mp, Neg(tx), ty, Neg(tz));
+            part = mp;
+            axes = (fx, fy, fz) => (Neg(fx), fy, Neg(fz));
         }
         else if (PieceWeapons.MountOf(p.Kind) is { Module: > 0 } k && PieceWeapons.GamePartOf(k) is { } sp)
         {
             var (px, py, pz) = PieceWeapons.PartAxes(k);
-            (part, x, y, z) = (sp, In(px, tx, ty, tz), In(py, tx, ty, tz), In(pz, tx, ty, tz));
+            part = sp;
+            axes = (fx, fy, fz) => (In(px, fx, fy, fz), In(py, fx, fy, fz), In(pz, fx, fy, fz));
         }
         else
             return null;
         var f = part.Sockets.TryGetValue("module", out var m) ? m : [0, 0, 0];
         double[] foot = [w.O[0], w.O[1], w.O[2]];
+        // An engine's socket face stands its layout's first step out along the engine's axis (DesignEngines.Draw, DesignParts.Engines.cs):
+        // the pad is measured and its skirt drawn from that face, not from the foot, or the ring hangs off the skirt's edge (PC, 2026-12-05).
+        var faceOut = DesignEngines.Socketed(p.Kind) && DesignEngines.Layout(p) is { Count: > 0 } lay ? Math.Max(0, lay[0].At) : 0;
         var round = part.Name.StartsWith("Round ", StringComparison.Ordinal);
         var (u0, u1, v0, v1) = (part.Min[0] - f[0], part.Max[0] - f[0], part.Min[2] - f[2], part.Max[2] - f[2]);
-        // The lift: the highest the skin stands over the turned plate's face plane, under its rim and across it.
+        var spots = new List<(double U, double V)>(49);
+        spots.AddRange(Outline(u0, u1, v0, v1, round, 32, 1));
+        spots.AddRange(Outline(u0, u1, v0, v1, round, 16, 0.5));
+        spots.Add(((u0 + u1) / 2, (v0 + v1) / 2));
+        double[] x, y, z, face = foot;
         var lift = 0.0;
-        foreach (var (u, v) in Outline(u0, u1, v0, v1, round, 32, 1))
-            Take(u, v);
-        foreach (var (u, v) in Outline(u0, u1, v0, v1, round, 16, 0.5))
-            Take(u, v);
-        Take((u0 + u1) / 2, (v0 + v1) / 2);
+        // The plate's plane: the skin's normal at the foot first, then for a module socket the plane fitted through the skin under the plate
+        // (least squares), so a plate over a crease or a strong curve leans with the skin it covers, not with one facet at its middle (PC,
+        // 2026-12-05: a 0.8 m skirt along one edge of a socket on New Horizon's shoulder).
+        for (var pass = 0; ; pass++)
+        {
+            (x, y, z) = axes(tx, ty, tz);
+            face = [foot[0] + ty[0] * faceOut, foot[1] + ty[1] * faceOut, foot[2] + ty[2] * faceOut];
+            double n = 0, su = 0, sv = 0, ss = 0, suu = 0, svv = 0, suv = 0, sus = 0, svs = 0;
+            lift = 0.0;
+            foreach (var (u, v) in spots)
+            {
+                if (Skin(h, At(face, x, z, u, v), y) is not { } sk)
+                    continue;
+                lift = Math.Max(lift, sk);
+                (n, su, sv, ss) = (n + 1, su + u, sv + v, ss + sk);
+                (suu, svv, suv, sus, svs) = (suu + u * u, svv + v * v, suv + u * v, sus + u * sk, svs + v * sk);
+            }
+            if (pass == 1 || n < 6 || faceOut > 0 || DesignEngines.Socketed(p.Kind))
+                break; // (an engine keeps the skin's normal at its foot: its thrust's line is the piece's own, and a long train swung by a fit meets what is behind it)
+            // (heights centred: s - mean = a (u - mean) + b (v - mean))
+            double cuu = suu - su * su / n, cvv = svv - sv * sv / n, cuv = suv - su * sv / n, cus = sus - su * ss / n, cvs = svs - sv * ss / n;
+            var det = cuu * cvv - cuv * cuv;
+            if (Math.Abs(det) < 1e-9)
+                break;
+            double a = (cus * cvv - cvs * cuv) / det, b = (cvs * cuu - cus * cuv) / det;
+            if (Math.Abs(a) < 1e-4 && Math.Abs(b) < 1e-4)
+                break;
+            double[] ny = [y[0] - a * x[0] - b * z[0], y[1] - a * x[1] - b * z[1], y[2] - a * x[2] - b * z[2]];
+            ty = Unit(ny);
+            var d = Dot(tz, ty);
+            tz = Unit([tz[0] - ty[0] * d, tz[1] - ty[1] * d, tz[2] - ty[2] * d]);
+            tx = Cross(ty, tz);
+        }
         // R: the square frame onto the skin's (columns t, rows s): R = T S^T.
         var r = new double[9];
         for (var i = 0; i < 3; i++)
@@ -91,13 +128,15 @@ public static class DesignSocketPads
         // or so off the smooth body the lift is measured on, and hid most of a plate's face where it stood a few millimetres high, New Horizon)
         lift = turn > MinTurn || lift >= MinLift ? lift + Clear : 0;
         double[] o = [foot[0] + ty[0] * lift, foot[1] + ty[1] * lift, foot[2] + ty[2] * lift];
-        return new Tilt(foot, o, r, new Pad(foot, x, y, z, lift, u0, u1, v0, v1, round), turn > MinTurn || lift > 0);
+        return new Tilt(foot, o, r, new Pad(face, x, y, z, lift, u0, u1, v0, v1, round), turn > MinTurn || lift > 0);
+    }
 
-        void Take(double u, double v)
-        {
-            if (Skin(h, At(foot, x, z, u, v), y) is { } s && s > lift)
-                lift = s;
-        }
+    private static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+    private static double[] Unit(double[] v)
+    {
+        var l = Math.Sqrt(Dot(v, v));
+        return l < 1e-12 ? v : [v[0] / l, v[1] / l, v[2] / l];
     }
 
     /// <summary>A point of the square layout where the tilt puts it.</summary>
