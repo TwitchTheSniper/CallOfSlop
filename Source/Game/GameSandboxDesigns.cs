@@ -22,7 +22,7 @@ public sealed partial class Game
         var w = new PacketWriter(bytes.Length + 64); // (a rare message, sized for its design)
         w.Begin(Msg.CAct).U8((byte)CActKind.SpawnDesign);
         w.U32((uint)bytes.Length).Bytes(bytes);
-        w.Str(partBuilt); // (protocol 573)
+        w.Str(partBuilt); // (protocol 574)
         SpawnPrepareSend(w, name);
     }
 

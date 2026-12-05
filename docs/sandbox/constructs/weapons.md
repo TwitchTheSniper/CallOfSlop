@@ -75,6 +75,19 @@ so one bomb sets off the next. The Aerial Bomb and Small Nuke parts (Weapons > B
 - **A sentry.** A gun with a **proximity sensor** wired into it points its turntables and motor hinges (unwired ones)
   at the nearest player in the sensor's range and holds fire until it points within 8 degrees of them (it aims at the
   chest). The sensor's output is the trigger, so it fires only while someone is in range.
+- **A zombie sentry** (survival brief T, 2026-12-05). The sensor's **Watches** setting (People or Zombies; `CfgKey.Mode`)
+  set to Zombies makes it on only while a living zombie, an individual or the crowd's (a particle or a mass zombie), is in
+  its range (up to 60 m), and only with power: a battery, genset or reactor whose links reach the sensor (Creative needs
+  none), so a building's turrets wake with its power and sleep without it. Its gun lays on the chest of the nearest zombie
+  the map doesn't hide (the three nearest are looked at, nearest first, a ray each), along the local up on a round world,
+  never on a person, and holds fire while a person (a player or a bot, not one riding it) is near its line out to 150 m:
+  within 0.7 m of it plus 1.5 cm a metre out, at shins, middle and head (`ConstructWeapons.SentryPersonClear`). So it
+  won't shoot a zombie that is on someone. It counts its magazine down and reloads from its boxes or feed like any gun;
+  the look line says `sentry: zombies` (or `asleep (no power)`). Its kills go to its owner, else (a map's sentry nobody
+  built) to the nearest living player within 300 m. The **Zombie Sentry** blueprint is the small one: a Mounted MG on a turntable, an
+  Ammo Box, a 25 m sensor on Zombies and a Battery on a Foundation. A blueprint can start its boxes short
+  with `"rounds"` ([parts-and-data.md](parts-and-data.md)). `--sentry-check` tries it headless (Proving Ground: powered,
+  no power, a person in its line, starting rounds; `sentry.log`).
 - **Rounds** are resolved at once (hitscan; a cannon shell or a rocket is drawn travelling at its `speed` but lands at
   once): the nearest of the map, a construct part (never its own construct's) and a player, bot or zombie. A part takes
   the round's damage less its armour. **Penetrating** rounds go on through the part (75% of their damage left, less 1.5
@@ -185,7 +198,7 @@ out to its turrets.
 - **The Ammo Container.** A Storage Volume's box you size with the configure tool (Weapons > Ammo boxes), the same code, so handles, saves, the wire, sealing, spilling and the fill drawn
   come with it. It holds the bulk material `ammo`, 400 units a cubic metre, 10 rounds a unit, 1 kg a unit: 4,000 rounds a cubic metre. Sealed-volume rules apply as to any
   solid: each open face costs a sixth of 10% of its capacity, it pours under hard acceleration, and `ammo` is on `Sealing.json`'s flammable list, so an open box burns. Bulk ammo comes from a Foundry
-  (1 steel + 1 bronze: 8 ammo) and arrives by chute or tipped in; creative sets `fill`. Only ammo feeds guns, though it takes anything a Storage Volume does. Holed to nothing it blows up by what is
+  (1 steel + 1 bronze: 8 ammo; 1 steel alone: 3, production.md "Ammunition") and arrives by chute or tipped in; creative sets `fill`. Only ammo feeds guns, though it takes anything a Storage Volume does. Holed to nothing it blows up by what is
   in it (3.5 m + 0.25 x the square root of the units, at most 12 m; 260 + 20 x that root, at most 1,500).
 - **The ammo feed.** A new link type in the linking tool, `RouteType.Feed` ("Ammo out" to "Ammo in"): a flat belt with a yellow stripe, 60 health a segment, routed, auto-routed, branched, loomed and carried in
   trays like any link. Like a chute it may cross a moving joint as a flexible section, so a feed reaches a gun that swings through a limited arc. Every gun has an implicit "Ammo in" (at its magazine socket, "left") and every box and crate an "Ammo out"; a
@@ -550,7 +563,7 @@ weapon part.
 3. **Rounds are hitscan** with travelling tracers (a cannon shell or rocket lands at once; players can't dodge it yet).
 4. **Gunners aim at what they look at** (convergence), and a seated gunner overrides the wires on the joints they point.
 5. **A sentry is a gun with a proximity sensor wired into it**; it targets any living player in range (no factions yet:
-   its owner too) and only players (bots are players; zombies only when it is a gunner's gun or a credited sentry).
+   its owner too) and only players (bots are players), unless its sensor watches for zombies: then only zombies, never people.
 6. **Optics**: a gun with an optic has 60% of its spread (no zoomed gunner view yet). **Semi and burst actions** fire
    at their rate while the trigger is held.
 7. Players take **half** a blast's construct damage (a cannon would otherwise one-shot from across the yard).

@@ -51,6 +51,26 @@ as any creative spawn of the blueprint (the works' bunkers, silos and fuel full)
 kit. The save keeps the wake spot (the Opening section's crash site). A site and a ship are not both allowed. Code:
 `Source/Game/GameSiteStart.cs`.
 
+## A crash start
+
+A site start whose opening names `"crashAt"` (Sean, 2026-12-05, the Tangle crash: brief A in project files
+survival-start/BRIEFS.md) wakes everyone far from the site. Places are a map's named place (brief D's district: `"start.crash"`,
+`"start.warehouse"`) or `[lat, lon]` in degrees, on a planetoid only; a place not on the map falls back to the plain site start.
+- `"siteAt"`: the site is built on the flattest dry ground round that place instead of round the spawn.
+- `"crashAt"`: the opening's `"wreck"` lies there burnt out (every part broken, nothing works, salvage only; not debris, so it
+  never clears away), nose towards the site, and everyone wakes `"crashGap"` m (default 12, 3 to 60) from it on the site's side,
+  facing it. Late joiners wake there too (the Opening section keeps the spot).
+- A death with no bunk to wake in (any death rule but permadeath; with "Last checkpoint", until a Bunk is lain in) brings the
+  person back to the crash site, not the map's spawn points.
+- `"sunsetIn"`: minutes of daylight left at the wake spot when a new world begins (Creative too). The server moves the space
+  clock on, under one turn of the planet, the first tick the map's space is up; polar day or night leaves it.
+- Survival only: `"sidearmOnly"` gives the sidearm in both gun slots (no rifle; one gun, one magazine) with `"sidearmMags"` spare
+  magazines (0 to 14), full again at each spawn; the count reaches the client in `Msg.Fate`'s bits 2-5 (protocol 573). Other
+  Survival worlds keep endless reserve. `"capLamp"` puts a Cap Lamp in each person's backpack as they first wake.
+
+Code: `Source/Game/GameSiteStart.cs` (the places, the wreck, the wake), `Source/Game/GameCrashStart.cs` (guns, lamp, respawn,
+clock).
+
 ## How a world picks its start
 
 - **New world**: the host's choice (the Start row on the Single player or Multiplayer page; `Settings.PlayedStartId`), on
@@ -88,6 +108,10 @@ kit. The save keeps the wake spot (the Opening section's crash site). A site and
   224 x 216 m (its corners 156 m from its middle, inside the pole's 175 m), Line Consoles stopped, everyone waking 20 m past its
   low-z end. A site start; no kit. Survival and Creative. Its four 714 kW gensets are bodies of their own beside it (a body runs one
   engine), each on a heavy power cable to a Heavy Power Terminal on the floor: power-and-links.md "Heavy power cables".
+- `TangleCrash` ("Crash on Tangle", Sean 2026-12-05; beside the ground start, which stays the default until this one is proven):
+  a crash start on Tangle, late afternoon, the sidearm with two spare magazines and a Cap Lamp, no kit, a depot about 450 m
+  off. Until brief W the depot is the Small Outpost (a placeholder) and the wreck a burnt Limpet; until brief D names the
+  district's places the spots are placeholder `[lat, lon]` in the lowland jungle. Survival and Creative.
 - `Ground` (the default): the map picked on the menu, the shipped start kit round its parts rack in Survival, no opening: what every
   Sandbox world was before the openings.
 - `PenalColony` was removed with the colony and its induction (2026-11-17): a world made with it plays the any-map start.

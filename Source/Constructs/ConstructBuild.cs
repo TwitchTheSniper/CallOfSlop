@@ -563,6 +563,7 @@ public static class ConstructBuild
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
         public List<(int Step, string Table)> Loot = new(); // containers that fill from a loot table when it is spawned ("loot": [{"step": n, "table": "raider"}]; ConstructLoot.cs)
+        public List<(int Step, int Rounds)> Rounds = new(); // ammo boxes that start with these rounds when it is spawned, not full ("rounds": [{"step": n, "rounds": k}]: a warehouse's sentry reserve, survival brief T)
         public List<(int Step, int Slot, string Part, int Count)> Stored = new(); // parts set in a container's slot when it is spawned, before its loot ("stored": [{"step": n, "slot": k, "part": "Box Mag", "count": 2}]; ConstructLoot.Stow)
         public List<(Vector3 Pos, Quaternion Rot)?> StepWeld = new(); // a step freeform-welded on (board item fw01): the part's frame in its "on" step's segment frame; null: socket steps
         public List<(int Step, WorkOrder Order)> Bill = new(); // lines on a Line Console's bill as it is built ("bill": [{"step": n, "piece": "Extrusion l-angle 20x20x150 metal", "count": 3}]; WorkOrders.cs): an order list, never material
@@ -866,6 +867,16 @@ public static class ConstructBuild
                         if (!ConstructLoot.Tables.ContainsKey(table))
                             throw new ConstructPartException($"{file}: loot: no table \"{table}\" in Loot.json");
                         bp.Loot.Add((lt.GetProperty("step").GetInt32(), table));
+                    }
+                    break;
+                case "rounds":
+                    if (p.Value.ValueKind != JsonValueKind.Array)
+                        throw new ConstructPartException($"{file}: \"rounds\" is [{{\"step\", \"rounds\"}}]");
+                    foreach (var rd in p.Value.EnumerateArray())
+                    {
+                        if (!rd.TryGetProperty("step", out var rs) || !rs.TryGetInt32(out var rstep) || !rd.TryGetProperty("rounds", out var rr) || !rr.TryGetInt32(out var rn) || rn < 0 || rn > ushort.MaxValue)
+                            throw new ConstructPartException($"{file}: rounds[{bp.Rounds.Count}]: {{\"step\": n, \"rounds\": 0 to 65535}}");
+                        bp.Rounds.Add((rstep, rn));
                     }
                     break;
                 case "stored":
@@ -1477,7 +1488,7 @@ public static class ConstructBuild
     public static Construct? BuildOnGround(ConstructWorld world, Blueprint bp, Vector3 ground, float yaw, out string why, Blueprint? tow = null, bool beside = true)
     {
         var rot = GroundRot(ground, yaw);
-        var run = new BuildRun { KeepPartOf = bp.Loot.Count > 0 || bp.Stored.Count > 0 };
+        var run = new BuildRun { KeepPartOf = bp.Loot.Count > 0 || bp.Stored.Count > 0 || bp.Rounds.Count > 0 };
         foreach (var _ in BuildSteps(world, bp, ground, rot, run))
         {
         }
@@ -1566,6 +1577,22 @@ public static class ConstructBuild
         return low;
     }
 
+    /// <summary>
+    /// A spawned blueprint's "rounds": the ammo boxes it names start with that many rounds, not full: a warehouse's sentry reserve
+    /// (survival brief T), capped by what a new box holds. Bulk ammo in an Ammo Container is its "fill" setting.
+    /// </summary>
+    private static void StartRounds(Construct c, Blueprint bp, int[] partOf)
+    {
+        foreach (var (step, rounds) in bp.Rounds)
+        {
+            var i = step >= 0 && step < partOf.Length ? partOf[step] : -1;
+            if (i >= 0 && i < c.PartCount && c.DefOf(i).Role == PartRole.AmmoBox)
+                c.Parts[i].Rounds = (ushort)Math.Min(rounds, Math.Min(c.DefOf(i).BoxRounds, ushort.MaxValue));
+            else
+                Console.WriteLine($"[build] REFUSED {bp.Name}: rounds: step {step} is not an Ammo Box it built (left as it came)");
+        }
+    }
+
     /// <summary>A built construct's loot rolled and its lowest point stood on the ground (its cargo moves with it).</summary>
     private static void SetDown(ConstructWorld world, Construct c, Blueprint bp, int[]? partOf, Vector3 ground, Quaternion rot)
     {
@@ -1573,6 +1600,8 @@ public static class ConstructBuild
             ConstructLoot.Stow(world, c, bp, partOf); // (what its maker stowed, before the loot rolls into what is left)
         if (partOf != null && bp.Loot.Count > 0)
             ConstructLoot.Fill(world, c, bp, partOf); // (a spawn rolls fresh; a scratch build or a stamp doesn't)
+        if (partOf != null && bp.Rounds.Count > 0)
+            StartRounds(c, bp, partOf);
         // Lowest point: the parts' bounds, or the wheels' bottoms, or a walker's resting feet (docs/sandbox/GIANTS.md, "Walking
         // on real maps"): one with enough fed legs to hold it is set down standing, its hull clear of the ground and of what
         // stands on it, so it walks from the first tick instead of standing up from its hips.

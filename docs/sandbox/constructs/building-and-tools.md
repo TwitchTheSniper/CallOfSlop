@@ -949,7 +949,7 @@ ghost is gone the body is whole. The starter flatbed uses it (brief V); the shut
   design (`Constructs/Designs`) and its `"missing"` parts by part name, `"Name xN"` for N of them (the first N in part order). Flags: `"loose"` (the missing parts dropped loose in a row on the body's +x side), `"emptyTanks"`,
   `"flatBattery"` and `"unowned"` (owner 255 and a wreck, as a wreck is: the first part fitted to it ends its wreck state, `ConstructJoin.Merge`). A joint's part can't be left off (refused, logged). Bad entries are logged REFUSED.
 - **Placing**: Sandbox Creative's Designs menu lists the entries under "Part-built"; the spawn goes through `SpawnDesign` with the
-  entry's name (a trailing string, protocol 573) and `ConstructPlans.Apply` runs once the body is built. Code that places one
+  entry's name (a trailing string, protocol 574) and `ConstructPlans.Apply` runs once the body is built. Code that places one
   (a start, a site) calls `ConstructPlans.Apply(world, body, spec)` with `ConstructPlans.FindShipped(name)` or `Spec.Parse(json)`.
 - **Ghosts** (`CPlan`: the def, the rest-frame position and Rot24, the segment): `Construct.Plans`, sent in the CBody Full and saved
   as a `PLAN` block; drawn by `ConstructRenderPlans.cs` within 80 m. A body with ghosts is never cleared as debris.
