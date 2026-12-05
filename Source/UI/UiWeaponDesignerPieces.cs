@@ -316,7 +316,7 @@ public sealed partial class Ui
             {
                 var g = res.Guns[0];
                 (p.TrialDamage, p.TrialRpm) = (g.Damage * res.Guns.Count, g.Rpm);
-                p.NumText = $"{p.TrialDamage:0} dmg, {p.TrialRpm:0} rpm";
+                p.NumText = $"{p.TrialDamage:0.###} dmg, {p.TrialRpm:0} rpm";
             }
             else
             {

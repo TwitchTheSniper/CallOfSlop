@@ -27,7 +27,7 @@ public static class WeaponDesignCli
             }
             Console.WriteLine($"[design]      {d.Name}: {r.Parts} parts, {r.Mass:0} kg, {d.SocketName} {d.Style} {r.Depth:0.00} m deep (most {r.MostDepth:0.##}){(r.Missiles > 0 ? $", {r.Missiles} missiles" : "")}");
             foreach (var g in r.Guns)
-                Console.WriteLine($"[design]        {g.Name}: {g.Damage:0} a shot, {g.Rpm:0} rpm, {g.Mag} a load, reload {g.Reload:0.0} s, {g.Range:0} m, spread {g.SpreadDeg:0.00} deg{(g.Ready ? ", ready magazine" : "")}{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
+                Console.WriteLine($"[design]        {g.Name}: {g.Damage:0.###} a shot, {g.Rpm:0} rpm, {g.Mag} a load, reload {g.Reload:0.0} s, {g.Range:0} m, spread {g.SpreadDeg:0.00} deg{(g.Ready ? ", ready magazine" : "")}{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
             foreach (var (ok, text) in r.Checks)
                 Console.WriteLine($"[design]        {(ok ? "ok" : "!!")} {text}");
             foreach (var w in r.Warnings)
@@ -50,7 +50,7 @@ public static class WeaponDesignCli
                         if (r.Refused != null || r.Guns.Count == 0)
                             Console.WriteLine($"[bores]   {bore} | {WeaponDesign.BoreWords(mm)} | refused: {r.Refused}");
                         else
-                            Console.WriteLine($"[bores]   {bore} | {WeaponDesign.BoreWords(mm)} | {r.Guns[0].Damage:0.#} | {r.Guns[0].Rpm:0} | {r.Guns[0].Mag} | {r.Guns[0].Range:0} | {d.SocketName}");
+                            Console.WriteLine($"[bores]   {bore} | {WeaponDesign.BoreWords(mm)} | {r.Guns[0].Damage:0.###} | {r.Guns[0].Rpm:0} | {r.Guns[0].Mag} | {r.Guns[0].Range:0} | {d.SocketName}");
                     }
                 }
             return fails;
@@ -75,7 +75,7 @@ public static class WeaponDesignCli
                     pBuilt++;
                 var g = r.Guns.Count > 0 ? r.Guns[0] : default;
                 Console.WriteLine(r.Refused != null ? $"[pieces] {what}: refused, {r.Refused}"
-                    : $"[pieces] {what}: {(r.Ok ? "ok" : "CHECK " + string.Join("; ", r.Checks.Where(c => !c.Ok).Select(c => c.Text)))} | {g.Damage:0.#} dmg {g.Rpm:0} rpm {g.Mag} load ({g.OwnMag} own) {g.Range:0} m {g.SpreadDeg:0.00} deg kick {g.Kick:0} | {r.GunMass:0} kg{(g.Problem.Length > 0 ? $" | gun: {g.Problem}" : "")}");
+                    : $"[pieces] {what}: {(r.Ok ? "ok" : "CHECK " + string.Join("; ", r.Checks.Where(c => !c.Ok).Select(c => c.Text)))} | {g.Damage:0.###} dmg {g.Rpm:0} rpm {g.Mag} load ({g.OwnMag} own) {g.Range:0} m {g.SpreadDeg:0.00} deg kick {g.Kick:0} | {r.GunMass:0} kg{(g.Problem.Length > 0 ? $" | gun: {g.Problem}" : "")}");
             }
             foreach (var pat in GunKit.Patterns)
                 Try($"receiver {pat}", new GunKit { Pattern = pat });
@@ -250,8 +250,8 @@ public static class WeaponDesignCli
             WeaponDesignCheck.GunLine? Line(int bore, int cal) => WeaponDesignCheck.Run(KitMm("law", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, Calibres = cal }, bore)) is { Ok: true, Guns.Count: > 0 } r ? r.Guns[0] : null;
             var (small, big) = (Line(bores[0], 6), Line(bores[^1], 6));
             Say(small is { } a && big is { } b && b.Damage > a.Damage && b.Rpm < a.Rpm, $"kit {pat}: {WeaponDesign.BoreWords(bores[0])} {small?.Damage:0} dmg {small?.Rpm:0} rpm, {WeaponDesign.BoreWords(bores[^1])} {big?.Damage:0} dmg {big?.Rpm:0} rpm: a bigger bore hits harder and fires slower");
-            // (the ends of the lattice: the finest bore has a sane load, rate and damage, and one past every seat says it needs a larger mount)
-            Say(small is { } f && f.Damage >= 1 && f.Rpm <= 3600 && f.Mag is > 0 and <= 60000 && float.IsFinite(f.Range) && f.Range > 0, $"kit {pat}: the finest bore, {WeaponDesign.BoreWords(bores[0])}: {small?.Damage:0} dmg, {small?.Rpm:0} rpm, {small?.Mag} a load, {small?.Range:0} m");
+            // (the ends of the lattice: the finest bore has a sane load, rate and damage (a fine bore's numbers keep moving: under 1 damage, past 3600 rpm), and one past every seat says it needs a larger mount)
+            Say(small is { } f && f.Damage > 0 && float.IsFinite(f.Rpm) && f.Rpm > 0 && f.Mag > 0 && float.IsFinite(f.Range) && f.Range > 0, $"kit {pat}: the finest bore, {WeaponDesign.BoreWords(bores[0])}: {small?.Damage:0.###} dmg, {small?.Rpm:0} rpm, {small?.Mag} a load, {small?.Range:0} m");
             var widest = WeaponDesign.PressBoresMm(pat)[^1];
             if (widest > bores[^1])
             {

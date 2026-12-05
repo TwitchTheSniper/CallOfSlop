@@ -64,11 +64,22 @@ public sealed partial class Ui
         var mouse = ImGui.GetMousePos();
         var over = WdInView(mouse);
         WeaponPreview.SetLook(WdLookNow);
+        if (MathF.Abs(WeaponPreview.ViewAspect - w / h) > 0.01f)
+            WeaponPreview.ViewAspect = w / h; // (drawn again framed for the view's shape)
         if (_wd.Mount != _wdViewMount)
         {
             _wdViewMount = _wd.Mount;
             WdFrameView();
         }
+
+        // The pose (the picture only): the elevation preview's angle, and the head turning round while Swing is on.
+        if (!WeaponPreview.Turns)
+            _wdSwing = false;
+        if (_wdSwing)
+            _wdSwingAt = (_wdSwingAt + io.DeltaTime * MathF.Max(5, key.TurnDegS) * MathF.PI / 180) % MathF.Tau;
+        else
+            _wdSwingAt = 0;
+        WeaponPreview.Pose(WeaponPreview.Elevates ? Math.Clamp(_wdElevDeg, WeaponPreview.ElevMinDeg, WeaponPreview.ElevMaxDeg) : 0, _wdSwingAt);
 
         // The picture: the design, or (a piece dragged over it) the design with that piece on.
         uint tex;
@@ -132,8 +143,13 @@ public sealed partial class Ui
         }
         WdDrawSlots(dl, n);
 
-        // The rail: Frame (the whole design in view again) and Ghost (the gunhouse see-through, or solid, by hand).
+        // Swing's sweep: a ring on the plate at what the head and its barrels sweep round the axis.
+        if (_wdSwing && why == null && tex != 0)
+            WdSweepRing(dl, at, w, h, u, v, key);
+
+        // The rail: Frame (the whole design in view again), Ghost (the gunhouse see-through, or solid, by hand) and Swing.
         var railHot = WdRail(at);
+        railHot |= WdElevation(dl, at, p1, why == null && tex != 0);
 
         // The refusal, once: a banner along the top of the view, over the dimmed picture, with the way out.
         if (why != null)
@@ -174,6 +190,91 @@ public sealed partial class Ui
     }
 
     private WeaponMount _wdViewMount = (WeaponMount)255;
+    private bool _wdSwing, _wdElevDrag;
+    private float _wdSwingAt, _wdElevDeg;
+    private object? _wdSweepFor;
+    private float _wdSweepR;
+
+    /// <summary>
+    /// The elevation preview (brief 4's mockup): a slider at the view's bottom right that lifts the guns in the picture through
+    /// their pivot's range, to judge the pivot and the gunhouse's slot. True while the mouse is on it or drags it.
+    /// </summary>
+    private bool WdElevation(ImDrawListPtr dl, float2 at, float2 p1, bool shown)
+    {
+        if (!shown || !WeaponPreview.Elevates)
+        {
+            _wdElevDrag = false;
+            return false;
+        }
+        var (lo, hi) = (WeaponPreview.ElevMinDeg, WeaponPreview.ElevMaxDeg);
+        _wdElevDeg = Math.Clamp(_wdElevDeg, lo, hi);
+        var tw = 200 * _scale;
+        var label = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Elevation preview {_wdElevDeg:0} deg");
+        var lw = ImGui.CalcTextSize(label).X;
+        var t0 = new float2(p1.X - 16 * _scale - tw, p1.Y - 20 * _scale);
+        var t1 = t0 + new float2(tw, 6 * _scale);
+        var box0 = new float2(t0.X - lw - 22 * _scale, p1.Y - 36 * _scale);
+        var box1 = new float2(p1.X - 6 * _scale, p1.Y - 6 * _scale);
+        dl.AddRectFilled(box0, box1, new ImColor8(20, 24, 30, 220), 5 * _scale);
+        DlText(dl, new float2(box0.X + 10 * _scale, t0.Y - 6 * _scale), Dim8, label);
+        dl.AddRectFilled(t0, t1, new ImColor8(40, 43, 52, 255), 3 * _scale);
+        var f = (_wdElevDeg - lo) / MathF.Max(1e-3f, hi - lo);
+        var zero = t0.X + (0 - lo) / MathF.Max(1e-3f, hi - lo) * tw;
+        var kx = t0.X + f * tw;
+        dl.AddRectFilled(new float2(MathF.Min(zero, kx), t0.Y), new float2(MathF.Max(zero, kx), t1.Y), Sd8(ThAmber with { W = 0.55f }), 3 * _scale);
+        dl.AddLine(new float2(zero, t0.Y - 3 * _scale), new float2(zero, t1.Y + 3 * _scale), Dim8, 1.2f * _scale); // (level)
+        var k0 = new float2(kx - 5 * _scale, t0.Y - 6 * _scale);
+        var k1 = new float2(kx + 5 * _scale, t1.Y + 6 * _scale);
+        var mouse = ImGui.GetMousePos();
+        var hot = !_wdDragging && mouse.X >= box0.X && mouse.Y >= box0.Y && mouse.X <= box1.X && mouse.Y <= box1.Y;
+        dl.AddRectFilled(k0, k1, hot || _wdElevDrag ? new ImColor8(255, 248, 232, 255) : new ImColor8(246, 236, 214, 255), 3 * _scale);
+        dl.AddRect(k0, k1, new ImColor8(20, 22, 28, 200), 3 * _scale);
+        if (hot && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            _wdElevDrag = true;
+        if (hot && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            _wdElevDeg = 0;
+        if (_wdElevDrag)
+        {
+            if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                _wdElevDrag = false;
+            else
+                _wdElevDeg = MathF.Round(lo + Math.Clamp((mouse.X - t0.X) / tw, 0, 1) * (hi - lo));
+        }
+        if (hot && !_wdElevDrag)
+            WdTip(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Elevation preview: the guns lifted in the picture, {lo:0} to {hi:0} deg (the pivot's range). Drag it; double-click: level. The gun is built level either way."));
+        return hot || _wdElevDrag;
+    }
+
+    /// <summary>Swing's ring: what the head and its barrels sweep round the turret's axis, on the plane of its turn, as last drawn.</summary>
+    private void WdSweepRing(ImDrawListPtr dl, float2 at, float w, float h, float u, float v, WeaponDesignCheck.Result key)
+    {
+        if (!ReferenceEquals(_wdSweepFor, key))
+        {
+            _wdSweepFor = key;
+            _wdSweepR = _wd.Mount == WeaponMount.Turret ? _wd.Fit().Swept : 0;
+        }
+        if (_wdSweepR <= 0)
+            return;
+        dl.PushClipRect(at, at + new float2(w, h), true);
+        Span<float2> pts = stackalloc float2[64];
+        var n = 0;
+        var c = WeaponPreview.TurnAt;
+        for (var i = 0; i < pts.Length; i++)
+        {
+            var a = i * MathF.Tau / pts.Length;
+            if (!WeaponPreview.Project(c + new System.Numerics.Vector3(MathF.Cos(a) * _wdSweepR, 0, MathF.Sin(a) * _wdSweepR), out var uv))
+            {
+                dl.PopClipRect();
+                return;
+            }
+            pts[n++] = new float2(at.X + (uv.X - (0.5f - u * 0.5f)) / u * w, at.Y + (uv.Y - (0.5f - v * 0.5f)) / v * h);
+        }
+        for (var i = 0; i < n; i++)
+            dl.AddLine(pts[i], pts[(i + 1) % n], new ImColor8(240, 176, 64, 200), 1.6f * _scale);
+        var label = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"sweeps {_wdSweepR:0.00} m");
+        DlText(dl, pts[n / 4] + new float2(6 * _scale, 2 * _scale), new ImColor8(240, 176, 64, 255), label);
+        dl.PopClipRect();
+    }
 
     /// <summary>The view put back: from the usual side, and a hardpoint from above, so its guns read on the plug rather than the plug's side.</summary>
     private void WdFrameView()
@@ -193,16 +294,17 @@ public sealed partial class Ui
         var bs = 34 * _scale;
         var bw = 58 * _scale;
         var any = false;
-        for (var i = 0; i < 2; i++)
+        var buttons = WeaponPreview.Turns ? 3 : 2; // (Swing: a turret's head turning round at its ring's speed, its sweep drawn on the plate)
+        for (var i = 0; i < buttons; i++)
         {
             var b0 = at + new float2(10 * _scale, 10 * _scale + i * (bs + 6 * _scale));
             var b1 = b0 + new float2(bw, bs);
             var hot = mouse.X >= b0.X && mouse.Y >= b0.Y && mouse.X < b1.X && mouse.Y < b1.Y && !_wdDragging;
-            var on = i == 1 && WdLookNow == WeaponPreview.Look.GhostHouse;
+            var on = i == 1 ? WdLookNow == WeaponPreview.Look.GhostHouse : i == 2 && _wdSwing;
             dl.AddRectFilled(b0, b1, hot ? Sd8(ThSurfaceHot) : on ? Sd8(ThSurfaceOn) : new ImColor8(28, 34, 42, 230), 5 * _scale);
             dl.AddRect(b0, b1, on ? Sd8(ThAmber) : Sd8(ThLine), 5 * _scale);
             var ink = on ? Sd8(ThAmber) : hot ? White8 : Dim8;
-            var label = i == 0 ? "FRAME" : "GHOST";
+            var label = i == 0 ? "FRAME" : i == 1 ? "GHOST" : "SWING";
             var ts = ImGui.CalcTextSize(label);
             DlText(dl, (b0 + b1) * 0.5f - ts * 0.5f, ink, label);
             if (!hot)
@@ -210,12 +312,15 @@ public sealed partial class Ui
             any = true;
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             WdTip(i == 0 ? "Frame: the whole design in view again, from the usual side. (Or double-click the picture.)"
+                : i == 2 ? (_wdSwing ? "Swing: on. The head turns round at its ring's speed; the ring on the plate is what it sweeps. Click to stop it." : "Swing: turn the head round at its ring's speed and show what it sweeps, to judge the gunhouse and the barrels' reach round the socket.")
                 : _wdLookHand < 0 ? "Ghost: the gunhouse see-through or solid by hand. Now it follows the step (ghosted on Gun, the top dimmed on Works)."
                 : "Ghost: set by hand. Click again to go back to following the step.");
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             {
                 if (i == 0)
                     WdFrameView();
+                else if (i == 2)
+                    _wdSwing = !_wdSwing;
                 else
                     _wdLookHand = _wdLookHand < 0 ? (int)(WdLookNow == WeaponPreview.Look.GhostHouse ? WeaponPreview.Look.Solid : WeaponPreview.Look.GhostHouse)
                         : _wdLookHand == (int)WeaponPreview.Look.GhostHouse ? (int)WeaponPreview.Look.Solid : -1;

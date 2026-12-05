@@ -147,8 +147,6 @@ public sealed partial class Ui
     private string _wdBoreText = "", _wdBoreMore = "";
     private float _wdBoreTyped = -1;
 
-    /// <summary>The smallest receiver bore the designer's slider offers (mm): under it a shot already does the least damage at the fastest rate (brief 2).</summary>
-    private const int WdLeastBoreMm = 20;
     private (int Least, int Most) _wdLengths;
     private string _wdActionNow = "", _wdBuiltOf = "", _wdBarrelM = "";
     private GunKit? _wdKitSeen;
@@ -162,7 +160,7 @@ public sealed partial class Ui
             return;
         _wdKitSeen = k;
         _wdBores = WeaponDesign.PressBoresMm(k.Pattern);
-        _wdSeatBores = _wd.KitBoresTaken().Where(mm => mm >= WdLeastBoreMm || mm == _wd.KitBoreMm).ToList();
+        _wdSeatBores = _wd.KitBoresTaken(); // (from a 1 mm receiver: Sean 2026-12-05, its numbers keep moving the whole way)
         _wdBoreText = ImGuiSafe.EscapeString($"{WeaponDesign.BarrelBoreWords(WeaponDesign.BarrelBoreMm(k.Pattern, _wd.KitBoreMm))} (receiver {WeaponDesign.BoreWords(_wd.KitBoreMm)})"
             + (_wdSeatBores.Contains(_wd.KitBoreMm) ? "" : " - too big here"));
         _wdBoreMore = _wdSeatBores.Count > 0 && _wdBores.Count > 0 && _wdBores[^1] > _wdSeatBores[^1]
@@ -258,17 +256,19 @@ public sealed partial class Ui
         WeaponDesignCheck.GunLine? h = t != null ? t.Guns[0] : null;
         var n = Math.Max(1, r.Guns.Count);
         float Dps(WeaponDesignCheck.GunLine x) => x.Damage * x.Rpm / 60f;
-        WdBar("Damage", g.Damage, h?.Damage, 1, 3000, "0.# a shot", true);
-        WdBar("Fire rate", g.Rpm, h?.Rpm, 10, 3600, "0 rpm", true);
-        WdBar("DPS", Dps(g) * n, h is { } hd ? Dps(hd) * Math.Max(1, t!.Guns.Count) : null, 1, 20000, "0 a s", true);
+        WdBar("Damage", g.Damage, h?.Damage, 0.01f, 3000, "0.### a shot", true); // (a fine bore's numbers keep moving: Sean 2026-12-05)
+        WdBar("Fire rate", g.Rpm, h?.Rpm, 10, 120000, "0 rpm", true);
+        WdBar("DPS", Dps(g) * n, h is { } hd ? Dps(hd) * Math.Max(1, t!.Guns.Count) : null, 1, 20000, "0.# a s", true);
         // (brief 4: the gun's own load, so a receiver dragged over shows its change; a ready magazine's share on its own bar)
-        WdBar("Load", g.Ready ? g.OwnMag : g.Mag, h is { } hm ? (hm.Ready ? hm.OwnMag : hm.Mag) : null, 1, 5000, "0 rounds", true);
+        WdBar("Load", g.Ready ? g.OwnMag : g.Mag, h is { } hm ? (hm.Ready ? hm.OwnMag : hm.Mag) : null, 1, 100000, "0 rounds", true);
         if (g.Ready)
             WdBar("Ready mag", g.Mag, h?.Mag, 1, 5000, "0 a gun", true);
         WdBar("Reload", MathF.Max(0.05f, g.Reload), h is { } hr ? MathF.Max(0.05f, hr.Reload) : null, 0.05f, 60, "0.0 s", false);
         WdBar("Reach", g.Range, h?.Range, 50, 2000, "0 m", true);
         WdBar("Spread", MathF.Max(0.01f, g.SpreadDeg), h is { } hs ? MathF.Max(0.01f, hs.SpreadDeg) : null, 0.05f, 10, "0.00 deg", false);
         WdBar("Kick", MathF.Max(0.1f, g.Kick), h is { } hk ? MathF.Max(0.1f, hk.Kick) : null, 0.5f, 5000, "0 N s", false);
+        if (r.TurnDegS > 0) // (the ring's speed: how fast the turret comes round on a target)
+            WdBar("Turns", r.TurnDegS, t is { TurnDegS: > 0 } ? t.TurnDegS : null, 5, 180, "0 deg/s", true);
         WdBar("Gun mass", MathF.Max(0.1f, r.GunMass), t != null ? MathF.Max(0.1f, t.GunMass) : null, 1, 20000, "0 kg", false);
         // (brief 2's look check: a big gun's own load is a handful; with a ready magazine it fires its share of that first)
         if (g.Reload <= 0)

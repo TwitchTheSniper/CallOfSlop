@@ -19,6 +19,29 @@ public static unsafe class WeaponPreview
     /// <summary>The picture's size in pixels (drawn at twice the size it is shown at, mipmapped down: smooth edges).</summary>
     public const int Width = 960, Height = 600;
 
+    /// <summary>The shape of the view the picture is shown in (width over height): the screen crops the picture's middle to it, so the frame keeps the design inside what shows.</summary>
+    public static float ViewAspect
+    {
+        get => _viewAspect;
+        set
+        {
+            _dirty |= value != _viewAspect;
+            _viewAspect = value;
+        }
+    }
+    private static float _viewAspect = Width / (float)Height;
+
+    /// <summary>
+    /// The picture's half height (m at the design): the design's bounding sphere with a margin, inside what the view shows of the
+    /// picture whatever its shape (the review's look check, 2026-12-05: a spinal ran off the top and bottom, a hardpoint was tight).
+    /// </summary>
+    private static float Half()
+    {
+        var texA = Width / (float)Height;
+        var (u, v) = ViewAspect > texA ? (1f, texA / ViewAspect) : (ViewAspect / texA, 1f);
+        return _radius * 1.08f * MathF.Max(1 / v, 1 / (texA * u)) / _zoom;
+    }
+
     /// <summary>The colour behind the weapon (a dark card, as the designer's panels).</summary>
     public static readonly Vector3 Backdrop = new(0.06f, 0.075f, 0.09f);
 
@@ -145,7 +168,7 @@ public static unsafe class WeaponPreview
         var turn = Matrix4x4.CreateTranslation(-_centre) * Matrix4x4.CreateRotationY(_yaw) * Matrix4x4.CreateRotationX(_pitch);
         var dist = _radius * 3 + 1;
         var view = Matrix4x4.CreateLookAt(Eye * dist, Vector3.Zero, Vector3.UnitY);
-        var half = _radius * 0.9f / _zoom;
+        var half = Half();
         var aspect = Width / (float)Height;
         var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 3f), dist + _radius * 3f);
         var c = Vector4.Transform(new Vector4(p, 1), turn * view * proj);
@@ -153,9 +176,102 @@ public static unsafe class WeaponPreview
         return c.W > 1e-6f;
     }
 
+    // ---- The pose: the gun elevated and the head turned, in the picture only (brief 4's mockup: the elevation preview and Swing) ----
+
+    private static Construct? _posed; // (the real design as last built, kept for posing)
+    private static ConstructWorld? _posedWorld;
+    private static WeaponDesign? _posedDesign;
+    private static float _elevRad, _traverse;
+    private static readonly List<TileBox> KeepBoxes = new(1024);
+    private static readonly List<byte> KeepRoles = new(1024);
+
+    /// <summary>The design's elevating joints' range (degrees, the gun up positive), and whether it has one; where its head turns (the turntable's pivot, model frame).</summary>
+    public static bool Elevates { get; private set; }
+    public static float ElevMinDeg { get; private set; }
+    public static float ElevMaxDeg { get; private set; }
+    public static bool Turns { get; private set; }
+    public static Vector3 TurnAt { get; private set; }
+
+    /// <summary>A gun's up is its elevating hinge's positive turn (the pivots' limits run from the lowest to the highest, -10 to 70 on a trunnion cradle).</summary>
+    private const float ElevSign = 1f;
+
+    private static bool IsElevating(in CJoint j) => j.Type is JointType.Motor or JointType.Passive or JointType.Swivel && MathF.Abs(j.Axis.Y) < 0.5f;
+
+    private static void Limits(Construct c)
+    {
+        Elevates = Turns = false;
+        for (var j = 0; j < c.JointCount; j++)
+        {
+            ref readonly var jt = ref c.Joints[j];
+            if (jt.Type == JointType.Turntable && !Turns)
+                (Turns, TurnAt) = (true, jt.Pivot);
+            else if (IsElevating(jt) && !Elevates && jt.Max > jt.Min)
+            {
+                var (a, b) = (jt.Min * ElevSign * 180 / MathF.PI, jt.Max * ElevSign * 180 / MathF.PI);
+                (Elevates, ElevMinDeg, ElevMaxDeg) = (true, MathF.Min(a, b), MathF.Max(a, b));
+            }
+        }
+    }
+
+    private static void ApplyPose(Construct c)
+    {
+        for (var j = 0; j < c.JointCount; j++)
+        {
+            ref var jt = ref c.Joints[j];
+            var a = jt.Type == JointType.Turntable ? _traverse : IsElevating(jt) ? _elevRad * ElevSign : float.NaN;
+            if (float.IsNaN(a))
+                continue;
+            if (jt.Max > jt.Min)
+                a = Math.Clamp(a, jt.Min, jt.Max);
+            jt.Angle = jt.PrevAngle = a;
+        }
+    }
+
+    /// <summary>
+    /// Poses the picture: the guns at <paramref name="elevDeg"/> (up positive, held to the pivot's range) and the head turned
+    /// <paramref name="traverse"/> radians. Drawn again from the kept design, never built again; the frame stays as it was at rest.
+    /// </summary>
+    public static void Pose(float elevDeg, float traverse)
+    {
+        var e = elevDeg * MathF.PI / 180;
+        if (e == _elevRad && traverse == _traverse)
+            return;
+        (_elevRad, _traverse) = (e, traverse);
+        if (_posed == null)
+            return;
+        ApplyPose(_posed);
+        var showing = ReferenceEquals(_builtFor, _realKey) && _realWhy == null;
+        RealBoxes.Clear();
+        RealRoles.Clear();
+        KeepBoxes.Clear();
+        KeepBoxes.AddRange(Boxes);
+        KeepRoles.Clear();
+        KeepRoles.AddRange(Roles);
+        Boxes.Clear();
+        Roles.Clear();
+        SandboxTiles.CollectBuilt(_posed, Boxes);
+        MarkRoles(_posed);
+        RealBoxes.AddRange(Boxes);
+        RealRoles.AddRange(Roles);
+        if (_posedDesign != null)
+            FindSlots(_posedDesign, _posed);
+        if (!showing)
+        {
+            Boxes.Clear();
+            Boxes.AddRange(KeepBoxes);
+            Roles.Clear();
+            Roles.AddRange(KeepRoles);
+        }
+        _dirty = true;
+    }
+
     /// <summary>Forgets the boxes (the designer closed): built again when it next opens.</summary>
     public static void Forget()
     {
+        if (_posed != null)
+            _posedWorld!.Remove(_posed);
+        (_posed, _posedWorld, _posedDesign) = (null, null, null);
+        (_elevRad, _traverse) = (0, 0);
         _builtFor = _realKey = _trialKey = null;
         RealBoxes.Clear();
         TrialBoxes.Clear();
@@ -189,13 +305,45 @@ public static unsafe class WeaponPreview
                 _why = $"it doesn't build ({whyNot})";
                 return;
             }
+            if (real)
+                Limits(c);
             SandboxTiles.CollectBuilt(c, Boxes);
             MarkRoles(c);
             if (Boxes.Count > 0 && (real || _radius <= 0))
-                FrameBoxes(); // (a trial piece on the gun is drawn in the real design's frame, so the view and the places don't jump)
+            {
+                // Framed at rest and at the guns' highest (so the elevation preview stays in view), never on a pose or a swing: the view never moves.
+                KeepBoxes.Clear();
+                if (real && Elevates)
+                {
+                    var e = _elevRad;
+                    _elevRad = ElevMaxDeg * MathF.PI / 180;
+                    var t = _traverse;
+                    _traverse = 0;
+                    ApplyPose(c);
+                    SandboxTiles.CollectBuilt(c, KeepBoxes);
+                    (_elevRad, _traverse) = (e, t);
+                    ApplyPose(c);
+                }
+                FrameBoxes();
+            }
+            ApplyPose(c);
+            if (_elevRad != 0 || _traverse != 0)
+            {
+                Boxes.Clear();
+                Roles.Clear();
+                SandboxTiles.CollectBuilt(c, Boxes);
+                MarkRoles(c);
+            }
             if (real && d is WeaponDesign wd)
                 FindSlots(wd, c);
-            world.Remove(c);
+            if (real)
+            {
+                if (_posed != null)
+                    _posedWorld!.Remove(_posed);
+                (_posed, _posedWorld, _posedDesign) = (c, world, d as WeaponDesign); // (kept: a pose or a swing draws it again without building it)
+            }
+            else
+                world.Remove(c);
         }
         catch (Exception ex)
         {
@@ -268,6 +416,14 @@ public static unsafe class WeaponPreview
                 mx = Vector3.Max(mx, p);
             }
         }
+        for (var i = 0; i < KeepBoxes.Count; i++) // (the guns at their highest, when framing a design that elevates: in the boxes' order, so the plug stays out)
+            for (var k = 0; k < 8 && !(anyOther && i < Roles.Count && Roles[i] == RolePlug); k++)
+            {
+                var p = Vector3.Transform(new Vector3((k & 1) == 0 ? -0.5f : 0.5f, (k & 2) == 0 ? -0.5f : 0.5f, (k & 4) == 0 ? -0.5f : 0.5f), KeepBoxes[i].Model);
+                mn = Vector3.Min(mn, p);
+                mx = Vector3.Max(mx, p);
+            }
+        KeepBoxes.Clear();
         _centre = (mn + mx) * 0.5f;
         _radius = MathF.Max(0.1f, (mx - mn).Length() * 0.5f); // (the plate runs on past the frame)
     }
@@ -409,7 +565,7 @@ public static unsafe class WeaponPreview
                 Turned.Add(b with { Model = b.Model * turn });
             }
             var view = Matrix4x4.CreateLookAt(Eye * (_radius * 3 + 1), Vector3.Zero, Vector3.UnitY);
-            var half = _radius * 0.9f / _zoom; // (the bounds' half diagonal over-frames most turns: a little tighter, a corner may touch the edge)
+            var half = Half();
             var aspect = Width / (float)Height;
             var dist = _radius * 3 + 1;
             var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 3f), dist + _radius * 3f);
