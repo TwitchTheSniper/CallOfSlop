@@ -127,9 +127,12 @@ public static partial class ConstructLifters
         if (!OnDeck(lo, pd, pp, inv, d.RackHoldMin.Y))
             return "not on the deck"; // (standing beside the pad on the ground, as a placed machine does: not set down on it)
         if (ConstructConveyor.RackCheck(c, part, st, pd) is var rc and not 0)
-            return rc == 3 ? "too big for the pad" : rc == 4 ? "pad full" : "the pad refuses it";
+            return rc == 3 ? TooBig(c, part, pd) : rc == 4 ? "pad full" : "the pad refuses it";
         return StockTargets.Accepts(world, c, part, st, pd) ? null : "its stock target refuses it";
     }
+
+    private static string TooBig(Construct c, int part, ConstructPartDef pd) =>
+        ConstructPads.RackDef(c, part).IsToastRack && !ConstructRackPack.Flat(pd) ? ConstructConveyor.ToastOnly : "too big for the pad";
 
     /// <summary>A welded group over the hold: it rests on the deck and packs into one kind the pad and its stock target take (allocates only when the group is new).</summary>
     private static string? GroupTakeInWhy(ConstructWorld world, Construct c, int part, CStore st, Quaternion inv, float floor, Vector3 pp, Construct lo)
@@ -139,7 +142,7 @@ public static partial class ConstructLifters
         if (BakedParts.PackOf(world, lo, Quaternion.Conjugate(inv), out var why) is not { } pd)
             return why ?? "it can't be packed";
         if (ConstructConveyor.RackCheck(c, part, st, pd) is var rc and not 0)
-            return rc == 3 ? "too big for the pad" : rc == 4 ? "pad full" : "the pad refuses it";
+            return rc == 3 ? TooBig(c, part, pd) : rc == 4 ? "pad full" : "the pad refuses it";
         return StockTargets.Accepts(world, c, part, st, pd) ? null : "its stock target refuses it";
     }
 
@@ -271,8 +274,9 @@ public static partial class ConstructLifters
             return false;
         world.CraftChanged(b);
         if (!slot)
-            at.Y += (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
+            at.Y += RackHalf(b, pt.Part, d) + 0.05f;
         Freeform.PartWorld(b, pt.Part, out _, out rot);
+        rot *= RackTurn(b, pt.Part, d); // (as it lies or stands there: ConstructRackPack.Turn)
         Console.WriteLine($"[lifter] body {l.Body} part {l.Part}: took a {d.Name} off the pick pad (body {b.Id} part {pt.Part}) for a station step");
         return true;
     }

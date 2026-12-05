@@ -2345,6 +2345,20 @@ pads), and the look line says "by hand" beside its clear height. The Pad role se
 4 m bays of 4 m uprights with levels at 0.5, 2 and 3.5 m. Not yet: levels side by side don't join into one store; the aisle stacker
 (brief B) serves the covered levels.
 
+**Toast racks** (storage brief C, Sean 2026-12-01: deck plates stored on edge; the part from `PieceRackParts.cs`, code
+`ConstructRackPack.StandTurn`). A **Toast Rack Tile** is a Pad Tile's deck, kerb and skirt with a row of dark steel posts (rubber caps,
+bolted foot plates, yellow rails) at each end of its slots; tiles weld side by side into one rack as Pad Tiles do (their own family,
+`machineBlock` "toast"), and the posts are seams, so a rack shows them only at its two ends. It takes **flat** pieces only, whose thinnest
+side is at most a sixth of their middle one (`ConstructRackPack.Flat`, `FlatShare`); anything else is refused, "stands flat pieces only".
+Each piece stands on edge (`storage.pieces.toast`): its thinnest side across the rack, its longest along the slots and its middle side up,
+one piece to a slot as wide as the piece plus 5 cm, no layers. The turn is the first of the 24 that does so, worked out from the def
+alone and kept on it (`ConstructPartDef.StandRot`), so nothing is saved or sent; packing, drawing, lifters and the take-in all read it
+through `ConstructRackPack.Turn`, `Lo` and `Hi`. The hold is 2 m tall, 2 m more for each Mast Block on the rack. A crane or arm putting
+a piece in storage prefers a toast rack in reach over a flat pad (`ConstructLifterCarry.PutFor`). There is no conveyor way in: cranes,
+arms and hands load it. Where a column of stood pieces crosses a seam between tiles, 1 m divider posts stand between its slots (its two
+sides and every third gap), drawn near and only beside stored pieces (`RouteRender.ToastDividers`), so the pieces in a long rack's
+middle read as held.
+
 **Pad roles and tidying** (Sean, 2026-12-01: "idle arms ... should be allowed to move pieces around storage pads to better utilize the
 space available", with pads that are outputs of production systems told apart from pure storage; code `ConstructPads.IsOutput`,
 `ConstructRackTidy.cs`, `ConstructStationTidy.cs`). Every Lay-down Pad and Pad Tile pad has a **Pad role** (Logistics, in the `mode`

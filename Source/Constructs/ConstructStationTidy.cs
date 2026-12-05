@@ -131,7 +131,8 @@ public static partial class ConstructStation
     /// <summary>A piece's top middle (bay frame) on pad <paramref name="pad"/>, its origin <paramref name="o"/> in the pad's frame: where the hook takes or sets it.</summary>
     private static Vector3 TidyPoint(Construct c, int t, int pad, ConstructPartDef rd, ConstructPartDef d, Vector3 o)
     {
-        var top = o + Vector3.Transform(new Vector3((d.BoundsMin.X + d.BoundsMax.X) * 0.5f, d.BoundsMax.Y, (d.BoundsMin.Z + d.BoundsMax.Z) * 0.5f), ConstructRackPack.Turn(rd, d));
+        Vector3 plo = ConstructRackPack.Lo(rd, d), phi = ConstructRackPack.Hi(rd, d); // (its box as it lies or stands there, turned: a toast rack's piece's top is its middle side, ConstructRackPack.StandTurn)
+        var top = o + new Vector3((plo.X + phi.X) * 0.5f, phi.Y, (plo.Z + phi.Z) * 0.5f);
         Bay(c, t, out var floor, out var rot, out _);
         Freeform.PartWorld(c, pad, out var pos, out var prot);
         return Vector3.Transform(pos + Vector3.Transform(top, prot) - floor, Quaternion.Conjugate(rot));

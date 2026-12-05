@@ -46,6 +46,13 @@ public static partial class ConstructRackPack
     /// <summary>How a piece stands in a rack: stacks across and pieces a stack, and its length in mm; false when it is too big.</summary>
     public static bool Fit(ConstructPartDef rd, ConstructPartDef d, out int lanes, out int layers, out int lenMm)
     {
+        if (rd.IsToastRack) // (a toast rack: flat pieces only, each stood on edge in its own slot, StandTurn)
+        {
+            if (Flat(d))
+                return FitAs(rd, Hi(rd, d) - Lo(rd, d), out lanes, out layers, out lenMm);
+            lanes = layers = lenMm = 0;
+            return false;
+        }
         if (FitAs(rd, d.BoundsMax - d.BoundsMin, out lanes, out layers, out lenMm))
             return true;
         if (!Turned(rd, d))
@@ -63,22 +70,86 @@ public static partial class ConstructRackPack
     /// </summary>
     public static bool Turned(ConstructPartDef rd, ConstructPartDef d)
     {
-        if (!TilePad(rd)) // (a pad of tiles or a pallet rack's level: ConstructRackLevels.cs, where a 3 m piece lies across a 1 m deep level)
+        if (!TilePad(rd) || rd.IsToastRack) // (a toast rack stands its pieces on edge instead: StandTurn) // (a pad of tiles or a pallet rack's level: ConstructRackLevels.cs, where a 3 m piece lies across a 1 m deep level)
             return false;
         var s = d.BoundsMax - d.BoundsMin;
         return MathF.Abs(s.X - s.Z) > 1e-3f && !FitAs(rd, s, out _, out _, out _) && FitAs(rd, new Vector3(s.Z, s.Y, s.X), out _, out _, out _);
     }
 
     /// <summary>A quarter turn about the rack's up (its x to the rack's -z, its z to the rack's x) for a <see cref="Turned"/> piece, else none.</summary>
-    public static Quaternion Turn(ConstructPartDef rd, ConstructPartDef d) => Turned(rd, d) ? QuarterTurn : Quaternion.Identity;
+    public static Quaternion Turn(ConstructPartDef rd, ConstructPartDef d) =>
+        rd.IsToastRack ? Rot24.Quat(StandTurn(d)) : Turned(rd, d) ? QuarterTurn : Quaternion.Identity;
 
     private static readonly Quaternion QuarterTurn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI * 0.5f);
 
     /// <summary>The piece's box as it lies in the rack (rack frame, about its own origin): its bounds, turned when it lies <see cref="Turned"/>.</summary>
-    public static Vector3 Lo(ConstructPartDef rd, ConstructPartDef d) => Turned(rd, d) ? new Vector3(d.BoundsMin.Z, d.BoundsMin.Y, -d.BoundsMax.X) : d.BoundsMin;
+    public static Vector3 Lo(ConstructPartDef rd, ConstructPartDef d) =>
+        rd.IsToastRack ? Stood(d, false) : Turned(rd, d) ? new Vector3(d.BoundsMin.Z, d.BoundsMin.Y, -d.BoundsMax.X) : d.BoundsMin;
 
     /// <inheritdoc cref="Lo"/>
-    public static Vector3 Hi(ConstructPartDef rd, ConstructPartDef d) => Turned(rd, d) ? new Vector3(d.BoundsMax.Z, d.BoundsMax.Y, -d.BoundsMin.X) : d.BoundsMax;
+    public static Vector3 Hi(ConstructPartDef rd, ConstructPartDef d) =>
+        rd.IsToastRack ? Stood(d, true) : Turned(rd, d) ? new Vector3(d.BoundsMax.Z, d.BoundsMax.Y, -d.BoundsMin.X) : d.BoundsMax;
+
+    // ---- Toast racks (storage review brief C, Sean 2026-12-01: deck plates stored on edge) ------------------------------------------
+
+    /// <summary>How much thicker than its thinnest side a piece's middle side must be at least for a toast rack to take it (1:6).</summary>
+    public const float FlatShare = 6f;
+
+    /// <summary>The room a stood piece's slot leaves either side of it (with <see cref="GapX"/> between slots: its thickness and 5 cm a slot).</summary>
+    public const float SlotSide = 0.015f;
+
+    /// <summary>Is a piece flat enough to stand on edge in a toast rack: its thinnest side at most a sixth of its middle one.</summary>
+    public static bool Flat(ConstructPartDef d)
+    {
+        var s = d.BoundsMax - d.BoundsMin;
+        float a = MathF.Min(s.X, MathF.Min(s.Y, s.Z)), c = MathF.Max(s.X, MathF.Max(s.Y, s.Z)), b = s.X + s.Y + s.Z - a - c;
+        return a > 0 && a * FlatShare <= b + 1e-4f;
+    }
+
+    /// <summary>
+    /// How a piece stands in a toast rack (a Rot24): its thinnest side across the rack (x), its longest along the slots (z), its middle
+    /// side up. The first of the 24 turns that does so (the piece as it is when it already stands so), worked out once and kept on the
+    /// def (<see cref="ConstructPartDef.StandRot"/>): both peers find the same from the def alone, so nothing is saved or sent.
+    /// </summary>
+    public static byte StandTurn(ConstructPartDef d)
+    {
+        if (d.StandRot != 0)
+            return (byte)(d.StandRot - 1);
+        var s = d.BoundsMax - d.BoundsMin;
+        // (its axes by size, the thinnest first; ties keep x, y, z order so the piece as it is wins)
+        int thin = 0, along = 2;
+        Span<float> v = [s.X, s.Y, s.Z];
+        for (var k = 1; k < 3; k++)
+            if (v[k] < v[thin] - 1e-5f)
+                thin = k;
+        along = thin == 2 ? 1 : 2;
+        for (var k = 0; k < 3; k++)
+            if (k != thin && v[k] > v[along] + 1e-5f)
+                along = k;
+        byte best = 0;
+        for (byte r = 0; r < Rot24.Count; r++)
+        {
+            var x = Rot24.Apply(r, Axis(thin));
+            var z = Rot24.Apply(r, Axis(along));
+            if (MathF.Abs(x.X) > 0.5f && MathF.Abs(z.Z) > 0.5f)
+            {
+                best = r;
+                break;
+            }
+        }
+        d.StandRot = (byte)(best + 1);
+        return best;
+
+        static Vector3 Axis(int k) => k == 0 ? Vector3.UnitX : k == 1 ? Vector3.UnitY : Vector3.UnitZ;
+    }
+
+    /// <summary>A stood piece's box in a toast rack's frame (about its own origin, turned by <see cref="StandTurn"/>), its slot's room either side across.</summary>
+    private static Vector3 Stood(ConstructPartDef d, bool hi)
+    {
+        var r = StandTurn(d);
+        Vector3 a = Rot24.Apply(r, d.BoundsMin), b = Rot24.Apply(r, d.BoundsMax);
+        return hi ? Vector3.Max(a, b) + new Vector3(SlotSide, 0, 0) : Vector3.Min(a, b) - new Vector3(SlotSide, 0, 0);
+    }
 
     private static bool FitAs(ConstructPartDef rd, Vector3 s, out int lanes, out int layers, out int lenMm)
     {
@@ -87,7 +158,9 @@ public static partial class ConstructRackPack
         lanes = Math.Min(MaxLanes, (int)((w.X + GapX + 1e-4f) / (s.X + GapX)));
         layers = Math.Min(255, (int)((w.Y + GapY + 1e-4f) / (s.Y + GapY)));
         lenMm = (int)MathF.Ceiling(s.Z * 1000 - 0.01f);
-        if (rd.BlockSeed && rd.BlockCell > 0)
+        if (rd.IsToastRack)
+            layers = Math.Min(layers, 1); // (one piece a slot, stood on edge: StandTurn)
+        else if (rd.BlockSeed && rd.BlockCell > 0)
         {
             // A Pad Tile pad lies flat and open: one piece wider than its hold may use it to its tiles' edges (a 4 m pad's hold is 3.66 m),
             // and with no masts on it one piece of any height lies there alone (Sean, 2026-11-26: Works II's keel Hull Sections, 3.83 m

@@ -239,7 +239,7 @@ public static partial class ConstructLifters
             }
             else if (RollerRuns.StartRunAt(b, pt.Part) is var run && (!RunRoom(b, run, d) || PicksEndOf(l, pt.Body, run, b) || Bound(world, l, pt) || !PointAt(b, pt, out p)))
                 continue;
-            p.Y += (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
+            p.Y += HalfUp(b, pt, d) + 0.05f;
             if (!InReach(ld, shoulder, lr, p, lift, out _))
                 continue;
             (best, bestHops, at) = (k, _leads[e].Hops, p);

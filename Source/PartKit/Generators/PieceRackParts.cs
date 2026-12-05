@@ -163,11 +163,15 @@ public sealed class PieceRackParts : IPartGenerator
     /// fourth is its Piece out), all seams: welded tiles show one kerb round the pad and ports only on its open edges. Tie-down rings
     /// and a load plate on the deck. Its sockets: top (a Mast Block or a Rack Side's foot), bottom, and the four sides.
     /// </summary>
-    private static Part Tile()
+    private static Part Tile(bool toast = false)
     {
-        var p = new Part("Pad Tile", Small, "Extrusion",
-            "A 2 m deck where pieces wait, its top level with a Roller Tile run's rollers so a run rolls pieces straight on. Weld tiles side by side into one pad (up to 16 x 16 tiles): one store of 500 pieces a tile, stacked 1 m high, 2 m more for each Mast Block on it. Conveyors end at any open edge; Loader Arms and cranes pick and put; F takes the piece you look at.",
-            role: "storage", tool: "welder", color: Frame, group: "Production");
+        var p = toast
+            ? new Part("Toast Rack Tile", Small, "Extrusion",
+                "A 2 m deck with a row of posts at each end where flat pieces (deck plates, hull panels, sheets) stand on edge, one to a slot, so a crane lifts out any one. Weld tiles side by side into one rack (up to 16 x 16 tiles): 300 pieces a tile, 2 m tall, 2 m more for each Mast Block on it. Loader Arms and cranes put and pick from above; F takes the piece you look at. It stands flat pieces only.",
+                role: "storage", tool: "welder", color: Frame, group: "Production")
+            : new Part("Pad Tile", Small, "Extrusion",
+                "A 2 m deck where pieces wait, its top level with a Roller Tile run's rollers so a run rolls pieces straight on. Weld tiles side by side into one pad (up to 16 x 16 tiles): one store of 500 pieces a tile, stacked 1 m high, 2 m more for each Mast Block on it. Conveyors end at any open edge; Loader Arms and cranes pick and put; F takes the piece you look at.",
+                role: "storage", tool: "welder", color: Frame, group: "Production");
         const double e = 1.0, i = 0.997;
         p.Add(Box([-e, 0, -e], [e, Deck, e], hidden: true));
         // The frame under the deck (dark), the cross of joists over it, and four tread-plate panels between them.
@@ -201,7 +205,7 @@ public sealed class PieceRackParts : IPartGenerator
             p.Add(Seam(channel, face));
             var kerb = MachineLook.D(Mn(0.19), Mx(0.226), MachineLook.Accent, "hazard paint");
             p.Add(Seam(kerb, face));
-            if (face == "+z")
+            if (face == "+z" || toast)
                 continue; // (the out edge: no in band, no port fitting; the pad's Piece out is there)
             double[] bmn = n == 2 ? [-0.3, 0.226, b0 + 0.01] : [b0 + 0.01, 0.226, -0.3];
             double[] bmx = n == 2 ? [0.3, 0.232, b1 - 0.01] : [b1 - 0.01, 0.232, 0.3];
@@ -209,6 +213,8 @@ public sealed class PieceRackParts : IPartGenerator
             double[] at = n == 2 ? [0, PortY, sg * (e - 0.055)] : [sg * (e - 0.055), PortY, 0];
             SeamAdded(p, face, () => MachineLook.Port(p, at, n, sg, 0.03, 0.05, true));
         }
+        if (toast)
+            ToastPosts(p);
         // A maker's plate on the -z face of the frame.
         p.Add(Seam(MachineLook.D([0.4, 0.04, -0.996], [0.7, 0.12, -0.99], MachineLook.Steel, "steel"), "-z"));
         // The deck stands on its skirt: everything so far goes up by TileRise, and a dark skirt with a hazard band at its foot carries it
@@ -234,6 +240,14 @@ public sealed class PieceRackParts : IPartGenerator
         p.Sock("-z", [0, 0.1, -e], "-z");
         foreach (var (f, x, z) in new[] { ("+x", e, 0.0), ("-x", -e, 0.0), ("+z", 0.0, e), ("-z", 0.0, -e) })
             p.Sock(f + " deck", [x, R + 0.1, z], f); // (at the raised deck's edge: a Rack Side's foot, so its bars stand over the deck)
+        if (toast)
+        {
+            p.Stats(220, 520, 4);
+            p.Set(("storage", Kw(("pieces", Kw(("section", Py.L(1.66, ToastHold)), ("length", 1.66), ("count", 300),
+                ("hold", Py.L(Py.L(-0.83, TileRise + HoldLo, -0.83), Py.L(0.83, TileRise + HoldLo + ToastHold, 0.83))), ("open", true), ("toast", true))))));
+            p.Set(("machineBlock", Kw(("family", "toast"), ("role", "block"), ("cell", 2), ("seed", true), ("origin", Py.L(0, Py.Round(-0.8 + TileRise * 0.75, 3), 0)))), ("centreSockets", false), ("collider", "boxes"));
+            return p;
+        }
         p.Stats(160, 420, 4);
         p.Set(("sheet", true)); // (a floor tile: a rectangle of them is drawn as one textured box, ConstructRenderSheets.cs)
         p.Set(("storage", Kw(("pieces", Kw(("section", Py.L(1.66, 1.0)), ("length", 1.66), ("count", 500),
@@ -245,6 +259,43 @@ public sealed class PieceRackParts : IPartGenerator
         // (the cell origin: a tile's middle rounds to cell 0 and a Mast Block stood on its top to cell 1, as before the rise)
         p.Set(("machineBlock", Kw(("family", "pad"), ("role", "block"), ("cell", 2), ("seed", true), ("origin", Py.L(0, Py.Round(-0.8 + TileRise * 0.75, 3), 0)))), ("centreSockets", false), ("collider", "boxes"));
         return p;
+    }
+
+    private const double ToastHold = 2.0; // a toast rack's hold: as tall as its posts (Mast Blocks add 2 m each, as on a pad)
+
+    /// <summary>
+    /// A Toast Rack Tile's posts (storage review brief C): a row across each z end (the ends of its slots, outside the hold), in the pallet
+    /// racks' dark steel on bolted foot plates with black rubber caps, tied by yellow rails at the foot, the middle and the top, and rubber
+    /// battens across the deck for the pieces' edges. Everything at an end is a seam on that face, so a rack of tiles welded end to end
+    /// shows posts only at its two ends. Drawn before the deck rises (Tile lifts every box by TileRise).
+    /// </summary>
+    private static void ToastPosts(Part p)
+    {
+        const double top = 0.226 + ToastHold; // (the posts stand on the kerb, as tall as the hold)
+        const double ph = 0.03; // (a post: 60 mm square)
+        const string rubber = "#1c1d1f";
+        foreach (var (sz, face) in new[] { (-1, "-z"), (1, "+z") })
+        {
+            double zc = sz * 0.93, z0 = zc - ph, z1 = zc + ph; // (in the kerb's band: the hold ends at 0.83, the kerb starts at 0.9)
+            for (var k = 0; k < 10; k++)
+            {
+                var x = -0.9 + k * 0.2;
+                p.Add(Seam(MachineLook.D([x - ph, 0.238, z0], [x + ph, top, z1], UprightSteel, "steel", paintable: true), face));
+                p.Add(Seam(MachineLook.D([x - 0.062, 0.226, z0 - 0.008], [x + 0.062, 0.238, z1 + 0.008], MachineLook.Steel, "steel"), face)); // (its foot plate)
+                p.Add(Seam(MachineLook.D([x - 0.054, 0.238, zc - 0.007], [x - 0.04, 0.252, zc + 0.007], MachineLook.Ink), face)); // (a bolt head either side)
+                p.Add(Seam(MachineLook.D([x + 0.04, 0.238, zc - 0.007], [x + 0.054, 0.252, zc + 0.007], MachineLook.Ink), face));
+                p.Add(Seam(MachineLook.D([x - ph - 0.006, top, z0 - 0.006], [x + ph + 0.006, top + 0.05, z1 + 0.006], rubber, "rubber"), face)); // (its rubber cap)
+            }
+            // Yellow rails tying the row, on the face away from the hold (their ends short of the outer posts' sides).
+            double ro = sz > 0 ? z1 - 0.003 : z0 - 0.03, ri = sz > 0 ? z1 + 0.03 : z0 + 0.003; // (3 mm into the posts: no shared face)
+            foreach (var (y0, y1) in new[] { (0.3, 0.36), (0.226 + ToastHold * 0.5 - 0.03, 0.226 + ToastHold * 0.5 + 0.03), (top - 0.1, top - 0.04) })
+                p.Add(Seam(MachineLook.D([-0.925, y0, ro], [0.925, y1, ri], BeamPaint, "gloss paint", paintable: true), face));
+            // A load sign on the middle rail's hold side face: what it takes.
+            p.Add(Seam(MachineLook.D([-0.14, 0.226 + ToastHold * 0.5 + 0.04, sz > 0 ? z0 - 0.008 : z1 - 0.006], [0.14, 0.226 + ToastHold * 0.5 + 0.2, sz > 0 ? z0 + 0.006 : z1 + 0.008], MachineLook.In), face));
+        }
+        // Rubber battens across the deck under the slots (each tile its own: they stop short of its x edges' kerbs).
+        foreach (var z in new[] { -0.15, 0.15 }) // (clear of the load plate and the tie-down rings)
+            p.Add(MachineLook.D([-0.88, 0.186, z - 0.04], [0.88, 0.202, z + 0.04], rubber, "rubber"));
     }
 
     /// <summary>
@@ -448,6 +499,7 @@ public sealed class PieceRackParts : IPartGenerator
     [
         "Rack Upright 2 m", "Rack Upright 4 m", "Rack Upright 6 m", "Deep Rack Upright 2 m", "Deep Rack Upright 4 m", "Deep Rack Upright 6 m",
         "Rack Beam Level 2 m", "Rack Beam Level 4 m", "Deep Rack Beam Level 2 m", "Deep Rack Beam Level 4 m",
+        "Toast Rack Tile", // (brief C: after the pallet racks, append-only in the Assembling table)
     ];
 
     private static IEnumerable<Part> RackingParts()
@@ -458,6 +510,7 @@ public sealed class PieceRackParts : IPartGenerator
         foreach (var (deep, pre) in new[] { (1.0, ""), (2.0, "Deep ") })
             foreach (var w in new[] { 2.0, 4.0 })
                 yield return Level($"{pre}Rack Beam Level {Py.G(w)} m", w, deep);
+        yield return Tile(toast: true);
     }
 
     /// <summary>

@@ -301,8 +301,9 @@ public static partial class ConstructLifters
                         if (!world.StationTake(b, pt.Part, st, d))
                             continue;
                         world.CraftChanged(b);
-                        at.Y += (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
+                        at.Y += RackHalf(b, pt.Part, d) + 0.05f;
                         Freeform.PartWorld(b, pt.Part, out _, out var rr);
+                        rr *= RackTurn(b, pt.Part, d); // (as it lies or stands there: ConstructRackPack.Turn)
                         var rot = Quaternion.Normalize(inv * rr);
                         (l.Health, l.Paint) = (255, 0);
                         CabHold(l, d, Clamp(ld, l, Vector3.Transform(at - Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, rr) - lp, inv)), rot);
