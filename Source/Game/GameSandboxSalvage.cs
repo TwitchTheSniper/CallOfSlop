@@ -98,6 +98,7 @@ public sealed partial class Game
     {
         if (!IsServer)
             return;
+        LocatorResetPlayer(p.Id); // (the next person in this slot starts their own marks: GameLocator.cs)
         SandboxSpawnsOrphan(p); // (what they spawned is nobody's now: GameSandboxSpawns.cs)
         OpeningLeave(p); // (mid-opening: kept as if woken in the colony, GameSandboxOpening.cs)
         ShellLeaveGame(p); // (in a robot shell: back in their body first, GameRobotShell.cs)

@@ -14,6 +14,12 @@
   "sidearmOnly": true, // survival: the sidearm alone (no rifle) ...
   "sidearmMags": 2, // ... with two full spare magazines, again at each respawn
   "capLamp": true, // survival: a Cap Lamp in the backpack on first waking
+  // The locator (brief L, GameLocator.cs): a quiet bearing on the HUD to the depot's transponder from the crash until you reach it,
+  // then to the shuttle wreck's once you have been to the iron bed. The wall map in the depot shows the rest.
+  "locator": [
+    { "label": "Depot", "to": "site", "reach": 45 },
+    { "label": "Shuttle wreck", "to": "start.wreck", "after": "start.iron", "near": 150, "reach": 60 }
+  ],
   "beats": {
     "placeholder": { "time": 4.0, "caption": "Tangle. The drive cut out on the way down and the jungle broke the fall. The light is going." },
     "wake": { "time": 3.0, "lines": [] }

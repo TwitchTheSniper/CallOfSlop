@@ -151,6 +151,7 @@ public sealed partial class ConstructWorld
     private const uint CrewTag = 0x57455243; // "CREW": its crew (Source/Crew/CrewWorld.cs SaveBytes)
     private const uint NetCutTag = 0x4354454E; // "NETC": a design's cut service cables (ShipNetworkState.SaveBytes), after CREW
     private const uint ToteTag = 0x45544F54; // "TOTE": a design's rail totes riding, with their loads (RailTotes.SaveBytes), after SPCT
+    private const uint PlanTag = 0x4E414C50; // "PLAN": a part-built body's missing parts (ConstructPlans.SaveBytes), after TUBE
     private const uint TubeTag = 0x45425554; // "TUBE": a design's machines' spares and tube carriers riding (ShipTubes.SaveBytes), after TOTE
     private const uint SpiderCutTag = 0x54435053; // "SPCT": Spider cuts in a body, cut or waiting (ShellCutter.SaveBytes), after NETC
 
@@ -232,6 +233,7 @@ public sealed partial class ConstructWorld
             b.NetCut = ShipNetworkState.SaveBytes(c); // (a design's cut cables: null when none is cut)
             b.SpiderCuts = ShellCutter.SaveBytes(c); // (Spider cuts, cut or waiting: null when none)
             b.Totes = RailTotes.SaveBytes(c); // (rail totes riding: null when none)
+            b.Plans = ConstructPlans.SaveBytes(c); // (a part-built body's missing parts: null when whole)
             b.Tubes = ShipTubes.SaveBytes(c); // (machines' spares and tube carriers: null when none)
             b.Parts = s.PartCount;
             b.PartCount = c.PartCount;
@@ -527,7 +529,7 @@ public sealed partial class ConstructWorld
         foreach (ref readonly var cr in (b.Conveyed ?? []).AsSpan())
             logi |= cr.Dest != 0 || cr.Flags != 0;
         logi |= b.Chains != null || b.Targets != null;
-        var lift = b.Lifts != null || b.LiftOrders != null || b.Uses != null || b.SubJobs != null || b.LinkParts != null || b.Crew != null || b.NetCut != null || b.SpiderCuts != null || b.Totes != null || b.Tubes != null; // (a hand holding a piece: the LIFT block follows the LOGI block, so the blocks before it are written; USES and SUBJ after them)
+        var lift = b.Lifts != null || b.LiftOrders != null || b.Uses != null || b.SubJobs != null || b.LinkParts != null || b.Crew != null || b.NetCut != null || b.SpiderCuts != null || b.Totes != null || b.Tubes != null || b.Plans != null; // (a hand holding a piece: the LIFT block follows the LOGI block, so the blocks before it are written; USES and SUBJ after them)
         if (conveyors || b.Orders != null || b.Craft != null || b.Station != null || logi || lift)
             ConstructConveyor.WriteSave(w, routes, b.Conveyed ?? [], names); // (an empty one before the work orders: they follow it)
         // Work orders (WorkOrders.cs), after the conveyors: a body without any writes nothing.
@@ -625,6 +627,9 @@ public sealed partial class ConstructWorld
         // its element and each carrier with its part's name, so a save neither makes nor loses a spare. An older build skips it.
         if (b.Tubes != null)
             w.U32(TubeTag).I32(b.Tubes.Length).Bytes(b.Tubes);
+        // A part-built body's missing parts (ConstructPlans.cs): "PLAN", its length, each part by name with its place. An older build skips it.
+        if (b.Plans != null)
+            w.U32(PlanTag).I32(b.Plans.Length).Bytes(b.Plans);
     }
 
     public static void WriteStore(SaveWriter w, CStore s, WorldNames names)
@@ -1027,6 +1032,7 @@ public sealed partial class ConstructWorld
         byte[]? crewBytes = null; // (CREW: its crew, picked up by the game's crews: CrewWorld.Load)
         byte[]? netCutBytes = null; // (NETC: a design's cut service cables, ShipNetworkState.cs)
         byte[]? toteBytes = null; // (TOTE: a design's rail totes riding, RailTotes.cs)
+        byte[]? planBytes = null; // (PLAN: a part-built body's missing parts, ConstructPlans.cs)
         byte[]? tubeBytes = null; // (TUBE: a design's machines' spares and tube carriers, ShipTubes.cs)
         byte[]? spiderCutBytes = null; // (SPCT: Spider cuts, ShellCutter.cs)
         while (stations != null && r.Has(8) && r.Pos + 8 <= bodyEnd) // (tagged blocks: LOGI, then LIFT; an unknown one is skipped)
@@ -1078,6 +1084,8 @@ public sealed partial class ConstructWorld
                 toteBytes = r.Bytes(len);
             else if (tag == TubeTag && len <= 65536)
                 tubeBytes = r.Bytes(len);
+            else if (tag == PlanTag && len <= 65536)
+                planBytes = r.Bytes(len);
             else if (tag == AsideTag && len >= 4)
             {
                 var m = r.I32();
@@ -1261,6 +1269,8 @@ public sealed partial class ConstructWorld
             RailTotes.LoadLater(c, toteBytes);
         if (tubeBytes != null)
             ShipTubes.LoadLater(c, tubeBytes);
+        if (planBytes != null)
+            ConstructPlans.LoadBytes(c, planBytes);
         return c;
     }
 

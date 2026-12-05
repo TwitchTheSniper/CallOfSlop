@@ -336,6 +336,7 @@ public sealed partial class Game
         ShellCatch(p, rec); // (in a robot shell: the body's place and things, GameRobotShell.cs)
         UpgradesCatch(p, rec); // (tool upgrades: GameSandboxUpgrades.cs)
         FirstsCatch(p, rec); // (milestones for firsts: GameMilestones.cs)
+        LocatorCatch(p, rec); // (the locator's marks: GameLocator.cs)
         CrewCatch(p, rec); // (credits and NPC standings: GameCrewFactions.cs)
         rec.Builds = ZPlayers.TryGetValue(p.Id, out var zp) ? zp.Slots.Select(b => b?.ToText() ?? "").ToArray() : [];
     }
@@ -654,6 +655,9 @@ public sealed partial class Game
             case WorldSaveWriter.FirstsTag:
                 WorldReadFirsts(r, ws); // (milestones for firsts: GameMilestones.cs)
                 break;
+            case WorldSaveWriter.LocatorTag:
+                WorldReadLocator(r, ws); // (the locator's marks: GameLocator.cs)
+                break;
             case WorldSaveWriter.FactionsTag:
                 WorldReadFactions(r, ws); // (GameSandboxFactions.cs)
                 break;
@@ -925,6 +929,7 @@ public sealed partial class Game
         DeathArrive(p, rec); // (their checkpoint, and whether they are dead for good: GameSandboxDeath.cs)
         UpgradesArrive(p, rec); // (their tool upgrades: GameSandboxUpgrades.cs)
         FirstsArrive(p, rec); // (their firsts: GameMilestones.cs)
+        LocatorArrive(p, rec); // (their locator marks: GameLocator.cs)
         CrewArrive(p, rec); // (their credits and NPC standings: GameCrewFactions.cs)
         var inv = SandboxInv.Of(p.Id);
         inv.Clear();

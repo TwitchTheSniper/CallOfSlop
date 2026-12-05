@@ -10,7 +10,7 @@ undo, Save and Load, with its own rules in `DesignVehicles.cs`.
 
 ## What differs from a ship
 
-- **Starts** (`DesignVehicles.Starts`): Buggy, Pickup, Light tank (six road wheels a side and a turret socket), Mining hauler
+- **Starts** (`DesignVehicles.Starts`): Buggy, Pickup, Flatbed (below), Light tank (six road wheels a side and a turret socket), Mining hauler
   (four Medium Tyres on the heavy hubs, a Medium Genset) and a Blank chassis. Each has a cab with a driver's seat, a door, wheels
   and power.
 - **Palette** (`DesignVehicles.Offered`): the ship-only groups (Drives, Engines, Docking, Boarding, Hangar) and kinds (landing legs,
@@ -35,6 +35,26 @@ undo, Save and Load, with its own rules in `DesignVehicles.cs`.
   along (30 degrees); a driver's seat; power, and fuel for a genset; the size class (BODY-STYLES.md's compact, standard, heavy,
   giant).
 
+- **Tipping skip** (`DesignVehicles.Skip`, `DesignParts.Skips.cs`): a 2 m by 2.5 m ore skip on bearers, the game's Tipper Body (a
+  bulk store) on a motor hinge along its starboard edge, tipped 75 degrees in 4 s (20 past the Tipper Body's 55-degree spill, so it pours on a side slope) by F on its lever (the lift path,
+  `DesignParts.LiftUse`, one stop as a ramp) and set down by F again. The hinge pushes 160 kN m: a skip full of iron ore with half
+  again to spare. It needs the vehicle's power. The designer weighs it at 374 kg.
+
+## The Depot Flatbed (brief V, the Tangle crash start)
+
+`Constructs/Designs/Depot Flatbed.json`, written from the Flatbed start by `--design-check --write-shipped`: a depot runabout, 5.4 m,
+a two-seat cab forward on six Off-Road Wheels, a low bed with the tipping skip, two work lights at the cab's corners, a Tow Hitch on
+the bed's end for the starter drill rig, a Power Lead Socket on the bed's side (a Power Lead Reel charges it) and four Battery Packs
+(80 MJ). Built in the game it weighs 4.4 t empty.
+
+On 2026-12-05 (`--part-built-check --range`, the flat drive floor): at 8 m/s, 3 km out empty took 17 MJ and 3 km back with the skip
+full of iron ore (9.9 t) 53 MJ, so the round trip to the wreck fits in a charge with 10 MJ left. Flat out (20 m/s) the same charge
+runs flat after 3.5 km. A full skip of iron ore is over the six 1 t hubs' rating (the Small Hub Motor is the only light hub); it
+drives, slowly. A mid-size hub would fix that (Later).
+
+The Survival start places it part-built (docs/sandbox/constructs/building-and-tools.md "Part-built bodies"): `Constructs/PartBuilt.json`'s
+"Depot Flatbed (half-finished)" leaves off two wheels, the two lights and the hitch, with a flat battery.
+
 ## Files
 
 - `vehicledesign.json` (and `vehicledesign.unread.json`) in the save folder is the open vehicle, as `shipdesign.json` is the open
@@ -44,6 +64,8 @@ undo, Save and Load, with its own rules in `DesignVehicles.cs`.
 
 ## Trying it
 
+`--part-built-check [NAME] [--range [--cruise M/S]]` places a part-built entry (default the flatbed's), checks a joined client's
+ghosts and the save, fits every part back, tips the skip full of ore and, with `--range`, drives the round trip.
 `--design-check "Buggy"` (any start's name, or a file) builds it as a world body, drops it and steps it;
 `--blueprint-out FILE` writes its player blueprint, and `--speed-test FILE` drives that flat out. On 2026-12-04: Buggy 2.3 t,
 22 m/s, 0-10 m/s in 1.9 s; Light tank 5.3 t, 22.9 m/s; Mining hauler 41.8 t, 17.4 m/s.

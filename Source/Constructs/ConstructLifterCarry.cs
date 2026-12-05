@@ -248,7 +248,7 @@ public static partial class ConstructLifters
             if (d.IsPieceRack)
             {
                 // A rack or a pad: pick and put. A Crafting Terminal's tray (phase 5b): put only, for its orders. A station's hold: its claims only.
-                if (!d.IsBuildStation && RackSpot(b, i, ld, shoulder, lr, SafeLift, SafeLift, out _))
+                if (!d.IsBuildStation && !ConstructRackLevels.Covered(b, i) && RackSpot(b, i, ld, shoulder, lr, SafeLift, SafeLift, out _)) // (a pallet rack's level under another: by hand until the aisle stacker)
                     pts[n++] = new LiftPoint { Body = b.Id, Part = (ushort)i, Kind = d.IsCraftTerminal ? LiftPointKind.Tray : LiftPointKind.Rack };
                 continue;
             }

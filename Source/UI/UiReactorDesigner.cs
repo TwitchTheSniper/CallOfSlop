@@ -462,8 +462,8 @@ public sealed partial class Ui
             u = w / h / texAspect;
         if (tex != 0)
             dl.AddImage(new ImTextureRef { _TexID = new ImTextureID((nint)tex) }, at, p1,
-                new float2(0.5f - u * 0.5f, 0.5f + v * 0.5f), new float2(0.5f + u * 0.5f, 0.5f - v * 0.5f), new ImColor8(255, 255, 255, 255));
-        else
+                new float2(0.5f - u * 0.5f, 0.5f + v * 0.5f), new float2(0.5f + u * 0.5f, 0.5f - v * 0.5f), why == null ? new ImColor8(255, 255, 255, 255) : new ImColor8(200, 120, 120, 150));
+        if (tex == 0 || why != null) // (a refused stack: the last good picture dimmed, the reason over it: WeaponPreview.Show)
         {
             dl.PushClipRect(at, p1, true);
             dl.AddText(new float2(at.X + 8 * _scale, at.Y + 8 * _scale), new ImColor8(150, 160, 170, 255),

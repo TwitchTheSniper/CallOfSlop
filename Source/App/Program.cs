@@ -391,6 +391,8 @@ public static unsafe partial class Program
         if (args.Any(a => a.Equals("--engine-socket-check", StringComparison.OrdinalIgnoreCase)))
             return EngineSocketCheck.Cli(args); // engine modules fitted on a round engine socket in each style, and their works found through plug and plate
 
+        if (args.Any(a => a.Equals("--part-built-check", StringComparison.OrdinalIgnoreCase)))
+            return PartBuiltCheck.Cli(args); // a part-built placing (Constructs/PartBuilt.json) headless: parts left off as ghosts, a client's copy, the save, fitted back whole (ConstructPlans.cs)
         if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))
             return DesignCheck.Cli(args); // a ship design as a body, headless: its elements, the held spawn's build, a drop on the ground, its tick cost, wire and save (DesignParts.cs)
         if (args.Any(a => a.Equals("--bake-check", StringComparison.OrdinalIgnoreCase)))
@@ -1123,6 +1125,8 @@ public static unsafe partial class Program
                 {
                     DrawNameTags(g); // under the HUD windows (Program.NameTags.cs)
                     DrawIntelMarks(g); // what questioning gave up (GameCrewFleet.cs)
+                    if (!Ui.MenuOpen)
+                        LocatorHud.Draw(g, Ui.Scale); // the start's locator: a quiet bearing to the depot, later the wreck (LocatorHud.cs)
                     TacticalHud.DrawMarkers(g, now, Ui.Scale); // motion pings, decoy tags, your devices (TacticalHud.cs)
                     LauncherHud.DrawMarkers(g, now, Ui.Scale); // the lock-on brackets, the wire's guide dot, sticky charges (LauncherHud.cs)
                     RadarHud.Draw(g, Ui.Scale, _settings.Bind(GameAction.SeatRadar)); // a craft's radar scope, its contacts and lock (RadarHud.cs)

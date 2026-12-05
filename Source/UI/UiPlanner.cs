@@ -40,9 +40,51 @@ public sealed partial class Ui
     private static int _plGapLabelN = -1;
     private static string _plGapLabel = "Gaps###plt2";
 
+    private float _plNoiseShown = -1, _plNoiseText = -1;
+    private double _plNoiseAt;
+    private string _plNoiseLabel = "";
+
+    /// <summary>
+    /// The base's noise (survival brief C: MachineNoise.cs): the machines running within the noise's carry of the console's
+    /// body, as a bar against the level that brings the jungle in waves. The level shown eases as the wilds' does (a few
+    /// seconds up, the table's fade down), from what this peer sees run; the wilds add night on the host.
+    /// </summary>
+    private void PlannerNoise(ConstructWorld world, Construct c, double now)
+    {
+        var t = NoiseTable.Current;
+        if (_plNoiseShown < 0 || now - _plNoiseAt >= 0.25)
+        {
+            // (four times a second: every body within carry is read, as the wilds read the standing and noisy ones)
+            var at = c.ToWorld(c.Com);
+            var sum = 0f;
+            var c2 = t.Carry * t.Carry;
+            foreach (var b in world.Bodies)
+                if (b.PartCount > 0 && !b.Wreck && System.Numerics.Vector3.DistanceSquared(b.ToWorld(b.Com), at) < c2)
+                    sum += MachineNoise.Now(world, b, now);
+            var dt = _plNoiseShown < 0 ? 1f : (float)Math.Clamp(now - _plNoiseAt, 0, 1);
+            _plNoiseAt = now;
+            _plNoiseShown = _plNoiseShown < 0 ? sum : MachineNoise.Ease(_plNoiseShown, sum, dt, t);
+        }
+        var shown = MathF.Round(_plNoiseShown, 1);
+        if (shown != _plNoiseText)
+        {
+            _plNoiseText = shown;
+            var every = shown >= t.Threshold && shown > 0 ? Math.Clamp(t.WaveEvery / shown, t.MinEvery, t.MaxEvery) : 0;
+            _plNoiseLabel = shown < t.Threshold ? $"Noise {shown:0.#}: {MachineNoise.Word(shown)}, nothing hears it" : $"Noise {shown:0.#}: {MachineNoise.Word(shown)}, a wave of about {Math.Min(t.WaveSize * shown, t.MaxWave):0} every {every:0} s (more at night)";
+        }
+        ImGuiSafe.TextColored(ThDim, "Noise");
+        ImGui.SameLine();
+        ImGui.PushStyleColor(ImGuiCol.PlotHistogram, shown < t.Threshold ? ThDim : shown < 4f ? ThText : new float4(0.9f, 0.45f, 0.2f, 1f));
+        ImGui.ProgressBar(Math.Clamp(_plNoiseShown / 20f, 0f, 1f), new float2(-1, 0), _plNoiseLabel);
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Running machines make noise; the jungle comes to a loud base in waves. Stop them and it fades over a minute.");
+    }
+
     public void OpenPlanner(ushort body, int part)
     {
         (PlannerBody, PlannerPart, PlannerOpen) = (body, part, true);
+        _plNoiseShown = _plNoiseText = -1; // (a new console: its own noise, not the last one's)
         _plDesigns = null;
         _plBlueprints = null;
         PlannerSliceAsk = null;
@@ -86,6 +128,7 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(ThDim, $"{v.LineN} on the network, {v.MemberN} parts.  Run ahead: {(set.Lean ? "lean" : $"{set.RunAhead} places")}.  Die grouping: {set.DieGroupSeconds:0} s.  Keep big lines: {(set.KeepBigSeconds <= 0 ? "off" : $"{set.KeepBigSeconds:0} s")}.");
             if (ImGui.IsItemHovered())
                 ImGuiSafe.SetTooltip("The console's own settings: set them with the configure tool on the desk");
+            PlannerNoise(world, c, now);
             ImGui.Separator();
             if (ImGui.BeginTabBar("##pltabs"u8))
             {

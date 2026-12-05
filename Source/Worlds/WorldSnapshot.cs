@@ -29,6 +29,7 @@ public struct BodySnap
     public byte[]? SpiderCuts; // Spider cuts in it (ShellCutter.SaveBytes; the SPCT block, after NETC)
     public byte[]? NetCut; // a design's cut service cables (ShipNetworkState.SaveBytes; the NETC block, after CREW)
     public byte[]? Totes; // a design's rail totes riding (RailTotes.SaveBytes; the TOTE block, after SPCT)
+    public byte[]? Plans; // a part-built body's missing parts (ConstructPlans.SaveBytes; the PLAN block, after TUBE)
     public byte[]? Tubes; // a design's machines' spares and tube carriers (ShipTubes.SaveBytes; the TUBE block, after TOTE)
     public byte[]? SubJobs; // its stations' sub-blueprint jobs (ConstructStationTree.SaveBytes; the SUBJ block, after USES)
     public byte[]? LinkParts; // its linked logistics parts' state (LinkedLogistics.SaveBytes; the LLNK block, after SUBJ)
@@ -169,6 +170,7 @@ public sealed class WorldPlayer
     public ushort BunkBody; // their checkpoint: the bunk they last lay in (its construct, stable in a save; 0: none), segment and place in its rest frame
     public byte BunkSeg;
     public Vector3 BunkPos;
+    public byte Locator; // their locator marks, two bits each (GameLocator.cs; saved in the Locator section)
     public ushort Firsts; // their milestones for firsts, a bit each (GameMilestones.cs; saved in the Firsts section)
     public byte[] Upgrades = []; // their tool upgrade levels, a byte a ToolStat (ConstructEditsUpgrades.cs; saved in the Tools section)
     public (string Power, long Owed)[] Tabs = []; // what each NPC power owes them, by power name (Game/GameTabs.cs; saved in the Crew section)

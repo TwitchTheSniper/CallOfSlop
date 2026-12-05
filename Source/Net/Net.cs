@@ -15,7 +15,7 @@ public enum Msg : byte
     Shot, // server -> all: tracer + hit result (reliable)
     Kill, // server -> all: killer / victim / weapon (reliable)
     Loadout, // client -> server: chosen primary + secondary (reliable)
-    Reload, // client -> server: started reloading (for others to hear)
+    Reload, // client -> server: started reloading (for others to hear); protocol 576: then a u8, bulk ammo units the reload took (Sandbox sidearm, GameSandboxSidearmAmmo.cs), sent reliably
     ReloadFx, // server -> all: player X is reloading weapon Y
     Throw, // client -> server: throw grenade/equipment (kind, origin, direction)
     ProjSpawn, // server -> all: a projectile was thrown (id, kind, owner, position, velocity)
@@ -110,7 +110,7 @@ public enum Msg : byte
     Shell, // server -> all and each joiner, Sandbox: a player wakes in a robot shell or is back in their body (u8 player, u8 on, u16 chair, u16 seat: where their body sits, protocol 315; 8 x u8 the shell's works' wear, protocol 337) (reliable ordered; GameRobotShell.cs, protocol 213)
     Stations, // server -> all and each joiner, Sandbox: the stations' markets and the ships moored at their berths, when they change, at most once a second (reliable ordered; GameStationMarket.cs, protocol 361: the enum is full, so this takes the slot of RemovedDepot, the Orbital Depot removed at 348)
     CoreLogs, // server -> all and each joiner, Sandbox: core logs (u8 dropped, u16 each; u8 n, each CoreLogSet.Write), a grown log at most once a second (reliable ordered; GameSandboxCoreLogs.cs, protocol 561: the enum is full, so this takes the slot of RemovedTalkChoices, removed with the story at 409)
-    RemovedFragments, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
+    Locator, // server -> one client, Sandbox: the locator's mark that person is shown, when it changes (u8 1, 3 x f32 where, text label; u8 0: none) (reliable ordered; GameLocator.cs, protocol 577: the slot of RemovedFragments, removed with the story, since Msg is full at 256)
     RemovedStoryPaths, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
     RemovedTalkInvite, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
     HaulTraffic, // server -> all and each joiner, Sandbox: the station haulers out on a leg as records (from, to, power, how far through), when the set changes, at most every 2 s (reliable ordered; GameHaulTraffic.cs, protocol 505: the enum is full, so this takes the slot of RemovedStandIn, removed with the story at 409)

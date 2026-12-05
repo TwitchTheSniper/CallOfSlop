@@ -48,6 +48,28 @@ Cost: the bodies are looked at 512 a tick in a rolling pass, never per rising (w
 naming the structures that reach each (only when what stands changed), so a try asks one cell's few boxes. With Zero Day
 Works II standing on Tangle (one 5,646-part body, 323 m across) the held tick was 0.002-0.015 ms mean.
 
+### Machine noise (survival start brief C, Sean 2026-12-05)
+
+A base is attacked because it is loud; a silent base is left alone (`Source/Constructs/MachineNoise.cs`,
+`Source/Game/GameSandboxNoise.cs`, numbers in `Constructs/Noise.json`). Each kind of running machine makes a number of
+noise (`kinds`: genset 1; press, Extruder, formers, cutters, ovens 2; refiner, recycler, gatherer 3; smelter, Foundry,
+drill head, digging pieces 4; a part's own name in `parts` wins). Running is the machine's own working state (its lamp's
+Running and a busy store; a fuel plant giving power; an engine genset's engine running), so both peers read it alike.
+
+Once a second, over held ground's standing bodies (the held pass: it runs with `held` 0 too), each body's level eases
+towards its noise now: up in a few seconds, down over `fade` (60 s) once machines stop, times `night` (1.5) after dark.
+A person within `carry` (250 m) of bodies whose levels add to `threshold` (0.5) or more draws waves on top of the biome's
+rows: one every `waveEvery` / level seconds (240 / level, between `minEvery` 30 and `maxEvery` 300; sooner as it gets
+louder), of `waveSize` x level zombies (2 a level, at most `maxWave` 120), shared among the people there. A wave takes
+its spot as any rising (past held ground, out of sight), goes into the crowd where the crowd covers it and rises as
+wild individuals elsewhere. From `surgeAt` (3) the person also counts as making noise (their biome row's noise surge),
+so a lone genset is a trickle (2 every 4 minutes), a drill rig brings 8 a minute and the row's surge, a full line at
+night much more. Nothing running: nothing comes.
+
+Shown: a running machine's look line ends `noise N (quiet|loud|...)`, and the Planner Console has a Noise bar under its
+settings line (the machines running within `carry` of its desk, eased the same way, with the wave it brings). This and
+held ground together answer terrain brief O (wild zombies wrecked a parked rig in a minute).
+
 ### By biome (Sean, 2026-12-02)
 
 Zombies belong to the ground they rise from (design page https://claude.ai/artifact/AgcauAHsMFBX4X9DbFdnpj). On a
@@ -318,7 +340,9 @@ fields (laid, solved, blocked and reachable cells, their cost warm, a relay afte
 to the host's right first: held ground's structures, those taken, tries moved out and refused as seen, and any wild
 zombie that rose on held ground (a problem). On the cloud box (2026-12-05), Zero Day Works II at 30, 60 for 180 s: 164
 tries moved out, none rose on held ground; at 87.5, 0 for 120 s zombies still reached the host. At 30, 60 the host is
-reached by none and a third stand stuck in 180 s with or without a base (so on main before held ground). On the cloud box (2026-12-02), 60 s at 30, 60: 25
+reached by none and a third stand stuck in 180 s with or without a base (so on main before held ground). The same run
+prints the base's machine noise (its running machines, its level, the host's noise, waves due and sent); at 87.5, 0 for
+120 s Zero Day Works II's smelters and sawmills (noise 48 at the start, 72 at night) sent 3 waves of 290 zombies. On the cloud box (2026-12-02), 60 s at 30, 60: 25
 raised (lowland and highland jungle, a noise surge after the shot), the whole tick 0.66 ms mean; at the pole, nothing.
 The 2026-11-30 figures in thick jungle at 5, 100: 13 raised, 11 reached the host, the fields 0.01 ms a tick.
 

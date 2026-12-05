@@ -25,9 +25,10 @@ public enum SlotCheck : byte
 /// floor, centred), the roles that fit it (none listed: any part that fits the box), and how many of one kind it piles
 /// up (<see cref="Stack"/> above 1: a bin of small loose items, drawn as a pile with a count on look-at). A
 /// <see cref="Rack"/> slot (a shelf's) takes as many as really fit: its copies stand in rows across the floor and in layers
-/// up it (<see cref="ConstructStorage.StackOf"/>).
+/// up it (<see cref="ConstructStorage.StackOf"/>). A <see cref="Heavy"/> rack slot (an open Shelf Bay's, storage brief D) takes
+/// physics-only parts too: an engine, a gearbox, a pressed or extruded piece whose box fits (<see cref="ConstructStorage.RackHolds"/>).
 /// </summary>
-public readonly record struct CSlotDef(Vector3 Min, Vector3 Max, PartRole[] Fits, int Stack, string Label, bool Rack = false)
+public readonly record struct CSlotDef(Vector3 Min, Vector3 Max, PartRole[] Fits, int Stack, string Label, bool Rack = false, bool Heavy = false)
 {
     public Vector3 Size => Max - Min;
 }
@@ -392,9 +393,13 @@ public static class ConstructStorage
 
     /// <summary>
     /// A shelf that holds a physics-only part all the same: an Assembler's tool block on a rack (a Block Rack, or a Die Rack it fits), so a
-    /// chute could swap it into an Assembler's Tool Bay, retired in phase 6 of retiring the Assembler). Taken out by hand, it leaves as a body, as every physics-only part does.
+    /// chute could swap it into an Assembler's Tool Bay, retired in phase 6 of retiring the Assembler); and on a <see cref="CSlotDef.Heavy"/>
+    /// slot (an open Shelf Bay's, storage brief D, Sean 2026-12-05) any single part whose box fits: welder-fitted, over the hand limit, a
+    /// pressed or extruded piece (its key on the wire: <see cref="WriteDef"/>). Never a welded group packed whole (a pad's: PackedGroups.cs).
+    /// The hands never carry one, so the physics gun's release (ConstructEdits.Shelve) and chutes set them on; taken out by F, it leaves
+    /// as a body in front of the shelf, as every physics-only part does.
     /// </summary>
-    public static bool RackHolds(in CSlotDef s, ConstructPartDef d) => s.Rack && d.BlockRole == BlockRole.Tool;
+    public static bool RackHolds(in CSlotDef s, ConstructPartDef d) => s.Rack && (d.BlockRole == BlockRole.Tool || s.Heavy && !BakedParts.IsPacked(d));
 
     /// <summary>How many of a part a slot piles up: its <c>stack</c>, or on a shelf as many as fit it in this turn.</summary>
     public static int StackOf(in CSlotDef s, ConstructPartDef d, byte rot)
@@ -615,7 +620,7 @@ public static class ConstructStorage
             // A Piece Rack (ConstructConveyor.cs): whole pieces by kind, the largest section and length it holds and how many.
             if (pc.ValueKind != JsonValueKind.Object)
                 throw new ConstructPartException($"{file}: storage \"pieces\" is an object (section, length, count)");
-            ConstructParts.Known(pc, ["section", "length", "count", "hold", "crafting", "station", "designer", "plinth", "open", "lift", "cargo", "noHold"], $"{bw}.pieces");
+            ConstructParts.Known(pc, ["section", "length", "count", "hold", "crafting", "station", "designer", "plinth", "open", "lift", "cargo", "noHold", "level"], $"{bw}.pieces");
             var sec = ConstructParts.Need(pc, "section", $"{bw}.pieces");
             if (sec.ValueKind != JsonValueKind.Array || sec.GetArrayLength() != 2)
                 throw new ConstructPartException($"{file}: storage.pieces.section is [across, up] in metres");
@@ -638,6 +643,9 @@ public static class ConstructStorage
             }
             d.IsPieceRack = true;
             d.IsLayDownPad = ConstructParts.Opt(pc, "open") is { ValueKind: JsonValueKind.True };
+            d.IsRackLevel = ConstructParts.Opt(pc, "level") is { ValueKind: JsonValueKind.True }; // (a pallet rack's level: ConstructRackLevels.cs)
+            if (d.IsRackLevel && !d.IsLayDownPad)
+                throw new ConstructPartException($"{file}: a rack level (storage.pieces.level) is open (storage.pieces.open)");
             d.IsCargoHold = ConstructParts.Opt(pc, "cargo") is { ValueKind: JsonValueKind.True }; // (a Heavy Container's hold, ContainerParts: takes new empty stores too, as a Building Station's hold does) // (a Lay-down Pad: takes in a loose piece set down on it, ConstructLifterPads.cs)
             d.IsCraftTerminal = ConstructParts.Opt(pc, "crafting") is { ValueKind: JsonValueKind.True };
             d.IsBuildStation = d.IsCraftTerminal && ConstructParts.Opt(pc, "station") is { ValueKind: JsonValueKind.True };
@@ -677,7 +685,7 @@ public static class ConstructStorage
             foreach (var s in arr.EnumerateArray())
             {
                 var where = $"storage.slots[{si++}]";
-                ConstructParts.Known(s, ["min", "max", "at", "size", "fits", "stack", "label", "rack"], $"{file}, {where}");
+                ConstructParts.Known(s, ["min", "max", "at", "size", "fits", "stack", "label", "rack", "heavy"], $"{file}, {where}");
                 Vector3 min, max;
                 if (ConstructParts.Opt(s, "min") is { } mn && ConstructParts.Opt(s, "max") is { } mx)
                 {
@@ -713,10 +721,13 @@ public static class ConstructStorage
                 var rack = ConstructParts.Opt(s, "rack") is { ValueKind: JsonValueKind.True };
                 if (rack && ConstructParts.Opt(s, "stack") != null)
                     throw new ConstructPartException($"{file}: {where}: a rack slot takes as many as fit: no \"stack\"");
+                var heavy = ConstructParts.Opt(s, "heavy") is { ValueKind: JsonValueKind.True };
+                if (heavy && !rack)
+                    throw new ConstructPartException($"{file}: {where}: \"heavy\" is a shelf's: it needs \"rack\": true");
                 var label = ConstructParts.Opt(s, "label") is { } lb ? ConstructParts.Str(lb, file, where + ".label") : "";
                 if (label.Length > 16 || label.Any(c => c < 32 || c > 126))
                     throw new ConstructPartException($"{file}: {where}.label is at most 16 plain ASCII characters");
-                slots.Add(new CSlotDef(min, max, fits.ToArray(), rack ? MaxRack : stack, label, rack));
+                slots.Add(new CSlotDef(min, max, fits.ToArray(), rack ? MaxRack : stack, label, rack, heavy));
             }
             if (slots.Count > CStore.MaxSlots)
                 throw new ConstructPartException($"{file}: at most {CStore.MaxSlots} slots a storage part");
@@ -726,7 +737,7 @@ public static class ConstructStorage
         {
             if (bulk.ValueKind != JsonValueKind.Object)
                 throw new ConstructPartException($"{file}: storage \"bulk\" is an object (material, capacity, min, max)");
-            ConstructParts.Known(bulk, ["material", "capacity", "min", "max", "volume", "chuteLoad"], $"{bw}.bulk");
+            ConstructParts.Known(bulk, ["material", "capacity", "min", "max", "volume", "chuteLoad", "gauge"], $"{bw}.bulk");
             d.BulkMaterial = ConstructParts.Str(ConstructParts.Need(bulk, "material", $"{bw}.bulk"), file, "storage.bulk.material");
             d.IsVolumeStore = ConstructParts.Opt(bulk, "volume") is { ValueKind: JsonValueKind.True };
             if (d.IsVolumeStore && (d.BulkMaterial != Any || ConstructParts.Opt(bulk, "capacity") != null || ConstructParts.Opt(bulk, "min") != null || ConstructParts.Opt(bulk, "max") != null))
@@ -734,6 +745,7 @@ public static class ConstructStorage
             if (d.BulkMaterial != Any && RecyclingTable.Current.IdOf(d.BulkMaterial) == 0)
                 throw new ConstructPartException($"{file}: storage.bulk.material \"{d.BulkMaterial}\" isn't a bulk material (\"{Any}\", {string.Join(", ", RecyclingTable.Current.Materials)})");
             d.AmmoStore = ConstructParts.Opt(b, "ammoStore") is { ValueKind: JsonValueKind.True };
+            d.Gauge = ConstructParts.Opt(bulk, "gauge") is { ValueKind: JsonValueKind.True }; // (a level mark on its side: StoreLabels.Gauge)
             d.ChuteLoad = ConstructParts.Opt(bulk, "chuteLoad") is { } cl ? (int)ConstructParts.Num(cl, file, "storage.bulk.chuteLoad") : ConstructRoutes.ChuteLoad;
             ConstructParts.Range(d.ChuteLoad, ConstructRoutes.ChuteLoad, MaxBulk, file, "storage.bulk.chuteLoad");
             if (d.IsVolumeStore)

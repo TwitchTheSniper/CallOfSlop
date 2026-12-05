@@ -51,7 +51,7 @@ the look-at tooltip. It works on every Sandbox map (the parts are parts), so the
 - **Chest** (attach tool): two medium slots inside an open steel box. The **Chest** blueprint adds a **Lid Hinge** (a long,
   flat motorised hinge, `power` 0) on its back edge and a **Chest Lid** on that: F on the lid opens and shuts it. Shut,
   the lid is in the way: nobody sees into the chest or takes anything out (the look ray meets the lid).
-- **Parts Shelf** (attach tool): two big slots below (an engine fits), three **parts bins** above, each piling up to six of
+- **Parts Shelf** (attach tool): two big slots below (items only: a Transmission fits, an Engine at 120 kg is physics-only and goes on an open [Shelf Bay](#modular-shelves) instead), three **parts bins** above, each piling up to six of
   one small part (a pile of lamps, of buttons...).
 - **Wheel Rack** (attach tool): three slots that take only wheels, standing upright (a slot's shape).
 - **Materials Bin** (attach tool): an open bin of 600 units of **one bulk material at a time** (any; the first deposit sets it), its level rising in the material's colour.
@@ -80,6 +80,7 @@ More storage (crates, tool and gun racks, pegboards, cargo beds) is data: a part
 | `fits` | Optional: only parts of these roles (`wheel`, `engine`, `gun`...): a slot of a **shape**. Without it, any part whose box fits. |
 | `stack` | 1 to 12: how many of one kind pile up in it (a bin of small loose items). |
 | `rack` | `true`: a [shelf](#modular-shelves) slot: it takes as many of one kind as really fit it, at most 48, in rows and layers. No `stack` with it. |
+| `heavy` | `true` (with `rack`): the slot takes physics-only parts too, any single part whose box fits but a storage part or a packed welded group (`ConstructStorage.RackHolds`). The Shelf Bays' and the Hexkey Trolley's slots are heavy. |
 | `label` | What the tooltip calls the slot ("wheel", "parts bin"); without it the **size class** from its longest side: small (up to 35 cm), medium (up to 70 cm), large. |
 | `bulk` | Instead of slots: `material` (`any`, or one of the recycling table's materials), `capacity` (up to 60,000) and the fill box (`min`, `max`) its contents rise in. Or `{"material": "any", "volume": true}` and the six box settings in `config`: a [Storage Volume](#storage-volumes). |
 
@@ -212,7 +213,7 @@ real host with two clients: a client's stow reaches the server, its own copy, th
 
 The user's "a modular shelf so the player can stack and store loose parts". Parts: `Constructs/Parts/Shelves`, written by `Source/PartKit/Generators/ShelfParts.cs` (with the Smart Terminal and the **Smart Depot** blueprint). Recipes in the part kit's `--gen-parts assembling`, tier 1, planks and a little steel.
 
-- **The family.** A **Shelf Bay** is a steel cabinet (two sides, a back) with wooden boards at the bottom, the top and between its tiers, open at the front, on its class's lattice, with sockets on every face but the front, so bays stack up, run along and stand back to back, and bolt to any frame of their class.
+- **The family.** A **Shelf Bay** is open warehouse racking (storage brief D, Sean 2026-12-05): four dark steel corner posts with a punched strip down their faces, a yellow beam along each open side at every board, wooden boards at the bottom, the top and between its tiers, and a low rail along each board's back; no back or side panels, so its stock is seen from three sides. It stands on its class's lattice, with sockets on every face but the front, so bays stack up, run along and stand back to back, and bolt to any frame of their class. The posts and rail stand where the old cabinet's sides and back stood, so the slots are the same boxes and saves and blueprints keep their stacks. Hexkey's Gondola and Rack Bays keep their cabinet look.
 
 | Part | Class | Size (wide x high x deep) | Shelf slots |
 | --- | --- | --- | --- |
@@ -222,14 +223,26 @@ The user's "a modular shelf so the player can stack and store loose parts". Part
 | Medium Shelf Bay 1 | medium | 1 x 1 x 1 m | 1 |
 | Medium Shelf Bay 2 | medium | 2 x 1 x 1 m | 2 |
 | Medium Shelf Bay 4 | medium | 4 x 2 x 1 m | 8 (2 tiers) |
+| Large Shelf Bay 4 | medium | 4 x 4 x 2 m | 4 (2 tiers, 2 m slots: engines, gearboxes, wheels) |
 
 - **How a part is held: in a slot, frozen to the shelf.** A part on a shelf is not a body. It is a count in the store, drawn where it stands (`"rack": true` on a slot; `ConstructStorage.PileShape`, `StackOf`, `ItemOrigin`). So a shelf on a truck that rolls over keeps its stack, a full wall of shelves costs the physics nothing, and every store rule works as it does (chutes, beacons, the look line, spilling, saves, the wire). The price: a stack doesn't topple, and a shot hits the pile, not one piece in it.
 - **A visible stack.** A shelf slot takes as many of one kind as fit, from the part's box: rows across the floor, the back row first, then layers up, in the turn that packs most (at most 48 a slot). A Lamp, 20 cm a side, stands 8 to a Shelf Bay 1 slot. The ghost shows where the next one goes. One kind a slot: "that shelf holds Lamps", "that shelf is full (8)".
-- **Setting a part on.** Click a lit slot, as on any storage part; or let go of a loose part over a shelf, by a drop from the hands (RMB) or the physics gun's release: within 0.8 m above a board it goes into the nearest slot that takes it (`ConstructEdits.Shelve`, run on the release, never per tick). What a shelf won't take (physics-only pieces, a part too big, a slot taken) stays a body and comes to rest on the board as on any floor.
+- **Setting a part on.** Click a lit slot, as on any storage part; or let go of a loose part over a shelf, by a drop from the hands (RMB) or the physics gun's release: within 0.8 m above a board it goes into the nearest slot that takes it (`ConstructEdits.Shelve`, run on the release, never per tick). What a shelf won't take (a part too big, a slot taken, another kind) stays a body and comes to rest on the board as on any floor.
+- **Heavy parts** (storage brief D). A bay's slots are `heavy`: they take physics-only parts as well as items (an Engine, a Diesel Engine, a Turbine; a pressed or extruded piece whose box fits, by its key on the wire), but never a storage part or a packed welded group (pads hold those). The hands never carry one, so they go on by the physics gun's release over the board or by chute. F on one takes it off as a body standing 15 cm in front of the slot's open face, in the turn it stood in (`ConstructEdits.OutFront`), whatever the hands hold. A part over 2 m (a Medium Reduction Gearbox) fits no bay and stays a body.
 - **Chutes and beacons.** A bay is a store: a chute feeds it and takes from it, and a beacon or terminal counts it.
 - **Cost at scale.** A look or a shot meets a pile as one box (`ConstructStorage.PileBox`), and past 30 m a pile is drawn as one box too (`ConstructRender.FarPile`). Stores went from 128 to 1,024 handles, as a wall of bays is a store each (the look is what walks them, and chutes; nothing else scans the pool per tick).
 
-Choices made (the developer may change them): slots, not bodies on a board; small and medium only (items are at most 40 kg, so a Large bay's 8 m floor would hold a person's parts out of reach, and physics-only pieces don't go on shelves); one kind a slot; no mass for what stands on a shelf, as for all storage; a pile keeps only its top part's health; a Medium bay's 4 m size for pallets of small parts; let go within 0.8 m.
+Choices made (the developer may change them): slots, not bodies on a board; small and medium lattices only (the Large Shelf Bay 4 is on the medium lattice, so it bolts to the other bays; a 4 m large-class cell would put a tier out of reach); physics-only parts on any bay by physics gun or chute, never by hand (brief D, 2026-12-05, replacing "physics-only pieces don't go on shelves"); one kind a slot; no mass for what stands on a shelf, as for all storage; a pile keeps only its top part's health; a Medium bay's 4 m size for pallets of small parts; let go within 0.8 m.
+
+## Labels and level marks (storage brief E, 2026-12-05)
+
+What a store holds reads from across a works without walking up to it. Code: `Source/Render/StoreLabels.cs` (where and what), `Source/Render/WorldTiles.cs` (the pictures and text, shared with crate faces).
+
+- **Labels.** A small card plate on the front edge of every stocked Shelf Bay slot (under its floor, at the bay's +z face; Hexkey bays and the Smart Terminal's tray keep their own look), and one on the side of a Pad Tile pad or a Piece Rack facing the eye, standing on its hold's floor just outside it. A plate shows each kind's picture (the inventory atlas tile the backpack strip uses; a made piece's pooled tile) and its count (`x12`, `x3k`): a shelf slot its one kind, a pad or rack its three biggest kinds, then `+N` for the rest. Shelf labels show within 18 m, pad and rack labels within 60 m, and only from the front.
+- **Level marks.** A dark gauge strip up the middle of the side facing the eye of every bin whose part file says `"gauge": true` in `storage.bulk` (the Ore Bunkers, the Ore Silo, the Tipping Bunker, the Surge Hopper: their generators write it) and of every walled Storage Volume, from the floor of what it holds to its top, filled to the drawn fill's level in its material's colour (a box of parts in the crates' brown), with light ticks at the quarters (the half wider). Drawn within 160 m.
+- **Nothing on the wire.** Each peer reads its own copy of the store every frame; a joiner sees what its stores say.
+- **Cost.** The plates and gauges are lit boxes in the constructs' instanced batch (a plate one box, a gauge five). The pictures and text are unlit quads in one stream buffer, drawn at the end of the opaque pass with the display panels: one draw for every label's text, one per atlas page the pictures come from, however many labels show. A picture not made yet is asked for alone (`SandboxTiles.Prefer`, `WantFew`: the inventory atlas isn't made whole for it) and a swatch in the part's colour stands in meanwhile. Nothing allocates in a steady frame.
+- **Not yet.** Rack levels (storage brief A) get labels when they land, if they are Piece Rack style stores (`c.PieceRacks`); otherwise one call in their drawing. The pictures and text are unlit, so they stay readable in a dark hall but don't darken with it.
 
 ## The Smart Terminal
 

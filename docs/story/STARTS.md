@@ -66,10 +66,25 @@ survival-start/BRIEFS.md) wakes everyone far from the site. Places are a map's n
   clock on, under one turn of the planet, the first tick the map's space is up; polar day or night leaves it.
 - Survival only: `"sidearmOnly"` gives the sidearm in both gun slots (no rifle; one gun, one magazine) with `"sidearmMags"` spare
   magazines (0 to 14), full again at each spawn; the count reaches the client in `Msg.Fate`'s bits 2-5 (protocol 573). Other
-  Survival worlds keep endless reserve. `"capLamp"` puts a Cap Lamp in each person's backpack as they first wake.
+  Survival worlds keep endless reserve. A reload short of a full magazine tops the counted reserve up from carried bulk `ammo`, 10 rounds
+  a unit (the Foundry's, production.md "Ammunition"): the client counts the rounds and the server takes the units, a byte after
+  `Msg.Reload` (protocol 576, `GameSandboxSidearmAmmo.cs`). With none carried an empty gun says so. `"capLamp"` puts a Cap Lamp in each person's backpack as they first wake.
 
 Code: `Source/Game/GameSiteStart.cs` (the places, the wreck, the wake), `Source/Game/GameCrashStart.cs` (guns, lamp, respawn,
 clock).
+
+### The locator
+
+An opening's `"locator"` (brief L, 2026-12-05) is a list of up to four marks, each `{ "label": "Depot", "to": "site" | place,
+"after": place, "near": 150, "reach": 40 }`. A person sees one quiet bearing near the top of the HUD: a small amber chevron over
+the way with the name and distance under it, at the screen's edge pointing round when the way is off screen (`UI/LocatorHud.cs`).
+A mark unlocks for a person once they come within `"near"` m of its `"after"` place (none: from the start) and goes for good once
+they come within `"reach"` m of its place; of the unlocked, unreached marks they see the last in the list. `"to": "site"` is the
+site's `"siteAt"` place. The Tangle crash points at the depot until you reach it, then at the shuttle wreck once you have been to
+the iron bed. The server works it out once a second (`Source/Game/GameLocator.cs`) and sends a person their mark when it changes
+(`Msg.Locator`, protocol 577); each person's progress is two bits a mark in their world record (the save's Locator section), so
+a rejoin carries on. A place the map hasn't got is logged as REFUSED and its mark never shows. The Depot Wall Map (a part,
+`DistrictMap.cs`) shows the rest of the district: [buildings.md](../sandbox/constructs/buildings.md) "The Depot Wall Map".
 
 ## How a world picks its start
 

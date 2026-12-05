@@ -284,7 +284,10 @@ public static class ConstructConveyor
     public static string Look(ConstructPartDef d, CStore st, bool near, ConstructPartDef? aimed = null)
     {
         ConstructRackPack.Ensure(d, st);
-        var sb = new System.Text.StringBuilder(d.Name).Append(": ");
+        var sb = new System.Text.StringBuilder(d.Name);
+        if (d.IsRackLevel) // (a pallet rack's level: its clear height, and whether cranes reach it: ConstructRackLevels.cs)
+            sb.Append($" ({d.RackHoldMax.Y - d.RackHoldMin.Y:0.##} m clear{(d.RackCovered ? ", by hand" : "")})");
+        sb.Append(": ");
         if (st.ItemCount == 0)
             sb.Append("empty");
         else

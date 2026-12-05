@@ -96,7 +96,8 @@ public static class ConstructPads
         var any = false;
         for (var a = 0; a < c.MachineAsmCount && !any; a++)
             any = c.Parts[c.MachineAsms[a].Core].D.BlockSeed;
-        if (!any)
+        var levels = ConstructRackLevels.Any(c); // (a pallet rack's levels: each its own store, its hold up to the level over it)
+        if (!any && !levels)
         {
             if (c.PadOwner.Length > 0)
             {
@@ -113,6 +114,10 @@ public static class ConstructPads
         }
         Array.Fill(c.PadOwner, ushort.MaxValue);
         Array.Clear(c.PadDefs);
+        if (levels)
+            ConstructRackLevels.Build(c);
+        if (!any)
+            return;
         if (_flips == null || _flips.Length < c.MachineAsmCount)
             _flips = new byte[Math.Max(c.MachineAsmCount, (_flips?.Length ?? 16) * 2)];
         Array.Clear(_flips, 0, c.MachineAsmCount);
