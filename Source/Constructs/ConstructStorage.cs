@@ -620,7 +620,7 @@ public static class ConstructStorage
             // A Piece Rack (ConstructConveyor.cs): whole pieces by kind, the largest section and length it holds and how many.
             if (pc.ValueKind != JsonValueKind.Object)
                 throw new ConstructPartException($"{file}: storage \"pieces\" is an object (section, length, count)");
-            ConstructParts.Known(pc, ["section", "length", "count", "hold", "crafting", "station", "designer", "plinth", "open", "lift", "cargo", "noHold", "level"], $"{bw}.pieces");
+            ConstructParts.Known(pc, ["section", "length", "count", "hold", "crafting", "station", "designer", "plinth", "open", "lift", "cargo", "noHold", "level", "toast"], $"{bw}.pieces");
             var sec = ConstructParts.Need(pc, "section", $"{bw}.pieces");
             if (sec.ValueKind != JsonValueKind.Array || sec.GetArrayLength() != 2)
                 throw new ConstructPartException($"{file}: storage.pieces.section is [across, up] in metres");
@@ -644,8 +644,9 @@ public static class ConstructStorage
             d.IsPieceRack = true;
             d.IsLayDownPad = ConstructParts.Opt(pc, "open") is { ValueKind: JsonValueKind.True };
             d.IsRackLevel = ConstructParts.Opt(pc, "level") is { ValueKind: JsonValueKind.True }; // (a pallet rack's level: ConstructRackLevels.cs)
-            if (d.IsRackLevel && !d.IsLayDownPad)
-                throw new ConstructPartException($"{file}: a rack level (storage.pieces.level) is open (storage.pieces.open)");
+            d.IsToastRack = ConstructParts.Opt(pc, "toast") is { ValueKind: JsonValueKind.True }; // (a toast rack's pad: ConstructRackPack.StandTurn)
+            if ((d.IsRackLevel || d.IsToastRack) && !d.IsLayDownPad)
+                throw new ConstructPartException($"{file}: a rack level or toast rack (storage.pieces.level, toast) is open (storage.pieces.open)");
             d.IsCargoHold = ConstructParts.Opt(pc, "cargo") is { ValueKind: JsonValueKind.True }; // (a Heavy Container's hold, ContainerParts: takes new empty stores too, as a Building Station's hold does) // (a Lay-down Pad: takes in a loose piece set down on it, ConstructLifterPads.cs)
             d.IsCraftTerminal = ConstructParts.Opt(pc, "crafting") is { ValueKind: JsonValueKind.True };
             d.IsBuildStation = d.IsCraftTerminal && ConstructParts.Opt(pc, "station") is { ValueKind: JsonValueKind.True };

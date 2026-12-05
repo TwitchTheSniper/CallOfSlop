@@ -879,6 +879,8 @@ public sealed partial class ConstructPartDef
     public bool IsCargoHold; // a Heavy Container's piece hold (storage.pieces.cargo): what a hauler carries for a store, physics-only pieces and new empty stores alike (GameStationHaulers.HaulParts)
     public bool IsRackLevel; // a pallet rack's Rack Beam Level (storage.pieces.level): an open pad between two uprights, its hold up to the level above (ConstructRackLevels.cs)
     public bool RackCovered; // ...a derived level def (ConstructRackLevels.Derived): another level is over it, so lifters from above don't serve it
+    public bool IsToastRack; // a Toast Rack Tile pad (storage.pieces.toast): flat pieces stand on edge in slots (ConstructRackPack.StandTurn)
+    public byte StandRot; // ...a piece's turn standing on edge there, 1 + its Rot24 (0: not worked out yet; ConstructRackPack.StandTurn)
     public bool IsRackUpright; // a pallet rack's Rack Upright ("rackUpright"): its top caps the hold of the top level welded to it (ConstructRackLevels.cs)
     public bool IsLayDownPad; // a Lay-down Pad (storage.pieces.open): a Piece Rack that takes in a loose piece set down on its deck (ConstructLifterPads.cs)
     public bool IsPieceRack; // a Piece Rack (ConstructConveyor.cs): holds whole pieces by kind, up to RackCount, each within RackSection x RackLength

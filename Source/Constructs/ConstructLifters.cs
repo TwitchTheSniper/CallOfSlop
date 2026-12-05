@@ -1301,7 +1301,19 @@ public static partial class ConstructLifters
     {
         if (l.Def == 0 || ConstructParts.Get(l.Def) is not { } d)
             return l.From;
-        return l.From + Vector3.Transform(new Vector3((d.BoundsMin.X + d.BoundsMax.X) * 0.5f, d.BoundsMax.Y, (d.BoundsMin.Z + d.BoundsMax.Z) * 0.5f), l.FromRot);
+        return l.From + TopOf(d, l.FromRot);
+    }
+
+    /// <summary>
+    /// A piece's top middle turned by <paramref name="rot"/> (about its own origin): over its middle, at the top of its box as it lies.
+    /// A piece turned only about its up gives its own top; one stood on edge in a toast rack (ConstructRackPack.StandTurn) the side up.
+    /// </summary>
+    public static Vector3 TopOf(ConstructPartDef d, Quaternion rot)
+    {
+        var half = (d.BoundsMax - d.BoundsMin) * 0.5f;
+        var up = MathF.Abs(Vector3.Transform(Vector3.UnitX, rot).Y) * half.X + MathF.Abs(Vector3.Transform(Vector3.UnitY, rot).Y) * half.Y
+            + MathF.Abs(Vector3.Transform(Vector3.UnitZ, rot).Y) * half.Z;
+        return Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, rot) + Vector3.UnitY * up;
     }
 
     /// <summary>The hand's point (lifter part frame) <paramref name="age"/> ticks into the move: on its way to the piece while it fetches, else over the piece's top middle (empty: the move's own point).</summary>
@@ -1312,7 +1324,7 @@ public static partial class ConstructLifters
         var o = Pose(ld, l, age, out var rot);
         if (l.Def == 0 || ConstructParts.Get(l.Def) is not { } d)
             return o;
-        return o + Vector3.Transform(new Vector3((d.BoundsMin.X + d.BoundsMax.X) * 0.5f, d.BoundsMax.Y, (d.BoundsMin.Z + d.BoundsMax.Z) * 0.5f), rot);
+        return o + TopOf(d, rot);
     }
 
     /// <summary>Server: the move stops where it is (a player in the way, no power); sent.</summary>
@@ -1974,8 +1986,7 @@ public static partial class LifterProbe
         var origin = ConstructLifters.Pose(ld, l, age, out var turn);
         if (l.Def == 0 || ConstructParts.Get(l.Def) is not { } d)
             return origin + Vector3.UnitY * ConstructLifters.GripLift;
-        var top = new Vector3((d.BoundsMin.X + d.BoundsMax.X) * 0.5f, d.BoundsMax.Y, (d.BoundsMin.Z + d.BoundsMax.Z) * 0.5f);
-        return origin + Vector3.Transform(top, turn) + Vector3.UnitY * ConstructLifters.GripLift;
+        return origin + ConstructLifters.TopOf(d, turn) + Vector3.UnitY * ConstructLifters.GripLift;
     }
 
     /// <summary>

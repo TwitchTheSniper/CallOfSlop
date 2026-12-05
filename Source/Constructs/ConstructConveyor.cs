@@ -259,6 +259,9 @@ public static class ConstructConveyor
         return ConstructRackPack.Place(rd, st, d, true, out _, out _);
     }
 
+    /// <summary>A toast rack's refusal of a piece that isn't flat (ConstructRackPack.Flat).</summary>
+    public const string ToastOnly = "stands flat pieces only";
+
     /// <summary>Why a rack refuses a piece, for a look line ("rack full", "piece too long for this rack"), or null.</summary>
     public static string? RackRefusal(Construct c, int part, CStore st, ConstructPartDef d)
     {
@@ -270,7 +273,10 @@ public static class ConstructConveyor
                 return "a rack takes pieces, not stores";
             case 3:
             {
-                ConstructRackPack.Hold(ConstructPads.RackDef(c, part), out var lo, out var hi);
+                var rd = ConstructPads.RackDef(c, part);
+                if (rd.IsToastRack && !ConstructRackPack.Flat(d))
+                    return ToastOnly;
+                ConstructRackPack.Hold(rd, out var lo, out var hi);
                 return d.BoundsMax.Z - d.BoundsMin.Z > hi.Z - lo.Z ? "piece too long for this rack" : "piece too big across for this rack";
             }
             case 4:
