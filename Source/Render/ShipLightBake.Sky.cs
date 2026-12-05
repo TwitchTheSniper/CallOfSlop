@@ -178,7 +178,7 @@ public static partial class ShipLightBake
         if (x0 > x1 || y0 > y1 || z0 > z1)
             return 0;
         ship.Vox.FloodSky();
-        var rays = SkyCellsIn(ship, new Occluders(ship.Still, ship.Doors), x0, y0, z0, x1, y1, z1, true);
+        var rays = SkyCellsIn(ship, new Occluders(ship.SkyStill, ship.Doors), x0, y0, z0, x1, y1, z1, true);
         (bx0, by0, bz0) = (Math.Min(bx0, x0 / Brick), Math.Min(by0, y0 / Brick), Math.Min(bz0, z0 / Brick));
         (bx1, by1, bz1) = (Math.Max(bx1, (x1 + 1) / Brick), Math.Max(by1, (y1 + 1) / Brick), Math.Max(bz1, (z1 + 1) / Brick));
         (rlo, rhi) = (Vector3.Min(rlo, new Vector3(x0, y0, z0)), Vector3.Max(rhi, new Vector3(x1 + 1, y1 + 1, z1 + 1)));
@@ -248,11 +248,11 @@ public static partial class ShipLightBake
             var w = ((o & 1) != 0 ? fx : 1f - fx) * ((o & 2) != 0 ? fy : 1f - fy) * ((o & 4) != 0 ? fz : 1f - fz);
             if (!OldSafe(g, Math.Clamp(x + (o & 1), 0, g.NX - 1), Math.Clamp(y + ((o >> 1) & 1), 0, g.NY - 1), Math.Clamp(z + (o >> 2), 0, g.NZ - 1), out var l, d))
                 continue;
-            dir += w * new Vector3(d[0], d[1], d[2]) / 127f; // (a dark cell's too, as the GPU's filter takes it: its lit neighbours' way, Encode)
             if (l == 0)
                 continue;
             var sc = MathF.Pow(2f, (int)(l >> 27) - 15 - 9);
             rgb += w * sc * new Vector3(l & 511, (l >> 9) & 511, (l >> 18) & 511);
+            dir += w * new Vector3(d[0], d[1], d[2]) / 127f;
         }
         return true;
     }

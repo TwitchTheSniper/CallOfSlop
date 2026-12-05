@@ -89,14 +89,15 @@ public static partial class ShipLightBake
         public string Name = "";
         internal Lamp[] Lamps = [];
         internal Vector3[] Eff = []; // (each lamp's switch as last baked: its colour times this)
-        internal Bvh Still = null!, Doors = null!;
+        internal Bvh Still = null!, Doors = null!; // (Still: what stops a lamp's ray, the windows too)
+        internal Bvh SkyStill = null!; // (...and the sky's: the still parts less their windows)
         internal float[] DoorTris = []; // (the doors' triangles as last baked)
         internal int DoorTriCount;
         internal Voxels Vox = null!;
         internal SkyCells Sky = null!; // (each cell's sky: ShipLightBake.Sky.cs)
 
         /// <summary>Does a still part stand between rest-frame point <paramref name="p"/> and <paramref name="p"/> + <paramref name="d"/> (the gun's sun at the eye; the doors left out: a worker may be changing them)?</summary>
-        public bool SkyBlocked(Vector3 p, Vector3 d) => Still.Blocked(p, p + d);
+        public bool SkyBlocked(Vector3 p, Vector3 d) => SkyStill.Blocked(p, p + d);
         internal long SkyRays;
         internal double SkyMs;
         internal Accum Sums = null!; // (every lamp's light summed, kept: a door's bake takes a lamp's off and puts it back. 12 KB a brick: 67 MB on the Zero Day)
@@ -274,7 +275,7 @@ public static partial class ShipLightBake
         int nx = (int)MathF.Ceiling(size.X / cell), ny = (int)MathF.Ceiling(size.Y / cell), nz = (int)MathF.Ceiling(size.Z / cell);
         var ship = new Ship
         {
-            Name = s.Name, Lamps = [.. s.Lamps], Eff = [.. s.Eff], StillCount = s.StillCount, Still = new Bvh(still, stillCount),
+            Name = s.Name, Lamps = [.. s.Lamps], Eff = [.. s.Eff], StillCount = s.StillCount, SkyStill = new Bvh(still, stillCount),
             Vox = new Voxels(lo, cell * 2f, (nx + 1) / 2, (ny + 1) / 2, (nz + 1) / 2),
             DoorPart = new int[s.Doors.Count], DoorQ = new Quaternion[s.Doors.Count], DoorT = new Vector3[s.Doors.Count], DoorShown = new bool[s.Doors.Count],
             DoorLo = dlo, DoorHi = dhi,
@@ -284,6 +285,10 @@ public static partial class ShipLightBake
         ship.Vox.Still(still, stillCount);
         var glass = PlaceGlass(s.Still, out var glassCount);
         ship.Vox.Glass(glass, glassCount);
+        // (the lamps' rays stop at the windows too: a room's light stays in the ship, Sean's Grafter S, 2026-12-05. Out through a
+        // window it lit the cells over the skin round it, and the skin, reading them a cell and a half off, showed patches of light
+        // where no lamp reaches. The sky's rays still go through: SkyStill.)
+        ship.Still = glassCount == 0 ? ship.SkyStill : new Bvh([.. still.AsSpan(0, stillCount * 9), .. glass.AsSpan(0, glassCount * 9)], stillCount + glassCount);
         ship.Vox.Doors(doors, doorCount);
         ship.Doors = new Bvh(doors, doorCount);
         (ship.DoorTris, ship.DoorTriCount) = (doors, doorCount);
@@ -322,7 +327,7 @@ public static partial class ShipLightBake
         ship.Sky = new SkyCells(nx, ny, nz);
         ship.Grid = new Grid { Origin = lo, Cell = cell, NX = nx, NY = ny, NZ = nz };
         ship.Vox.FloodSky();
-        ship.SkyRays = SkyCellsIn(ship, occ, 0, 0, 0, nx - 1, ny - 1, nz - 1, false);
+        ship.SkyRays = SkyCellsIn(ship, new Occluders(ship.SkyStill, ship.Doors), 0, 0, 0, nx - 1, ny - 1, nz - 1, false);
         ship.SkyMs = sw.Elapsed.TotalMilliseconds - lampMs;
         var grid = acc.Pack(nx, ny, nz, ship.Sky);
         (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, ship.Lamps.Length, rays);
@@ -507,16 +512,15 @@ public static partial class ShipLightBake
         var freed = new List<int>();
         var skyFreed = new List<int>();
         int tx = g.AX * Stored, ty = g.AY * Stored;
-        for (var bz = Math.Max(0, bz0 - 1); bz <= Math.Min(g.BZ - 1, bz1 + 1); bz++)
-            for (var by = Math.Max(0, by0 - 1); by <= Math.Min(g.BY - 1, by1 + 1); by++)
-                for (var bx = Math.Max(0, bx0 - 1); bx <= Math.Min(g.BX - 1, bx1 + 1); bx++)
+        for (var bz = Math.Max(0, bz0 - 1); bz <= Math.Min(g.BZ - 1, bz1); bz++)
+            for (var by = Math.Max(0, by0 - 1); by <= Math.Min(g.BY - 1, by1); by++)
+                for (var bx = Math.Max(0, bx0 - 1); bx <= Math.Min(g.BX - 1, bx1); bx++)
                 {
-                    // (its stored cells read its high neighbours' first cells, and a dark cell's way its neighbours' light, low ones too: Encode)
                     var touched = false;
-                    for (var o = 0; o < 27 && !touched; o++)
+                    for (var o = 0; o < 8 && !touched; o++)
                     {
-                        int ix = bx + o % 3 - 1, iy = by + o / 3 % 3 - 1, iz = bz + o / 9 - 1;
-                        touched = acc.Touched(ix, iy, iz) || o % 3 > 0 && o / 3 % 3 > 0 && o / 9 > 0 && sky.Touched(ix, iy, iz);
+                        int ix = bx + (o & 1), iy = by + ((o >> 1) & 1), iz = bz + (o >> 2);
+                        touched = acc.Touched(ix, iy, iz) || sky.Touched(ix, iy, iz);
                     }
                     if (!touched)
                         continue; // (its sums and sky are as they were packed)
@@ -820,50 +824,26 @@ public static partial class ShipLightBake
         return true;
     }
 
-    /// <summary>
-    /// Cell (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>)'s six sums as the atlas stores them. A dark cell keeps no
-    /// light but takes the light's direction from its lit neighbours (weighed by their light): the shader filters the direction with
-    /// the light, and a dark cell's zero shortened it at every edge of the light, so a surface reading such an edge took the light as
-    /// coming from all round (DynLight's 0.6 for no way) and lit faces that turn away from it: the skin under a window, round the light
-    /// that goes out through it, and a wall's far side read across it (Sean's Grafter S, 2026-12-05). With the way carried over, the
-    /// filtered light fades out as it did and keeps its way, so a face that turns away from it stays dark.
-    /// </summary>
+    /// <summary>Cell (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>)'s six sums (none: dark) as the atlas stores them.</summary>
     private static void Encode(Accum acc, int x, int y, int z, out uint light, Span<sbyte> dir)
     {
         dir.Clear();
         var (a, o) = acc.At(x, y, z);
-        var lum = a == null ? 0f : a[o] + a[o + 1] + a[o + 2];
-        if (lum > Dark)
+        if (a == null)
         {
-            light = Rgb9e5(a![o], a[o + 1], a[o + 2]);
-            dir[0] = Snorm(a[o + 3] / lum); // (the light's average direction; its length: how one-sided)
-            dir[1] = Snorm(a[o + 4] / lum);
-            dir[2] = Snorm(a[o + 5] / lum);
+            light = 0;
             return;
         }
-        light = 0; // (none, or a switched-off lamp's sums leave a float's crumb: dark, as a whole bake has it)
-        var sum = 0f;
-        var d = Vector3.Zero;
-        for (var dz = -1; dz <= 1; dz++)
-            for (var dy = -1; dy <= 1; dy++)
-                for (var dx = -1; dx <= 1; dx++)
-                {
-                    if ((dx | dy | dz) == 0)
-                        continue;
-                    var (b, q) = acc.At(x + dx, y + dy, z + dz);
-                    if (b == null)
-                        continue;
-                    var l = b[q] + b[q + 1] + b[q + 2];
-                    if (l <= Dark)
-                        continue;
-                    sum += l;
-                    d += new Vector3(b[q + 3], b[q + 4], b[q + 5]);
-                }
-        if (sum <= Dark)
+        var lum = a[o] + a[o + 1] + a[o + 2];
+        if (lum <= Dark)
+        {
+            light = 0; // (a switched-off lamp's sums leave a float's crumb: dark, as a whole bake has it)
             return;
-        dir[0] = Snorm(d.X / sum);
-        dir[1] = Snorm(d.Y / sum);
-        dir[2] = Snorm(d.Z / sum);
+        }
+        light = Rgb9e5(a[o], a[o + 1], a[o + 2]);
+        dir[0] = Snorm(a[o + 3] / lum); // (the light's average direction; its length: how one-sided)
+        dir[1] = Snorm(a[o + 4] / lum);
+        dir[2] = Snorm(a[o + 5] / lum);
     }
 
     /// <summary>A brick's side in cells (the GPU's copy holds one more each way, its high neighbours' first cells, so its filtering never reads past it).</summary>
