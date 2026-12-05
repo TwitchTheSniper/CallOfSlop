@@ -2505,6 +2505,9 @@ public sealed partial class Game : IDisposable
             case (byte)Msg.Intel when !IsServer:
                 ReadIntel(ref r); // what a questioned officer gave up (GameCrewFleet.cs)
                 break;
+            case (byte)Msg.Locator when !IsServer:
+                ReadLocator(ref r); // the locator's mark (GameLocator.cs)
+                break;
             case (byte)Msg.Stations when !IsServer:
                 ReadStations(ref r); // the stations' markets and moorings (GameStationMarket.cs)
                 break;
