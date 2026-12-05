@@ -881,6 +881,7 @@ public sealed partial class ConstructPartDef
     public bool RackCovered; // ...a derived level def (ConstructRackLevels.Derived): another level is over it, so lifters from above don't serve it
     public bool IsRackUpright; // a pallet rack's Rack Upright ("rackUpright"): its top caps the hold of the top level welded to it (ConstructRackLevels.cs)
     public bool IsLayDownPad; // a Lay-down Pad (storage.pieces.open): a Piece Rack that takes in a loose piece set down on its deck (ConstructLifterPads.cs)
+    public bool IsKitCrate; // a Kit Crate (storage "kit": true; ConstructKits.cs): a fixed list of parts of any kind by count, named by its text, unpacked by F or drawn on by a ghost in reach
     public bool IsPieceRack; // a Piece Rack (ConstructConveyor.cs): holds whole pieces by kind, up to RackCount, each within RackSection x RackLength
     public bool IsCraftTerminal; // a Crafting Terminal (ConstructCrafting.cs): a Piece Rack whose hold is its tray (storage.pieces.crafting)
     public bool IsBuildStation; // a Building Station (ConstructStation.cs): a Crafting Terminal whose hold feeds a blueprint built in its bay (storage.pieces.station)

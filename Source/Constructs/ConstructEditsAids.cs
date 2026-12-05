@@ -42,6 +42,8 @@ public sealed partial class ConstructEdits
             return true;
         if (NetworkOf(world, player, eye) is var net and not 0 && world.Beacons.TakePart(world, this, player, net, def))
             return true;
+        if (TakeFromKit(world, player, def, eye, notBody))
+            return true; // (a Kit Crate in reach: its parts build the ghost, ConstructKits.cs)
         ref var h = ref Hands[player];
         if (h.Held != def.Id)
             return false;

@@ -2235,6 +2235,8 @@
     {"output": "Rack Beam Level 2 m", "materials": {"steel": 12, "rubber": 2}, "seconds": 3.8},
     {"output": "Rack Beam Level 4 m", "materials": {"steel": 24, "rubber": 5}, "seconds": 5.6},
     {"output": "Deep Rack Beam Level 2 m", "materials": {"steel": 17, "rubber": 3}, "seconds": 4.5},
-    {"output": "Deep Rack Beam Level 4 m", "materials": {"steel": 34, "rubber": 7}, "seconds": 7.0}
+    {"output": "Deep Rack Beam Level 4 m", "materials": {"steel": 34, "rubber": 7}, "seconds": 7.0},
+    {"output": "Kit Crate 1 m", "materials": {"planks": 12, "steel": 3}, "seconds": 4},
+    {"output": "Kit Crate 2 m", "materials": {"planks": 40, "steel": 9}, "seconds": 8}
   ]
 }

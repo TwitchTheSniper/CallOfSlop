@@ -780,11 +780,17 @@ public sealed partial class ConstructEdits
         if (body != null && job.Kind != JobKind.Move)
         {
             if (InfiniteParts)
+            {
                 ConstructStoreVolume.FillAll(world, body); // (a creative paste: what the settings say)
+                world.PackKits(body); // (and its Kit Crates, what their texts name)
+            }
             else
             {
                 ConstructFluid.EmptyAll(body); // (a survival paste is new parts, paid for: its volumes arrive empty)
                 ConstructStoreVolume.EmptyAll(body);
+                for (var i = 0; i < body.PartCount; i++)
+                    if (body.Parts[i].D.IsKitCrate)
+                        LogicText.Set(ref body.Parts[i], 0, ""); // (a Kit Crate comes empty, so it says no kit)
             }
         }
         if (body == null)
