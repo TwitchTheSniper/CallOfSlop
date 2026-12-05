@@ -30,6 +30,12 @@ public struct CGun
     public ushort RoundShots; // shots one round from a box gives (a fine-bore receiver's: 1 / s squared, ConstructMerge.ScaleGun; 0 or 1: one): its load and Mag count shots
     public byte MuzzleCount; // a splitter gun's barrel tips (Construct.GunMuzzles; 0: every round leaves Muzzle)
     public byte MergeN; // a merged receiver's N (0: a single receiver or a heavy gun; ConstructMerge.cs)
+    public float ShotScale; // a fine bore's damage a shot against Def.Damage (0 or 1: as Def says): a round under 1 damage, and the rounds past 3600 rpm a tick-shot carries (ConstructMerge.ScaleGun)
+    public float RateScale; // a fine bore's rounds a tick-shot stands for, past the 3600 rpm one a tick fires (0 or 1: one; the numbers shown, not the sim)
+    /// <summary>The damage one shot deals (a fine bore's exact share, not Def's whole number).</summary>
+    public readonly float ShotDamage => Def == null ? 0 : ShotScale > 0 ? Def.Damage * ShotScale : Def.Damage;
+    /// <summary>The damage one round deals and the rounds a minute it fires, as the player reads them (a fine bore's past one shot a tick: its rounds, not its tick-shots).</summary>
+    public readonly (float Damage, float Rpm) RoundNumbers => (ShotDamage / MathF.Max(1, RateScale), (Interval > 0 ? 60f * World.TickRate / Interval : 0) * MathF.Max(1, RateScale));
     public ShellKind Shell; // a shell gun's shell (GunEffect.Shell; ConstructShells.cs)
     public float Crater; // and the crater it digs (m)
     public short FeedRoute; // the ammo feed into it (-1: none; ConstructAmmo.cs)
@@ -1605,7 +1611,7 @@ public static class ConstructWeapons
         var seq = ++_seq;
         if (g.Kick > 0)
             Recoil(c, k); // (before the rounds: what they hit can't have moved the gun yet)
-        var damage = (float)g.Def!.Damage;
+        var damage = g.ShotDamage;
         if (g.Energy > 0)
             damage *= Beam(c, g.Part); // (a laser emitter's beam is what its generators serve: ship-works.md 5.4)
         if ((g.Effects & GunEffect.Shell) != 0)
@@ -1639,7 +1645,7 @@ public static class ConstructWeapons
         var g = c.Guns[k];
         world.DamageBy = c.Owner;
         world.DamageBody = c.Id;
-        var hit = Round(world, c, g, query, from, dir, (float)g.Def!.Damage, out end);
+        var hit = Round(world, c, g, query, from, dir, g.ShotDamage, out end);
         world.DamageBy = 255;
         world.DamageBody = 0;
         return hit;

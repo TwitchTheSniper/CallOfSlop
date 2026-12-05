@@ -585,12 +585,27 @@ public static class ConstructMerge
     /// <summary>The most shots a fine bore's round gives (<see cref="CGun.RoundShots"/>): a 1 mm needle's.</summary>
     public const int MaxRoundShots = 1000;
 
+    /// <summary>The most shots a gun fires a minute: one a tick.</summary>
+    public const int MostRpm = 60 * World.TickRate;
+
     public static void ScaleGun(ref CGun g, WeaponDef w, float n, bool pressed = false)
     {
         var r = ReceiverMergeRules.Current;
-        var (damage0, mag0) = (w.Damage, w.Mag);
-        w.Damage = Math.Max(1, (int)MathF.Round(w.Damage * ReceiverMergeRules.Times(n, r.Damage)));
-        w.Rpm = Math.Max(1, (int)MathF.Round(w.Rpm * ReceiverMergeRules.Times(n, r.FireRate)));
+        var mag0 = w.Mag;
+        var exact = w.Damage * ReceiverMergeRules.Times(n, r.Damage);
+        w.Damage = Math.Max(1, (int)MathF.Round(exact));
+        var rpm = w.Rpm * ReceiverMergeRules.Times(n, r.FireRate);
+        w.Rpm = Math.Max(1, (int)MathF.Round(rpm));
+        // A fine bore (Sean 2026-12-05: its numbers keep moving down to a 1 mm receiver): a round under 1 damage keeps its share (CGun.ShotScale),
+        // and past one shot a tick (3600 rpm) a tick-shot carries the rounds it stands for: their damage, their ammo, their count shown.
+        var volley = pressed && n < 1 && rpm > MostRpm ? rpm / MostRpm : 1f;
+        if (volley > 1)
+            w.Rpm = MostRpm;
+        if (pressed && n < 1)
+        {
+            g.ShotScale = exact * volley / w.Damage;
+            g.RateScale = volley;
+        }
         w.Mag = Math.Max(1, (int)MathF.Round(w.Mag * ReceiverMergeRules.Times(n, r.Magazine)));
         w.RangeM *= ReceiverMergeRules.Times(n, r.Range);
         if (pressed) // (a pressed receiver's bore: reach grows with it, by the data's curve)
@@ -602,15 +617,18 @@ public static class ConstructMerge
         w.HipSpreadDeg *= ReceiverMergeRules.Times(n, r.Spread);
         g.Spread *= ReceiverMergeRules.Times(n, r.Spread);
         g.Kick *= ReceiverMergeRules.Times(n, r.Recoil);
+        g.Kick *= volley; // (a tick-shot's rounds push together)
         g.PerShot = (ushort)Math.Clamp((int)MathF.Round(ReceiverMergeRules.Times(n, r.AmmoPerShot)), 1, 1000);
         // A small bore (any pressed receiver under 1: Sean 2026-12-01, down to 1 mm; brief 2 2026-12-05: one rule either side of the 15 cm fine
         // step, so the load no longer jumps there): its rounds are small, so a standard round from a box is 1 / s squared shots, never more than its
         // whole round's damage over a shot's (a shot does at least 1), and a load holds the rounds the receiver's own load holds times that:
         // what a round does in damage stays about the same however it is shot.
-        var each = pressed && n < 1 ? (int)Math.Clamp(MathF.Min(MathF.Floor(1f / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot)) + 1e-4f), damage0 / Math.Max(1, w.Damage)), 1, MaxRoundShots) : 1;
+        // (Its tick-shots: a volley of rounds each, so a box's round gives 1 / (s squared x volley) of them.)
+        var share = MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot) * volley);
+        var each = pressed && n < 1 ? (int)Math.Clamp(MathF.Floor(1f / share + 1e-4f), 1, MaxRoundShots) : 1;
         g.RoundShots = (ushort)each;
         if (pressed) // (a load holds the catalogue receiver's load of ammo, by volume: bigger shots fewer, smaller more, falling as the bore grows; no step where 1 / s squared crosses a whole number)
-            w.Mag = (int)Math.Clamp(MathF.Round(mag0 / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot))), 1, 60000);
+            w.Mag = (int)Math.Clamp(MathF.Round(mag0 / (n < 1 ? share : MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot)))), 1, 60000);
         else if (each > 1)
             w.Mag = Math.Min(60000, mag0 * each);
         g.MergeN = (byte)Math.Clamp((int)MathF.Round(n), 1, 255); // (the sound steps: a pressed receiver of scale s sounds as round(s))

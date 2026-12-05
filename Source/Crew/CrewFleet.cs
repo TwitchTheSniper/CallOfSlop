@@ -434,7 +434,7 @@ public sealed partial class CrewFleet
             ref var g = ref c.Guns[k];
             if (g.Def == null || g.Part >= c.PartCount || c.Parts[g.Part].Broken)
                 continue;
-            dps += (g.Def.Damage * Math.Max(1, g.Shots) + g.BlastDamage) * World.TickRate / Math.Max(1, (int)g.Interval);
+            dps += (g.ShotDamage * Math.Max(1, g.Shots) + g.BlastDamage) * World.TickRate / Math.Max(1, (int)g.Interval);
         }
         return dps + CrewWorld.HullOf(c) * 0.01f;
     }

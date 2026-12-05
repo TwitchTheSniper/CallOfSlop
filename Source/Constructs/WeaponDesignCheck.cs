@@ -82,9 +82,9 @@ public static class WeaponDesignCheck
         for (var k = 0; k < c.GunCount; k++)
         {
             ref readonly var g = ref c.Guns[k];
-            var rpm = g.Interval > 0 ? 60f * World.TickRate / g.Interval : 0;
-            res.Guns.Add(new GunLine(d.Kit != null ? WeaponDesign.PieceWords(c.DefOf(g.Part).Name) : c.DefOf(g.Part).Name, g.Def == null ? 0 : (float)g.Def.Damage * Math.Max(1, g.Shots), rpm, g.Mag, g.ReloadTicks / (float)World.TickRate, g.Ready, g.Problem,
-                g.MaxRange, g.Spread * 2 * 180 / MathF.PI, g.RoundV, g.Def?.Mag ?? 0, g.Kick));
+            var (dmg, rpm) = g.RoundNumbers; // (a fine bore's: its rounds past one shot a tick, each its share of damage)
+            res.Guns.Add(new GunLine(d.Kit != null ? WeaponDesign.PieceWords(c.DefOf(g.Part).Name) : c.DefOf(g.Part).Name, g.Def == null ? 0 : dmg * Math.Max(1, g.Shots), rpm, (int)MathF.Round(g.Mag * MathF.Max(1, g.RateScale)), g.ReloadTicks / (float)World.TickRate, g.Ready, g.Problem,
+                g.MaxRange, g.Spread * 2 * 180 / MathF.PI, g.RoundV, g.Def?.Mag ?? 0, g.Kick / MathF.Max(1, g.RateScale)));
         }
         for (var i = 0; i < c.PartCount; i++)
         {
