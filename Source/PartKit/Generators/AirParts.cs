@@ -94,7 +94,7 @@ public sealed class AirParts : IPartGenerator
     /// <summary>Between a bin of bulk gas and the pipes: a bin whose hydrogen or helium leaves by its pipe as gas.</summary>
     private static Part Compressor()
     {
-        var p = new Part("Gas Compressor", Small, "Gas", "Takes hydrogen or helium by chute and sends it down its pipe as gas: a unit is 50 l, 50 m3 of cell.", role: "storage", tool: "wrench", color: "#5d6b4a", group: "Small");
+        var p = new Part("Gas Compressor", Small, "Gas", "Takes hydrogen or helium by chute and sends it down its pipe as gas: a unit is 50 l, 50 m3 of cell. Set to Fuel, a unit of hydrogen goes down as 80 l of fuel.", role: "storage", tool: "wrench", color: "#5d6b4a", group: "Small");
         p.Add(Box([-0.4, 0, -0.4], [0.4, 0.8, 0.4]));
         p.Add(Box([0.4, 0.3, -0.08], [0.46, 0.46, 0.08], "#c8863a", detail: true));
         p.Add(Box([-0.25, 0.8, -0.25], [0.25, 0.86, 0.25], BandC, detail: true));
@@ -102,7 +102,9 @@ public sealed class AirParts : IPartGenerator
             p.Sock(d, at, d);
         p.Stats(60, 300, 5, 2.0);
         p.Set(("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 200), ("min", Py.L(-0.3, 0.05, -0.3)), ("max", Py.L(0.3, 0.7, 0.3)))), ("gasLitres", 50))),
-            ("ports", Py.L(Kw(("name", "Gas out"), ("type", "pipe"), ("dir", "out"), ("at", Py.L(0.4, 0.38, 0)), ("face", "+x")))));
+            ("ports", Py.L(Kw(("name", "Gas out"), ("type", "pipe"), ("dir", "out"), ("at", Py.L(0.4, 0.38, 0)), ("face", "+x")))),
+            ("config", Py.L(Kw(("key", "mode"), ("type", "choice"), ("label", "Makes"), ("group", "Gas"), ("options", Py.L("Gas", "Fuel")), ("default", 0),
+                ("tooltip", "Gas: hydrogen, helium or oxidiser down its pipe as gas. Fuel: hydrogen down its pipe as fuel, 80 l a unit, for gensets, engines and vehicles.")))));
         return p;
     }
 

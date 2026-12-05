@@ -27,6 +27,7 @@
           0.47
         ],
         "rack": true,
+        "heavy": true,
         "label": "bed"
       },
       {
@@ -41,6 +42,7 @@
           0.47
         ],
         "rack": true,
+        "heavy": true,
         "label": "bed"
       }
     ]

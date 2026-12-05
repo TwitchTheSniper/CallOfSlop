@@ -131,6 +131,13 @@ public sealed class SkySettings
     /// <summary>Ambient light multiplier (1 = the game's usual).</summary>
     public float Ambient = 1f;
 
+    /// <summary>
+    /// How wide the band of sun heights is over which the sun's light fails at dusk and comes at dawn, as a multiple of the
+    /// usual (1: from about 6 degrees up to 2 under). Tangle's one-hour day (survival start brief D) takes 2.5, so its dusk
+    /// still gives about five minutes of failing light.
+    /// </summary>
+    public float Twilight = 1f;
+
     // ---- Images ------------------------------------------------------------------------------------------------
     /// <summary>The panorama file (equirect), relative to the map file's folder.</summary>
     public string Image = "";
@@ -371,7 +378,7 @@ public sealed class SkySettings
         // are) and other bodies in front of the star dim it. Any other sky: world up, as it always was.
         SpaceSky.StarFrame(this, out var up, out var dip, out var seen);
         var el = Vector3.Dot(sun, up);
-        var day = Smooth(-0.04f - dip, 0.10f - dip, el) * seen; // how much of the key light is the sun
+        var day = Smooth(-0.04f * Twilight - dip, 0.10f * Twilight - dip, el) * seen; // how much of the key light is the sun
         Vector3 keyDir, keyColor;
         if (day >= 0.5f || !Moon)
         {

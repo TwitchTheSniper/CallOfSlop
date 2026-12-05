@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// </summary>
 public static class SkyFile
 {
-    private static readonly string[] TopKeys = ["preset", "type", "zenith", "horizon", "ground", "sun", "moon", "stars", "clouds", "haze", "fog", "ambient", "image", "faces", "exposure", "rotation"];
+    private static readonly string[] TopKeys = ["preset", "type", "zenith", "horizon", "ground", "sun", "moon", "stars", "clouds", "haze", "fog", "ambient", "twilight", "image", "faces", "exposure", "rotation"];
     private static readonly string[] SunKeys = ["direction", "elevation", "azimuth", "time", "latitude", "day", "heading", "size", "color", "intensity", "glow", "disc"];
     private static readonly string[] MoonKeys = ["direction", "size", "color", "intensity"];
     private static readonly string[] CloudKeys = ["coverage", "density", "scale", "speed", "heading", "altitude", "color", "shade"];
@@ -84,6 +84,7 @@ public static class SkyFile
         }
         s.Stars = Opt(e, "stars", s.Stars, 0, 2, where);
         s.Ambient = Opt(e, "ambient", s.Ambient, 0.2f, 3, where);
+        s.Twilight = Opt(e, "twilight", s.Twilight, 0.5f, 4, where);
         s.Exposure = Opt(e, "exposure", s.Exposure, 0.01f, 64, where);
         s.Rotation = Opt(e, "rotation", s.Rotation, -360, 360, where);
 
@@ -395,6 +396,7 @@ public static class SkyFile
         Num(fog, "max", s.FogMax, b.FogMax);
         Group(top, "fog", fog);
         Num(top, "ambient", s.Ambient, b.Ambient);
+        Num(top, "twilight", s.Twilight, b.Twilight);
 
         if (top.Count == 1 && s.Preset.Length > 0)
             return Str(s.Preset);

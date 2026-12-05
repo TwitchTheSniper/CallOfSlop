@@ -20,6 +20,8 @@ public static partial class SelfTest
         var seconds = double.TryParse(After("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 5, 300) : 60;
         var mapName = After("--map") ?? "Tangle";
         _wcCap = int.TryParse(After("--cap"), out var cap) ? cap : 0;
+        _wcBase = After("--base");
+        _wcBaseOff = float.TryParse(After("--base-off"), System.Globalization.CultureInfo.InvariantCulture, out var bo) ? bo : 40f;
         var spots = new List<(float Lat, float Lon)> { (89.9f, 0), (87.5f, 0), (30, 60) }; // (the pole is in the landing's safe ring; 87.5 is 700 m out)
         if (After("--at") is { } at && at.Split(',') is [var la, var lo]
             && float.TryParse(la, System.Globalization.CultureInfo.InvariantCulture, out var lat) && float.TryParse(lo, System.Globalization.CultureInfo.InvariantCulture, out var lon))
@@ -52,6 +54,8 @@ public static partial class SelfTest
     }
 
     private static int _wcCap;
+    private static string? _wcBase; // (--base NAME [--base-off M]: a blueprint standing M m (40) beside the host: held ground, GameSandboxHeld.cs)
+    private static float _wcBaseOff;
 
     private static int WildsSpot(Map map, float lat, float lon, double seconds)
     {
@@ -75,6 +79,23 @@ public static partial class SelfTest
         if (_wcCap > 0)
             g.ZRules.Crowd.IndividualCap = _wcCap; // (--cap: a small individual cap, so a surge passes it and its rest goes to the crowd)
         Line($"{lat},{lon}: host at {me.Position.X:F0},{me.Position.Y:F0},{me.Position.Z:F0}, {pl.Altitude(me.Position):F2} m over the ground");
+        Construct? baseBody = null;
+        if (_wcBase != null)
+        {
+            // A base beside the host (held ground): built on the ground 40 m to their right, anchored as set down.
+            GravityFrames.Frame(feet, out var br, out _, out _);
+            var bg = ConstructWorld.Ground(World.Query, feet + br * _wcBaseOff);
+            var bp = ConstructBuild.FindBlueprint(_wcBase);
+            var t0b = Stopwatch.GetTimestamp();
+            baseBody = bp == null ? null : ConstructBuild.BuildOnGround(g.Constructs, bp, bg, 0, out var why);
+            if (baseBody == null)
+            {
+                Line($"  no base: the blueprint \"{_wcBase}\" {(bp == null ? "isn't there" : "doesn't build")}");
+                return 1;
+            }
+            baseBody.Anchored = baseBody.Pinned = true;
+            Line($"  base {_wcBase}: {g.Constructs.Bodies.Count} bodies, {baseBody.PartCount} parts in its main one, {(baseBody.LocalMax - baseBody.LocalMin).Length():F0} m across, built in {Stopwatch.GetElapsedTime(t0b).TotalSeconds:F1} s");
+        }
         // The trunks: the nearest one round the host.
         var shapes = new List<ContactShape>();
         for (var ring = 8f; ring <= 40f && shapes.Count == 0; ring += 8f)
@@ -121,6 +142,8 @@ public static partial class SelfTest
         var lastPos = new Dictionary<ushort, (Vector3 P, double T)>();
         var stuck = new HashSet<ushort>();
         var minNear = float.MaxValue;
+        var seenIds = new HashSet<ushort>();
+        var risenHeld = 0;
         var alloc0 = 0L;
         for (var k = 0; k < ticks; k++)
         {
@@ -151,6 +174,11 @@ public static partial class SelfTest
                     continue;
                 var d = Vector3.Distance(z.Position, me.Position);
                 minNear = MathF.Min(minNear, d);
+                if (seenIds.Add(z.Id) && z.SbWild && g.HeldAt(z.Position))
+                {
+                    risenHeld++; // (a new wild zombie standing on held ground: it rose there)
+                    Line($"  rose on held ground: {g.ZRules.TypeAt(z.Type).Key} {z.Id}, lurk {z.Lurk}, {d:F0} m from the host, state {z.State}, held structures taken now {g.HeldTakenCount} of {g.HeldStructures}, tick {k}");
+                }
                 if (d < 2.2f)
                     reached.Add(z.Id);
                 if (!lastPos.TryGetValue(z.Id, out var lp))
@@ -182,6 +210,14 @@ public static partial class SelfTest
         var quiet = string.Join(", ", g.WildQuietCount.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(WildQuiet)t.i} {t.n}"));
         Line($"  a shot at 3/4 of the run: {(g.WildSurgeWanted > 0 ? $"a surge wanted {g.WildSurgeWanted} past the individual cap, {g.WildCrowdRaised} queued into the crowd; the crowd holds {g.Crowd.Total} ({CrowdKindsLine(g)})" : "no surge past the individual cap")}");
         Line($"  risings by biome: {(byBiome == "" ? "none" : byBiome)}; by type: {(byType == "" ? "none" : byType)}; tries refused: {(quiet == "" ? "none" : quiet)}");
+        if (baseBody != null)
+        {
+            Line($"  held ground: {g.HeldStructures} structures in {g.HeldPasses} passes (cells laid {g.HeldLaid} times), {g.HeldTakenCount} taken; {g.HeldMoved} tries moved out, {g.HeldSeenCount} refused as seen; {risenHeld} rose on held ground; held tick mean {g.HeldMsSum / ticks:F4} ms, worst {g.HeldMsWorst:F3} ms");
+            if (g.HeldTakenCount == 0)
+                Bad("the base held no ground");
+            if (risenHeld > 0)
+                Bad("a wild zombie rose on held ground");
+        }
         var lurked = string.Join(", ", g.WildLurked.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(ZombieLurk)t.i} {t.n} (woke {g.WildWoke[t.i]})"));
         Line($"  lying in wait (ZombiesAmbush.cs): {(lurked == "" ? "none" : lurked)}; {g.WildDrops} drop(s) from a perch");
         var safe = WildsGround.InSafe(w, pl, dir.X, dir.Y, dir.Z);

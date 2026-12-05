@@ -26,6 +26,7 @@
           0.34
         ],
         "rack": true,
+        "heavy": true,
         "label": "shelf"
       },
       {
@@ -40,6 +41,7 @@
           0.34
         ],
         "rack": true,
+        "heavy": true,
         "label": "shelf"
       },
       {
@@ -54,6 +56,7 @@
           0.34
         ],
         "rack": true,
+        "heavy": true,
         "label": "shelf"
       },
       {
@@ -68,6 +71,7 @@
           0.34
         ],
         "rack": true,
+        "heavy": true,
         "label": "shelf"
       }
     ]

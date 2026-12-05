@@ -233,7 +233,7 @@ public static partial class DesignParts
         var d = (int)k.Module;
         if (name.Length > 0 && WeaponDesign.Shipped.FirstOrDefault(s => s.Design.Name == name && s.Design.D == d && s.Design.Mount == WeaponMount.Turret) is { } sh)
             return (float)sh.Depth;
-        if (json.Length > 0 && WeaponDesign.FromJson(json, out _, check: false) is { Mount: WeaponMount.Turret, Size: 'S' or 'M' } wd && wd.D == d)
+        if (json.Length > 0 && WeaponDesign.FromJson(json, out _, check: false) is { Mount: WeaponMount.Turret } wd && wd.D == d)
             return wd.TurretDepth();
         return (float)(WeaponDesign.Shipped.FirstOrDefault(s => s.Design.D == d && s.Design.Mount == WeaponMount.Turret)?.Depth ?? 1.25);
     }

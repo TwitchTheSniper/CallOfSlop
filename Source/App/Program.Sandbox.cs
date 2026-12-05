@@ -1419,7 +1419,17 @@ public static unsafe partial class Program
             : g.Problem.Length > 0 ? SandboxKeys.Line(name, hurt, $"won't fire: {g.Problem}")
             : g.Energy > 0 && energy.StartsWith("no Capacitor", StringComparison.Ordinal) ? SandboxKeys.Line(name, hurt, $"won't fire: {energy}")
             : g.BoxCount == 0 && g.FeedRoute < 0 && g.FeedSocket < 0 && p.Rounds == 0 && ConstructWeapons.BoxRounds(c, k) == 0 ? SandboxKeys.Line(name, hurt, g.MagPart >= 0 ? "magazine empty: take it off and fill it at an ammo box" : "no ammo box or feed")
-            : SandboxKeys.Line(name, SandboxKeys.Join($"{p.Rounds}/{g.Mag}{(p.Reload > 0 ? " reloading" : "")}", $"{ConstructAmmo.Types[ConstructAmmo.TypeOfGun(_game?.Constructs, c, k)]}, {ConstructWeapons.BoxRounds(c, k, _game?.Constructs)} to come", ConstructConfig.Has(c.DefOf(g.Part), CfgKey.Charge) && g.RoundV > 0 ? PowderCharge.Line(g.RoundV, g.Def!.ChargeV) : "", energy, hurt), g.Seat < 0 && g.Sensor == CGun.NoSensor && !ConstructLogic.WiredIn(_game?.Constructs, c, g.Part) ? "wire a signal in to fire" : null);
+            : SandboxKeys.Line(name, SandboxKeys.Join($"{p.Rounds}/{g.Mag}{(p.Reload > 0 ? " reloading" : "")}", $"{ConstructAmmo.Types[ConstructAmmo.TypeOfGun(_game?.Constructs, c, k)]}, {ConstructWeapons.BoxRounds(c, k, _game?.Constructs)} to come", ConstructConfig.Has(c.DefOf(g.Part), CfgKey.Charge) && g.RoundV > 0 ? PowderCharge.Line(g.RoundV, g.Def!.ChargeV) : "", energy, hurt, SentryLook(c, g)), g.Seat < 0 && g.Sensor == CGun.NoSensor && !ConstructLogic.WiredIn(_game?.Constructs, c, g.Part) ? "wire a signal in to fire" : null);
+    }
+
+    /// <summary>A sentry's gun (a Proximity Sensor wired in): what it watches for, and a zombie sentry's want of power.</summary>
+    private static string SentryLook(Construct c, in CGun g)
+    {
+        if (g.Sensor == CGun.NoSensor || g.Sensor >= c.PartCount)
+            return "";
+        if (!ConstructWeapons.WatchesZombies(c, g.Sensor))
+            return "sentry: people";
+        return _game is { } gm && !ConstructRecycler.Powered(gm.Constructs, c, g.Sensor) ? "sentry: zombies, asleep (no power)" : "sentry: zombies";
     }
 
     /// <summary>The constructs, ghosts and tool (called from the world pass; nothing outside Sandbox).</summary>

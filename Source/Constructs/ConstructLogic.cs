@@ -374,6 +374,12 @@ public static class ConstructLogic
                         var at = t + Vector3.Transform((mn + mx) * 0.5f, q);
                         setting = ConstructConfig.Get(p, d, CfgKey.Radius, setting);
                         next = 0;
+                        if (ConstructConfig.Get(p, d, CfgKey.Mode, 0) >= 0.5f)
+                        {
+                            // Watching for zombies (a zombie sentry): never people, and only with power (a building's genset or battery; creative needs none).
+                            next = world.Targets != null && ConstructRecycler.Powered(world, c, i) && world.Targets.ZombieWithin(at, setting) ? 1 : 0;
+                            break;
+                        }
                         for (var k = 0; k < world.PlayerSpotCount; k++)
                             if (Vector3.DistanceSquared(world.PlayerSpots[k], at) <= setting * setting)
                             {
