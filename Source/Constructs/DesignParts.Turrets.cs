@@ -196,6 +196,15 @@ public static partial class DesignParts
         return laid;
     }
 
+    /// <summary>
+    /// A design's feed from a module socket's hidden store (under the skin beside the socket's room) into its plate's Ammo A: in the hull, so
+    /// drawn only while the linking tool is out, as the design's wires and chutes are. On the skin it showed as dark bars and a red strip
+    /// through the plate's skirt (Sean's PC, 2026-12-05).
+    /// </summary>
+    public static bool HiddenFeed(Construct c, in CRoute r) =>
+        r.Type == RouteType.Feed && r.Parent == CRoute.NoParent && c.HasDesign && r.From < c.PartCount && r.To < c.PartCount
+        && c.Parts[r.To].D.ModSocket >= 0 && c.Parts[r.From].D.Name == SockStorePart;
+
     /// <summary>Server, once the body is rebuilt: each socket's store filled with rounds to its room, as a spawned ship's ammo boxes come full.</summary>
     private static void FillSocketStores(ConstructWorld world, Construct c, Made made, int[] partOf)
     {

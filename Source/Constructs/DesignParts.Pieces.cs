@@ -96,7 +96,7 @@ public static partial class DesignParts
     private static void TiltPlate(Piece p, HullBody h, List<Element> els, int first, int anchor, DesignSocketPads.Tilt t, bool zup)
     {
         var skirt = new DesignMesh();
-        DesignSocketPads.Skirt(h, t.Pad, skirt, h.Paint(t.Foot[2] - h.Z, 0.5, 1, 0, plain: true));
+        DesignSocketPads.Skirt(h, t.Pad, skirt, h.Paint(t.Foot[2] - h.Z, 0.5, 1, 0, plain: true), !DesignEngines.Socketed(p.Kind));
         if (skirt.Tris > 0)
         {
             var s = new Element { Id = els[first].Id + ".pad", Kind = "piece", Name = p.Kind + " pad", Mesh = new LookBuilder(), NoCollider = true };

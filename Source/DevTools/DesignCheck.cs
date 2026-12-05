@@ -174,6 +174,22 @@ public static partial class DesignCheck
         return true;
     }
 
+    /// <summary>How far a fitted module's parts' middles stand out of its plate's face and in behind it (m, along the face's normal).</summary>
+    private static string ModuleReach(Construct c, in CModSocket ms)
+    {
+        ModuleSockets.PlateRest(c, ms.Plate, out var pr, out var at, out _);
+        var face = ModuleSockets.FrameToWorld(c, ms.Plate, at);
+        var n = Vector3.Normalize(ModuleSockets.FrameDirToWorld(c, ms.Plate, Rot24.Apply(pr, Vector3.UnitY)));
+        float lo = float.MaxValue, hi = float.MinValue;
+        for (var i = 0; i < c.PartCount; i++)
+            if (ModuleSockets.ModuleOfPart(c, i) == ms.Module)
+            {
+                var d = Vector3.Dot(c.SegToWorld(c.Parts[i].Seg, c.Parts[i].Pos) - face, n);
+                (lo, hi) = (MathF.Min(lo, d), MathF.Max(hi, d));
+            }
+        return lo > hi ? "no parts" : $"parts {hi:0.00} m out to {-lo:0.00} m in";
+    }
+
     private static string InTheWayText(Construct c, in CModSocket s)
     {
         ModuleSockets.RestBounds(c, s.InTheWay, out var mn, out var mx);
@@ -292,7 +308,7 @@ public static partial class DesignCheck
         }
         foreach (var ms in scratch.ModSockets)
             Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ms.W} m{(ms.Round ? " round" : "")}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
-                (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name} ({InTheWayText(scratch, ms)}), " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]})" : "empty"));
+                (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name} ({InTheWayText(scratch, ms)}), " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]}, {ModuleReach(scratch, ms)})" : "empty"));
         PullOut(scratch);
         if (scratch.ModSockets.Length > 0)
             Console.WriteLine($"[design] {scratch.ModSockets.Length} module socket(s), {scratch.Modules.Length} module(s), {scratch.GunCount} gun(s) on the body");

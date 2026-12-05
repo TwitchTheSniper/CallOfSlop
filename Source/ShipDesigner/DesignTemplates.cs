@@ -226,10 +226,11 @@ public static class DesignTemplates
         Keel(LiftDrive, 6.5, 0.12, mirror: true);
         Keel(LiftDrive, 38, 0.12, mirror: true);
         // Its retros (brief E): eight Retro Pods, each a Drive Nozzle XS (240 kN) with its train and an Igniter, on the flanks at its centre of
-        // mass's height (2.2 m), their bells ahead: what it brakes on.
+        // mass's height (2.2 m), their bells ahead: what it brakes on. The third pair stands at 29: at 27.5 its bells (two metres ahead) stood in the
+        // missile box sockets' rooms (z 23.7 to 26.7) and their boxes were refused.
         At(DesignEngines.RetroPod, 10.5, 1, 2.2, mirror: true);
         DesignEngines.Init(d.Pieces[^1]);
-        foreach (var z in (ReadOnlySpan<double>)[15.5, 27.5, 32.5])
+        foreach (var z in (ReadOnlySpan<double>)[15.5, 29, 32.5])
         {
             At(DesignEngines.RetroPod, z, 1, 2.2, mirror: true);
             DesignEngines.Init(d.Pieces[^1]);

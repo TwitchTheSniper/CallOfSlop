@@ -1959,7 +1959,7 @@ public static partial class DesignScene
         {
             if (tl.Moves)
                 DesignSocketPads.Apply(tl, m, tiltFrom);
-            DesignSocketPads.Skirt(h, tl.Pad, m, h.Paint(tl.Foot[2] - h.Z, 0.5, 1, 0, plain: true)); // (in the skin's own colour, drawn in the ship's frame)
+            DesignSocketPads.Skirt(h, tl.Pad, m, h.Paint(tl.Foot[2] - h.Z, 0.5, 1, 0, plain: true), !DesignEngines.Socketed(p.Kind)); // (in the skin's own colour, drawn in the ship's frame)
         }
         if (copies && p.Mirror)
             m.MirrorFrom(0, h.CopyX(Math.Min(p.Copy, h.Copies - 1)));
