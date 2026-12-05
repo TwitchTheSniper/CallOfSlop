@@ -90,6 +90,7 @@ public static partial class ShipLightBake
         internal Lamp[] Lamps = [];
         internal Vector3[] Eff = []; // (each lamp's switch as last baked: its colour times this)
         internal Bvh Still = null!, Doors = null!;
+        internal Bvh? Glass; // (the still parts' windows: a lamp's ray stops at one past GlassPass, Occluders; the sky's go through)
         internal float[] DoorTris = []; // (the doors' triangles as last baked)
         internal int DoorTriCount;
         internal Voxels Vox = null!;
@@ -284,14 +285,15 @@ public static partial class ShipLightBake
         ship.Vox.Still(still, stillCount);
         var glass = PlaceGlass(s.Still, out var glassCount);
         ship.Vox.Glass(glass, glassCount);
+        ship.Glass = new Bvh(glass, glassCount); // (the lamps' rays stop at windows past GlassPass: Occluders)
         ship.Vox.Doors(doors, doorCount);
         ship.Doors = new Bvh(doors, doorCount);
         (ship.DoorTris, ship.DoorTriCount) = (doors, doorCount);
-        var occ = new Occluders(ship.Still, ship.Doors);
+        var occ = new Occluders(ship.Still, ship.Doors, ship.Glass);
         var acc = ship.Sums = new Accum(0, 0, 0, nx, ny, nz);
         long rays = -1;
         string how = "CPU";
-        if (ship.Lamps.Length > 0 && ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, null))
+        if (ship.Lamps.Length > 0 && ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, null, ship.Glass))
         {
             // (the GPU's tracer: ShipLightGpu.cs; the floods here on the pool, every lamp's cells and rays there)
             var tasks = new List<GpuLamp>();
@@ -300,7 +302,7 @@ public static partial class ShipLightBake
                     tasks.Add(new GpuLamp(ship.Lamps[li] with { Colour = ship.Lamps[li].Colour * ship.Eff[li] }, lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1));
             ship.Vox.FloodAll(tasks, new Vector3(float.MaxValue), new Vector3(float.MinValue)); // (no door)
             var prep = sw.Elapsed.TotalMilliseconds;
-            rays = ShipLightGpu.Run(new ShipLightGpu.Job(s.Name, lo, cell, nx, ny, nz, ship.Still, ship.Doors, null, tasks, acc), out var gpuHow);
+            rays = ShipLightGpu.Run(new ShipLightGpu.Job(s.Name, lo, cell, nx, ny, nz, ship.Still, ship.Doors, null, ship.Glass, tasks, acc), out var gpuHow);
             if (rays >= 0)
                 how = $"GPU ({prep:0} ms floods and setup, {gpuHow})";
             else
@@ -322,7 +324,7 @@ public static partial class ShipLightBake
         ship.Sky = new SkyCells(nx, ny, nz);
         ship.Grid = new Grid { Origin = lo, Cell = cell, NX = nx, NY = ny, NZ = nz };
         ship.Vox.FloodSky();
-        ship.SkyRays = SkyCellsIn(ship, occ, 0, 0, 0, nx - 1, ny - 1, nz - 1, false);
+        ship.SkyRays = SkyCellsIn(ship, new Occluders(ship.Still, ship.Doors, null), 0, 0, 0, nx - 1, ny - 1, nz - 1, false);
         ship.SkyMs = sw.Elapsed.TotalMilliseconds - lampMs;
         var grid = acc.Pack(nx, ny, nz, ship.Sky);
         (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, ship.Lamps.Length, rays);
@@ -395,7 +397,7 @@ public static partial class ShipLightBake
             (ship.DoorLo, ship.DoorHi) = (dlo, dhi);
             (ship.Doors, ship.DoorTris, ship.DoorTriCount) = (new Bvh(doors, doorCount), doors, doorCount);
         }
-        if (ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, oldDoors))
+        if (ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, oldDoors, ship.Glass))
         {
             var gr = LocalGpu(ship, s, r, sw, moved, switched, blo, bhi, oldDoors, doors, doorCount);
             if (gr != null)
@@ -456,7 +458,7 @@ public static partial class ShipLightBake
         Vector3 rlo = new(float.MaxValue), rhi = new(float.MinValue);
         int bx0 = int.MaxValue, by0 = int.MaxValue, bz0 = int.MaxValue, bx1 = -1, by1 = -1, bz1 = -1;
         // On as it is now, then (the doors' voxels as they were again) off as it was baked.
-        var occ = new Occluders(ship.Still, ship.Doors);
+        var occ = new Occluders(ship.Still, ship.Doors, ship.Glass);
         foreach (var n in work)
         {
             if (s.Eff[n.Li] != Vector3.Zero)
@@ -472,7 +474,7 @@ public static partial class ShipLightBake
         {
             if (moved > 0)
                 ship.Vox.Doors(oldTris, oldCount);
-            var was = new Occluders(ship.Still, oldDoors);
+            var was = new Occluders(ship.Still, oldDoors, ship.Glass);
             foreach (var n in work)
                 if (ship.Eff[n.Li] != Vector3.Zero)
                 {
@@ -526,8 +528,7 @@ public static partial class ShipLightBake
                             for (var x = 0; x < Stored; x++)
                             {
                                 var c = (z * Stored + y) * Stored + x;
-                                var (a, o) = acc.At(bx * Brick + x, by * Brick + y, bz * Brick + z);
-                                Encode(a, o, out light[c], dir.Slice(c * 4, 4));
+                                Encode(acc, bx * Brick + x, by * Brick + y, bz * Brick + z, out light[c], dir.Slice(c * 4, 4));
                                 dir[c * 4 + 3] = (sbyte)sky.Get(bx * Brick + x, by * Brick + y, bz * Brick + z);
                                 any |= light[c] != 0;
                             }
@@ -710,7 +711,7 @@ public static partial class ShipLightBake
         var how = "GPU";
         if (on.Count > 0)
         {
-            rays = ShipLightGpu.Run(new ShipLightGpu.Job(ship.Name, g.Origin, g.Cell, g.NX, g.NY, g.NZ, ship.Still, ship.Doors, moved > 0 ? oldDoors : null, on, ship.Sums), out var gpuHow);
+            rays = ShipLightGpu.Run(new ShipLightGpu.Job(ship.Name, g.Origin, g.Cell, g.NX, g.NY, g.NZ, ship.Still, ship.Doors, moved > 0 ? oldDoors : null, ship.Glass, on, ship.Sums), out var gpuHow);
             if (rays < 0)
             {
                 if (gpuHow != "untouched")
@@ -820,10 +821,11 @@ public static partial class ShipLightBake
         return true;
     }
 
-    /// <summary>A cell's six sums (none: dark) as the atlas stores them.</summary>
-    private static void Encode(float[]? a, int o, out uint light, Span<sbyte> dir)
+    /// <summary>Cell (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>)'s six sums (none: dark) as the atlas stores them.</summary>
+    private static void Encode(Accum acc, int x, int y, int z, out uint light, Span<sbyte> dir)
     {
         dir.Clear();
+        var (a, o) = acc.At(x, y, z);
         if (a == null)
         {
             light = 0;
@@ -972,9 +974,8 @@ public static partial class ShipLightBake
                     for (var y = 0; y < Stored; y++)
                         for (var x = 0; x < Stored; x++)
                         {
-                            var (a, o) = At(bx * Brick + x, by * Brick + y, bz * Brick + z);
                             var t = ((long)(sz + z) * ty + sy + y) * tx + sx + x;
-                            Encode(a, o, out g.Light[t], d);
+                            Encode(this, bx * Brick + x, by * Brick + y, bz * Brick + z, out g.Light[t], d);
                             d[3] = (sbyte)sky.Get(bx * Brick + x, by * Brick + y, bz * Brick + z);
                             d.CopyTo(g.Dir.AsSpan((int)(t * 4), 4));
                         }
@@ -986,10 +987,37 @@ public static partial class ShipLightBake
     private static sbyte Snorm(float v) => (sbyte)Math.Clamp(MathF.Round(v * 127f), -127f, 127f);
 
     /// <summary>What stands in a ray's way: the still parts' tree and the doors' as they are now.</summary>
-    internal readonly struct Occluders(Bvh still, Bvh doors)
+    internal readonly struct Occluders(Bvh still, Bvh doors, Bvh? glass, float glassPass = GlassPass)
     {
-        public bool Blocked(Vector3 from, Vector3 to) => doors.Blocked(from, to) || still.Blocked(from, to); // (the doors' small tree first: a door's bake's rays mostly cross a door)
+        public bool Blocked(Vector3 from, Vector3 to) => doors.Blocked(from, to) || still.Blocked(from, to) || glass != null && PastGlass(from, to); // (the doors' small tree first: a door's bake's rays mostly cross a door)
+
+        private bool PastGlass(Vector3 from, Vector3 to)
+        {
+            var d = to - from;
+            var len = d.Length();
+            if (len < 0.02f)
+                return false;
+            if (len > glassPass && glass!.Blocked(from + d * (glassPass / len), to))
+                return true; // (a window further off than GlassPass)
+            if (!glass!.Blocked(from, from + d * (MathF.Min(glassPass + 0.02f, len) / len), out var n))
+                return false;
+            // A window near: the light goes through only if the cell is in front of a pane (a line through it along the normal of
+            // the glass it met crosses glass), in the window's own opening, not beside it over the skin.
+            return n == Vector3.Zero || !glass.Blocked(from - n * glassPass, from + n * glassPass);
+        }
     }
+
+    /// <summary>
+    /// How far past a window a lamp's light still reaches a cell (m; the GPU's tracer reads it as uGlassPass). A room's light out through
+    /// a window lit the cells over the skin round it, and the skin, reading the grid a cell and a half off, showed patches of light
+    /// where no lamp reaches (Sean's Grafter S, 2026-12-05); stopped at the glass itself, the window's own sill and jambs read the dark
+    /// cells just past it and went black. So a ray from a cell to a lamp goes through glass only when the glass is within this of the
+    /// cell and the cell is in front of a pane (a line through it along that glass's normal crosses glass): the window's opening, its
+    /// sill, jambs and frame, keep their light, and the skin beside or below it gets none. Measured with `--light-bake --leaks` on the
+    /// Grafter S: by distance alone, 0.3 m kept its side windows' sills 2% of their light and 0.7 m 71%, but in game a band 20 cm deep
+    /// lit on the skin under the 4.5 m window; in front of a pane only, 1 m keeps the sills 87% and that band dark.
+    /// </summary>
+    public const float GlassPass = 1f;
 
     /// <summary>
     /// One lamp into the sums (<paramref name="sign"/> -1: taken off them): every cell in its reach within cells <c>(x0..x1, y0..y1,
@@ -1235,8 +1263,20 @@ public static partial class ShipLightBake
     /// </summary>
     internal sealed class Voxels
     {
+        /// <summary>
+        /// How many solid voxels a lamp's flood goes on through past the first it meets (Sean's Grafter S, 2026-12-05). A voxel is solid
+        /// where a surface passes within its reach, so a sloped wall, or a lining a hand off the hull, is a band of solid voxels two or
+        /// three thick, and a flood that stopped at the first left the cells of the band's next voxels, between it and the wall, with no
+        /// rays: blocks of black on the room's own walls and floor, stepped along a slope. Going on into solid voxels only (never out of
+        /// the band's far side into open air) costs more rays (the Grafter S 2: 4.2 to 6.1 million); the rays still say what each cell
+        /// sees. Deeper found no more on the Grafter S 2.
+        /// </summary>
+        public const int SolidDepth = 1;
+        private const int DepthShift = 29, IndexMask = (1 << DepthShift) - 1; // (a flood queue entry: the voxel and how deep in solid ones)
+
         private readonly bool[] _still, _solid;
         private readonly int[] _reach; // (the last lamp that reached each voxel: its stamp, which goes on rising from bake to bake)
+        private readonly byte[] _depthOf; // (for that lamp, the fewest solid voxels it came through to it: Flood)
         private readonly int _nx, _ny, _nz;
         private readonly Vector3 _origin;
         private readonly float _v;
@@ -1248,6 +1288,7 @@ public static partial class ShipLightBake
             _still = new bool[nx * ny * nz];
             _solid = new bool[nx * ny * nz];
             _reach = new int[nx * ny * nz];
+            _depthOf = new byte[nx * ny * nz];
         }
 
         public void Still(float[] tris, int count) => Lay(_still, tris, count);
@@ -1410,6 +1451,7 @@ public static partial class ShipLightBake
         private sealed class Scratch
         {
             public int[] Mark = [];
+            public byte[] Depth = []; // (the solid voxels a marked voxel was reached through, fewest first: as Flood's _depthOf)
             public int Stamp;
             public int[] Queue = ArrayPool<int>.Shared.Rent(4096);
             public readonly List<uint> List = [];
@@ -1432,7 +1474,10 @@ public static partial class ShipLightBake
             }, sc =>
             {
                 if (sc.Mark.Length > 0)
+                {
                     ArrayPool<int>.Shared.Return(sc.Mark);
+                    ArrayPool<byte>.Shared.Return(sc.Depth);
+                }
                 ArrayPool<int>.Shared.Return(sc.Queue);
             });
         }
@@ -1451,13 +1496,18 @@ public static partial class ShipLightBake
             if (sc.Mark.Length < size)
             {
                 if (sc.Mark.Length > 0)
+                {
                     ArrayPool<int>.Shared.Return(sc.Mark);
+                    ArrayPool<byte>.Shared.Return(sc.Depth);
+                }
                 sc.Mark = ArrayPool<int>.Shared.Rent(size); // (pooled, as LightOne's: a lamp's is 1-3 MB)
+                sc.Depth = ArrayPool<byte>.Shared.Rent(size); // (read only where Mark holds the stamp: never cleared)
                 Array.Clear(sc.Mark);
                 sc.Stamp = 0;
             }
             var stamp = ++sc.Stamp;
             var mark = sc.Mark;
+            var marked = sc.Depth;
             int head = 0, tail = 0;
             var len = lamp.Half.Length() * 2f;
             var steps = Math.Max(1, (int)MathF.Ceiling(len / (_v * 0.5f)));
@@ -1469,14 +1519,15 @@ public static partial class ShipLightBake
             }
             while (head < tail)
             {
-                var i = sc.Queue[head++];
+                var e = sc.Queue[head++];
+                int i = e & IndexMask, depth = e >>> DepthShift;
                 int x = i % _nx, y = i / _nx % _ny, z = i / (_nx * _ny);
-                Visit(x + 1, y, z, false);
-                Visit(x - 1, y, z, false);
-                Visit(x, y + 1, z, false);
-                Visit(x, y - 1, z, false);
-                Visit(x, y, z + 1, false);
-                Visit(x, y, z - 1, false);
+                Visit(x + 1, y, z, false, depth);
+                Visit(x - 1, y, z, false, depth);
+                Visit(x, y + 1, z, false, depth);
+                Visit(x, y - 1, z, false, depth);
+                Visit(x, y, z + 1, false, depth);
+                Visit(x, y, z - 1, false, depth);
             }
             // What it reached: the voxels of the lamp's coarse box (in z, y, x order), and the door's box (grown by a voxel, as ReachedAny).
             var reached = false;
@@ -1513,7 +1564,7 @@ public static partial class ShipLightBake
                 }
             g.List = [.. list];
 
-            void Visit(int x, int y, int z, bool seed)
+            void Visit(int x, int y, int z, bool seed, int depth = 0)
             {
                 if ((uint)x >= (uint)_nx || (uint)y >= (uint)_ny || (uint)z >= (uint)_nz)
                     return;
@@ -1521,13 +1572,22 @@ public static partial class ShipLightBake
                 if ((uint)lx >= (uint)rw || (uint)ly >= (uint)rh || (uint)lz >= (uint)rd)
                     return; // (past its range: Flood's range test would refuse it too)
                 var li = (lz * rh + ly) * rw + lx;
+                var i = (z * _ny + y) * _nx + x;
+                var solid = _solid[i] && !seed;
+                if (depth > 0 && !solid)
+                    return; // (as Flood: from inside a surface only into more of it)
+                if (solid)
+                    depth++;
                 if (mark[li] == stamp)
-                    return;
-                if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
+                {
+                    if (marked[li] <= depth)
+                        return;
+                }
+                else if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
                     return;
                 mark[li] = stamp;
-                var i = (z * _ny + y) * _nx + x;
-                if (_solid[i] && !seed)
+                marked[li] = (byte)depth;
+                if (depth > SolidDepth)
                     return; // (a surface: lit on the side it was come to from, not gone through)
                 if (tail == sc.Queue.Length)
                 {
@@ -1536,7 +1596,7 @@ public static partial class ShipLightBake
                     ArrayPool<int>.Shared.Return(sc.Queue);
                     sc.Queue = q;
                 }
-                sc.Queue[tail++] = i;
+                sc.Queue[tail++] = i | depth << DepthShift;
             }
         }
 
@@ -1555,32 +1615,43 @@ public static partial class ShipLightBake
             }
             while (head < tail)
             {
-                var i = _queue[head++];
+                var e = _queue[head++];
+                int i = e & IndexMask, depth = e >>> DepthShift;
                 int x = i % _nx, y = i / _nx % _ny, z = i / (_nx * _ny);
-                Visit(x + 1, y, z, false);
-                Visit(x - 1, y, z, false);
-                Visit(x, y + 1, z, false);
-                Visit(x, y - 1, z, false);
-                Visit(x, y, z + 1, false);
-                Visit(x, y, z - 1, false);
+                Visit(x + 1, y, z, false, depth);
+                Visit(x - 1, y, z, false, depth);
+                Visit(x, y + 1, z, false, depth);
+                Visit(x, y - 1, z, false, depth);
+                Visit(x, y, z + 1, false, depth);
+                Visit(x, y, z - 1, false, depth);
             }
             return stamp;
 
-            void Visit(int x, int y, int z, bool seed)
+            void Visit(int x, int y, int z, bool seed, int depth = 0)
             {
                 if ((uint)x >= (uint)_nx || (uint)y >= (uint)_ny || (uint)z >= (uint)_nz)
                     return;
                 var i = (z * _ny + y) * _nx + x;
+                var solid = _solid[i] && !seed;
+                if (depth > 0 && !solid)
+                    return; // (from inside a surface only into more of it: never out through its far side)
+                if (solid)
+                    depth++;
                 if (_reach[i] == stamp)
-                    return;
-                if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
+                {
+                    if (_depthOf[i] <= depth)
+                        return; // (reached before through as few solid voxels or fewer; a voxel come to again through fewer goes on from there,
+                                // so what a flood reaches doesn't hang on the order it went in: a door's bake floods as a whole bake does)
+                }
+                else if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
                     return;
                 _reach[i] = stamp;
-                if (_solid[i] && !seed)
+                _depthOf[i] = (byte)depth;
+                if (depth > SolidDepth)
                     return; // (a surface: lit on the side it was come to from, not gone through)
                 if (tail == _queue.Length)
                     Array.Resize(ref _queue, _queue.Length * 2);
-                _queue[tail++] = i;
+                _queue[tail++] = i | depth << DepthShift;
             }
         }
     }
@@ -1763,12 +1834,30 @@ public static partial class ShipLightBake
         [ThreadStatic] private static int[]? _stack;
 
         /// <summary>Does a triangle cross the segment from <paramref name="from"/> to <paramref name="to"/> (its last 2 cm left out: the lamp's own face)?</summary>
-        public bool Blocked(Vector3 from, Vector3 to)
+        public bool Blocked(Vector3 from, Vector3 to) => Hit(from, to) >= 0;
+
+        /// <summary>As <see cref="Blocked(Vector3, Vector3)"/>, with the unit normal of a triangle it met (zero for a sliver).</summary>
+        public bool Blocked(Vector3 from, Vector3 to, out Vector3 normal)
+        {
+            var t = Hit(from, to);
+            normal = Vector3.Zero;
+            if (t < 0)
+                return false;
+            var v0 = new Vector3(_t[t], _t[t + 1], _t[t + 2]);
+            var n = Vector3.Cross(new Vector3(_t[t + 3], _t[t + 4], _t[t + 5]) - v0, new Vector3(_t[t + 6], _t[t + 7], _t[t + 8]) - v0);
+            var l = n.Length();
+            if (l > 1e-9f)
+                normal = n / l;
+            return true;
+        }
+
+        /// <summary>The first float of a triangle found crossing the segment (as <see cref="Blocked(Vector3, Vector3)"/>), or -1.</summary>
+        private int Hit(Vector3 from, Vector3 to)
         {
             var d = to - from;
             var len = d.Length();
             if (len < 0.02f || _count == 0)
-                return false;
+                return -1;
             var tmax = 1f - 0.02f / len;
             var inv = new Vector3(1f / (MathF.Abs(d.X) < 1e-12f ? 1e-12f : d.X), 1f / (MathF.Abs(d.Y) < 1e-12f ? 1e-12f : d.Y), 1f / (MathF.Abs(d.Z) < 1e-12f ? 1e-12f : d.Z));
             var stack = _stack ??= new int[128];
@@ -1796,9 +1885,9 @@ public static partial class ShipLightBake
                 }
                 for (int i = _a[node], e = _a[node] + _n[node]; i < e; i++)
                     if (Hits(i * 9, from, d, tmax))
-                        return true;
+                        return i * 9;
             }
-            return false;
+            return -1;
         }
 
         private bool Hits(int t, Vector3 o, Vector3 d, float tmax)
