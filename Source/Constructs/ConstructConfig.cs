@@ -28,7 +28,7 @@ public enum CfgKey : byte
     Duty, // timer: % of the period it is on
     StartOn, // timer, switch, toggle: starts on
     Seconds, // delay: how long
-    Mode, // delay: what it delays (both, on, off)
+    Mode, // delay: what it delays (both, on, off); proximity sensor: what it watches for (people, zombies: a zombie sentry)
     Operator, // compare: > >= = <= <
     Threshold, // compare, speed sensor
     Hysteresis, // compare
@@ -964,7 +964,7 @@ public static class ConstructConfig
                 CfgKey.Grain => d.ThrustKind == ThrustKind.Solid,
                 CfgKey.Stabilised => d.Logic == CLogic.TurretModule,
                 CfgKey.FuseRange => d.Sight == SightKind.Lead,
-                CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven || d.GasLitres > 0 || ProductionLines.IsConsole(d) || d.IsLayDownPad && StockTargets.IsStore(d), // (a Bake Oven: Bake or Un-bake; a Line Console: its planner Role, PlannerSettings.cs; a pad: its Pad role, ConstructPads.IsOutput)
+                CfgKey.Mode => d.Logic is CLogic.Delay or CLogic.Proximity || d.IsBakeOven || d.GasLitres > 0 || ProductionLines.IsConsole(d) || d.IsLayDownPad && StockTargets.IsStore(d), // (a Gas Compressor: Makes gas or fuel, ConstructLift.MakesFuel; a Bake Oven: Bake or Un-bake; a Line Console: its planner Role, PlannerSettings.cs; a pad: its Pad role, ConstructPads.IsOutput)
                 CfgKey.Seconds => d.Logic is CLogic.Delay or CLogic.Filter or CLogic.PlannerConsole, // (a Planner Console: its Die grouping)
                 CfgKey.Grip => d.Role == PartRole.Panel || d.Walk != WalkKind.None,
                 CfgKey.Height when d.IsBakeOven => true, // (a Bake Oven: its tunnel's clear height over the rollers)
