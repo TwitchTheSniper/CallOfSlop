@@ -318,6 +318,7 @@ public static unsafe partial class Program
                 {
                     _ when h.Tool == ConstructTool.Hands && (hit.Body.Loose || ConstructEdits.WreckedAlone(hit.Body)) => HandsLook(hit.Body, d, near, h.Held != ConstructParts.None, carriedIn),
                     PartRole.Frame or PartRole.Thruster or PartRole.Logic when bare && near && DesignParts.BoardFrom(hit.Body, hit.Part, eye) is var boardSeat and >= 0 => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, hit.Body.DefOf(boardSeat).Helm ? "board: sit at the helm" : "board: sit down")), // (a ship design's solid hull: ConstructEdits.Use)
+                    PartRole.Frame when near && DesignParts.IsSkip(d) => SandboxKeys.Line("Tipping skip", null, null, SandboxKeys.Do(use, "tip the skip or set it down")), // (a vehicle design's tipping skip: DesignParts.Skips.cs)
                     PartRole.Frame when near && DesignParts.IsRamp(d) => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, "ramp: lower or raise")), // (a ship design's boarding ramp: DesignParts.Systems.cs)
                     PartRole.Frame when near && DesignParts.IsLift(d) => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, d.Name.EndsWith(".car", StringComparison.Ordinal) ? "lift: on to the next deck" : "lift: call it to this deck")), // (a ship design's lift: DesignParts.Risers.cs)
                     PartRole.Suspension when ConstructRoutes.HalfShaftLook(hit.Body, hit.Part) is { } halfLook => SandboxKeys.Line(d.Name, halfLook),
@@ -386,6 +387,8 @@ public static unsafe partial class Program
                     _sbLookText = _sbLookText.Replace(d.Name, HullHoles.Shown(d)); // (a cut or sealed part: its file part's name, not its key)
                 if (g.CrewLook(hit.Body.Id) is { } crewNote)
                     _sbLookText = $"{_sbLookText}  ({crewNote})"; // (a crewed body: its faction kind and crew, GameCrew.cs)
+                if (ConstructPlans.Note(hit.Body) is { } missing)
+                    _sbLookText = $"{_sbLookText}  ({missing})"; // (a part-built body: what it still needs fitted, ConstructPlans.cs)
                 if (aim.Verdict == AimVerdict.Refused)
                     _sbAimRefusedText = SandboxKeys.Line(d.Name, null, aim.Why); // (red outline: why the tool can't)
                 _sbAimRefusedKey = key;
@@ -400,7 +403,7 @@ public static unsafe partial class Program
         var storeNear = aimed && hit.Distance <= ConstructBuild.UseReach;
         var slotted = storage != null && storeNear && ConstructParts.Get(h.Held) is { } carried && StorageSlots(g, hit, storage, carried, eye, dir);
         if (storage != null)
-            g.SandboxLookText = DesignStoreNamed(hit, StorageLook(g, me, hit, storage, storeNear, ConstructParts.Get(h.Held)));
+            g.SandboxLookText = DesignStoreNamed(hit, NoiseLook(g, hit, StorageLook(g, me, hit, storage, storeNear, ConstructParts.Get(h.Held))));
         var inMachine = aimed && ConstructPress.MachineOf(hit.Body, hit.Part) >= 0;
         if (inMachine && storeNear)
         {
@@ -1205,6 +1208,24 @@ public static unsafe partial class Program
     private static string _sbRouterText = "";
     private static long _sbLifterKey = -1;
     private static string _sbLifterText = "";
+
+    private static string? _sbNoiseBase, _sbNoiseText;
+    private static float _sbNoiseN;
+
+    /// <summary>A running machine's look line ends with the noise it makes (machine noise, survival brief C: MachineNoise.cs); cached by its text and number.</summary>
+    private static string NoiseLook(Game g, in ConstructHit hit, string look)
+    {
+        var n = MachineNoise.PartNoise(hit.Body, hit.Part);
+        if (n <= 0 || !MachineNoise.Running(g.Constructs, hit.Body, hit.Part, ConstructRender.Now))
+            return look;
+        if (!ReferenceEquals(look, _sbNoiseBase) || n != _sbNoiseN)
+        {
+            _sbNoiseBase = look;
+            _sbNoiseN = n;
+            _sbNoiseText = $"{look} - noise {n:0.#} ({MachineNoise.Word(n)})";
+        }
+        return _sbNoiseText!;
+    }
 
     private static string StorageLook(Game g, Player me, in ConstructHit hit, CStore st, bool near, ConstructPartDef? held)
     {

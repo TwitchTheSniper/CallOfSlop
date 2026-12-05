@@ -957,15 +957,41 @@ public sealed partial class ConstructEdits
         var st = world.StoreOf(c!, part)!;
         if (slot < 0 || slot >= st.SlotCount || ConstructParts.Get(st.Def[slot]) is not { } top)
             return "that slot is empty (someone took it)";
-        // Full hands: into the backpack if it fits there (else refused: it stays stored).
-        if (h.Held != ConstructParts.None && !PackTakes(player, top))
+        // Full hands: into the backpack if it fits there (else refused: it stays stored). A physics-only part never goes to the hands.
+        if (!top.PhysicsOnly && h.Held != ConstructParts.None && !PackTakes(player, top))
             return "your hands are full (put down what you hold first)";
+        var rot = st.Rot[slot];
         if (world.TakeOut(c!, part, slot) is not { } def)
             return "that slot is empty (someone took it)";
-        Give(world, player, def, eye);
+        if (def.PhysicsOnly)
+        {
+            // An engine off an open Shelf Bay (storage brief D): a body standing clear of the shelf's open face, as it stood on the board.
+            OutFront(c!, part, slot, def, rot, out var at, out var turn);
+            Give(world, player, def, at, turn);
+        }
+        else
+            Give(world, player, def, eye);
         Done.Add($"player {player}: took {def.Name} from slot {slot} of the {c!.DefOf(part).Name} (construct {c.Id})");
         StoreMoved?.Invoke(player, c, part, (ushort)def.Id, false);
         return null;
+    }
+
+    /// <summary>
+    /// Where a part taken off a shelf slot stands as a body (its origin, world): in front of the slot's open face (+z, as the Shelf Bays open),
+    /// clear of the shelf by 15 cm, on the level of the slot's floor, in the turn it stood in on the board.
+    /// </summary>
+    public static void OutFront(Construct c, int part, int slot, ConstructPartDef d, byte rot, out Vector3 at, out Quaternion turn)
+    {
+        ref var cp = ref c.Parts[part];
+        var s = c.DefOf(part).Slots[slot];
+        c.WorldFrame(cp.Seg, out var q, out var t);
+        ConstructStorage.Turned(d, rot, out var mn, out var mx);
+        var size = mx - mn;
+        var own = (mn + mx) * 0.5f;
+        var centre = new Vector3((s.Min.X + s.Max.X) * 0.5f, s.Min.Y + size.Y * 0.5f + 0.02f, s.Max.Z + size.Z * 0.5f + 0.15f); // (the container's frame)
+        var r = Rot24.Quat(cp.Rot);
+        turn = q * r * Rot24.Quat(rot);
+        at = t + Vector3.Transform(cp.Pos + Vector3.Transform(centre - own, r), q);
     }
 
     /// <summary>The material a player would tip into this bin: the bin's own when it has some, else the first one they carry that it takes (0: none).</summary>

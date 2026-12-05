@@ -15,7 +15,7 @@ public enum Msg : byte
     Shot, // server -> all: tracer + hit result (reliable)
     Kill, // server -> all: killer / victim / weapon (reliable)
     Loadout, // client -> server: chosen primary + secondary (reliable)
-    Reload, // client -> server: started reloading (for others to hear); protocol 575: then a u8, bulk ammo units the reload took (Sandbox sidearm, GameSandboxSidearmAmmo.cs), sent reliably
+    Reload, // client -> server: started reloading (for others to hear); protocol 576: then a u8, bulk ammo units the reload took (Sandbox sidearm, GameSandboxSidearmAmmo.cs), sent reliably
     ReloadFx, // server -> all: player X is reloading weapon Y
     Throw, // client -> server: throw grenade/equipment (kind, origin, direction)
     ProjSpawn, // server -> all: a projectile was thrown (id, kind, owner, position, velocity)

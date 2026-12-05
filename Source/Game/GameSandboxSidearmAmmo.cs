@@ -5,7 +5,7 @@ namespace CallOfSlop;
 /// GameCrashStart.cs) that is short of a full magazine at a reload takes carried bulk <c>ammo</c> into its reserve,
 /// <see cref="RoundsPerAmmoUnit"/> rounds a unit, as a Building Station's fill stage counts it. The same ammo a Foundry makes from steel,
 /// or steel and bronze (production.md "Ammunition"). The client counts the rounds; the server takes the units from the backpack
-/// (a byte after <see cref="Msg.Reload"/>'s weapon, protocol 575; the CAct kinds are full). Guns with the Sandbox's endless reserve never ask.
+/// (a byte after <see cref="Msg.Reload"/>'s weapon, protocol 576; the CAct kinds are full). Guns with the Sandbox's endless reserve never ask.
 /// </summary>
 public sealed partial class Game
 {
