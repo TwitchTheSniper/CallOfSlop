@@ -43,7 +43,10 @@ public static partial class DesignCheck
         var shift = c.Parts[roomsOnly ? 0 : p0].Pos - r.Els[p0].Origin;
         Vector3 Local(double x, double y, double z) => new Vector3((float)x, (float)y, (float)z) + shift;
         if (!roomsOnly)
+        {
             OpenRoomDoors(r); // (its doors between rooms opened with F first: DesignCheck.Doors.cs)
+            Ramps(r, true); // (and its boarding ramps lowered: stowed, the ramp stands in its doorway; 2026-12-05, Karl's Grafter's hold)
+        }
         var problems = new List<string>();
         int stood = 0, rooms = 0, ways = 0, reached = 0;
         void Tick(ref MoveState s, Buttons bt, float yaw)
@@ -283,6 +286,7 @@ public static partial class DesignCheck
         {
             PassageWalk(r, d, check, w, c, shift); // (between the bodies: DesignCheck.Passages.cs)
             Risers(r, w, c);
+            Ramps(r, false); // (stowed again, as built)
             DeckGravity(r, d, w, c, shift);
         }
     }
@@ -446,6 +450,32 @@ public static partial class DesignCheck
             r.Fail($"the risers: {problems.Count} climb(s) or ride(s) that didn't work");
     }
 
+    /// <summary>A design's boarding ramps lowered (or stowed) with F on each one's ramp, as a player does, and the world stepped until they rest.</summary>
+    private static void Ramps(Run r, bool down)
+    {
+        var (w, c) = (r.World, r.Body);
+        var n = 0;
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            if (!DesignParts.IsRamp(c.DefOf(i)) || !c.DefOf(i).Name.EndsWith(".car", StringComparison.Ordinal))
+                continue;
+            var slots = new int[Construct.MaxJoints];
+            var k = DesignParts.LiftJoints(c, i, slots);
+            if (k == 0 || (DesignParts.LiftStop(c, slots.AsSpan(0, k)) > 0) == down)
+                continue; // (already as asked)
+            c.RestBounds(i, out var lo, out var hi);
+            if (DesignParts.LiftUse(c, i, c.ToWorld((lo + hi) * 0.5f + new Vector3(0, 1f, 0))) is { Length: > 0 } no)
+                Console.WriteLine($"[design] walk: F on the boarding ramp {c.DefOf(i).Name} refused: {no}");
+            else
+                n++;
+        }
+        if (n == 0)
+            return;
+        for (var t = 0; t < 15 * World.TickRate; t++)
+            w.Step(World.Query, World.TickDt);
+        Console.WriteLine($"[design] walk: {n} boarding ramp(s) {(down ? "lowered" : "stowed")} with F");
+    }
+
     /// <summary>
     /// Deck gravity aboard (docs/sandbox/SHIP-GRAVITY.md): a person stood on the bridge's floor is in the body's frame, their up the helm's
     /// (ConstructRide.UpFor), and stays so while the ship (held still, not anchored) rolls 40 degrees under them: their feet keep the deck.
@@ -462,20 +492,36 @@ public static partial class DesignCheck
         }
         var bx = d.Box(room);
         var floor = (float)(bx[2] + DesignScene.FloorTop(room));
-        var mid = new Vector3((float)(bx[0] + bx[1]) / 2, floor + 0.05f, (float)(bx[4] + bx[5]) / 2) + shift;
         var (pos0, rot0, frozen0) = (c.Pos, c.Rot, c.Frozen);
         c.Frozen = true;
         c.Pos += new Vector3(0, 30, 0); // (off the ground, held where it is)
         var helmUp = ConstructRide.UpFor(c, Vector3.UnitY);
         var tilted = ConstructRide.UpFor(c, Vector3.Normalize(new Vector3(1, 1, 0))); // (a helm's up whatever the world's)
-        var s = new MoveState { Position = c.ToWorld(mid) };
         void Tick(ref MoveState st)
         {
             World.Simulate(ref st, new InputCmd { Buttons = Buttons.None, SpeedPct = 100, RideBody = c.Id });
             w.BlockPlayer(ref st, World.HeightOf(st.Stance), server: true, who: 1);
         }
-        for (var t = 0; t < 30; t++)
-            Tick(ref s);
+        // Stood on bare floor: the room's middle unless furniture (a bunk, a console) stands there, else the clear spot nearest it.
+        var centre = new Vector3((float)(bx[0] + bx[1]) / 2, 0, (float)(bx[4] + bx[5]) / 2);
+        var spots = new List<Vector3>();
+        for (var gx = bx[0] + 0.4; gx <= bx[1] - 0.4 + 1e-6; gx += 0.25)
+            for (var gz = bx[4] + 0.4; gz <= bx[5] - 0.4 + 1e-6; gz += 0.25)
+                spots.Add(new Vector3((float)gx, 0, (float)gz));
+        spots.Sort((a, b) => Vector3.DistanceSquared(a, centre).CompareTo(Vector3.DistanceSquared(b, centre)));
+        spots.Insert(0, centre);
+        var mid = Vector3.Zero;
+        var s = new MoveState();
+        foreach (var at in spots)
+        {
+            mid = new Vector3(at.X, floor + 0.05f, at.Z) + shift;
+            s = new MoveState { Position = c.ToWorld(mid) };
+            for (var t = 0; t < 30; t++)
+                Tick(ref s);
+            var l = c.ToLocal(s.Position);
+            if (MathF.Abs(l.Y - shift.Y - floor) < 0.1f && new Vector2(l.X - mid.X, l.Z - mid.Z).Length() < 0.1f)
+                break;
+        }
         var inFrame = s.RideBody == c.Id && s.RideUp != Vector3.Zero;
         var upOk = inFrame && Vector3.Dot(Vector3.Normalize(s.RideUp), helmUp) > 0.995f;
         // The ship rolls 20 degrees a second for two seconds, the person carried in its frame.

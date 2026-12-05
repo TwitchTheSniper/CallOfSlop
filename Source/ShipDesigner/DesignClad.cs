@@ -2517,9 +2517,24 @@ public static partial class DesignScene
                         us.Add(e);
         }
         // A module's bore (Bores): slices and rows split at its edges too, so its cells are kept or cut by their own middles (Sean, 2026-12-03).
+        // Only a bore that reaches into this room's span, across and up: every bore in the ship split every room's rows once, and Karl's
+        // Grafter's Cabin went from 138 hulls to 523, past the design's MaxHulls, so its doors, pieces and aft bands lost their colliders (2026-12-05).
+        var (rx0, rx1) = (r.X0, r.X1);
+        foreach (var sv in new[] { s0, (s0 + s1) / 2, s1 })
+            foreach (var su in new[] { 0.0, hgt / 2, hgt })
+            {
+                var (el, er) = Edges(d, r, sv, su);
+                (rx0, rx1) = (Math.Min(rx0, el), Math.Max(rx1, er));
+            }
+        (rx0, rx1) = (rx0 - 0.3, rx1 + 0.3);
+        var (ru0, ru1) = d.Stacked ? (dk.Floor - hgt, dk.Floor) : (dk.Floor, dk.Floor + hgt);
         foreach (var v in bores)
         {
             var (b0, b1) = Span(v, va_);
+            var (bx0, bx1) = Span(v, 0);
+            var (bu0, bu1) = Span(v, up_);
+            if (b1 <= s0 || b0 >= s1 || bx1 <= rx0 || bx0 >= rx1 || bu1 <= ru0 - 0.1 || bu0 >= ru1 + 0.1)
+                continue; // (nowhere near this room's lining)
             foreach (var e in new[] { b0, b1 })
                 if (e > s0 + 0.002 && e < s1 - 0.002)
                     vs.Add(e);
@@ -2616,6 +2631,7 @@ public static partial class DesignScene
             m.Quad(cc, dd, d2, c2, side, false);
             return true;
         }
+        var pieceLanes = new Dictionary<(int, double, double), int>();
         for (var i = 0; i < nv; i++)
         {
             double va = V(i), vb = V(i + 1);
@@ -2641,13 +2657,20 @@ public static partial class DesignScene
                     cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q)]); // (a window over the room: its ceiling opening, DesignWindows.CeilingWindow)
                 else if (IsWindow(q) && (int)q[6] == va_ && q[va_] - q[7] < vb - 0.002 && q[va_] + q[7] > va + 0.002)
                     cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q), q[0] - DoorHalf(q) + 0.04, q[0] + DoorHalf(q) - 0.04]); // (a window in an end wall opens a ceiling bent down onto the skin over it)
+            // (a module's bore along or through the floor or the ceiling, only the one it goes through: its pieces either side kept, the bore's own cut)
+            var floorCuts = new List<double>(cuts);
+            var ceilCuts = cuts;
             foreach (var bv in bores)
                 if (Span(bv, va_) is var (bv0, bv1) && bv0 < vb - 0.002 && bv1 > va + 0.002)
                 {
                     var (x0, x1) = Span(bv, 0);
-                    cuts.AddRange([x0, x1]); // (a module's bore along or through the floor: its pieces either side kept, the bore's own cut)
+                    var (bu0, bu1) = Span(bv, up_);
+                    foreach (var (plane, list) in new[] { (d.Stacked ? ru1 : ru0, floorCuts), (d.Stacked ? ru0 : ru1, ceilCuts) })
+                        if (bu0 < plane + 0.1 && bu1 > plane - 0.1)
+                            list.AddRange([x0, x1]);
                 }
-            cuts.Sort();
+            floorCuts.Sort();
+            ceilCuts.Sort();
             // A floor's or a ceiling's strip: both its faces reach out to the wall line (3 mm in), closed along its long edges there. Its faces once
             // stopped where each of the walls' faces did, the room-side one a wall's thickness in, so where a wall was cut away (a doorway
             // to a box room) a 10 cm slot ran across the threshold into the void below (2026-11-29, --design-check --gaps on Karl's Zero Day).
@@ -2656,7 +2679,7 @@ public static partial class DesignScene
             {
                 m.Quad(P(xa, va, h - sg * g), P(xb, vb, h - sg * g), P(xb, vb, h - sg * (g + t)), P(xa, va, h - sg * (g + t)), side, false);
             }
-            void Flat(double fa, double ha, double fb, double hb, double h, double sg, int lane)
+            void Flat(double fa, double ha, double fb, double hb, double h, double sg, int lane, List<double> cuts)
             {
                 if (cuts.Count == 0)
                 {
@@ -2676,7 +2699,12 @@ public static partial class DesignScene
                     if (ra - la < 0.01 && rb - lb < 0.01)
                         continue;
                     double xa = l0 ? la + g + fe : la, xb = l0 ? lb + g + fe : lb, ya = h0 ? ra - g - fe : ra, yb = h0 ? rb - g - fe : rb;
-                    if (!Two(o => (P(xa, va, h + sg * o), P(ya, va, h + sg * o), P(yb, vb, h + sg * o), P(xb, vb, h + sg * o)), col, true))
+                    // (each piece its own lane, by its cut edges: the same piece in the next slice joins its run, so a bore along the room
+                    // costs a few hulls, not one a piece a slice; 2026-12-05)
+                    var key = (lane, l0 ? double.MinValue : Math.Round(lo, 4), h0 ? double.MaxValue : Math.Round(hi, 4));
+                    if (!pieceLanes.TryGetValue(key, out var pl))
+                        pieceLanes[key] = pl = 1000 + pieceLanes.Count;
+                    if (!Two(o => (P(xa, va, h + sg * o), P(ya, va, h + sg * o), P(yb, vb, h + sg * o), P(xb, vb, h + sg * o)), col, true, pl, i, va, vb))
                         continue;
                     if (l0)
                         Rim(xa, xb, h, sg);
@@ -2694,10 +2722,10 @@ public static partial class DesignScene
             }
             var (f0, h0_) = Inner(va, 0, g + t);
             var (f1, h1) = Inner(vb, 0, g + t);
-            Flat(f0, h0_, f1, h1, 0, -1, 0);
+            Flat(f0, h0_, f1, h1, 0, -1, 0, floorCuts);
             var (c0, e0) = Inner(va, hgt, hgt - g - t);
             var (c1, e1) = Inner(vb, hgt, hgt - g - t);
-            Flat(c0, e0, c1, e1, hgt, 1, 1);
+            Flat(c0, e0, c1, e1, hgt, 1, 1, ceilCuts);
         }
         foreach (var lane in lanes.Keys.ToList())
             Flush(lane);
