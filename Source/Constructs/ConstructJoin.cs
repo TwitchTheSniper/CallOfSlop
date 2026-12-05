@@ -136,6 +136,7 @@ public sealed partial class ConstructWorld
         a.Cap += b.Cap; // (its capacitors too: the rebuild clamps it to what the joined banks hold)
         a.Pinned |= b.Pinned;
         a.Damaged |= b.Damaged;
+        ConstructPlans.Merge(a, b, plan.Offset, turn, plan.Seg, joints); // (a part-built body's missing parts come along in a's frame)
         a.Wreck = false;
         Remove(b);
         a.Dirty = true;

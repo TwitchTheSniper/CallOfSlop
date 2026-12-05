@@ -29,6 +29,7 @@ public struct BodySnap
     public byte[]? SpiderCuts; // Spider cuts in it (ShellCutter.SaveBytes; the SPCT block, after NETC)
     public byte[]? NetCut; // a design's cut service cables (ShipNetworkState.SaveBytes; the NETC block, after CREW)
     public byte[]? Totes; // a design's rail totes riding (RailTotes.SaveBytes; the TOTE block, after SPCT)
+    public byte[]? Plans; // a part-built body's missing parts (ConstructPlans.SaveBytes; the PLAN block, after TUBE)
     public byte[]? Tubes; // a design's machines' spares and tube carriers (ShipTubes.SaveBytes; the TUBE block, after TOTE)
     public byte[]? SubJobs; // its stations' sub-blueprint jobs (ConstructStationTree.SaveBytes; the SUBJ block, after USES)
     public byte[]? LinkParts; // its linked logistics parts' state (LinkedLogistics.SaveBytes; the LLNK block, after SUBJ)
