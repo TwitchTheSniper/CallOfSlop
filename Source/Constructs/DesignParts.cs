@@ -978,6 +978,7 @@ public static partial class DesignParts
         }
         var partOf = new int[made.Elements.Count];
         var joints = 0;
+        HashSet<int>? squareSegs = null; // (tilted plates standing square: their planned segments)
         var wires = false;
         for (var k = 0; k < made.Elements.Count; k++)
         {
@@ -996,9 +997,19 @@ public static partial class DesignParts
                 yield break;
             }
             var at = real ? e.Origin + Vector3.Transform(e.StoreAt, Rot24.Quat(e.Rot)) : e.Origin;
-            if (e.Free is { } ff)
+            // A tilted plate whose freeform weld the world can't take (its joints are all used: JointCap) stands square on the body, as
+            // TiltPlate stands it square past the body's own caps; the segments after it shift down by one each.
+            var square = e.Free != null && squareSegs != null && squareSegs.Contains(e.Seg);
+            if (weld != null && world.TotalJoints >= world.JointCap)
+            {
+                (squareSegs ??= []).Add(e.Seg);
+                square = true;
+                Console.WriteLine($"[design] \"{made.E.Name}\": the {e.Name} {e.Id} stands square: the world's joints are all used");
+            }
+            var seg = (byte)(square ? 0 : e.Seg - (squareSegs?.Count(d => d < e.Seg) ?? 0));
+            if (e.Free is { } ff && !square)
                 at -= ff.At; // (in its segment's frame: laid out square about the frame's foot)
-            partOf[k] = weld != null ? world.AddFreeform(c, partOf[weld.On], def, e.Free!.O, e.Free.Q, at, e.Rot) : world.AddPart(c, def, at, e.Rot, e.Seg);
+            partOf[k] = weld != null && !square ? world.AddFreeform(c, partOf[weld.On], def, e.Free!.O, e.Free.Q, at, e.Rot) : world.AddPart(c, def, at, e.Rot, seg);
             if (partOf[k] < 0)
             {
                 run.Why = "the world is full";
@@ -1015,10 +1026,10 @@ public static partial class DesignParts
                     if (def.CfgSlot[(int)key] is var slot and >= 0)
                         ConstructConfig.Set(ref c.Parts[partOf[k]], def, slot, v); // (a real part's own settings: a floodlight's colour and aim, DesignParts.Real.cs)
             if (weld != null)
-                joints++; // (AddFreeform added the segment)
+                joints++; // (AddFreeform added the segment; counted as planned when it stood square, the elements' numbers are the plan's)
             else if (e.Joint != null)
             {
-                if (world.AddJoint(c, partOf[k]) != joints + 1)
+                if (world.AddJoint(c, partOf[k]) != joints + 1 - (squareSegs?.Count ?? 0))
                 {
                     run.Why = $"its {e.Name}'s joint couldn't be added (too many joints)";
                     yield break;

@@ -1116,7 +1116,7 @@ public static class ModuleSockets
         // A round socket's room is the cylinder in its box (Sean, 2026-12-01: round wells are cut round): a hull whose bounds reach the box's
         // corners only (the wedges a round cut leaves at its square's corners) is tested by its corners across the axis.
         byte pr = 0;
-        var round = s.Round && s.Tilt == 0 && c.FrameOf(p.Seg) == 0 && PlateRest(c, s.Plate, out pr, out _, out _);
+        var round = s.Round && PlateRest(c, s.Plate, out pr, out _, out _);
         foreach (var hl in d.Hulls)
         {
             hl.Bounds(out var mn, out var mx);
@@ -1126,13 +1126,13 @@ public static class ModuleSockets
             {
                 // A tilted plate's room against a hull on another frame: a big slab's box turned into the plate's frame is far bigger
                 // than the slab, so the hull itself is turned there and tested (its corners' box, then its own faces).
-                if (TiltedHullInBox(c, s.Tilt, in p, hl, lo, hi))
+                if (TiltedHullInBox(c, s.Tilt, in p, hl, lo, hi) && (!round || HullInCylinder(c, j, hl, lo, hi, Rot24.Apply(pr, Vector3.UnitY), s.Tilt)))
                     return true;
                 continue;
             }
             SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh);
             if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z
-                && (!round || HullInCylinder(c, j, hl, lo, hi, Rot24.Apply(pr, Vector3.UnitY))))
+                && (!round || HullInCylinder(c, j, hl, lo, hi, Rot24.Apply(pr, Vector3.UnitY), s.Tilt)))
                 return true;
         }
         return false;
@@ -1183,8 +1183,18 @@ public static class ModuleSockets
         return true;
     }
 
-    /// <summary>Does hull <paramref name="hl"/> of part <paramref name="j"/> (on the body's own frame) meet the cylinder in room <paramref name="lo"/>..<paramref name="hi"/> along <paramref name="normal"/>, seen down that axis?</summary>
-    private static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal)
+    /// <summary>A point of segment <paramref name="seg"/>'s frame in socket frame <paramref name="tilt"/> (<see cref="CModSocket.Tilt"/>; 0 the rest frame).</summary>
+    private static Vector3 ToFrame(Construct c, int tilt, int seg, Vector3 v)
+    {
+        if (tilt == 0)
+            return c.FrameOf(seg) == 0 ? v : c.ToRest(seg, v);
+        c.RestPose(seg, out var pq, out var pt);
+        c.RestPose(tilt, out var q, out var t);
+        return Vector3.Transform(pt + Vector3.Transform(v, pq) - t, Quaternion.Conjugate(q));
+    }
+
+    /// <summary>Does hull <paramref name="hl"/> of part <paramref name="j"/> (in socket frame <paramref name="tilt"/> as it lies) meet the cylinder in room <paramref name="lo"/>..<paramref name="hi"/> along <paramref name="normal"/>, seen down that axis?</summary>
+    private static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal, int tilt)
     {
         var ax = MathF.Abs(normal.X) > 0.5f ? 0 : MathF.Abs(normal.Y) > 0.5f ? 1 : 2;
         int ux = (ax + 1) % 3, vx = (ax + 2) % 3;
@@ -1194,7 +1204,7 @@ public static class ModuleSockets
         var pts = new List<Vector2>(hl.V.Length);
         foreach (var v in hl.V)
         {
-            var q = p.Pos + Rot24.Apply(p.Rot, v);
+            var q = ToFrame(c, tilt, p.Seg, p.Pos + Rot24.Apply(p.Rot, v));
             pts.Add(new Vector2(q[ux] - mid[ux], q[vx] - mid[vx]));
         }
         var poly = HullHoles.Hull2(pts);
