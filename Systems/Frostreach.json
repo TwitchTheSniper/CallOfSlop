@@ -53,7 +53,7 @@
     {
       "name": "Tangle", "parent": "Caledon", "radius": 16000, "gravity": 10, "map": "Tangle", "color": [0.22, 0.4, 0.2],
       "orbit": { "km": 520, "e": 0.02, "i": 4, "lan": 60, "argp": 30, "m0": 250 },
-      "rotation": { "hours": 18, "tilt": 9 }
+      "rotation": { "hours": 1, "tilt": 9 }
     }
   ]
 }

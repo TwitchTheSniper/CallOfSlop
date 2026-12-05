@@ -185,7 +185,7 @@ public static partial class ConstructNet
         ConstructFinish.WriteFull(w, c); // (protocol 192: the texture paint tool's materials, by name)
         ConstructFuse.WriteFull(w, c); // (protocol 193: the fused units, runs of parts and their tags)
         SubBlueprints.Write(w, c); // (protocol 324: its sub-blueprint uses, then runs of parts and their use)
-        ConstructPlans.Write(w, c); // (protocol 574: a part-built body's missing parts)
+        ConstructPlans.Write(w, c); // (protocol 575: a part-built body's missing parts)
     }
 
     /// <summary>
@@ -1284,7 +1284,7 @@ public static partial class ConstructNet
         ConstructFinish.ReadFull(ref r, c); // protocol 192: the texture paint tool's materials
         ConstructFuse.ReadFull(ref r, c); // protocol 193: the fused units
         SubBlueprints.Read(ref r, c); // protocol 324: the sub-blueprint uses
-        ConstructPlans.Read(ref r, c); // protocol 574: a part-built body's missing parts
+        ConstructPlans.Read(ref r, c); // protocol 575: a part-built body's missing parts
         for (var i = 0; i < c.PartCount; i++)
             if (c.Parts[i].Seg > c.JointCount)
                 throw new MalformedPacketException("a construct part on a joint that isn't there");

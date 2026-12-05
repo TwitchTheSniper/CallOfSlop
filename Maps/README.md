@@ -1071,6 +1071,7 @@ Start from a preset and change what you like; anything you leave out comes from 
 | `haze` | `{ "color", "strength" }`: a glow along the horizon on the sun's side (dusk orange, desert dust). Fog picks it up too. |
 | `fog` | `{ "fromSky", "max" }`: `fromSky: false` fogs towards the flat horizon colour instead of the sky in each direction; `max` is how much of the sky colour the fog reaches at its far distance (default 0.85: distant things never fully vanish). The fog distances themselves stay the ones for the map's size. |
 | `ambient` | Ambient light multiplier, 0.2-3 (1 = the usual). |
+| `twilight` | How wide the band of sun heights is over which the sun's light fails at dusk and comes at dawn, 0.5-4 (1 = the usual: about 6 degrees up to 2 under). A short day takes more: Tangle's one-hour day has 2.5, some five minutes of failing light. |
 | `image`, `faces` | For image skies, see below. |
 | `exposure`, `rotation` | Image skies: brightness (for HDR images, the exposure before tone mapping) and a turn around the vertical axis in degrees. |
 
