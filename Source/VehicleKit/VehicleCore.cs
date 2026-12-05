@@ -677,6 +677,9 @@ public partial class BlueprintScript
     /// <summary>Bodies spawned beside this one ("beside": ConstructBuild.SpawnBeside), each tied by a heavy power cable: (blueprint, its frame's origin here, its Rot24 turn).</summary>
     public List<(string Blueprint, Vector3 At, int Turn)> Beside { get; } = new();
 
+    /// <summary>Loose bodies spawned with this one ("loose": ConstructBuild.SpawnBeside), a body each with no cable: (blueprint, its frame's origin here, its Rot24 turn).</summary>
+    public List<(string Blueprint, Vector3 At, int Turn)> Loose { get; } = new();
+
     public string Text()
     {
         using var time = KitProfile.Time(KitProfile.S.Text);
@@ -727,6 +730,8 @@ public partial class BlueprintScript
             sb.Append(",\n  \"tow\": ").Append(Quote(Tow));
         if (Beside.Count > 0)
             sb.Append(",\n  \"beside\": [\n    ").Append(string.Join(",\n    ", Beside.Select(b => $"{{\"blueprint\": {Quote(b.Blueprint)}, \"at\": [{N(b.At.X)}, {N(b.At.Y)}, {N(b.At.Z)}], \"turn\": {b.Turn}}}"))).Append("\n  ]");
+        if (Loose.Count > 0)
+            sb.Append(",\n  \"loose\": [\n    ").Append(string.Join(",\n    ", Loose.Select(b => $"{{\"blueprint\": {Quote(b.Blueprint)}, \"at\": [{N(b.At.X)}, {N(b.At.Y)}, {N(b.At.Z)}], \"turn\": {b.Turn}}}"))).Append("\n  ]");
         if (_loot.Count > 0)
             sb.Append(",\n  \"loot\": [").Append(string.Join(", ", _loot.Select(l => $"{{\"step\": {l.Step}, \"table\": {Quote(l.Table)}}}"))).Append(']');
         if (_stored.Count > 0)

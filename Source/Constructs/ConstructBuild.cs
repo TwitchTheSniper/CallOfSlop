@@ -559,6 +559,7 @@ public static class ConstructBuild
         public List<int> StepFuse = new(); // each step's fused unit ("fuse": 1, 2, ...: the steps with one number are one unit, under a new tag when built; 0: none; ConstructFuse.cs)
         public List<byte> StepFinish = new(); // each step's texture ("finish": a material's name, Materials/Surfaces.json; 0: its own materials, or a name this build doesn't have; ConstructFinish.cs)
         public List<ConstructCargo.CarrySpec> Carry = new(); // craft it is built carrying in its docks ("carry": [{"blueprint", "at", "turn"}]: the Zero Day's Shuttle; ConstructCargo.BuildCarry)
+        public List<ConstructCargo.CarrySpec> Loose = new(); // loose bodies spawned with it ("loose": [{"blueprint", "at", "turn"}]: what a building holds on its floor, the Tangle Depot's engine modules), each its own body, no cable (SpawnBeside)
         public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets until 2026-12-01), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
@@ -855,6 +856,12 @@ public static class ConstructBuild
                         throw new ConstructPartException($"{file}: \"beside\" lists up to 16 bodies");
                     foreach (var by in p.Value.EnumerateArray())
                         bp.Beside.Add(ConstructCargo.ParseCarry(by, file, bp.Beside.Count, "beside"));
+                    break;
+                case "loose":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 32)
+                        throw new ConstructPartException($"{file}: \"loose\" lists up to 32 bodies");
+                    foreach (var lo in p.Value.EnumerateArray())
+                        bp.Loose.Add(ConstructCargo.ParseCarry(lo, file, bp.Loose.Count, "loose"));
                     break;
                 case "tow":
                     bp.Tow = p.Value.GetString() ?? "";
@@ -1501,11 +1508,32 @@ public static class ConstructBuild
     /// </summary>
     public static List<Construct> SpawnBeside(ConstructWorld world, Construct c, Blueprint bp)
     {
-        var made = new List<Construct>(bp.Beside.Count);
-        if (bp.Beside.Count == 0)
+        var made = new List<Construct>(bp.Beside.Count + bp.Loose.Count);
+        if (bp.Beside.Count == 0 && bp.Loose.Count == 0)
             return made;
         if (c.Dirty)
             c.Rebuild();
+        // The loose bodies first ("loose": what stands on its floor, a body each, no cable): built at their spots in its frame, its owner's.
+        foreach (var spec in bp.Loose)
+        {
+            if (FindBlueprint(spec.Blueprint) is not { } sub || sub.Beside.Count > 0 || sub.Loose.Count > 0)
+            {
+                Console.WriteLine($"[build] {bp.Name}: loose: no blueprint \"{spec.Blueprint}\" (or it has bodies of its own): left out");
+                continue;
+            }
+            var b = Build(world, sub, c.ToWorld(spec.At), Quaternion.Normalize(c.Rot * Rot24.Quat(spec.Turn)), out var why);
+            if (b == null)
+            {
+                Console.WriteLine($"[build] {bp.Name}: loose: {spec.Blueprint} didn't build: {why}");
+                continue;
+            }
+            b.Owner = c.Owner;
+            b.NpcFaction = c.NpcFaction;
+            b.PrevPos = b.NetPos = b.NetFromPos = b.Pos;
+            b.NetHistReset();
+            b.Rebuild();
+            made.Add(b);
+        }
         foreach (var spec in bp.Beside)
         {
             if (FindBlueprint(spec.Blueprint) is not { } sub || sub.Beside.Count > 0)

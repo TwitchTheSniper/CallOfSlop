@@ -1,0 +1,13 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Depot Lift Engine",
+  "group": "Modules",
+  "description": "A lift engine module for a 1 m round Engine socket: the Depot Shuttle's (a Drive Nozzle, Reaction Chamber, Fuel Injector and Igniter XS on a Round Module Plug 1 m). Carry it to an empty socket and fit it with F.",
+  "steps": [
+    {"part": "Round Module Plug 1 m"},
+    {"part": "Drive Nozzle XS", "on": 0, "socket": "s0.0", "by": "mount"},
+    {"part": "Reaction Chamber XS", "on": 1, "socket": "train", "by": "front"},
+    {"part": "Fuel Injector XS", "on": 2, "socket": "back", "by": "front"},
+    {"part": "Igniter XS", "on": 3, "socket": "back", "by": "front"}
+  ]
+}
