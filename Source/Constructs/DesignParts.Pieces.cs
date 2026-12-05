@@ -19,7 +19,7 @@ public static partial class DesignParts
             var p = d.Pieces[pi];
             if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is null || DesignSwitchPieces.Is(p.Kind))
                 continue; // (a light switch is its room's: DesignParts.Switches.cs)
-            var one = DesignScene.PieceMesh(d, p, copies: false, shut: true, blanks: false); // (its doors shut, each leaf its own element: DesignParts.Doors.cs; an empty module socket's cover drawn while empty, ConstructRender.DrawSocketBlanks)
+            var one = DesignScene.PieceMesh(d, p, copies: false, shut: true, blanks: false, square: true); // (its doors shut, each leaf its own element: DesignParts.Doors.cs; an empty module socket's cover drawn while empty, ConstructRender.DrawSocketBlanks)
             if (one.Tris == 0)
                 continue;
             var w0 = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);
@@ -55,9 +55,15 @@ public static partial class DesignParts
                     ArmourHulls(e, armour, flips[k]); // (its sockets' hulls: one over them all would fill the space under the plate)
                 var at = els.Count;
                 els.Add(e);
-                if (st.BandAt(p.Hull, sets[k].Copy, (e.BoxMin.Z + e.BoxMax.Z) * 0.5f) is var b and >= 0)
+                var b = st.BandAt(p.Hull, sets[k].Copy, (e.BoxMin.Z + e.BoxMax.Z) * 0.5f);
+                if (b >= 0)
                     Weld(els, b, at);
                 Works(new PieceAt(p, e, at, sets[k].W, els));
+                for (var i = at + 1; i < els.Count; i++)
+                    if (els[i].Fn == SockStoreFn)
+                        StoreUnder(h, els[i], sets[k].W); // (a socket's rounds' store, laid beside it: kept in under a curved skin)
+                if (DesignSocketPads.Of(h, p, sets[k].W) is { } tilt) // (a socket plate turned onto the skin, lifted, its skirt: DesignSocketPads)
+                    TiltPlate(p, h, els, at, b, tilt, d.Stacked);
                 if (DesignLightBars.IsBar(p.Kind))
                     BarLamps(d, p, w0, sets[k].W, e); // (its lamps along its strip, moved to this copy's place)
                 if (p.Kind == DesignRamp.Kind)
@@ -80,6 +86,78 @@ public static partial class DesignParts
         }
         Flight(els);
     }
+
+    /// <summary>
+    /// A socket plate turned onto the skin (Sean, 2026-12-04: DesignSocketPads): the elements its piece's work laid out square about its foot
+    /// (from <paramref name="first"/> on: an engine's socket, plug, bell and train, a module socket and its rounds' store) ride one freeform
+    /// segment welded to its band (<paramref name="anchor"/>), turned and lifted as the designer draws them; and its skirt, in the skin's
+    /// colour, is an element of its own on the band. Past the body's joints or freeform welds it stands square, logged.
+    /// </summary>
+    private static void TiltPlate(Piece p, HullBody h, List<Element> els, int first, int anchor, DesignSocketPads.Tilt t, bool zup)
+    {
+        var skirt = new DesignMesh();
+        DesignSocketPads.Skirt(h, t.Pad, skirt, h.Paint(t.Foot[2] - h.Z, 0.5, 1, 0, plain: true));
+        if (skirt.Tris > 0)
+        {
+            var s = new Element { Id = els[first].Id + ".pad", Kind = "piece", Name = p.Kind + " pad", Mesh = new LookBuilder(), NoCollider = true };
+            for (var tr = 0; tr < skirt.Tris; tr++)
+                s.Mesh.AddTri(skirt, tr, Vector3.One, new Vector3(float.NaN), false, zup: zup);
+            (s.BoxMin, s.BoxMax) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+            for (var i = 0; i + 2 < skirt.P.Count; i += 3)
+            {
+                var v = new Vector3((float)skirt.P[i], (float)skirt.P[i + 1], (float)skirt.P[i + 2]);
+                (s.BoxMin, s.BoxMax) = (Vector3.Min(s.BoxMin, v), Vector3.Max(s.BoxMax, v));
+            }
+            s.Area = s.Mesh.Area;
+            s.Kg = MathF.Max(0.5f, s.Area * SkinKgPerM2); // (a strip of skin)
+            els.Add(s);
+            Weld(els, anchor >= 0 ? anchor : first, els.Count - 1);
+        }
+        if (!t.Moves)
+            return;
+        var last = skirt.Tris > 0 ? els.Count - 1 : els.Count; // (the skirt stays on the band)
+        if (anchor < 0)
+        {
+            Console.WriteLine($"[design] the {p.Kind} {els[first].Id} stands square: no hull band under it to weld its turned plate to");
+            return;
+        }
+        var joints = 0;
+        var free = 0;
+        foreach (var x in els)
+            if (x.Joint != null)
+            {
+                joints++;
+                if (x.Joint.Type == JointType.Fixed)
+                    free++;
+            }
+        if (joints + 1 > Construct.MaxJoints || free + 1 > Freeform.MaxPerConstruct)
+        {
+            Console.WriteLine($"[design] the {p.Kind} {els[first].Id} stands square: the body's {(free + 1 > Freeform.MaxPerConstruct ? $"{Freeform.MaxPerConstruct} freeform welds" : $"{Construct.MaxJoints} joints")} are all used");
+            return;
+        }
+        // (R's columns are where the square frame's axes go; a Matrix4x4's rows are, as Facing builds one)
+        var r = t.R;
+        var m = new Matrix4x4((float)r[0], (float)r[3], (float)r[6], 0, (float)r[1], (float)r[4], (float)r[7], 0, (float)r[2], (float)r[5], (float)r[8], 0, 0, 0, 0, 1);
+        var frame = new FreeFrame(V(t.Foot), V(t.O), Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(m)));
+        var seg = (byte)(joints + 1);
+        for (var i = first; i < last; i++)
+            if (els[i].Fn != SockStoreFn) // (a socket's rounds' store stays in the hull: it may move to a Shell magazine, SocketMagazines)
+                (els[i].Free, els[i].Seg) = (frame, seg);
+        els[first].Joint = new JointSpec { Type = JointType.Fixed, On = anchor };
+    }
+
+    /// <summary>A socket's rounds' store moved in along the skin's normal until all of it is under the skin (it is laid along the skin's tangent beside the socket's room, which a curved hull falls away from).</summary>
+    private static void StoreUnder(HullBody h, Element s, DesignScene.Place w)
+    {
+        double[] D(Vector3 v) => [v.X, v.Y, v.Z];
+        var sink = DesignSocketPads.SinkUnder(h, D(s.BoxMin), D(s.BoxMax), w.Y, StoreSkinClear);
+        if (sink <= 0)
+            return;
+        var move = -V(w.Y) * (float)sink;
+        (s.BoxMin, s.BoxMax, s.StoreAt) = (s.BoxMin + move, s.BoxMax + move, s.StoreAt + move);
+    }
+
+    private const double StoreSkinClear = 0.05; // m: a socket's store's corners under the skin
 
     /// <summary>A ship air part (ShipAir.cs) from its part file: what it holds and does, nothing else (no power: a design carries no plant yet).</summary>
     private static ConstructPartDef AirStart(string part)

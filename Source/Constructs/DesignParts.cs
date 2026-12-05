@@ -237,8 +237,11 @@ public static partial class DesignParts
         public CDoorDef? Door;
         /// <summary>A vertical ladder: its landing's and its foot's heights (the ship's Y while made; the part's frame after). NaN: not a ladder. Its part keeps its +y up.</summary>
         public float LadderTop = float.NaN, LadderFoot = float.NaN;
-        /// <summary>The segment its part hangs on (CPart.Seg): 0 the body; k the k-th joint the design makes (elements with <see cref="Joint"/>, in element order), which must come before it.</summary>
+        /// <summary>The segment its part hangs on (CPart.Seg): 0 the body; k the k-th joint the design makes (elements with <see cref="Joint"/>, in element order), which must come before it (a freeform weld's own element is on its own segment).</summary>
         public byte Seg;
+        /// <summary>Its part rides a freeform segment turned off the ship's grid (a tilted socket plate's, <see cref="FreeFrame"/>): its geometry is laid
+        /// out square about the frame's <see cref="FreeFrame.At"/>, its <see cref="Rot"/> its turn on that segment. Null: on the grid.</summary>
+        public FreeFrame? Free;
         /// <summary>Its part is a joint (a hinge, turntable or piston): the parts with <see cref="Seg"/> naming it move on it (BuildSteps adds the joint). Null: not one.</summary>
         public JointSpec? Joint;
         /// <summary>The elements its part's output is wired into (by index; BuildSteps lays each wire, logging one refused).</summary>
@@ -271,6 +274,13 @@ public static partial class DesignParts
     public record struct ElementBox(Vector3 Min, Vector3 Max, float Kg = 0);
 
     /// <summary>An element's joint (<see cref="Element.Joint"/>): its type and limits, its pivot and axis (the ship's frame while made, the part's after).</summary>
+    /// <summary>
+    /// A freeform segment's frame (a tilted socket plate's: DesignSocketPads): its elements are laid out square about <see cref="At"/> (the
+    /// ship's frame), and the segment's rest frame stands at <see cref="O"/>, turned by <see cref="Q"/>, so a point v of the layout is at
+    /// O + Q (v - At) in the ship.
+    /// </summary>
+    public sealed record FreeFrame(Vector3 At, Vector3 O, Quaternion Q);
+
     public sealed class JointSpec
     {
         public JointType Type = JointType.Passive;
@@ -280,6 +290,7 @@ public static partial class DesignParts
         public float Speed, Strength; // radians or metres a second; N m or N
         public bool Limited = true;
         public JointChain Chain; // a two-stage pair's (a boarding ramp's hinge Leads, its extension Follows: ConstructPhysics.Latched)
+        public int On = -1; // a freeform weld's (JointType.Fixed: a tilted socket plate, DesignParts.Pieces.cs TiltPlate): the element it is welded to, made before it
         public Vector3[] Rods = []; // a piston's drawn rams, where each starts (as Pivot): ConstructRender draws them out along its axis by its travel
     }
 
@@ -875,7 +886,7 @@ public static partial class DesignParts
             def.LadderTop = e.LadderTop;
             def.LadderFoot = float.IsNaN(e.LadderFoot) ? def.BoundsMin.Y : e.LadderFoot;
         }
-        if (e.Joint is { } j)
+        if (e.Joint is { Type: not JointType.Fixed } j) // (a freeform weld's part is no joint: its segment is fixed, ConstructFreeform)
         {
             def.Role = j.Type == JointType.Passive ? PartRole.Hinge : PartRole.Joint;
             (def.JointType, def.JointPivot, def.JointAxis, def.JointMin, def.JointMax) = (j.Type, j.Pivot, j.Axis, j.Min, j.Max);
@@ -967,6 +978,7 @@ public static partial class DesignParts
         }
         var partOf = new int[made.Elements.Count];
         var joints = 0;
+        HashSet<int>? squareSegs = null; // (tilted plates standing square: their planned segments)
         var wires = false;
         for (var k = 0; k < made.Elements.Count; k++)
         {
@@ -978,12 +990,26 @@ public static partial class DesignParts
                 run.Why = real ? $"its {e.Name}'s part \"{e.Real}\" isn't loaded" : $"its {e.Name} couldn't be made ({LastRefusal})";
                 yield break;
             }
-            if (e.Seg > joints)
+            var weld = e.Joint is { Type: JointType.Fixed } fw ? fw : null; // (a tilted socket plate's freeform weld: its part on a segment of its own)
+            if (e.Seg > joints + (weld != null ? 1 : 0) || weld != null && (weld.On < 0 || weld.On >= k || e.Free is null || made.Elements[weld.On].Seg != 0))
             {
-                run.Why = $"its {e.Name} rides on joint {e.Seg}, which isn't made before it";
+                run.Why = weld != null ? $"its {e.Name}'s freeform weld has nothing made before it on the body to hang on" : $"its {e.Name} rides on joint {e.Seg}, which isn't made before it";
                 yield break;
             }
-            partOf[k] = world.AddPart(c, def, real ? e.Origin + Vector3.Transform(e.StoreAt, Rot24.Quat(e.Rot)) : e.Origin, e.Rot, e.Seg);
+            var at = real ? e.Origin + Vector3.Transform(e.StoreAt, Rot24.Quat(e.Rot)) : e.Origin;
+            // A tilted plate whose freeform weld the world can't take (its joints are all used: JointCap) stands square on the body, as
+            // TiltPlate stands it square past the body's own caps; the segments after it shift down by one each.
+            var square = e.Free != null && squareSegs != null && squareSegs.Contains(e.Seg);
+            if (weld != null && world.TotalJoints >= world.JointCap)
+            {
+                (squareSegs ??= []).Add(e.Seg);
+                square = true;
+                Console.WriteLine($"[design] \"{made.E.Name}\": the {e.Name} {e.Id} stands square: the world's joints are all used");
+            }
+            var seg = (byte)(square ? 0 : e.Seg - (squareSegs?.Count(d => d < e.Seg) ?? 0));
+            if (e.Free is { } ff && !square)
+                at -= ff.At; // (in its segment's frame: laid out square about the frame's foot)
+            partOf[k] = weld != null && !square ? world.AddFreeform(c, partOf[weld.On], def, e.Free!.O, e.Free.Q, at, e.Rot) : world.AddPart(c, def, at, e.Rot, seg);
             if (partOf[k] < 0)
             {
                 run.Why = "the world is full";
@@ -999,9 +1025,11 @@ public static partial class DesignParts
                 foreach (var (key, v) in cfg)
                     if (def.CfgSlot[(int)key] is var slot and >= 0)
                         ConstructConfig.Set(ref c.Parts[partOf[k]], def, slot, v); // (a real part's own settings: a floodlight's colour and aim, DesignParts.Real.cs)
-            if (e.Joint != null)
+            if (weld != null)
+                joints++; // (AddFreeform added the segment; counted as planned when it stood square, the elements' numbers are the plan's)
+            else if (e.Joint != null)
             {
-                if (world.AddJoint(c, partOf[k]) != joints + 1)
+                if (world.AddJoint(c, partOf[k]) != joints + 1 - (squareSegs?.Count ?? 0))
                 {
                     run.Why = $"its {e.Name}'s joint couldn't be added (too many joints)";
                     yield break;
