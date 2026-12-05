@@ -112,8 +112,9 @@ public static partial class ConstructLifters
                 return LiftOrderWhy.NoPiece;
             world.CraftChanged(fb);
             if (!slot)
-                at.Y += (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
+                at.Y += RackHalf(fb, o.From.Part, d) + 0.05f;
             Freeform.PartWorld(fb, o.From.Part, out _, out var rr);
+            rr *= RackTurn(fb, o.From.Part, d); // (as it lies or stands there: ConstructRackPack.Turn)
             StartCarry(world, c, l, ld, lp, lr, d, 255, 0, at, rr, to, toAt);
             return LiftOrderWhy.None;
         }
@@ -174,7 +175,7 @@ public static partial class ConstructLifters
             if (pt.Kind == LiftPointKind.Tray ? !RackSpot(b, pt.Part, ld, shoulder, lr, lift, lift, out at) : !PointAt(b, pt, out at))
                 return false;
         }
-        at.Y += (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
+        at.Y += (pt.Kind == LiftPointKind.Rack ? RackHalf(b, pt.Part, d) : (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f) + 0.05f;
         return InReach(ld, shoulder, lr, at, lift, out _);
     }
 

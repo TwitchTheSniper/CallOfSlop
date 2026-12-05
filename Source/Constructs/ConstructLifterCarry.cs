@@ -96,7 +96,7 @@ public static partial class ConstructLifters
     {
         if (SlotFor(b, part, st, d, out at) && InReach(ld, shoulder, lr, at, lift, out _))
         {
-            at.Y -= (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
+            at.Y -= RackHalf(b, part, d) + 0.05f; // (a piece stood on edge on a toast rack: its stood height, HalfUp)
             return true;
         }
         return RackSpot(b, part, ld, shoulder, lr, lift, lift, out at);
@@ -519,7 +519,7 @@ public static partial class ConstructLifters
                     continue;
                 world.CraftChanged(b);
                 if (!slot)
-                    from.Y += (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
+                    from.Y += RackHalf(b, pt.Part, d) + 0.05f;
                 Freeform.PartWorld(b, pt.Part, out _, out var rr);
                 rr *= RackTurn(b, pt.Part, d); // (a piece lying turned on a pad: ConstructRackPack.Turned)
                 if (ds >= 0)
@@ -787,9 +787,13 @@ public static partial class ConstructLifters
     private const float ToastFirst = 1e3f; // (m squared: a toast rack within reach wins over any flat pad in reach)
 
     /// <summary>Half a piece's height as it lies at a point: stood on edge on a toast rack (ConstructRackPack.StandTurn), else its own.</summary>
-    private static float HalfUp(Construct b, in LiftPoint pt, ConstructPartDef d)
+    private static float HalfUp(Construct b, in LiftPoint pt, ConstructPartDef d) =>
+        pt.Kind == LiftPointKind.Rack && pt.Part < b.PartCount ? RackHalf(b, pt.Part, d) : (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f;
+
+    /// <summary>Half a piece's height as it lies on rack or pad <paramref name="part"/>: stood on edge on a toast rack, else its own.</summary>
+    private static float RackHalf(Construct b, int part, ConstructPartDef d)
     {
-        if (pt.Kind == LiftPointKind.Rack && pt.Part < b.PartCount && ConstructPads.RackDef(b, ConstructPads.Owner(b, pt.Part)) is { IsToastRack: true } rd)
+        if (ConstructPads.RackDef(b, ConstructPads.Owner(b, part)) is { IsToastRack: true } rd)
             return (ConstructRackPack.Hi(rd, d).Y - ConstructRackPack.Lo(rd, d).Y) * 0.5f;
         return (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f;
     }
