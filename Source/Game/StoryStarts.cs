@@ -192,6 +192,13 @@ public static class StoryStarts
                 Console.WriteLine($"  problem: {s.Script.Problem}");
                 bad++;
             }
+            // (a ship start's design breathes only with life support: without one its rooms' air is no air, and people wake on suit air)
+            if (s.Opening.Length > 0 && s.Script.Problem.Length == 0 && s.Script.ShipDesign
+                && ShipDesignStore.Shipped(s.Script.Ship) is { } design && !design.Contains("\"Life support unit\"", StringComparison.Ordinal))
+            {
+                Console.WriteLine($"  problem: the {s.Script.Ship} design has no Life support unit, so nobody aboard can breathe its rooms");
+                bad++;
+            }
             foreach (var k in s.Kit ?? [])
                 if (ConstructBuild.FindBlueprint(k) == null && ConstructParts.Find(k) == null)
                 {

@@ -241,11 +241,12 @@ public static class DesignTemplates
         d.Pieces[^1].Segments = 2; // (its drop in two sections: on its leg pods' full reach its belly stands 4 m up, past one section's 1.95 m well)
         foreach (var p in d.Pieces)
             p.Module = p.Kind switch { "Hardpoint socket M" => PieceWeapons.HardpointM, "Missile box socket" => PieceWeapons.Box, _ => p.Module }; // its modules (brief F)
-        // The bridge's seats (Karl, 2026-11-26: step 3, a design flies from its helm): the helm forward, the captain behind it.
+        // The bridge's seats (Karl, 2026-11-26: step 3, a design flies from its helm): the helm forward, the captain behind it and to starboard
+        // (2026-12-02: on the middle line it stood in the bridge's door aft, and nobody could get past it).
         var bridge = d.Rooms.First(r => r.Kind == "Bridge").Id;
-        void Seat(double z, string role) => d.Pieces.Add(new Piece { Id = d.NewId(), Kind = DesignSeats.Kind, Hull = hull.Id, Z = z, T = 1, Room = bridge, Role = role });
+        void Seat(double z, string role, double[]? at = null) => d.Pieces.Add(new Piece { Id = d.NewId(), Kind = DesignSeats.Kind, Hull = hull.Id, Z = z, T = 1, Room = bridge, Role = role, At = at });
         Seat(10, "Helm");
-        Seat(12, "Captain");
+        Seat(12, "Captain", [1.5, 3.6, 11.6]);
         // Its fuel (brief E: the game's engines and RCS burn it): two Ship Fuel Tank L in Engineering's after corners, as the Horizon Freighter's.
         var eng = d.Rooms.First(r => r.Kind == "Engineering").Id;
         foreach (var (x, z) in (ReadOnlySpan<(double, double)>)[(-3.6, 35.5), (3.6, 35.5), (-3.6, 40.9), (3.6, 40.9)])
