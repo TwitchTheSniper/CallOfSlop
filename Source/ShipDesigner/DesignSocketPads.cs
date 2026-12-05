@@ -35,6 +35,9 @@ public static class DesignSocketPads
     /// </summary>
     public const double LidOut = 0.06, LidIn = 0.04, LidDrop = 0.02;
 
+    /// <summary>How far under the plate's face the skirt's top edge stands (m): at 2 mm its edge flickered along an engine ring's (PC, 2026-12-05).</summary>
+    public const double SkirtUnder = 0.008;
+
     /// <summary>How far the skirt's foot runs on into the skin (m), so no crack shows where it meets a curve between its samples.</summary>
     public const double Sink = 0.03;
 
@@ -191,7 +194,7 @@ public static class DesignSocketPads
         var lid = new (double, double, double)[rim.Count];
         var bot = new (double, double, double)[rim.Count];
         var gap = new bool[rim.Count];
-        var up = pad.Lift - 0.002; // (just under the face: the plate's own rim stands over it)
+        var up = pad.Lift - SkirtUnder; // (under the face: the plate's own rim stands over it)
         for (var i = 0; i < rim.Count; i++)
         {
             var at = At(pad.Foot, pad.X, pad.Z, rim[i].U, rim[i].V);

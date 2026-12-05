@@ -90,7 +90,8 @@ public static partial class ConstructRender
         {
             var locked = ModuleSockets.Locked(c, s.Plate);
             Freeform.PartWorld(c, s.Plate, out var pp, out var pq);
-            if (s.Seat > 0 && s.Module >= 0)
+            var lidded = s.Tilt != 0 && c.HasDesign; // (a ship design's plate turned onto the skin: its sides are under its skirt's lid, DesignSocketPads)
+            if (s.Seat > 0 && s.Module >= 0 && !lidded)
             {
                 var bt = ModuleSockets.ControlAt(d, ModuleSockets.EjectZ);
                 gfx.Draw(Matrix4x4.CreateScale(0.014f, 0.068f, 0.068f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(bt + new Vector3(0.003f, 0, 0), pq)), new Vector3(0.17f, 0.18f, 0.2f));
@@ -98,7 +99,8 @@ public static partial class ConstructRender
             }
             var k = ModuleSockets.ControlAt(d, locked ? ModuleSockets.LockZ1 - 0.035f : ModuleSockets.LockZ0 + 0.035f) + new Vector3(0.016f, 0, 0);
             var m = Matrix4x4.CreateScale(0.022f, 0.026f, 0.05f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(k, pq));
-            gfx.Draw(m, locked ? LockOn : LockOff);
+            if (!lidded)
+                gfx.Draw(m, locked ? LockOn : LockOff);
             // The status lamp's lit lens (socket look kit, brief S1): off while empty, red with something in its room, green locked,
             // amber fitted and free. Drawn here, with the knob, so the part's own boxes stay merged in the static batch.
             if (s.InTheWay >= 0 || s.Module >= 0)
@@ -108,7 +110,8 @@ public static partial class ConstructRender
                 gfx.Draw(Matrix4x4.CreateScale(0.034f, 0.008f, 0.034f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(la, pq)), lc, 1f, mode: 2);
                 // (and on the side past the lock's track, as the knob stands: a proud socket's plug covers the face's lens)
                 var side = ModuleSockets.ControlAt(d, ModuleSockets.LockZ1 + 0.06f) + new Vector3(0.008f, 0, 0);
-                gfx.Draw(Matrix4x4.CreateScale(0.012f, 0.03f, 0.03f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(side, pq)), lc, 1f, mode: 2);
+                if (!lidded)
+                    gfx.Draw(Matrix4x4.CreateScale(0.012f, 0.03f, 0.03f) * Matrix4x4.CreateFromQuaternion(pq) * Matrix4x4.CreateTranslation(pp + Vector3.Transform(side, pq)), lc, 1f, mode: 2);
             }
         }
         float hw = s.Wm * 0.5f, hl = s.Lm * 0.5f;
