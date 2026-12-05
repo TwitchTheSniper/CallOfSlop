@@ -242,7 +242,8 @@ window across two rooms or round a corner of one opens each where its pane is, a
 rule as a flat window's. A box room gets a sleeve per pane, out to the lining's box. A room out to the hull is not opened by the pane's
 box: its shell and interior panels are cut along the pane's own outline once they are clipped to the skin (`GlazeCut`, `LiningCuts`,
 `CutGlazed`: the outline carried in along the pane's normal only as deep as the lining lies, its rim's edges 1.5 cm in so the lining tucks
-behind the reveal, its creases cut right to the line), and nothing closes the reveal (Sean's Grafter S on his PC, 2026-12-04: the box round a long slanting pane opened the lining far past the glass,
+behind the reveal, its creases cut right to the line), the glass stands no further in than the lining's face and its reveal ends just
+past it, and nothing closes the reveal (Sean's Grafter S on his PC, 2026-12-04: the box round a long slanting pane opened the lining far past the glass,
 and the plate that closed it stood in the cockpit as a grey slab). The first wrap (PR 1140, then a
 projection, Sean 2026-12-03) cast the flat outline down onto the skin and opened rooms by near-flat patches; its creases came out jagged,
 its frame fanned at edge-on skin and its patches left saw-teeth, so it went in step 2 (the projection code with it).
