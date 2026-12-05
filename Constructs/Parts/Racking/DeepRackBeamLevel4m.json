@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Deep Rack Beam Level 4 m",
-  "description": "A pallet rack level: two beams 4 m long and a slat deck 2 m deep. Weld it between two Rack Uprights (Deep) at any half metre. It holds pieces, baked parts, welded groups and machine blocks as a pad does, up to the level over it. F takes the piece you look at; a piece set down on it goes in. Cranes and arms serve only a rack's top level.",
+  "description": "A pallet rack level: two beams 4 m long and a slat deck 2 m deep. Weld it between two Rack Uprights (Deep) at any half metre. It holds pieces, baked parts, welded groups and machine blocks as a pad does, up to the level over it. F takes the piece you look at; a piece set down on it goes in. Cranes and arms serve only a rack's top level; an Aisle Stacker serves every level.",
   "group": "Production",
   "section": "Racking",
   "role": "storage",

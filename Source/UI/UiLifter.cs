@@ -15,14 +15,14 @@ public sealed partial class Ui
     public bool LifterOpen { get; private set; }
     private ushort _lfBody;
     private int _lfPart = -1;
-    private readonly LiftPoint[] _lfPoints = new LiftPoint[ConstructLifters.MaxPoints];
+    private readonly LiftPoint[] _lfPoints = new LiftPoint[ConstructLifters.StackerPoints];
     private int _lfN;
-    private readonly string[] _lfNames = new string[ConstructLifters.MaxPoints];
-    private readonly ushort[][] _lfDefs = new ushort[ConstructLifters.MaxPoints][];
-    private readonly int[][] _lfCounts = new int[ConstructLifters.MaxPoints][];
-    private readonly int[] _lfKinds = new int[ConstructLifters.MaxPoints];
-    private readonly string[][] _lfKindText = new string[ConstructLifters.MaxPoints][];
-    private readonly string?[] _lfNote = new string?[ConstructLifters.MaxPoints]; // (a pad's: a piece on it that it won't take, and why)
+    private readonly string[] _lfNames = new string[ConstructLifters.StackerPoints];
+    private readonly ushort[][] _lfDefs = new ushort[ConstructLifters.StackerPoints][];
+    private readonly int[][] _lfCounts = new int[ConstructLifters.StackerPoints][];
+    private readonly int[] _lfKinds = new int[ConstructLifters.StackerPoints];
+    private readonly string[][] _lfKindText = new string[ConstructLifters.StackerPoints][];
+    private readonly string?[] _lfNote = new string?[ConstructLifters.StackerPoints]; // (a pad's: a piece on it that it won't take, and why)
     private double _lfFilledAt;
     private int _lfFrom = -1, _lfKind = -1, _lfTo = -1, _lfCount = 1;
     private string _lfLook = "";

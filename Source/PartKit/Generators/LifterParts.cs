@@ -331,6 +331,58 @@ public sealed class LifterParts : IPartGenerator
         return p;
     }
 
+    /// <summary>
+    /// The Aisle Stacker (storage review brief B, 2026-12-05; ConstructLifterStacker.cs): the lifter part (kind "stacker"). What stands
+    /// still is its drive and power cabinet at the near end of a run of Small Crane Rails laid on the floor down a pallet rack aisle,
+    /// welded to its "rail" socket on its +z face; the travelling base, the mast, the lift carriage, the head and its telescopic tines
+    /// are drawn from the forks' place (LifterRender.DrawStacker). Its frame: +z along the rail, x across the aisle; <c>base</c> is the
+    /// rail's top line at the cabinet's face. Its forks reach into rack levels either side between its reach's ends, from the floor to
+    /// its mast's top, covered levels too.
+    /// </summary>
+    private static Part Stacker()
+    {
+        var c = Small;
+        var p = new Part("Aisle Stacker", c, "Racking",
+            "A narrow-aisle stacker: weld a run of Small Crane Rails along the floor to its rail socket, down the aisle between pallet racks. Its mast runs the rail and its forks reach sideways into every rack level either side, up to 7.5 m, covered levels too, and pads beside the rail. Carries 2 t. Needs power while it moves.",
+            role: "frame", color: CraneYellow, group: "Production");
+        double lo = c.Lo(), hx = c.Hi(5), hy = c.Hi(6), hz = c.Hi(2);
+        var whole = Box([lo, lo, lo], [hx, hy, hz], CraneBase)!;
+        whole["hidden"] = true; // (the collider and the sockets' faces)
+        p.Add(whole);
+        // The cabinet: a dark skirt, the yellow body, a lid, a steel door and the screen on the -z face (away from the aisle), hazard bands.
+        p.Add(Box([lo + 0.005, lo, lo + 0.005], [hx - 0.005, lo + 0.04, hz - 0.005], CraneBase));
+        p.Add(Box([lo + 0.015, lo + 0.036, lo + 0.015], [hx - 0.015, hy - 0.05, hz - 0.015], CraneYellow));
+        p.Add(MachineLook.D([lo + 0.008, hy - 0.054, lo + 0.008], [hx - 0.008, hy - 0.02, hz - 0.008], CraneBase)); // (its lid)
+        p.Add(MachineLook.D([lo + 0.06, lo + 0.08, lo + 0.003], [lo + 0.52, hy - 0.16, lo + 0.017], CraneSteel, "steel")); // (its door)
+        p.Add(MachineLook.D([lo + 0.44, lo + 0.6, lo - 0.004], [lo + 0.47, lo + 0.72, lo + 0.005], CraneBase)); // (its handle)
+        double sx = 0.72, sy = 1.0; // (the screen beside the door, its middle a metre up)
+        p.Add(MachineLook.D([sx - 0.2, sy - 0.15, lo - 0.004], [sx + 0.2, sy + 0.15, lo + 0.016], CraneBase)); // (its bezel)
+        p.Add(MachineLook.D([sx - 0.17, sy - 0.12, lo - 0.016], [sx + 0.17, sy + 0.12, lo - 0.002], Screen));
+        p.Set(("panels", Py.L(Kw(("source", "lifter"), ("at", Py.L(sx, sy, Py.Round(lo - 0.018, 3))), ("size", Py.L(0.32, 0.22)),
+            ("face", "-z"), ("up", "+y"), ("rows", 5), ("range", 6.0)))));
+        p.Add(MachineLook.D([0.5, 0.56, lo - 0.016], [0.56, 0.62, lo + 0.003], MachineLook.Stop)); // (its stop button)
+        MachineLook.Hazard(p, [lo + 0.003, lo + 0.05, lo + 0.04], [lo + 0.015, lo + 0.17, hz - 0.04]);
+        MachineLook.Hazard(p, [hx - 0.015, lo + 0.05, lo + 0.04], [hx - 0.003, lo + 0.17, hz - 0.04]);
+        MachineLook.Hazard(p, [lo + 0.6, lo + 0.05, hz - 0.015], [hx - 0.04, lo + 0.17, hz - 0.003]);
+        // The beacon on the lid at the -x corner (clear of the mast, which never comes back over the cabinet).
+        p.Add(MachineLook.D([lo + 0.06, hy - 0.024, lo + 0.06], [lo + 0.18, hy, lo + 0.18], CraneBase));
+        p.Add(MachineLook.Work(MachineLook.D([lo + 0.08, hy - 0.004, lo + 0.08], [lo + 0.16, hy + 0.09, lo + 0.16], MachineLook.Accent), "glow"));
+        // The rail's stop: a buffer block on the +z face over the rail's start.
+        p.Add(MachineLook.D([0.36, lo + 0.27, hz - 0.004], [0.64, lo + 0.43, hz + 0.06], CraneBase));
+        p.Add(MachineLook.D([0.4, lo + 0.29, hz + 0.056], [0.6, lo + 0.41, hz + 0.08], MachineLook.Accent, "rubber"));
+        BlockSockets(p, 5, 6, 2, faces: "xyz", skip: ["+z", "+y"]);
+        p.Sock("rail", [0.5, 0, Py.Round(hz, 3)], "+z");
+        p.Stats(c.KgM2 * 30, c.HealthM2 * 30, c.Armour, seconds: Py.Round(c.Seconds * 4, 1));
+        p.Set(("power", 3000), ("onBreak", "disable"), ("collider", "boxes"));
+        p.Set(("lifter", Kw(("kind", "stacker"), ("base", Py.L(0.5, Py.Round(c.Hi(1), 3), Py.Round(hz, 3))),
+            ("reach", Py.L(0.6, 2.4)), ("up", 7.5), ("down", 0.3), ("payload", 2000), ("piece", Py.L(2.0, 4.5)),
+            ("speed", 3.0), ("hoist", 0.8), ("handle", 3.0), ("ramp", 0.8))));
+        p.Set(("config", Py.L(
+            Kw(("key", "liftMode"), ("type", "choice"), ("label", "Works"), ("group", "Lifter"), ("options", Py.L("Auto", "Station only", "Carry only", "Off")), ("default", 0),
+                ("tooltip", "Auto: every job in its aisle. Carry only: the same (it fits nothing at stations). Off: stands still.")))));
+        return p;
+    }
+
     // ---- The Hall Crane (design page drawing 24): Crane Rail Blocks on mast columns and a Crane Core per bridge. --------------------
 
     /// <summary>
@@ -509,5 +561,6 @@ public sealed class LifterParts : IPartGenerator
     public void Make(PartOutput o) => WriteParts(o, Out, new[] { ("", Cab()) }
         .Concat(new[] { Medium, Large, Capital }.SelectMany(c => new[] { ("Cranes", Rail(c)), ("Cranes", Bridge(c)) })) // (the classed cranes stay: the Medium for the Dray's hold, the Large and Capital rows because saved Assemblers keep recipe numbers; the hall's is the Hall Crane: drawing 24)
         .Concat(new[] { ("HallCranes", HallRail()), ("HallCranes", HallCore()) })
-        .Concat(new[] { ("SmallCranes", Rail(Small)), ("SmallCranes", Bridge(Small)) })); // (a folder of their own, so their Assembling rows go at the end: Assembling.AfterCloche)
+        .Concat(new[] { ("SmallCranes", Rail(Small)), ("SmallCranes", Bridge(Small)) }) // (a folder of their own, so their Assembling rows go at the end: Assembling.AfterCloche)
+        .Concat(new[] { ("Stackers", Stacker()) })); // (storage brief B: its own folder, its row at the end)
 }

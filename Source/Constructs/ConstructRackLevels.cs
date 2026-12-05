@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// as a derived def in <see cref="Construct.PadDefs"/> (made once per height and kept), so whatever reads a rack's hold through
 /// <see cref="ConstructPads.RackDef"/> (packing, F, the take-in, the drawing) sees it. Nothing is saved or sent: a save keeps the kinds
 /// and the places are packed again for the hold (<see cref="ConstructRackPack.Ensure"/>). A level with another over it is
-/// <see cref="Covered"/>: cranes and arms reach down from above, so their point lists skip it (hands only, until the aisle stacker).
+/// <see cref="Covered"/>: cranes and arms reach down from above, so their point lists skip it (hands, or an Aisle Stacker, whose forks reach in from the side: ConstructLifterStacker.cs).
 /// </summary>
 public static class ConstructRackLevels
 {

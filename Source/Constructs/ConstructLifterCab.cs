@@ -157,6 +157,14 @@ public static partial class ConstructLifters
     {
         var lift = l.Def != 0 ? OriginLift(ConstructParts.Get(l.Def)) : SafeLift;
         var d = p - ld.Base;
+        if (ld.Stacker)
+        {
+            // (an Aisle Stacker's forks: out either side to its reach, along its run, from the floor to the mast's top)
+            d.X = Math.Clamp(d.X, -ld.AcrossMax, ld.AcrossMax);
+            d.Z = Math.Clamp(d.Z, ld.RunLo, MathF.Max(ld.RunLo, ld.RunHi));
+            d.Y = Math.Clamp(d.Y, -ld.Down, ld.Up);
+            return ld.Base + d;
+        }
         if (ld.Bridge)
         {
             d.X = Math.Clamp(d.X, ld.AcrossMin, MathF.Max(ld.AcrossMin, ld.AcrossMax));

@@ -319,7 +319,7 @@ public static class ConstructLogistics
             }
             else if (d.IsConveyorJunction)
                 m.Through[n] = outs[n] == 1; // (a Join; a Splitter deals in turn, so a way through it is no way)
-            else if ((d.IsPieceRack || d.IsAssembler || d.IsPanelFormer || d.IsPress && !d.IsLathe) && m.DestN < LogiMap.MaxDests && c.Parts[m.NodePart[n]].Store != 0)
+            else if ((d.IsPieceRack && !d.IsRackLevel || d.IsAssembler || d.IsPanelFormer || d.IsPress && !d.IsLathe) && m.DestN < LogiMap.MaxDests && c.Parts[m.NodePart[n]].Store != 0)
             {
                 // A rack or a tray; an Assembler's Piece in (a chained order's inputs); a Panel Former's (a chained panel order's sheet); a press's bays.
                 m.DestOfNode[n] = (short)m.DestN;
@@ -328,6 +328,26 @@ public static class ConstructLogistics
                 m.Dests[m.DestN++] = (ushort)n;
             }
         }
+        // Pallet rack levels take the destination slots left after every other store (storage brief B: an Aisle Stacker's aisle has 200
+        // of them, and the pad at its end, a station's pick pad, came after them all and got none).
+        var levelsLost = 0;
+        for (var n = 0; n < m.NodeN; n++)
+        {
+            var np = m.NodePart[n];
+            if (!c.DefOf(np).IsRackLevel || c.Parts[np].Store == 0)
+                continue;
+            if (m.DestN >= LogiMap.MaxDests)
+            {
+                levelsLost++;
+                continue;
+            }
+            m.DestOfNode[n] = (short)m.DestN;
+            m.DestStore[m.DestN] = true;
+            m.DestPick[m.DestN] = c.DefOf(np).IsLayDownPad;
+            m.Dests[m.DestN++] = (ushort)n;
+        }
+        if (levelsLost > 0)
+            Console.WriteLine($"[logi] {c.Id}: {levelsLost} pallet rack level(s) past the {LogiMap.MaxDests} destination slots: Routers send nothing there (lifters still store into them)");
         // Turntable Tiles take the slots after every Router (Routers keep their numbers on the board): a way may pass one, and it sends a
         // piece with a destination its way (TurntableWay). They are no Router for the board, the plan or a machine's source.
         var turnsLost = 0;

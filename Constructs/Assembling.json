@@ -2238,6 +2238,7 @@
     {"output": "Deep Rack Beam Level 4 m", "materials": {"steel": 34, "rubber": 7}, "seconds": 7.0},
     {"output": "Toast Rack Tile", "materials": {"steel": 44, "rubber": 9}, "seconds": 8.6},
     {"output": "Kit Crate 1 m", "materials": {"planks": 12, "steel": 3}, "seconds": 4},
-    {"output": "Kit Crate 2 m", "materials": {"planks": 40, "steel": 9}, "seconds": 8}
+    {"output": "Kit Crate 2 m", "materials": {"planks": 40, "steel": 9}, "seconds": 8},
+    {"output": "Aisle Stacker", "materials": {"steel": 240}, "parts": {"Gear Set": 4, "Bearing": 4, "Circuit Board": 2}, "seconds": 38.0, "techTier": 3}
   ]
 }
