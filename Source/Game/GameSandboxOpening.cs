@@ -466,6 +466,13 @@ public sealed class OpeningScript
     public bool SidearmOnly; // survival: people carry the sidearm alone, with SidearmMags spare magazines, given again at each respawn
     public int SidearmMags = 2;
     public bool CapLamp; // survival: a Cap Lamp in each person's backpack as they first wake
+    /// <summary>
+    /// A locator mark (survival start brief L, 2026-12-05; GameLocator.cs): a quiet bearing on the HUD to <see cref="To"/> (the site
+    /// when <see cref="ToSite"/>), shown once a person has come within <see cref="Near"/> m of <see cref="After"/> (none: from the
+    /// start) and until they come within <see cref="Reach"/> m of it.
+    /// </summary>
+    public readonly record struct LocatorMark(string Label, Place To, bool ToSite, Place After, float Near, float Reach);
+    public LocatorMark[] Locator = []; // in order: the last one a person has unlocked and not reached is the one they see
     public Vector3[] Wake = []; // where people wake in it, in the ship's own metres (from its first part's middle), one each in turn
     /// <summary>A crewed ship of an NPC faction kind going round with the start's ship, <c>Behind</c> m back along its orbit (GameSpaceStart.cs).</summary>
     public readonly record struct Companion(string Ship, string Faction, float Behind, float Away = 0);
@@ -547,6 +554,10 @@ public sealed class OpeningScript
                 t.SidearmMags = Math.Clamp(sm.GetInt32(), 0, 20);
             if (root.TryGetProperty("capLamp", out var cl))
                 t.CapLamp = cl.GetBoolean();
+            if (root.TryGetProperty("locator", out var lc))
+                t.Locator = [.. lc.EnumerateArray().Select(e => ReadLocator(e, t))];
+            if (t.Locator.Length > Game.LocatorMax)
+                throw new FormatException($"\"locator\": at most {Game.LocatorMax} marks");
             // (at most 150 km: past the World's 200 km reach from the planet's centre a ship is parked, GameSpaceJump.SpaceFarDistance,
             // and company held "away" past it has to fit in too)
             if (root.TryGetProperty("orbit", out var ob))
@@ -600,6 +611,24 @@ public sealed class OpeningScript
         if (!(lat is >= -90 and <= 90) || !float.IsFinite(lon))
             throw new FormatException($"\"{key}\": latitude -90 to 90");
         return new Place("", lat, lon);
+    }
+
+    /// <summary>A locator mark: <c>{ "label": "Depot", "to": "site" | place, "after": place, "near": m, "reach": m }</c>.</summary>
+    private static LocatorMark ReadLocator(JsonElement e, OpeningScript t)
+    {
+        var label = Text(e, "label", "");
+        if (label.Length is 0 or > 24)
+            throw new FormatException("locator: a \"label\" of 1 to 24 characters");
+        var toSite = e.TryGetProperty("to", out var to) && to.ValueKind == JsonValueKind.String && to.GetString() == "site";
+        if (toSite && !t.SiteAt.Set)
+            throw new FormatException("locator: \"to\": \"site\" needs the site's own place (\"siteAt\", before it in the file)");
+        var place = toSite ? t.SiteAt : ReadPlace(e, "to");
+        if (!place.Set)
+            throw new FormatException($"locator {label}: \"to\" is \"site\", a place's name or [lat, lon]");
+        var after = ReadPlace(e, "after");
+        var near = Math.Clamp(e.TryGetProperty("near", out var n) ? n.GetSingle() : 150f, 10f, 2000f);
+        var reach = Math.Clamp(e.TryGetProperty("reach", out var r) ? r.GetSingle() : 40f, 5f, 500f);
+        return new LocatorMark(label, place, toSite, after, near, reach);
     }
 
     private static Companion ReadCompanion(JsonElement e)

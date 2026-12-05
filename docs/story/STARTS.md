@@ -77,6 +77,19 @@ survival-start/BRIEFS.md) wakes everyone far from the site. Places are a map's n
 Code: `Source/Game/GameSiteStart.cs` (the places, the wreck, the wake), `Source/Game/GameCrashStart.cs` (guns, lamp, respawn,
 clock).
 
+### The locator
+
+An opening's `"locator"` (brief L, 2026-12-05) is a list of up to four marks, each `{ "label": "Depot", "to": "site" | place,
+"after": place, "near": 150, "reach": 40 }`. A person sees one quiet bearing near the top of the HUD: a small amber chevron over
+the way with the name and distance under it, at the screen's edge pointing round when the way is off screen (`UI/LocatorHud.cs`).
+A mark unlocks for a person once they come within `"near"` m of its `"after"` place (none: from the start) and goes for good once
+they come within `"reach"` m of its place; of the unlocked, unreached marks they see the last in the list. `"to": "site"` is the
+site's `"siteAt"` place. The Tangle crash points at the depot until you reach it, then at the shuttle wreck once you have been to
+the iron bed. The server works it out once a second (`Source/Game/GameLocator.cs`) and sends a person their mark when it changes
+(`Msg.Locator`, protocol 577); each person's progress is two bits a mark in their world record (the save's Locator section), so
+a rejoin carries on. A place the map hasn't got is logged as REFUSED and its mark never shows. The Depot Wall Map (a part,
+`DistrictMap.cs`) shows the rest of the district: [buildings.md](../sandbox/constructs/buildings.md) "The Depot Wall Map".
+
 ## How a world picks its start
 
 - **New world**: the host's choice (the Start row on the Single player or Multiplayer page; `Settings.PlayedStartId`), on

@@ -17,7 +17,7 @@ namespace CallOfSlop;
 /// turns its quads into the stream buffer, which moves with the body. Nothing allocates in a steady frame.
 /// </para>
 /// </summary>
-public static unsafe class PanelRender
+public static unsafe partial class PanelRender
 {
     public const float FillHz = 4f;
     private const int MaxSlots = 128; // panels shown at once: past this the rest wait
@@ -364,6 +364,11 @@ public static unsafe class PanelRender
         if (card.HasBoard)
         {
             BoardLayout(s, card, size, rows);
+            return;
+        }
+        if (card.Draw == PanelDraw.District && card.District != null)
+        {
+            DistrictLayout(s, card, size); // (the wall map: a painted map, PanelRender.District.cs)
             return;
         }
         var state = StateColour(card.State);

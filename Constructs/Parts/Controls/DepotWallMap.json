@@ -1,0 +1,108 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Depot Wall Map",
+  "description": "A painted map of the district round the old depot: the tracks, the iron bed, both copper sources, the nest and the shuttle wreck.",
+  "group": "Logic",
+  "section": "Displays",
+  "role": "panel",
+  "tool": "wrench",
+  "mass": 17.4,
+  "health": 40,
+  "armour": 0,
+  "material": "steel",
+  "color": "#cbbf9c",
+  "attachSeconds": 1.0,
+  "panels": [
+    {
+      "source": "district.map",
+      "at": [
+        0,
+        0,
+        0.033
+      ],
+      "size": [
+        2.39,
+        1.59
+      ],
+      "face": "+z",
+      "up": "+y",
+      "rows": 1,
+      "range": 25
+    }
+  ],
+  "boxes": [
+    {
+      "min": [
+        -1.2,
+        -0.8,
+        -0.03
+      ],
+      "max": [
+        1.2,
+        0.8,
+        0.03
+      ]
+    },
+    {
+      "min": [
+        -1.23,
+        -0.83,
+        -0.034
+      ],
+      "max": [
+        1.23,
+        0.83,
+        -0.016
+      ],
+      "color": "#3a2c20",
+      "detail": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "back",
+      "at": [
+        0.0,
+        0.0,
+        -0.03
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "+x",
+      "at": [
+        1.2,
+        0.0,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x",
+      "at": [
+        -1.2,
+        0.0,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+y",
+      "at": [
+        0.0,
+        0.8,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "-y",
+      "at": [
+        0.0,
+        -0.8,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}
