@@ -1183,6 +1183,7 @@ public static partial class DesignScene
         var nc = new List<byte>();
         var start = new int[end - from + 1];
         var touched = false;
+        var segs = new List<CutSeg>();
         for (var t = from; t < end; t++)
         {
             start[t - from] = np.Count / 9;
@@ -1190,6 +1191,7 @@ public static partial class DesignScene
             for (var v = 0; v < 3; v++)
                 tri.Add([m.P[t * 9 + v * 3], m.P[t * 9 + v * 3 + 1], m.P[t * 9 + v * 3 + 2]]);
             var col = (m.C[t * 9], m.C[t * 9 + 1], m.C[t * 9 + 2]);
+            var tn = Normal3(tri[0], tri[1], tri[2]);
             var pieces = new List<List<double[]>> { tri };
             foreach (var c in cuts)
             {
@@ -1223,6 +1225,7 @@ public static partial class DesignScene
                     {
                         touched = true;
                         next.AddRange(outs);
+                        CutEdges(c, rest, tn, col, segs);
                     }
                     else
                         next.Add(pc);
@@ -1240,6 +1243,8 @@ public static partial class DesignScene
         if (!touched)
             return;
         start[end - from] = np.Count / 9;
+        // (the cut's own walls, after the region's last triangle so no tagged run takes them in)
+        CapCuts(segs, np, nc);
         int Map(int t) => t < from ? t : t >= end ? t - end + from + start[end - from] : from + start[t - from];
         m.P.RemoveRange(from * 9, (end - from) * 9);
         m.C.RemoveRange(from * 9, (end - from) * 9);
@@ -1276,6 +1281,148 @@ public static partial class DesignScene
         }
         static double Dot(LiningCut c, double[] v, double[] ax) => (v[0] - c.O[0]) * ax[0] + (v[1] - c.O[1]) * ax[1] + (v[2] - c.O[2]) * ax[2];
     }
+
+    /// <summary>Where a cut took part of a face: the edge it left on one of the cut's sides (Plane: which), with the face's normal and colour.</summary>
+    private readonly record struct CutSeg(LiningCut Cut, int Plane, double[] A, double[] B, double[] N, (byte, byte, byte) Col);
+
+    /// <summary>How thick a slab a cut's wall closes, at most (m): a shell, a wall panel or a box wall standing off the skin.</summary>
+    private const double CapThickMax = 0.3;
+
+    /// <summary>A triangle's unit normal (its winding's), or zero.</summary>
+    private static double[] Normal3(double[] a, double[] b, double[] c)
+    {
+        double ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        var l = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        return l < 1e-12 ? [0, 0, 0] : [nx / l, ny / l, nz / l];
+    }
+
+    /// <summary>The edges of the part a cut took from a face (<paramref name="inside"/>) that lie on one of the cut's sides, kept for
+    /// <see cref="CapCuts"/>.</summary>
+    private static void CutEdges(LiningCut c, List<double[]> inside, double[] n, (byte, byte, byte) col, List<CutSeg> segs)
+    {
+        if (n[0] == 0 && n[1] == 0 && n[2] == 0)
+            return;
+        for (var i = 0; i < c.Poly.Count; i++)
+        {
+            var (e0, e1) = (c.Poly[i], c.Poly[(i + 1) % c.Poly.Count]);
+            var el = Math.Sqrt((e1.A - e0.A) * (e1.A - e0.A) + (e1.B - e0.B) * (e1.B - e0.B));
+            if (el < 1e-9)
+                continue;
+            double F(double[] v)
+            {
+                double a = Dot3(c, v, c.X), b = Dot3(c, v, c.Z);
+                return ((e1.A - e0.A) * (b - e0.B) - (e1.B - e0.B) * (a - e0.A)) / el;
+            }
+            for (var k = 0; k < inside.Count; k++)
+            {
+                var (a, b) = (inside[k], inside[(k + 1) % inside.Count]);
+                if (Math.Abs(F(a)) < 1e-6 && Math.Abs(F(b)) < 1e-6 && Dist3(a, b) > 1e-4)
+                    segs.Add(new(c, i, a, b, n, col));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Closes the cut edges of the slabs a pane's cut went through (Sean's Grafter S, 2026-12-05: a box wall standing off the skin under the
+    /// windscreen, cut through, showed its open edge as a dark step; the side panes' tips as slits). On each of a cut's sides, an edge the cut
+    /// left in one face of a slab is joined to the edge it left in the face opposite it (facing away, behind it, within
+    /// <see cref="CapThickMax"/>) by a wall in that face's colour, a shade darker, facing into the opening.
+    /// </summary>
+    private static void CapCuts(List<CutSeg> segs, List<double> np, List<byte> nc)
+    {
+        for (var i = 0; i < segs.Count; i++)
+        {
+            var sa = segs[i];
+            var da = Sub3(sa.B, sa.A);
+            var la = Math.Sqrt(Dot3v(da, da));
+            for (var k = 0; k < 3; k++)
+                da[k] /= la;
+            var best = -1;
+            var bestD = CapThickMax;
+            double t0 = 0, t1 = 0;
+            for (var j = 0; j < segs.Count; j++)
+            {
+                var sb = segs[j];
+                if (j == i || !ReferenceEquals(sb.Cut, sa.Cut) || sb.Plane != sa.Plane || Dot3v(sa.N, sb.N) > -0.3)
+                    continue;
+                // (behind this face, and this face behind that one: the slab's two sides; not a gap between two slabs facing each other)
+                var mid = Mid3(sb.A, sb.B);
+                var off = Dot3v(Sub3(mid, Mid3(sa.A, sa.B)), sa.N);
+                if (off >= -1e-4 || Dot3v(Sub3(Mid3(sa.A, sa.B), mid), sb.N) >= -1e-4)
+                    continue;
+                double ua = Dot3v(Sub3(sb.A, sa.A), da), ub = Dot3v(Sub3(sb.B, sa.A), da);
+                double lo = Math.Max(0, Math.Min(ua, ub)), hi = Math.Min(la, Math.Max(ua, ub));
+                if (hi - lo < 1e-3 || -off >= bestD)
+                    continue;
+                (best, bestD, t0, t1) = (j, -off, lo, hi);
+            }
+            if (best < 0)
+                continue;
+            var b = segs[best];
+            // (each pair once: from the face that found the other first, or alone)
+            if (best < i && Partner(segs, best) == i)
+                continue;
+            var db = Sub3(b.B, b.A);
+            var lb2 = Dot3v(db, db);
+            double[] OnB(double t)
+            {
+                var p = new[] { sa.A[0] + da[0] * t, sa.A[1] + da[1] * t, sa.A[2] + da[2] * t };
+                var u = lb2 < 1e-12 ? 0 : Math.Clamp(Dot3v(Sub3(p, b.A), db) / lb2, 0, 1);
+                return [b.A[0] + db[0] * u, b.A[1] + db[1] * u, b.A[2] + db[2] * u];
+            }
+            double[] A0 = [sa.A[0] + da[0] * t0, sa.A[1] + da[1] * t0, sa.A[2] + da[2] * t0];
+            double[] A1 = [sa.A[0] + da[0] * t1, sa.A[1] + da[1] * t1, sa.A[2] + da[2] * t1];
+            double[] B0 = OnB(t0), B1 = OnB(t1);
+            // (facing into the opening: the cut's side function rises inward)
+            var n = Normal3(A0, A1, B1);
+            var c = sa.Cut;
+            var (e0, e1) = (c.Poly[sa.Plane], c.Poly[(sa.Plane + 1) % c.Poly.Count]);
+            double In(double[] v) => c.Sg * ((e1.A - e0.A) * (Dot3(c, v, c.Z) - e0.B) - (e1.B - e0.B) * (Dot3(c, v, c.X) - e0.A));
+            var ctr = Mid3(Mid3(A0, A1), Mid3(B0, B1));
+            var flip = In([ctr[0] + n[0] * 0.01, ctr[1] + n[1] * 0.01, ctr[2] + n[2] * 0.01]) < In(ctr);
+            var col = DesignMesh.Tone(sa.Col, 0.85);
+            void V(double[] v)
+            {
+                np.Add(v[0]); np.Add(v[1]); np.Add(v[2]);
+                nc.Add(col.Item1); nc.Add(col.Item2); nc.Add(col.Item3);
+            }
+            foreach (var tri in flip ? new[] { (A0, B1, A1), (A0, B0, B1) } : new[] { (A0, A1, B1), (A0, B1, B0) })
+            {
+                V(tri.Item1); V(tri.Item2); V(tri.Item3);
+            }
+        }
+
+        static int Partner(List<CutSeg> segs, int i)
+        {
+            var sa = segs[i];
+            var best = -1;
+            var bestD = CapThickMax;
+            var ma = Mid3(sa.A, sa.B);
+            var da = Sub3(sa.B, sa.A);
+            var la = Math.Sqrt(Dot3v(da, da));
+            for (var j = 0; j < segs.Count; j++)
+            {
+                var sb = segs[j];
+                if (j == i || !ReferenceEquals(sb.Cut, sa.Cut) || sb.Plane != sa.Plane || Dot3v(sa.N, sb.N) > -0.3)
+                    continue;
+                var mb = Mid3(sb.A, sb.B);
+                var off = Dot3v(Sub3(mb, ma), sa.N);
+                if (off >= -1e-4 || Dot3v(Sub3(ma, mb), sb.N) >= -1e-4)
+                    continue;
+                double ua = Dot3v(Sub3(sb.A, sa.A), da) / la, ub = Dot3v(Sub3(sb.B, sa.A), da) / la;
+                if (Math.Min(la, Math.Max(ua, ub)) - Math.Max(0, Math.Min(ua, ub)) < 1e-3 || -off >= bestD)
+                    continue;
+                (best, bestD) = (j, -off);
+            }
+            return best;
+        }
+    }
+
+    private static double Dot3(LiningCut c, double[] v, double[] ax) => (v[0] - c.O[0]) * ax[0] + (v[1] - c.O[1]) * ax[1] + (v[2] - c.O[2]) * ax[2];
+    private static double Dot3v(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    private static double[] Sub3(double[] a, double[] b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    private static double[] Mid3(double[] a, double[] b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 
     private static List<double[]> Clip3(List<double[]> p, Func<double[], double> f)
     {
