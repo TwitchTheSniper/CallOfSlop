@@ -412,8 +412,9 @@ public sealed partial class Ui
     }
 
     /// <summary>
-    /// A new world's start (Story/Starts, docs/story/STARTS.md), as radio buttons in the menus' order (the rust bucket
-    /// first), and what it is; an any-map start picks its map here.
+    /// A new world's start (Story/Starts, docs/story/STARTS.md), as a drop-down in the menus' order (it scrolls once the
+    /// list outgrows its height; hovering a start shows what it is), and what the picked one is; an any-map start picks its
+    /// map here.
     /// </summary>
     private void StartPicker(Settings s)
     {
@@ -421,12 +422,22 @@ public sealed partial class Ui
         var picked = StoryStarts.Picked(s.StoryStart);
         if (offered.Length > 1)
         {
+            ImGui.AlignTextToFramePadding();
             ImGui.Text("Start"u8);
-            foreach (var st in offered)
+            ImGui.SameLine(0, 14 * _scale);
+            ImGui.SetNextItemWidth(360 * _scale);
+            if (ImGui.BeginCombo("##start"u8, StartLabel(picked), ImGuiComboFlags.HeightLarge))
             {
-                ImGui.SameLine(0, 14 * _scale);
-                if (ImGui.RadioButton(st.Placeholder ? $"{st.Name} (placeholder)##start{st.Id}" : $"{st.Name}##start{st.Id}", st == picked))
-                    picked = st;
+                foreach (var st in offered)
+                {
+                    if (ImGui.Selectable($"{StartLabel(st)}##start{st.Id}", st == picked))
+                        picked = st;
+                    if (st == picked)
+                        ImGui.SetItemDefaultFocus();
+                    if (st.About.Length > 0 && ImGui.IsItemHovered())
+                        ImGuiSafe.WrappedTooltip(st.About, 420 * _scale);
+                }
+                ImGui.EndCombo();
             }
         }
         s.StoryStart = picked.Id;
@@ -439,6 +450,9 @@ public sealed partial class Ui
         if (picked.AnyMap)
             MapPicker(s);
     }
+
+    /// <summary>A start's name in the Start drop-down, marked when it is a placeholder.</summary>
+    private static string StartLabel(StoryStart st) => st.Placeholder ? $"{st.Name} (placeholder)" : st.Name;
 
     /// <summary>The start a new game plays (Settings.PlayedStartId).</summary>
     private static StoryStart PlayedStart(Settings s) => StoryStarts.Find(s.PlayedStartId) ?? StoryStarts.Default;
