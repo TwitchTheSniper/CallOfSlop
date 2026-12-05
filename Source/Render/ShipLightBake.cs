@@ -1276,6 +1276,7 @@ public static partial class ShipLightBake
 
         private readonly bool[] _still, _solid;
         private readonly int[] _reach; // (the last lamp that reached each voxel: its stamp, which goes on rising from bake to bake)
+        private readonly byte[] _depthOf; // (for that lamp, the fewest solid voxels it came through to it: Flood)
         private readonly int _nx, _ny, _nz;
         private readonly Vector3 _origin;
         private readonly float _v;
@@ -1287,6 +1288,7 @@ public static partial class ShipLightBake
             _still = new bool[nx * ny * nz];
             _solid = new bool[nx * ny * nz];
             _reach = new int[nx * ny * nz];
+            _depthOf = new byte[nx * ny * nz];
         }
 
         public void Still(float[] tris, int count) => Lay(_still, tris, count);
@@ -1449,6 +1451,7 @@ public static partial class ShipLightBake
         private sealed class Scratch
         {
             public int[] Mark = [];
+            public byte[] Depth = []; // (the solid voxels a marked voxel was reached through, fewest first: as Flood's _depthOf)
             public int Stamp;
             public int[] Queue = ArrayPool<int>.Shared.Rent(4096);
             public readonly List<uint> List = [];
@@ -1471,7 +1474,10 @@ public static partial class ShipLightBake
             }, sc =>
             {
                 if (sc.Mark.Length > 0)
+                {
                     ArrayPool<int>.Shared.Return(sc.Mark);
+                    ArrayPool<byte>.Shared.Return(sc.Depth);
+                }
                 ArrayPool<int>.Shared.Return(sc.Queue);
             });
         }
@@ -1490,13 +1496,18 @@ public static partial class ShipLightBake
             if (sc.Mark.Length < size)
             {
                 if (sc.Mark.Length > 0)
+                {
                     ArrayPool<int>.Shared.Return(sc.Mark);
+                    ArrayPool<byte>.Shared.Return(sc.Depth);
+                }
                 sc.Mark = ArrayPool<int>.Shared.Rent(size); // (pooled, as LightOne's: a lamp's is 1-3 MB)
+                sc.Depth = ArrayPool<byte>.Shared.Rent(size); // (read only where Mark holds the stamp: never cleared)
                 Array.Clear(sc.Mark);
                 sc.Stamp = 0;
             }
             var stamp = ++sc.Stamp;
             var mark = sc.Mark;
+            var marked = sc.Depth;
             int head = 0, tail = 0;
             var len = lamp.Half.Length() * 2f;
             var steps = Math.Max(1, (int)MathF.Ceiling(len / (_v * 0.5f)));
@@ -1561,16 +1572,22 @@ public static partial class ShipLightBake
                 if ((uint)lx >= (uint)rw || (uint)ly >= (uint)rh || (uint)lz >= (uint)rd)
                     return; // (past its range: Flood's range test would refuse it too)
                 var li = (lz * rh + ly) * rw + lx;
-                if (mark[li] == stamp)
-                    return;
                 var i = (z * _ny + y) * _nx + x;
                 var solid = _solid[i] && !seed;
                 if (depth > 0 && !solid)
                     return; // (as Flood: from inside a surface only into more of it)
-                if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
+                if (solid)
+                    depth++;
+                if (mark[li] == stamp)
+                {
+                    if (marked[li] <= depth)
+                        return;
+                }
+                else if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
                     return;
                 mark[li] = stamp;
-                if (solid && ++depth > SolidDepth)
+                marked[li] = (byte)depth;
+                if (depth > SolidDepth)
                     return; // (a surface: lit on the side it was come to from, not gone through)
                 if (tail == sc.Queue.Length)
                 {
@@ -1615,15 +1632,22 @@ public static partial class ShipLightBake
                 if ((uint)x >= (uint)_nx || (uint)y >= (uint)_ny || (uint)z >= (uint)_nz)
                     return;
                 var i = (z * _ny + y) * _nx + x;
-                if (_reach[i] == stamp)
-                    return;
                 var solid = _solid[i] && !seed;
                 if (depth > 0 && !solid)
                     return; // (from inside a surface only into more of it: never out through its far side)
-                if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
+                if (solid)
+                    depth++;
+                if (_reach[i] == stamp)
+                {
+                    if (_depthOf[i] <= depth)
+                        return; // (reached before through as few solid voxels or fewer; a voxel come to again through fewer goes on from there,
+                                // so what a flood reaches doesn't hang on the order it went in: a door's bake floods as a whole bake does)
+                }
+                else if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
                     return;
                 _reach[i] = stamp;
-                if (solid && ++depth > SolidDepth)
+                _depthOf[i] = (byte)depth;
+                if (depth > SolidDepth)
                     return; // (a surface: lit on the side it was come to from, not gone through)
                 if (tail == _queue.Length)
                     Array.Resize(ref _queue, _queue.Length * 2);
