@@ -855,6 +855,8 @@ public static class SubBlueprints
             f.Cargo.Add(cg with { At = P(cg.At), Turn = Rot24.Compose(turn, cg.Turn) });
         foreach (var (s, table) in sf.Loot)
             f.Loot.Add((flat[s], table));
+        foreach (var (s, n) in sf.Rounds)
+            f.Rounds.Add((flat[s], n));
         foreach (var st in sf.Stored)
             f.Stored.Add(st with { Step = flat[st.Step] });
         foreach (var (s, order) in sf.Bill)
@@ -891,6 +893,8 @@ public static class SubBlueprints
         f.Cargo.AddRange(bp.Cargo);
         foreach (var (s, table) in bp.Loot)
             f.Loot.Add((m(s), table));
+        foreach (var (s, n) in bp.Rounds)
+            f.Rounds.Add((m(s), n));
         foreach (var st in bp.Stored)
             f.Stored.Add(st with { Step = m(st.Step) });
         foreach (var (s, order) in bp.Bill)
@@ -1723,7 +1727,7 @@ public static class SubBlueprints
         {
             Name = sf.Name, File = sf.File, Description = sf.Description, Group = sf.Group, ExactLinks = sf.ExactLinks, FrozenBase = sf.FrozenBase, Conduit = sf.Conduit,
             Id = sf.Id, Version = sf.Version, Uses = sf.Uses, Map = sf.Map, FlipExact = sf.FlipExact, Wires = sf.Wires, Links = sf.Links, Hoses = sf.Hoses,
-            Connectors = sf.Connectors, NoCollide = sf.NoCollide, Tracks = sf.Tracks, FrozenJoints = sf.FrozenJoints, Cargo = sf.Cargo, Loot = sf.Loot, Stored = sf.Stored, Bill = sf.Bill,
+            Connectors = sf.Connectors, NoCollide = sf.NoCollide, Tracks = sf.Tracks, FrozenJoints = sf.FrozenJoints, Cargo = sf.Cargo, Loot = sf.Loot, Rounds = sf.Rounds, Stored = sf.Stored, Bill = sf.Bill,
         };
         for (var k = 0; k < sf.Steps.Count; k++)
             Copy(sf, k, f, sf.Steps[k].On, sf.Steps[k].Socket, sf.Steps[k].Own, sf.Steps[k].Spin, sf.StepAt[k], sf.StepWeld[k], sf.StepAlso[k], sf.StepFuse[k]);

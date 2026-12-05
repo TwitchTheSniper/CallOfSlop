@@ -26,7 +26,8 @@
       "color": "#c8d6c4",
       "strength": 0.55
     },
-    "ambient": 0.65
+    "ambient": 0.65,
+    "twilight": 2.5
   },
   "rain": {
     "seed": 11,
@@ -1364,7 +1365,189 @@
               "patch": 0.4
             }
           ]
+        },
+        {
+          "name": "depot track",
+          "field": 7,
+          "grass": "#3e5422",
+          "dirt": "#4a3c26",
+          "plants": [
+            {
+              "type": "grass",
+              "density": 0.6,
+              "size": [
+                0.4,
+                0.9
+              ],
+              "color": "#4a6424",
+              "jitter": 0.2
+            },
+            {
+              "type": "giantfern",
+              "density": 0.02,
+              "size": [
+                0.8,
+                1.3
+              ],
+              "color": "#2e5620",
+              "patch": 0.6,
+              "patchScale": 10
+            },
+            {
+              "type": "bracken",
+              "density": 0.05,
+              "size": [
+                0.5,
+                0.9
+              ],
+              "color": "#2a4d20",
+              "patch": 0.5,
+              "patchScale": 12
+            },
+            {
+              "type": "flowers",
+              "density": 0.04,
+              "size": [
+                0.5,
+                0.9
+              ],
+              "color": "#e0b030",
+              "patch": 0.7,
+              "patchScale": 15
+            }
+          ]
+        },
+        {
+          "name": "depot yard",
+          "field": 8,
+          "grass": "#5a6038",
+          "dirt": "#5e5848",
+          "plants": [
+            {
+              "type": "grass",
+              "density": 0.35,
+              "size": [
+                0.3,
+                0.7
+              ],
+              "color": "#5e6e2c",
+              "jitter": 0.25,
+              "patch": 0.5,
+              "patchScale": 8
+            },
+            {
+              "type": "bracken",
+              "density": 0.02,
+              "size": [
+                0.5,
+                0.9
+              ],
+              "color": "#2a4d20",
+              "patch": 0.6,
+              "patchScale": 10
+            },
+            {
+              "type": "mossystones",
+              "density": 0.0006,
+              "size": [
+                0.5,
+                1
+              ],
+              "color": "#6e7062",
+              "patch": 0.5
+            }
+          ]
         }
+      ]
+    },
+    "places": {
+      "start.warehouse": [
+        [
+          47,
+          118
+        ]
+      ],
+      "start.crash": [
+        [
+          48.13328,
+          116.28299
+        ]
+      ],
+      "start.stone": [
+        [
+          46.09418,
+          116.45082
+        ]
+      ],
+      "start.sand": [
+        [
+          47.88758,
+          119.33503
+        ]
+      ],
+      "start.iron": [
+        [
+          44.2861,
+          115.49936
+        ]
+      ],
+      "start.copper.poor": [
+        [
+          49.08963,
+          112.07343
+        ]
+      ],
+      "start.copper.rich": [
+        [
+          44.54195,
+          126.30245
+        ]
+      ],
+      "start.nest": [
+        [
+          44.54195,
+          126.30245
+        ]
+      ],
+      "start.wreck": [
+        [
+          47.80545,
+          104.81071
+        ]
+      ],
+      "start.track.iron": [
+        [
+          47,
+          118
+        ],
+        [
+          44.2861,
+          115.49936
+        ]
+      ],
+      "start.track.copper": [
+        [
+          47,
+          118
+        ],
+        [
+          49.08963,
+          112.07343
+        ]
+      ],
+      "start.track.wreck": [
+        [
+          47,
+          118
+        ],
+        [
+          49.08963,
+          112.07343
+        ],
+        [
+          47.80545,
+          104.81071
+        ]
       ]
     },
     "features": [
@@ -2451,6 +2634,390 @@
         "overgrown": 0.25
       },
       {
+        "type": "field",
+        "lat": 48.13328,
+        "lon": 116.28299,
+        "length": 130,
+        "width": 90,
+        "bearing": 35,
+        "crop": 5,
+        "seed": 201,
+        "flat": 0.4,
+        "cut": 4,
+        "square": 2.5,
+        "wander": 0.3,
+        "edge": 20,
+        "overgrown": 0.15
+      },
+      {
+        "type": "field",
+        "lat": 47,
+        "lon": 118,
+        "length": 120,
+        "width": 90,
+        "bearing": 0,
+        "crop": 8,
+        "seed": 202,
+        "flat": 1,
+        "cut": 12,
+        "square": 6,
+        "wander": 0.05,
+        "edge": 30
+      },
+      {
+        "type": "field",
+        "lat": 47.80545,
+        "lon": 104.81071,
+        "length": 70,
+        "width": 50,
+        "bearing": 80,
+        "crop": 8,
+        "seed": 203,
+        "flat": 1,
+        "cut": 8,
+        "square": 5,
+        "wander": 0.1,
+        "edge": 25
+      },
+      {
+        "type": "field",
+        "lat": 46.80801,
+        "lon": 117.81314,
+        "length": 138.76969,
+        "width": 10,
+        "bearing": -146.45,
+        "crop": 7,
+        "seed": 210,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 46.42313,
+        "lon": 117.44341,
+        "length": 138.76969,
+        "width": 10,
+        "bearing": -146.71,
+        "crop": 7,
+        "seed": 211,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 46.03707,
+        "lon": 117.07886,
+        "length": 138.76969,
+        "width": 10,
+        "bearing": -146.98,
+        "crop": 7,
+        "seed": 212,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 45.64987,
+        "lon": 116.71939,
+        "length": 138.76969,
+        "width": 10,
+        "bearing": -147.24,
+        "crop": 7,
+        "seed": 213,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 45.26155,
+        "lon": 116.36485,
+        "length": 138.76969,
+        "width": 10,
+        "bearing": -147.49,
+        "crop": 7,
+        "seed": 214,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 44.87216,
+        "lon": 116.01514,
+        "length": 138.76969,
+        "width": 10,
+        "bearing": -147.74,
+        "crop": 7,
+        "seed": 215,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 44.48171,
+        "lon": 115.67013,
+        "length": 138.76969,
+        "width": 10,
+        "bearing": -147.98,
+        "crop": 7,
+        "seed": 216,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 47.1239,
+        "lon": 117.68335,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -60.24,
+        "crop": 7,
+        "seed": 217,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 47.36907,
+        "lon": 117.04561,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -60.71,
+        "crop": 7,
+        "seed": 218,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 47.61067,
+        "lon": 116.40197,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -61.18,
+        "crop": 7,
+        "seed": 219,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 47.84864,
+        "lon": 115.7524,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -61.67,
+        "crop": 7,
+        "seed": 220,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.08291,
+        "lon": 115.09688,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -62.15,
+        "crop": 7,
+        "seed": 221,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.31342,
+        "lon": 114.43542,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -62.65,
+        "crop": 7,
+        "seed": 222,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.5401,
+        "lon": 113.768,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -63.15,
+        "crop": 7,
+        "seed": 223,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.76289,
+        "lon": 113.09463,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -63.65,
+        "crop": 7,
+        "seed": 224,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.98172,
+        "lon": 112.41531,
+        "length": 148.93395,
+        "width": 10,
+        "bearing": -64.16,
+        "crop": 7,
+        "seed": 225,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 49.03611,
+        "lon": 111.70203,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -102.54,
+        "crop": 7,
+        "seed": 226,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.9256,
+        "lon": 110.96162,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -103.08,
+        "crop": 7,
+        "seed": 227,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.81052,
+        "lon": 110.2245,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -103.62,
+        "crop": 7,
+        "seed": 228,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.69088,
+        "lon": 109.49078,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -104.15,
+        "crop": 7,
+        "seed": 229,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.56675,
+        "lon": 108.76055,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -104.69,
+        "crop": 7,
+        "seed": 230,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.43816,
+        "lon": 108.0339,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -105.21,
+        "crop": 7,
+        "seed": 231,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.30515,
+        "lon": 107.31093,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -105.74,
+        "crop": 7,
+        "seed": 232,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.16776,
+        "lon": 106.59173,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -106.26,
+        "crop": 7,
+        "seed": 233,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 48.02604,
+        "lon": 105.87637,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -106.77,
+        "crop": 7,
+        "seed": 234,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
+        "type": "field",
+        "lat": 47.88004,
+        "lon": 105.16493,
+        "length": 149.21645,
+        "width": 10,
+        "bearing": -107.29,
+        "crop": 7,
+        "seed": 235,
+        "square": 6,
+        "wander": 0,
+        "edge": 2
+      },
+      {
         "type": "sea",
         "lat": 27.44,
         "lon": 155.66,
@@ -3522,7 +4089,64 @@
         "stone seam": 0.8,
         "helium pocket": 0,
         "levite seam": 0.5
-      }
+      },
+      "deposits": [
+        {
+          "kind": "iron vein",
+          "lat": 44.2861,
+          "lon": 115.49936,
+          "radius": 75,
+          "aspect": 0.4,
+          "yaw": 30,
+          "cover": 0.5,
+          "grade": 0.6,
+          "thickness": 8
+        },
+        {
+          "kind": "stone seam",
+          "lat": 46.09418,
+          "lon": 116.45082,
+          "radius": 45,
+          "aspect": 0.7,
+          "yaw": 60,
+          "cover": 0.3,
+          "grade": 1,
+          "thickness": 8
+        },
+        {
+          "kind": "sand bed",
+          "lat": 47.88758,
+          "lon": 119.33503,
+          "radius": 40,
+          "aspect": 0.8,
+          "yaw": 0,
+          "cover": 0.2,
+          "grade": 1,
+          "thickness": 3
+        },
+        {
+          "kind": "copper vein",
+          "lat": 49.08963,
+          "lon": 112.07343,
+          "radius": 22,
+          "aspect": 0.9,
+          "yaw": 0,
+          "cover": 1,
+          "grade": 0.15,
+          "thickness": 8
+        },
+        {
+          "kind": "copper vein",
+          "lat": 44.54195,
+          "lon": 126.30245,
+          "radius": 90,
+          "aspect": 0.85,
+          "yaw": 20,
+          "cover": 4,
+          "grade": 0.6,
+          "thickness": 60
+        }
+      ]
     },
     "wilds": {
       "zombies": 9,
@@ -3538,6 +4162,11 @@
         {
           "lat": 90,
           "lon": 0,
+          "radius": 300
+        },
+        {
+          "lat": 48.13328,
+          "lon": 116.28299,
           "radius": 300
         }
       ],
@@ -3715,6 +4344,22 @@
           "every": 3,
           "runners": 0,
           "danger": 1
+        },
+        "depot track": {
+          "zombies": 6,
+          "every": 3.5,
+          "runners": 0.25,
+          "danger": 1,
+          "cast": {
+            "walker": 4,
+            "stalker": 1
+          }
+        },
+        "depot yard": {
+          "zombies": 0,
+          "every": 3,
+          "runners": 0,
+          "danger": 1
         }
       },
       "nests": {
@@ -3778,7 +4423,21 @@
           "karst towers": "burrow",
           "cloud forest": "spore",
           "flowering slope": "spore"
-        }
+        },
+        "placed": [
+          {
+            "lat": 44.54195,
+            "lon": 126.30245,
+            "kind": "hive"
+          }
+        ],
+        "keep": [
+          {
+            "lat": 47,
+            "lon": 118,
+            "radius": 1800
+          }
+        ]
       }
     }
   },
