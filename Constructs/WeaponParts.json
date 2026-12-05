@@ -1,6 +1,6 @@
 {
   "format": "call-of-slop-weapon-parts/1",
-  "about": "Every Zombies weapon builder part (Parts/<Category>) is a Sandbox wrench item, generated at load from the part library (Source/Constructs/ConstructWeaponParts.cs; docs/sandbox/CONSTRUCTS.md, 'Weapon builder parts in Sandbox'). Builder parts that already have a hand-made construct part (a gunPart or gun receiver file in Constructs/Parts/Weapons) are not generated again. scale: how much bigger than the handheld part its construct model is (the hand-made construct gun parts are about twice the handheld size). creativeOnly: categories offered only on creative maps (infinite parts): the Zombies-economy parts, until the developer decides. skip: categories never generated. A generated receiver's kick and mass follow its round (Sean, 2026-12-05): kick = receiverKick x (round damage / kickDamage)^kickDamagePower x pellets^kickPelletPower, mass = receiverMass x (kick / receiverKick)^massKickPower, fitted so the hand-made Rifle (Workhorse, 26 damage: 6, 14 kg), Heavy (Thumper, 76: 25, 32 kg) and Shell (Street Sweeper, 8 pellets of 15: 8, 15 kg) receivers land on their own numbers.",
+  "about": "Every Zombies weapon builder part (Parts/<Category>) is a Sandbox wrench item, generated at load from the part library (Source/Constructs/ConstructWeaponParts.cs; docs/sandbox/CONSTRUCTS.md, 'Weapon builder parts in Sandbox'). Builder parts that already have a hand-made construct part (a gunPart or gun receiver file in Constructs/Parts/Weapons) are not generated again. scale: how much bigger than the handheld part its construct model is (the hand-made construct gun parts are about twice the handheld size). creativeOnly: categories offered only on creative maps (infinite parts): the Zombies-economy parts, until the developer decides. skip: categories never generated. A generated receiver's kick and mass follow its round (Sean, 2026-12-05): kick = receiverKick x (round damage / kickDamage)^kickDamagePower x pellets^kickPelletPower, mass = receiverMass x (kick / receiverKick)^massKickPower, fitted so the hand-made Rifle (Workhorse, 26 damage: 6, 14 kg), Heavy (Thumper, 76: 25, 32 kg) and Shell (Street Sweeper, 8 pellets of 15: 8, 15 kg) receivers land on their own numbers. boreKick: a bore's kick times this (energy rounds push back a quarter as hard; mass still follows the round). Hand-held Workbench guns are unchanged: they read the builder part, not this.",
   "scale": 2.0,
   "massScale": 2.0,
   "healthBase": 40,
@@ -14,6 +14,7 @@
   "kickPelletPower": 0.4903,
   "receiverMass": 14,
   "massKickPower": 0.5793,
+  "boreKick": { "energy": 0.25 },
   "flameReach": 1.25,
   "flameReachPerStep": 0.5,
   "flameRoundsPerLitre": 5,
