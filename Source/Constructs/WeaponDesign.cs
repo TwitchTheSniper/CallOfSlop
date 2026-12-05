@@ -81,7 +81,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// <summary>A round plug's diameter, or a square plug's short side (m).</summary>
     public int D => Mount switch
     {
-        WeaponMount.Turret => Size == 'M' ? 3 : 2,
+        WeaponMount.Turret => Fit().D, // (the smallest round socket its ring, gunhouse and works take, or its pin: brief 1)
         WeaponMount.Spinal => 2,
         _ => W,
     };
@@ -115,12 +115,12 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// <summary>The socket's name in words: "Round Module Socket 2 m" or "Module Socket 2x3".</summary>
     public string SocketName => Round ? $"Round Module Socket {D} m" : $"Module Socket {W}x{L}";
 
-    public bool Twin => Mount == WeaponMount.Turret && Size == 'M';
+    public bool Twin => Mount == WeaponMount.Turret && TurretGuns >= 2;
 
     /// <summary>The guns it carries (none on a launcher).</summary>
     public int GunCount => Mount switch
     {
-        WeaponMount.Turret => Twin ? 2 : 1,
+        WeaponMount.Turret => Math.Clamp(TurretGuns, 1, GunsMost),
         WeaponMount.Hardpoint => Size == 'M' ? 2 : 1,
         WeaponMount.Launcher => 0,
         _ => 1,
@@ -151,11 +151,11 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public string LoaderWords => Pressed.IsName(LoaderPart()) ? $"Autoloader for {LoaderServesReal(LoaderServes):0.##} guns" : LoaderPart();
 
     /// <summary>The most trunk segments ring <paramref name="size"/> takes: the stack from the floor's neck ends 2 cm over the ring's rotary coupling.</summary>
-    public static int MostSegments(char size)
+    public static int MostSegments(char size) => size is 'S' or 'M' ? MostSegments(size == 'M' ? 1 : 0) : 0;
+
+    /// <summary>The most trunk segments a trunk class's own ring takes (0 S, 1 M, 2 L).</summary>
+    public static int MostSegments(int s)
     {
-        if (size is not ('S' or 'M'))
-            return 0;
-        var s = size == 'M' ? 1 : 0;
         var n = 0;
         while (ShipWorksParts.NeckOver - (n + 1) * ShipWorksParts.TrunkSeg[s] >= -ShipWorksParts.TrunkD[s] + ShipWorksParts.Coupling + 0.02)
             n++;
@@ -178,7 +178,19 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public const int RingStepCm = 10;
 
     /// <summary>The ring it stands on, across (cm).</summary>
-    public int RingAcross => RingCm > 0 ? RingCm : RingLeastCm(Size);
+    public int RingAcross => Mount == WeaponMount.Turret ? Fit().RingCm : RingCm > 0 ? RingCm : RingLeastCm(Size);
+
+    /// <summary>The least ring this turret takes (its trunk's own, or what carries its gunhouse and torque) and the widest its socket holds (cm).</summary>
+    public int RingLeast()
+    {
+        var keep = RingCm;
+        RingCm = 0;
+        var least = Fit().RingCm;
+        RingCm = keep;
+        return least;
+    }
+
+    public int RingMost => 80 * (FitPin > 0 ? FitPin : 4); // (a wider ring takes a bigger socket, up to the pin's or the biggest)
 
     /// <summary>The ring's part name: a catalogue Turret Ring at an S, M or L diameter, else its pressed key.</summary>
     public string RingPart()
@@ -195,7 +207,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     }
 
     /// <summary>The guns its Autoloader serves as designed: its size's own (1 or 2) unless set.</summary>
-    public float LoaderServes => Serves > 0 ? Serves : Size == 'M' ? 2 : 1;
+    public float LoaderServes => Serves > 0 ? Serves : Mount == WeaponMount.Turret ? Math.Clamp(TurretGuns, 1, GunsMost) : Size == 'M' ? 2 : 1;
 
     /// <summary>The Autoloader's part name: a catalogue one for 1, 2 or 4 guns, else a pressed one of the volume the press's curve gives those guns.</summary>
     public string LoaderPart()
@@ -243,10 +255,12 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// inside the plug's hole (the square its solid frame leaves, <see cref="ModuleSocketParts.PlugHole"/>), so it neither meets the frame
     /// nor sweeps past the socket's room as the ring turns.
     /// </summary>
-    public static float LoaderMostFor(char size)
+    public static float LoaderMostFor(char size) => LoaderMostFor(size == 'M' ? 1 : 0, size == 'M' ? 3 : 2);
+
+    /// <summary><see cref="LoaderMostFor(char)"/> for a trunk class on a plug <paramref name="d"/> m across.</summary>
+    public static float LoaderMostFor(int s, int d)
     {
-        var s = size == 'M' ? 1 : 0;
-        var room = ModuleSocketParts.PlugHole(size == 'M' ? 3 : 2) - ShipWorksParts.TrunkT[s] / 2;
+        var room = ModuleSocketParts.PlugHole(d) - ShipWorksParts.TrunkT[s] / 2;
         var most = LoaderLeast;
         for (var v = LoaderLeast; v <= LoaderMost + 1e-4f; v += 0.5f)
             if (LoaderBlank(v).L / 100.0 <= room + 1e-6)
@@ -261,7 +275,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// </summary>
     public double TurretReach()
     {
-        var s = Size == 'M' ? 1 : 0;
+        var s = Trunk;
         var cm = RingAcross;
         var knot = RingKnot(cm);
         var f = cm / (double)RingPresetCm(knot);
@@ -282,10 +296,14 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// </summary>
     public float TurretDepth()
     {
-        var own = Array.Find(Shipped, s => s.Design.D == D && s.Design.Mount == WeaponMount.Turret);
-        if (own == null)
-            return 1.25f;
         var t = ModuleSocketTable.Current;
+        // (the shipped turret of its size, else of the nearest size: the plug's and the works' depth past the ring's base is the same whatever the socket)
+        ShippedTurret? own = null;
+        foreach (var sh in Shipped)
+            if (sh.Design.Mount == WeaponMount.Turret && (own == null || Math.Abs(sh.Design.D - D) < Math.Abs(own.Design.D - D)))
+                own = sh;
+        if (own == null)
+            return MathF.Min(t.MostDepth(D), MathF.Max(t.DepthStep, MathF.Ceiling(((float)TurretReach() + 0.1f) / t.DepthStep - 1e-3f) * t.DepthStep));
         var more = TurretReach() - own.Design.TurretReach();
         return more <= 1e-3 ? (float)own.Depth : MathF.Min(t.MostDepth(D), (float)own.Depth + MathF.Ceiling((float)more / t.DepthStep - 1e-3f) * t.DepthStep);
     }
@@ -314,23 +332,25 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// </summary>
     public int MostSegmentsNow()
     {
-        if (RingCm <= 0 || RingCm == RingLeastCm(Size) || Size is not ('S' or 'M'))
-            return MostSegments(Size);
-        if (_mostFor == (Size, RingCm)) // (the designer asks every frame: the ring's part is read once a size)
+        var t = Trunk;
+        var cm = RingAcross;
+        if (cm == RingPresetCm(t))
+            return MostSegments(t);
+        if (_mostFor == (t, cm)) // (the designer asks every frame: the ring's part is read once a size)
             return _most;
-        _mostFor = (Size, RingCm);
+        _mostFor = (t, cm);
         return _most = MostSegmentsOf();
     }
 
-    private (char, int) _mostFor;
+    private (int, int) _mostFor;
     private int _most;
 
     private int MostSegmentsOf()
     {
         var ring = ConstructParts.Find(RingPart());
         if (ring == null || Array.Find(ring.Sockets, k => k.Name == "top") is not { Name: not null } top || Array.Find(ring.NamedPorts, q => q.Name == "Ammo in") is not { } feed)
-            return MostSegments(Size);
-        var s = Size == 'M' ? 1 : 0;
+            return MostSegments(Trunk);
+        var s = Trunk;
         var under = top.At.Y - (ShipWorksParts.RingH[s] - ShipWorksParts.NeckOver);
         var n = 0;
         while (under - (n + 1) * ShipWorksParts.TrunkSeg[s] >= feed.At.Y + ShipWorksParts.Coupling + 0.02)
@@ -355,7 +375,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
             return "its mount is a turret, a hardpoint, a casemate, a spinal mount or a launcher";
         if (Mount != WeaponMount.Launcher)
         {
-            if (Size is not ('S' or 'M'))
+            if (Mount != WeaponMount.Turret && Size is not ('S' or 'M'))
                 return "the size is S or M";
             if (Mount == WeaponMount.Spinal && Size != 'S')
                 return "a spinal mount comes in size S (a Spinal Cradle on a 2 m round plug)";
@@ -371,10 +391,30 @@ public sealed partial class WeaponDesign : IPreviewDesign
         {
             case WeaponMount.Turret:
             {
-                if (RingCm != 0 && (RingCm < RingLeastCm(Size) || RingCm > RingMostCm(Size) || RingCm % RingStepCm != 0))
-                    return $"a size {Size} turret's ring is {RingLeastCm(Size) / 100f:0.0#} to {RingMostCm(Size) / 100f:0.0#} m across, in {RingStepCm} cm steps: at least its trunk's, at most four fifths of its {D} m plug";
-                if (Serves != 0 && (Serves < LoaderLeast || Serves > LoaderMostFor(Size) || MathF.Abs(Serves * 2 - MathF.Round(Serves * 2)) > 1e-4f))
-                    return $"a size {Size} turret's Autoloader serves {LoaderLeast:0.#} to {LoaderMostFor(Size):0.#} guns, in halves: a bigger one reaches past the plug's hole";
+                if (TurretGuns < 1 || TurretGuns > GunsMost)
+                    return $"a turret carries 1 to {GunsMost} guns side by side";
+                if (SpacingCm < 0 || SpacingCm > SpacingMostCm)
+                    return $"the guns stand 0 to {SpacingMostCm} cm apart";
+                if (Pivot > PivotKind.Fixed || House > HouseStyle.None)
+                    return "its pivot or gunhouse is of a kind the designer doesn't have";
+                var band = PivotBand(Pivot);
+                if (ElevMin < band.MinLo || ElevMin > band.MinHi || Pivot != PivotKind.Fixed && (ElevMax < band.MaxLo || ElevMax > band.MaxHi))
+                    return Pivot == PivotKind.Fixed ? $"a fixed mount holds its guns at {band.MinLo} to {band.MinHi} deg"
+                        : $"a {PivotWords[(int)Pivot].ToLowerInvariant()} lifts its guns from {band.MinLo} to {band.MinHi} deg at the lowest and {band.MaxLo} to {band.MaxHi} deg at the highest";
+                if (BustleCm < 0 || BustleCm > 150 || ArmourMm < 0 || ArmourMm > 300)
+                    return "a gunhouse's bustle is 0 to 1.5 m and its plate up to 300 mm";
+                if (FitPin is < 0 or > 4)
+                    return "a turret is pinned to a round socket of 1 to 4 m, or none";
+                var fit = Fit();
+                if (fit.Why != null)
+                    return fit.Why;
+                if (RingCm != 0 && (RingCm > RingMost || RingCm % RingStepCm != 0))
+                    return $"its ring is at most {RingMost / 100f:0.0#} m across (four fifths of its {D} m plug), in {RingStepCm} cm steps";
+                if (Serves != 0 && (Serves < LoaderLeast || Serves > LoaderMostFor(Trunk, D) || MathF.Abs(Serves * 2 - MathF.Round(Serves * 2)) > 1e-4f))
+                    return $"its Autoloader serves {LoaderLeast:0.#} to {LoaderMostFor(Trunk, D):0.#} guns, in halves: a bigger one reaches past the plug's hole";
+                foreach (var piece in TurretParts())
+                    if (piece != null && TurretPieces.IsName(piece) && ConstructParts.Find(piece) == null)
+                        return $"a piece of its turret can't be made: {piece}";
                 if (Pressed.IsName(RingPart()) && ConstructParts.Find(RingPart()) == null)
                     return $"a {RingAcross / 100f:0.0#} m ring can't be pressed: {PressWhy(RingPart())}";
                 if (Loader && Pressed.IsName(LoaderPart()) && ConstructParts.Find(LoaderPart()) == null)
@@ -382,8 +422,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 var most = MostSegmentsNow();
                 if (Segments < 1 || Segments > most)
                     return $"a {RingWords} takes 1 to {most} trunk segments: more reach under the ring's base, past its Ammo in's coupling";
-                if (Ready && Size != 'M')
-                    return "a ready magazine goes on a Turret Trunk M (size M)";
+                if (Ready && Trunk < 1)
+                    return "a ready magazine goes on a Turret Trunk M or L (two guns or more)";
                 if (ReadyX != 0 && (ReadyX < ReadyLeast - 1e-4f || ReadyX > ReadyMost + 1e-4f || MathF.Abs(ReadyX / ReadyStep - MathF.Round(ReadyX / ReadyStep)) > 1e-3f))
                     return $"a ready magazine stands {ReadyLeast:0.0} to {ReadyMost:0.0} m off the trunk, in {ReadyStep:0.0} m steps: a deeper one reaches past the plug's hole";
                 break;
@@ -418,7 +458,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public string About()
     {
         var one = Kit != null ? KitWords() : AnA(Gun);
-        var guns = Kit != null ? Twin ? $"twin guns, each {KitWords()}" : one : Twin ? $"twin {Gun}s" : AnA(Gun);
+        var many = GunCount switch { 2 => "twin", 3 => "three", _ => "four" };
+        var guns = Kit != null ? Twin ? $"{many} guns, each {KitWords()}" : one : Twin ? $"{many} {Gun}s" : AnA(Gun);
         switch (Mount)
         {
             case WeaponMount.Hardpoint:
@@ -439,7 +480,9 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 };
             }
         }
-        var house = Gunhouse ? $" in a Gunhouse {Size}" : "";
+        var parts = TurretParts();
+        var sz = GunCount == 2 ? "M" : "S";
+        var house = parts[1] == null ? "" : CatalogueTurret ? $" in a Gunhouse {sz}" : $" in a {HouseWords[(int)House].ToLowerInvariant()} gunhouse made to {(Twin ? "them" : "it")}";
         var works = (Loader, Ready) switch
         {
             (true, true) => $", with an {LoaderWords} and a ready magazine (an Ammo Container{(ReadyX > 0 ? $" {ReadyDepth:0.0} m deep" : "")}) bolted to its trunk, which turns with the gun{(Twin ? "s" : "")}",
@@ -447,7 +490,9 @@ public sealed partial class WeaponDesign : IPreviewDesign
             (false, true) => $", with a ready magazine (an Ammo Container) bolted to its trunk, which turns with the gun{(Twin ? "s" : "")}",
             _ => "",
         };
-        return $"A {D} m round turret module designed at a Weapon Designer Console: {guns} on a Gun Trunnion {Size}{house}, on {(RingPart() == $"Turret Ring {Size}" ? $"a Turret Floor and Turret Ring {Size}" : $"a Turret Floor {Size} and a {RingWords}")}{works}; the plug's Data 1 fires {(Twin ? "them" : "it")}";
+        var pivot = CatalogueTurret ? $"a Gun Trunnion {sz}" : AnA(PivotWords[(int)Pivot].ToLowerInvariant()) + (Pivot == PivotKind.Fixed ? $" at {ElevMin} deg" : $" ({ElevMin} to {ElevMax} deg)");
+        var floor = CatalogueTurret ? RingPart() == $"Turret Ring {sz}" ? $"a Turret Floor and Turret Ring {sz}" : $"a Turret Floor {sz} and a {RingWords}" : $"a turret floor and a {RingWords}";
+        return $"A {D} m round turret module designed at a Weapon Designer Console: {guns}{(SpacingCm > 0 && Twin ? $" {SpacingCm} cm apart" : "")} on {pivot}{house}, on {floor}{works}; the plug's Data 1 fires {(Twin ? "them" : "it")}";
     }
 
     /// <summary>
@@ -562,33 +607,45 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// </summary>
     private string TurretText(double depth, string? about, string by)
     {
-        var ring = Size.ToString();
+        var parts = TurretParts(); // (pivot, gunhouse, floor, spacer: catalogue for the shipped build, else made to the gun)
         var steps = new List<string>
         {
             $"    {{ \"part\": \"Round Module Plug {D} m\" }}",
             $"    {{ \"part\": \"{RingPart()}\", \"on\": 0, \"socket\": \"{Middle(D)}\", \"by\": \"base\" }}", // (a sized ring by its pressed key, Pressed.SizedTurret)
-            $"    {{ \"part\": \"Turret Floor {ring}\", \"on\": 1, \"socket\": \"top\", \"by\": \"base\" }}",
-            $"    {{ \"part\": \"Gun Trunnion {(Twin ? "M" : "S")}\", \"on\": 2, \"socket\": \"top\", \"by\": \"base\" }}", // (the elevation hinge: Gun Trunnion M centres a twin pair on the axis)
-            Kit != null ? Step(KitReceiver(), 3, "leaf", "bottom", KitConfig()) : $"    {{ \"part\": \"{Gun}\", \"on\": 3, \"socket\": \"leaf\", \"by\": \"bottom\" }}",
+            $"    {{ \"part\": \"{parts[2]}\", \"on\": 1, \"socket\": \"top\", \"by\": \"base\" }}",
+            Step(parts[0]!, 2, "top", "base", Pivot == PivotKind.Fixed ? $", \"config\": {{ \"min\": {ElevMin}, \"max\": {ElevMin} }}" : ""), // (the elevation pivot: its leaf socket centres the row of guns on the axis; a fixed mount held at its angle)
         };
-        if (Twin)
-            steps.Add(Kit != null ? Step(KitReceiver(), 4, "right", "left", KitConfig()) : $"    {{ \"part\": \"{Gun}\", \"on\": 4, \"socket\": \"right\", \"by\": \"left\" }}");
+        string GunStep(int on, string socket, string by) => Kit != null ? Step(KitReceiver(), on, socket, by, KitConfig()) : Step(Gun, on, socket, by);
+        steps.Add(GunStep(3, "leaf", "bottom"));
+        var guns = new List<int> { 4 };
+        for (var k = 1; k < GunCount; k++) // (each next gun on the one before's right side, a spacer between them if they stand apart)
+        {
+            var on = guns[^1];
+            if (parts[3] is { } spacer)
+            {
+                steps.Add(Step(spacer, on, "right", "left"));
+                on = steps.Count - 1;
+            }
+            steps.Add(GunStep(on, "right", "left"));
+            guns.Add(steps.Count - 1);
+        }
         // The trunk: segments down the ring's bore under the floor, each by socket (a bare "at" would land on the still side).
+        var trunk = $"Turret Trunk {"SML"[Trunk]}";
         var last = 2;
         for (var k = 0; k < Segments; k++)
         {
-            steps.Add($"    {{ \"part\": \"Turret Trunk {ring}\", \"on\": {last}, \"socket\": \"{(k == 0 ? "under" : "bottom")}\", \"by\": \"top\" }}");
+            steps.Add($"    {{ \"part\": \"{trunk}\", \"on\": {last}, \"socket\": \"{(k == 0 ? "under" : "bottom")}\", \"by\": \"top\" }}");
             last = steps.Count - 1;
         }
         if (Loader) // (across the guns, on the trunk's flat side)
             steps.Add($"    {{ \"part\": \"{LoaderPart()}\", \"on\": {last}, \"socket\": \"+x\", \"by\": \"front\" }}");
         if (Ready) // the ready magazine on the trunk's other side (ConstructWeapons.Autoload): ReadyDepth x 0.7 x 0.8 m, its near face 5 mm off the trunk's face (the container's +x socket, at 0.2), so its middle at 0.195 - depth/2 (-0.105 at the shipped 0.6), its top under the ring's base
             steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": {Num(ReadyDepth)}, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": {Math.Round(0.195 - ReadyDepth / 2, 3).ToString("0.0##", CultureInfo.InvariantCulture)}, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\" }} }}");
-        if (Gunhouse)
-            steps.Add($"    {{ \"part\": \"Gunhouse {(Twin ? "M" : "S")}\", \"on\": 2, \"socket\": \"house\", \"by\": \"base\" }}"); // (the gunhouse last, so the steps the wires name keep their places)
-        if (Kit != null) // (a kit's pieces after everything, so no step index moves: the feed on each receiver's outer side, the first's left, the twin's right)
-            for (var k = 0; k < (Twin ? 2 : 1); k++)
-                KitSteps(steps, 4 + k, k == 0 ? "left" : "right");
+        if (parts[1] is { } house)
+            steps.Add($"    {{ \"part\": \"{house}\", \"on\": 2, \"socket\": \"house\", \"by\": \"base\" }}"); // (the gunhouse last, so the steps the wires name keep their places)
+        if (Kit != null) // (a kit's pieces after everything, so no step index moves: the feed on the row's outer sides only)
+            for (var k = 0; k < guns.Count; k++)
+                KitSteps(steps, guns[k], k == 0 ? "left" : "right", k == 0 || k == guns.Count - 1);
         return "{\n" +
             "  \"format\": \"call-of-slop-construct-blueprint/1\",\n" +
             $"  \"name\": \"{Name}\",\n" +
@@ -597,7 +654,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
             "  \"steps\": [\n" + string.Join(",\n", steps) + "\n  ],\n" +
             // the trigger: the plug's Data 1 wired into every gun, so a ship's fire signal into the plate's Data 1 fires the turret
             // through the socket's data coupling (ModuleSockets.PassWires), with nothing on the turret to sit in
-            "  \"wires\": [ " + string.Join(", ", Enumerable.Range(0, Twin ? 2 : 1).Select(k => $"[0, {4 + k}]")) + " ],\n" +
+            "  \"wires\": [ " + string.Join(", ", guns.Select(g => $"[0, {g}]")) + " ],\n" +
             "  \"links\": [\n" +
             "    { \"type\": \"feed\", \"from\": 0, \"to\": 1, \"fromPort\": \"Ammo A\", \"toPort\": \"Ammo in\" }\n" +
             "  ]\n" +
@@ -616,7 +673,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
         // (the works go on the second segment, their tops under the ring's base, so they turn under the race and inside the plug's hole)
         new(new WeaponDesign { Name = "Module Turret S", Size = 'S', Gun = "Autocannon", Segments = 2, Loader = true }, "ModuleTurretS.json",
             "A 2 m round turret module: an Autocannon on a Gun Trunnion S in a Gunhouse S, on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it", 1.25),
-        new(new WeaponDesign { Name = "Module Turret M", Size = 'M', Gun = "Autocannon", Segments = 2, Loader = true, Ready = true }, "ModuleTurretM.json",
+        new(new WeaponDesign { Name = "Module Turret M", Size = 'M', TurretGuns = 2, Gun = "Autocannon", Segments = 2, Loader = true, Ready = true }, "ModuleTurretM.json",
             "A 3 m round turret module: twin Autocannons on a Gun Trunnion M in a Gunhouse M, on a Turret Floor and Turret Ring M, with an Autoloader M (it serves both) and a ready magazine (an Ammo Container: the guns' burst, refilled by the ring's hoist) bolted to its trunk, which turns with the guns; the plug's Data 1 fires them", 1.75),
         // (a short spinal mount, weapon assemblies phase 2: the Cannon's breech deep behind the plug, its barrel out past the face)
         new(new WeaponDesign { Name = "Module Spinal S", Mount = WeaponMount.Spinal, Size = 'S', Gun = "Cannon" }, "ModuleSpinalS.json",
@@ -627,7 +684,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public static readonly WeaponDesign[] Starts =
     [
         new() { Name = "Module Turret S Assembled", Size = 'S', Kit = new GunKit { Pattern = "heavy", Calibres = 7, Action = "Autocannon Drive" } },
-        new() { Name = "Module Turret M Assembled", Size = 'M', Ready = true, Kit = new GunKit { Pattern = "heavy", Calibres = 11, Action = "Autocannon Drive", Muzzle = "Gun Muzzle Brake" } },
+        new() { Name = "Module Turret M Assembled", Size = 'M', TurretGuns = 2, Ready = true, Kit = new GunKit { Pattern = "heavy", Calibres = 11, Action = "Autocannon Drive", Muzzle = "Gun Muzzle Brake" } },
         new() { Name = "Module Hardpoint S Assembled", Mount = WeaponMount.Hardpoint, Size = 'S', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Barrels = 2, Feed = "Box Magazine", Scope = true } },
         new() { Name = "Module Hardpoint M Cannons", Mount = WeaponMount.Hardpoint, Size = 'M', Gun = "Cannon", Box = true }, // (the Ship Designer's hull railgun socket's place, brief F: PieceWeapons.HardpointM)
         new() { Name = "Module Missile Box 2x3", Mount = WeaponMount.Launcher, Launcher = "Box" },
@@ -644,10 +701,16 @@ public sealed partial class WeaponDesign : IPreviewDesign
         switch (Mount)
         {
             case WeaponMount.Turret:
-                o["mount"] = new JsonObject { ["kind"] = "turret", ["size"] = Size.ToString(), ["gunhouse"] = Gunhouse };
-                if (RingCm != 0) // (written only when sized: an older file reads as its size's own ring)
+                o["mount"] = new JsonObject { ["kind"] = "turret", ["pivot"] = PivotNames[(int)Pivot], ["min"] = ElevMin, ["max"] = ElevMax, ["gunhouse"] = HouseNames[(int)House] }; // (no size: brief 1, everything follows from the gun)
+                if (RingCm != 0) // (written only when widened past what the turret needs)
                     o["mount"]!["ring"] = RingCm;
-                o["gun"] = new JsonObject { ["part"] = Kit != null ? Assembly : Gun, ["count"] = Twin ? 2 : 1 };
+                if (FitPin != 0)
+                    o["mount"]!["fit"] = FitPin;
+                if (BustleCm != 0 || ArmourMm != 0 || !Sight || !Hatch || !Vents)
+                    o["mount"]!["house"] = new JsonObject { ["bustle"] = BustleCm, ["armour"] = ArmourMm, ["sight"] = Sight, ["hatch"] = Hatch, ["vents"] = Vents };
+                o["gun"] = new JsonObject { ["part"] = Kit != null ? Assembly : Gun, ["count"] = GunCount };
+                if (SpacingCm != 0)
+                    o["gun"]!["spacing"] = SpacingCm;
                 if (Kit != null)
                     o["gun"]!["kit"] = Kit.ToJson();
                 o["works"] = new JsonObject { ["segments"] = Segments, ["loader"] = Loader, ["ready"] = Ready };
@@ -702,7 +765,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 Name = (string?)o["name"] ?? "",
                 Mount = (WeaponMount)kind,
                 Size = size.Length == 1 ? size[0] : '?',
-                Gunhouse = (bool?)mount["gunhouse"] ?? true,
+                Gunhouse = mount["gunhouse"] is not JsonValue gh || !gh.TryGetValue<bool>(out var ghb) || ghb,
                 Gun = (string?)gun?["part"] ?? "",
                 Segments = (int?)works?["segments"] ?? 2,
                 Loader = (bool?)works?["loader"] ?? true,
@@ -722,6 +785,30 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 d.Gun = "Autocannon";
             }
             d.Count = d.Mount == WeaponMount.Launcher ? (int?)missile?["stations"] ?? PylonMost : (int?)gun?["count"] ?? 1;
+            if (d.Mount == WeaponMount.Turret)
+            {
+                // Brief 1: a turret has no size. An older file's "size" reads as its guns (S one, M a twin pair); its gunhouse flag as Slab or None.
+                d.TurretGuns = (int?)gun?["count"] ?? (size == "M" ? 2 : 1);
+                d.Size = d.TurretGuns >= 2 ? 'M' : 'S';
+                d.SpacingCm = (int?)gun?["spacing"] ?? 0;
+                var pv = Array.IndexOf(PivotNames, (string?)mount["pivot"] ?? "cradle");
+                d.Pivot = pv < 0 ? (PivotKind)255 : (PivotKind)pv;
+                var band = PivotBand(d.Pivot);
+                d.ElevMin = (int?)mount["min"] ?? band.Min;
+                d.ElevMax = (int?)mount["max"] ?? band.Max;
+                var hs = mount["gunhouse"] is JsonValue hv && hv.TryGetValue<string>(out var hn) ? Array.IndexOf(HouseNames, hn) : d.Gunhouse ? 0 : (int)HouseStyle.None;
+                d.House = hs < 0 ? (HouseStyle)255 : (HouseStyle)hs;
+                d.Gunhouse = d.House != HouseStyle.None;
+                d.FitPin = (int?)mount["fit"] ?? 0;
+                if (mount["house"] is JsonObject ho)
+                {
+                    d.BustleCm = (int?)ho["bustle"] ?? 0;
+                    d.ArmourMm = (int?)ho["armour"] ?? 0;
+                    d.Sight = (bool?)ho["sight"] ?? true;
+                    d.Hatch = (bool?)ho["hatch"] ?? true;
+                    d.Vents = (bool?)ho["vents"] ?? true;
+                }
+            }
             why = check ? d.Refusal() : null;
             return d;
         }

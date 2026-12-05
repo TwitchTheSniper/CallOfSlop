@@ -746,7 +746,7 @@ public sealed partial class Game : IDisposable
         {
             _w.Begin(Msg.Reload).U8(w.Def.Id);
             if (topUp > 0)
-                _w.U8((byte)topUp); // (protocol 574: the bulk ammo units the reload took; sent reliably so the backpack pays them)
+                _w.U8((byte)topUp); // (protocol 575: the bulk ammo units the reload took; sent reliably so the backpack pays them)
             Net.SendToServer(_w.Span, topUp > 0 ? PacketReliability.ReliableOrdered : PacketReliability.Unreliable);
         }
     }
@@ -2348,7 +2348,7 @@ public sealed partial class Game : IDisposable
                 if (!p.Owns(weapon))
                     break;
                 if (r.Has(1))
-                    SandboxAmmoTopUp(p, r.U8()); // (protocol 574: bulk ammo into a counted sidearm reserve, GameSandboxSidearmAmmo.cs)
+                    SandboxAmmoTopUp(p, r.U8()); // (protocol 575: bulk ammo into a counted sidearm reserve, GameSandboxSidearmAmmo.cs)
                 Audio.Reload(Weapons.Get(weapon), p.RenderEye);
                 ThirdPersonArms.OnReload(p.Id, p.DefFor(weapon).Reload * Perks.ReloadMult(p.Perks), now);
                 Net.Broadcast(ReloadFx(p.Id, weapon), PacketReliability.Unreliable);
