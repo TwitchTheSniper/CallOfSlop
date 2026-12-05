@@ -431,6 +431,144 @@ public sealed class PieceRackParts : IPartGenerator
     {
         MakeRacks(o);
         WriteParts(o, PadsOut, [("", Tile()), ("", RackSide()), ("", RollerTile()), ("", TurntableTile())]);
+        WriteParts(o, RackOut, [.. RackingParts().Select(p => ("", p))]);
+    }
+
+    // ---- Pallet racks (storage brief A, Sean 2026-12-05): uprights and beam levels, ConstructRackLevels.cs -----------------------
+
+    private const string RackOut = "Constructs/Parts/Racking";
+    private const string UprightSteel = "#39424b"; // the Die Wall's dark steel (takes paint)
+    private const string BeamPaint = MachineLook.Accent; // the beams' safety yellow
+    public const double PostHalf = 0.045, PostDeep = 0.09; // an upright's post: 90 mm across (x), 90 mm deep (z)
+    public const double LevelStep = 0.5; // a level welds to an upright every half metre
+    private const double BeamLip = 0.008, BeamOut = 0.012, BeamIn = 0.06; // a beam's lip over the slats, its faces in from the level's front (its depth: beamLow in Level, by span)
+
+    /// <summary>The names a site generator or the Assembling table lists: uprights then levels, in this order.</summary>
+    public static readonly string[] RackingNames =
+    [
+        "Rack Upright 2 m", "Rack Upright 4 m", "Rack Upright 6 m", "Deep Rack Upright 2 m", "Deep Rack Upright 4 m", "Deep Rack Upright 6 m",
+        "Rack Beam Level 2 m", "Rack Beam Level 4 m", "Deep Rack Beam Level 2 m", "Deep Rack Beam Level 4 m",
+    ];
+
+    private static IEnumerable<Part> RackingParts()
+    {
+        foreach (var (deep, pre) in new[] { (1.0, ""), (2.0, "Deep ") })
+            foreach (var h in new[] { 2.0, 4.0, 6.0 })
+                yield return Upright($"{pre}Rack Upright {Py.G(h)} m", h, deep);
+        foreach (var (deep, pre) in new[] { (1.0, ""), (2.0, "Deep ") })
+            foreach (var w in new[] { 2.0, 4.0 })
+                yield return Level($"{pre}Rack Beam Level {Py.G(w)} m", w, deep);
+    }
+
+    /// <summary>
+    /// A Rack Upright: a frame of two posts <paramref name="deep"/> apart (along z), <paramref name="h"/> high, origin at its foot's middle.
+    /// Dark steel posts with punched slots down their aisle faces, a foot plate with four bolts under each, a horizontal brace at the foot and
+    /// the top and a zigzag of diagonals between. Sockets: its foot and top (sections stack: their foot plates and caps are seams on their own
+    /// kind) and a level socket on each side every half metre.
+    /// </summary>
+    private static Part Upright(string name, double h, double deep)
+    {
+        var p = new Part(name, Small, "Racking",
+            $"A pallet rack frame, {Py.G(h)} m high and {Py.G(deep)} m deep. Weld a Rack Beam Level{(deep > 1 ? " (Deep)" : "")} to its side at any half metre and another upright to the level's far end; stand uprights on each other to go higher. The top level holds up to the uprights' top.",
+            role: "frame", tool: "welder", color: UprightSteel, group: "Production");
+        double hd = deep / 2;
+        foreach (var sz in new[] { -1, 1 })
+        {
+            double z0 = sz > 0 ? hd - PostDeep : -hd, z1 = sz > 0 ? hd : -hd + PostDeep, zc = (z0 + z1) / 2;
+            p.Add(Box([-PostHalf, 0, z0], [PostHalf, h, z1])); // (the post: solid, takes paint)
+            // Punched slots down the aisle face, every 12.5 cm between the foot and the cap.
+            var face = sz * hd;
+            for (var y = 0.2; y < h - 0.12; y += 0.125)
+                p.Add(MachineLook.D([-0.013, y - 0.024, face - 0.004 * sz - 0.008], [0.013, y + 0.024, face - 0.004 * sz + 0.008], MachineLook.Ink));
+            // A slot strip down each side face too, where the beams' connectors hook in.
+            foreach (var sx in new[] { -1, 1 })
+                for (var y = 0.25; y < h - 0.12; y += 0.25)
+                    p.Add(MachineLook.D([sx * PostHalf - 0.008, y - 0.03, zc - 0.012], [sx * PostHalf + 0.008, y + 0.03, zc + 0.012], MachineLook.Ink));
+            // The foot plate and its bolts (seams on the foot: a section stood on another shows none), and a cap (a seam on the top).
+            p.Add(Seam(MachineLook.D([-0.08, 0, zc - 0.075], [0.08, 0.014, zc + 0.075], MachineLook.Steel, "steel"), "-y"));
+            foreach (var bx in new[] { -0.058, 0.058 })
+                foreach (var bz in new[] { -0.05, 0.05 })
+                    p.Add(Seam(MachineLook.D([bx - 0.013, 0.014, zc + bz - 0.013], [bx + 0.013, 0.032, zc + bz + 0.013], MachineLook.Steel, "steel"), "-y"));
+            p.Add(Seam(MachineLook.D([-PostHalf - 0.004, h - 0.016, z0 - 0.004], [PostHalf + 0.004, h + 0.004, z1 + 0.004], MachineLook.Base), "+y"));
+        }
+        // Bracing in the frame's middle plane: horizontals at the foot and the top, a zigzag of diagonals between (about one a metre).
+        double zi = hd - PostDeep, yb = 0.15, yt = h - 0.12;
+        p.Add(MachineLook.D([-0.02, yb - 0.02, -zi], [0.02, yb + 0.02, zi], UprightSteel, paintable: true));
+        p.Add(MachineLook.D([-0.02, yt - 0.02, -zi], [0.02, yt + 0.02, zi], UprightSteel, paintable: true));
+        var diag = Math.Max(2, (int)Math.Round((yt - yb) / Math.Max(0.9, deep * 0.9)));
+        for (var k = 0; k < diag; k++)
+        {
+            double ya = yb + (yt - yb) * k / diag, yc = yb + (yt - yb) * (k + 1) / diag;
+            double za = k % 2 == 0 ? -zi : zi;
+            p.Add(MachineMastParts.Strut(0, k % 2 == 0 ? -0.017 : -0.0135, 1, ya, za, yc, -za, 0.04, k % 2 == 0 ? 0.034 : 0.027, UprightSteel)); // (every other one 3 mm in: no shared face where two meet)
+        }
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Sock("top", [0, h, 0], "+y");
+        for (var y = LevelStep; y <= h + 1e-6; y += LevelStep)
+        {
+            p.Sock($"+x {Py.G(y)}", [PostHalf, y, 0], "+x");
+            p.Sock($"-x {Py.G(y)}", [-PostHalf, y, 0], "-x");
+        }
+        p.Stats(24 * h * (deep > 1 ? 1.3 : 1), 180 * h, 4);
+        p.Set(("rackUpright", true), ("seamSame", true), ("centreSockets", false), ("collider", "boxes"));
+        return p;
+    }
+
+    /// <summary>
+    /// A Rack Beam Level: two yellow box beams <paramref name="w"/> long (x) at the front and back of a <paramref name="deep"/> m deep level,
+    /// galvanised slats between them, origin at its deck's middle (y 0, the slats' top). An open pad (<c>storage.pieces</c>: open, level)
+    /// whose hold is the level's floor; its top is set in the game from the level over it or its uprights' top (ConstructRackLevels.cs),
+    /// 1.5 m here for a level on its own. Sockets at its two ends, on the deck's line: an upright's side at any half metre.
+    /// </summary>
+    private static Part Level(string name, double w, double deep)
+    {
+        var p = new Part(name, Small, "Racking",
+            $"A pallet rack level: two beams {Py.G(w)} m long and a slat deck {Py.G(deep)} m deep. Weld it between two Rack Uprights{(deep > 1 ? " (Deep)" : "")} at any half metre. It holds pieces, baked parts, welded groups and machine blocks as a pad does, up to the level over it. F takes the piece you look at; a piece set down on it goes in. Cranes and arms serve only a rack's top level.",
+            role: "storage", tool: "welder", color: UprightSteel, group: "Production");
+        double hw = w / 2, hd = deep / 2;
+        var beamLow = w >= 4 ? 0.15 : 0.1; // (a beam's depth under the deck: 15 cm for a 4 m span, 10 cm for 2 m; the look check, 2026-12-05)
+        p.Add(Box([-hw, -0.035, -hd + BeamIn], [hw, 0, hd - BeamIn], hidden: true)); // (the deck a person stands on)
+        foreach (var sz in new[] { -1, 1 })
+        {
+            double z0 = sz > 0 ? hd - BeamIn : -hd + BeamOut, z1 = sz > 0 ? hd - BeamOut : -hd + BeamIn, zc = (z0 + z1) / 2;
+            p.Add(Box([-hw, -beamLow, z0], [hw, BeamLip, z1], BeamPaint)); // (the beam)
+            // Its end connectors: a steel plate down past the beam at each end, hooked into the upright's side slots, with a safety pin.
+            foreach (var sx in new[] { -1, 1 })
+            {
+                double x0 = sx > 0 ? hw - 0.04 : -hw + 0.004, x1 = sx > 0 ? hw - 0.004 : -hw + 0.04;
+                var zo = sz > 0 ? z1 : z0;
+                double pz0 = sz > 0 ? zo : zo - 0.012, pz1 = sz > 0 ? zo + 0.012 : zo;
+                p.Add(MachineLook.D([x0, -beamLow - 0.07, pz0], [x1, BeamLip + 0.04, pz1], MachineLook.Steel, "steel"));
+                p.Add(MachineLook.D([(x0 + x1) / 2 - 0.008, -0.02, Math.Min(zo + sz * 0.012, zo + sz * 0.028)], [(x0 + x1) / 2 + 0.008, 0.004, Math.Max(zo + sz * 0.012, zo + sz * 0.028)], MachineLook.Stop));
+            }
+            // A dark stripe along the beam's face (its load rating band) and the beam's underside shadow line.
+            var zf = sz > 0 ? z1 : z0;
+            foreach (var (a, b) in new[] { (-hw + 0.12, -0.2), (0.2, hw - 0.12) }) // (either side of the load sign's place)
+                if (b - a > 0.1)
+                    p.Add(MachineLook.D([a, -beamLow * 0.62, Math.Min(zf, zf + sz * 0.006)], [b, -beamLow * 0.48, Math.Max(zf, zf + sz * 0.006)], MachineLook.Ink));
+        }
+        // The slats: galvanised channels across between the beams (along z), every 0.2 m along the level; two cross-members under them.
+        var slats = Math.Max(3, (int)Math.Round(w / 0.2));
+        for (var k = 0; k < slats; k++)
+        {
+            var x = -hw + w * (k + 0.5) / slats;
+            p.Add(MachineLook.D([x - 0.06, -0.028, -hd + BeamIn + 0.004], [x + 0.06, -0.002, hd - BeamIn - 0.004], MachineLook.Steel, "steel"));
+        }
+        foreach (var x in new[] { -hw / 2, hw / 2 })
+            p.Add(MachineLook.D([x - 0.025, -beamLow + 0.03, -hd + BeamIn + 0.002], [x + 0.025, -0.03, hd - BeamIn - 0.002], MachineLook.Base));
+        // The load sign on the front beam's middle: a white plate with two dark lines.
+        p.Add(MachineLook.D([-0.16, -beamLow + 0.02, hd - BeamOut], [0.16, -0.01, hd - BeamOut + 0.016], MachineLook.In));
+        p.Add(MachineLook.D([-0.13, -beamLow * 0.38, hd - BeamOut + 0.012], [0.13, -beamLow * 0.38 + 0.015, hd - BeamOut + 0.026], MachineLook.Ink));
+        p.Add(MachineLook.D([-0.13, -beamLow * 0.68, hd - BeamOut + 0.012], [0.05, -beamLow * 0.68 + 0.015, hd - BeamOut + 0.026], MachineLook.Ink));
+        p.Sock("-x", [-hw, 0, 0], "-x");
+        p.Sock("+x", [hw, 0, 0], "+x");
+        var area = w * deep;
+        p.Stats(30 * w * (deep > 1 ? 1.4 : 1), 160 * w, 4);
+        p.Set(("storage", Kw(("pieces", Kw(("section", Py.L(Py.Round(w - 0.04, 3), 1.49)), ("length", Py.Round(deep - 0.02, 3)), ("count", (int)Math.Round(250 * area)),
+            ("hold", Py.L(Py.L(Py.Round(-hw + 0.02, 3), Py.Round(BeamLip + 0.004, 3), Py.Round(-hd + 0.01, 3)), Py.L(Py.Round(hw - 0.02, 3), 1.5, Py.Round(hd - 0.01, 3)))),
+            ("open", true), ("level", true))))));
+        p.Set(("centreSockets", false), ("collider", "boxes"));
+        return p;
     }
 
     private void MakeRacks(PartOutput o) => WriteParts(o, Out,

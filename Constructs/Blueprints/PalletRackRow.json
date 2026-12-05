@@ -1,0 +1,20 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Pallet Rack Row",
+  "description": "Three bays of pallet racking, 4 m wide and 1 m deep, with levels at 0.5, 2 and 3.5 m: pieces, baked parts, welded groups and machine blocks on each level. F takes the piece you look at; a piece set down on a level goes in. Cranes and arms serve only the top level.",
+  "steps": [
+    { "part": "Rack Upright 4 m" },
+    { "part": "Rack Beam Level 4 m", "on": 0, "socket": "+x 0.5", "by": "-x" },
+    { "part": "Rack Beam Level 4 m", "on": 0, "socket": "+x 2", "by": "-x" },
+    { "part": "Rack Beam Level 4 m", "on": 0, "socket": "+x 3.5", "by": "-x" },
+    { "part": "Rack Upright 4 m", "on": 1, "socket": "+x", "by": "-x 0.5" },
+    { "part": "Rack Beam Level 4 m", "on": 4, "socket": "+x 0.5", "by": "-x" },
+    { "part": "Rack Beam Level 4 m", "on": 4, "socket": "+x 2", "by": "-x" },
+    { "part": "Rack Beam Level 4 m", "on": 4, "socket": "+x 3.5", "by": "-x" },
+    { "part": "Rack Upright 4 m", "on": 5, "socket": "+x", "by": "-x 0.5" },
+    { "part": "Rack Beam Level 4 m", "on": 8, "socket": "+x 0.5", "by": "-x" },
+    { "part": "Rack Beam Level 4 m", "on": 8, "socket": "+x 2", "by": "-x" },
+    { "part": "Rack Beam Level 4 m", "on": 8, "socket": "+x 3.5", "by": "-x" },
+    { "part": "Rack Upright 4 m", "on": 9, "socket": "+x", "by": "-x 0.5" }
+  ]
+}

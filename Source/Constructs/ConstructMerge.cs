@@ -14,6 +14,7 @@ public sealed class ReceiverMergeRules
     public int MinSize = 2, MaxSize = 6;
     public bool SameTypeOnly = true;
     public float Damage = 2, FireRate = -1, Recoil = 2, AmmoPerShot = 2, Magazine = 2, Spread = 0, Range = 0, PartMass = 2;
+    public float PressedRange; // a pressed receiver's reach goes as its scale to this power (Weapon Designer brief 2: a bigger round carries further); merges keep Range
     public MergeSound Sound = new(); // how an NxN merged gun's shot sounds (the "sound" block; MergeSound.For)
     public string Problem = ""; // why the file was refused ("" when it loaded; the defaults are used otherwise)
 
@@ -84,6 +85,7 @@ public sealed class ReceiverMergeRules
                                 case "spread": r.Spread = v; break;
                                 case "range": r.Range = v; break;
                                 case "partMass": r.PartMass = v; break;
+                                case "pressedRange": r.PressedRange = v; break;
                                 default: throw new FormatException($"unknown power \"{q.Name}\"");
                             }
                         }
@@ -583,7 +585,7 @@ public static class ConstructMerge
     /// <summary>The most shots a fine bore's round gives (<see cref="CGun.RoundShots"/>): a 1 mm needle's.</summary>
     public const int MaxRoundShots = 1000;
 
-    public static void ScaleGun(ref CGun g, WeaponDef w, float n, bool fine = false)
+    public static void ScaleGun(ref CGun g, WeaponDef w, float n, bool pressed = false)
     {
         var r = ReceiverMergeRules.Current;
         var (damage0, mag0) = (w.Damage, w.Mag);
@@ -591,17 +593,25 @@ public static class ConstructMerge
         w.Rpm = Math.Max(1, (int)MathF.Round(w.Rpm * ReceiverMergeRules.Times(n, r.FireRate)));
         w.Mag = Math.Max(1, (int)MathF.Round(w.Mag * ReceiverMergeRules.Times(n, r.Magazine)));
         w.RangeM *= ReceiverMergeRules.Times(n, r.Range);
+        if (pressed) // (a pressed receiver's bore: reach grows with it, by the data's curve)
+        {
+            var reach = ReceiverMergeRules.Times(n, r.PressedRange);
+            w.RangeM *= reach;
+            g.MaxRange *= reach;
+        }
         w.HipSpreadDeg *= ReceiverMergeRules.Times(n, r.Spread);
         g.Spread *= ReceiverMergeRules.Times(n, r.Spread);
         g.Kick *= ReceiverMergeRules.Times(n, r.Recoil);
         g.PerShot = (ushort)Math.Clamp((int)MathF.Round(ReceiverMergeRules.Times(n, r.AmmoPerShot)), 1, 1000);
-        // A fine bore (a pressed receiver under 1, Sean 2026-12-01: down to 1 mm): its rounds are small, so a standard round from a box is
-        // 1 / s squared shots (the ammo law the other way, only a fine-bore key: a hand-pressed receiver under its preset keeps one, as before), never more than its
+        // A small bore (any pressed receiver under 1: Sean 2026-12-01, down to 1 mm; brief 2 2026-12-05: one rule either side of the 15 cm fine
+        // step, so the load no longer jumps there): its rounds are small, so a standard round from a box is 1 / s squared shots, never more than its
         // whole round's damage over a shot's (a shot does at least 1), and a load holds the rounds the receiver's own load holds times that:
         // what a round does in damage stays about the same however it is shot.
-        var each = fine && n < 1 ? (int)Math.Clamp(MathF.Min(MathF.Floor(1f / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot)) + 1e-4f), damage0 / Math.Max(1, w.Damage)), 1, MaxRoundShots) : 1;
+        var each = pressed && n < 1 ? (int)Math.Clamp(MathF.Min(MathF.Floor(1f / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot)) + 1e-4f), damage0 / Math.Max(1, w.Damage)), 1, MaxRoundShots) : 1;
         g.RoundShots = (ushort)each;
-        if (each > 1)
+        if (pressed) // (a load holds the catalogue receiver's load of ammo, by volume: bigger shots fewer, smaller more, falling as the bore grows; no step where 1 / s squared crosses a whole number)
+            w.Mag = (int)Math.Clamp(MathF.Round(mag0 / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot))), 1, 60000);
+        else if (each > 1)
             w.Mag = Math.Min(60000, mag0 * each);
         g.MergeN = (byte)Math.Clamp((int)MathF.Round(n), 1, 255); // (the sound steps: a pressed receiver of scale s sounds as round(s))
     }

@@ -590,7 +590,7 @@ public static class ConstructWeapons
         if (merged)
             ConstructMerge.ScaleGun(ref g, w, c.Merges[c.MergeOf[i] - 1].N); // (N squared receivers' worth: ReceiverMerge.json)
         else if (d.GunScale != 1f)
-            ConstructMerge.ScaleGun(ref g, w, d.GunScale, Pressed.FineBoreOf(d.Name) > 0); // (a pressed receiver: the merge's law with a real number, sized-parts design 4.2)
+            ConstructMerge.ScaleGun(ref g, w, d.GunScale, pressed: true); // (a pressed receiver: the merge's law with a real number, sized-parts design 4.2)
         ConstructHarpoon.GunNumbers(ref g, w); // (a flame's or a harpoon's reach, scaled by a merge: ConstructHarpoon.cs)
         if ((flags & GunEffect.Shell) != 0)
             ConstructShells.GunNumbers(ref g, w, ShellOf(root)); // (a shell's blast, speed and crater: ConstructShells.cs)

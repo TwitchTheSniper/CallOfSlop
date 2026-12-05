@@ -39,7 +39,7 @@ from a **Foundry**, which mixes two first tier ones.
   base with iron and stone but no copper can keep its turrets and guns fed. Rounds are not pressed. A one-material recipe runs when that material is all the input
   holds; with bronze in too, the recipe that uses both does (`ConstructRefining.MixRecipe`: the first that uses all of what is there and has a whole batch). A
   Foundry set to the bronze recipe (its recipe setting) waits for its bronze instead of working its steel alone. The steel-only row is last in
-  `Refining.json`, so saved recipe settings keep their places.
+  `Refining.json`, so saved recipe settings keep their places. The crash start's sidearm reloads from carried bulk ammo too, 10 rounds a unit (docs/story/STARTS.md).
 - **Fuel** (the same brief): no recipe makes it. A Gas Compressor set to Fuel turns hydrogen (a Smelter on dirt) into fuel down its pipe, 80 l a unit (flight.md "Gas").
 
 | Second tier | In | Out | Seconds | From tier | Chains |
@@ -2316,6 +2316,22 @@ them only on its open edges. A **Rack Side** is drawn only: a 2 m fence of bars 
 at each joint (`"seamSame"`: a part's seams hide on faces welded to its own kind, `MachineBlocks.SeamSame`). A tile's own store
 holds nothing while it is in a bigger pad; pieces it held from before it joined show again if it is split off. Not yet: the showcases'
 Piece Racks and Lay-down Pads aren't swapped for tiles, and the old rack parts stay until they are.
+
+**Pallet racks** (storage brief A, Sean 2026-12-05; beams 15 cm deep on a 4 m span, 10 cm on 2 m; parts from `PieceRackParts.cs`, `Constructs/Parts/Racking`; code
+`ConstructRackLevels.cs`). A **Rack Upright** is a frame of two dark steel posts with punched slots, foot plates and a zigzag of braces:
+2, 4 or 6 m high, 1 m deep (Deep: 2 m); uprights stand on each other by their foot and top sockets (a section on one of its own kind hides
+its foot plates and cap: `seamSame`). A **Rack Beam Level** is two yellow beams and a slat deck, 2 or 4 m long, 1 m deep (Deep: 2 m),
+welded to an upright's side at any half metre (its end sockets are on the deck's line; the next upright goes on its far end). Each level is
+a store of its own that is a pad (`storage.pieces.open` and `level`): it takes what a pad takes (pieces, baked parts, welded groups,
+machine blocks, empty store parts), its columns lie side by side as a Pad Tile pad's do (`ConstructRackPack.TilePad`), a piece that only
+fits turned lies across it, F takes the piece looked at, and a loose piece set down on it goes in (the pad's take-in). Its hold's top is
+10 cm under the beams of the level over it, else 0.5 m past the top of the uprights at its ends, at least 0.5 m over its deck (a
+level on its own: 1.5 m); pieces a new level over it leaves with no room are set down loose in front of it, and said in the log; `ConstructRackLevels.Build` works this out on every peer at the rebuild into a derived def (`Construct.PadDefs`, read
+through `ConstructPads.RackDef`), so nothing new is saved or sent and a level whose hold changed is packed again. A level with another
+over it is *covered*: cranes and arms reach down from above, so their point lists skip it (`ConstructLifterCarry`, a station's pick
+pads), and the look line says "by hand" beside its clear height. The Pad role setting applies. The **Pallet Rack Row** blueprint is three
+4 m bays of 4 m uprights with levels at 0.5, 2 and 3.5 m. Not yet: levels side by side don't join into one store; the aisle stacker
+(brief B) serves the covered levels.
 
 **Pad roles and tidying** (Sean, 2026-12-01: "idle arms ... should be allowed to move pieces around storage pads to better utilize the
 space available", with pads that are outputs of production systems told apart from pure storage; code `ConstructPads.IsOutput`,

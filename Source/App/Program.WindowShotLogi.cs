@@ -419,6 +419,22 @@ public static partial class Program
                 WsSay($"[logi] fill {fc.DefOf(part).Name}#{part}: {put} x {what.Name}");
                 return;
             }
+            case "drop" when g.IsServer: // "logi drop PART|NAME": a loose NAME set 0.4 m over the middle of a rack's hold (a pad's or a rack level's), as a hand or the physics gun leaves it: its take-in has it next look
+            {
+                var db = rest.Split('|');
+                var (dc, part) = LogiFind(g, db[0]);
+                if (dc == null || db.Length < 2 || ConstructParts.Find(db[1]) is not { } dd)
+                {
+                    WsFail($"logi drop: \"{rest}\"");
+                    return;
+                }
+                var rd = ConstructPads.RackDef(dc, part);
+                Freeform.PartWorld(dc, part, out var dp, out var dr);
+                var mid = new System.Numerics.Vector3((rd.RackHoldMin.X + rd.RackHoldMax.X) * 0.5f, rd.RackHoldMin.Y + 0.4f, (rd.RackHoldMin.Z + rd.RackHoldMax.Z) * 0.5f);
+                var made = ConstructBuild.PlaceNew(w, dd, dp + System.Numerics.Vector3.Transform(mid, dr), 0);
+                WsSay($"[logi] drop {dd.Name} over {dc.DefOf(part).Name}#{part}: " + (made != null ? $"body {made.Id}" : "refused"));
+                return;
+            }
             case "spawn" when g.IsServer:
             {
                 var sw = rest.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries); // ("spawn N PART#n": only onto the Roller Tile run that tile is in)
