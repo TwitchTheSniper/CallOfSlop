@@ -2066,6 +2066,18 @@ screen. Its outputs are **Gaps** (how many gaps the works check found: none unti
   outlives rebuilds (kept by name). Hover says what it does and for how long; a click opens the Lines drill-in (a station's or oven's
   own, a line machine's line's) in the tab, "< Map" goes back. Wheel zooms, a drag pans, Fit fits. Laying out Works II takes 0.2 ms.
   `--station-check SITE --build NAME --planner-map` prints it; the window tool's `plannertab 7` shows the tab.
+- **Stock tab** (storage review brief H, Sean 2026-12-05; `PlannerStock.cs`, `UiPlannerStock.cs`, drawn beside Map): every store on
+  the console's body, whatever its network: pads (a welded pad once, by its owner tile, named "Pad 6 x 10"), Piece Racks, shelves and
+  Die Walls (any part with slots), bins, silos and bunkers, Storage Volumes, stockpiles and cargo holds; a machine's own bins, a station's
+  hold, terminals, benches and beacons are left out. Each row: what it holds (the two biggest kinds and "+N kinds", or the bulk), fill
+  (a rack or pad by `ConstructRackPack.Fill`, slots used, bulk against `ConstructStorage.Capacity`, a volume's parts by their space), and
+  its role (a pad's Pad role, "keeps N", the Takes filter). A search box (names, roles and every kind held), a kind filter, Hide empty
+  and a sort (kind, fullest, most held, name). A click marks the store for 10 s: a cyan outline on it (every tile of a pad) and a 40 m
+  beam (`ConstructRenderStockMark.cs`), and a ring on the Map tab, which turns to its floor. Both peers work it out from the stores they
+  hold, so nothing new is on the wire (Works II: 120 stores, whose stores are 1-2 KB of a joiner's packets already). The list is made
+  again at most once a second and only when `StructStamp` or the part count changed (0.36 ms on Works II); the counts are read once a
+  second (0.13 ms) and a row's text made again only when its store changed. `--station-check SITE --build NAME --planner-stock` prints
+  it; the window tool's `plannertab 8` shows the tab and `stockmark N` clicks the N-th row.
 - `--planner-check SITE [--link lines|all]` builds a site headless with a Planner Console linked to every Line Console (and station and
   oven) and prints the network, the rows and the screen: Zero Day Works II gives 22 linked, 51 members, and its six Laser Cutters not
   linked (no Line Console's Run reaches them). The new part file moved part ids (protocol 511); its recipe is at the end of `Assembling.Tail`.
@@ -2431,8 +2443,15 @@ part, which the server turns back into the group at its next lifters' look (each
 someone holds waits until they let go. A packed part is physics-only (never in the hands) and only drawn while stored: a group over
 256 boxes loses its detail boxes there first. A Lifter Cab carries a welded group whole on its hook, as it does a container (F over
 it; its size and mass as packed), so a Hall Crane can set one on a pad. `--pack-check` tries it headless: two groups built in
-different orders and turns go in as one kind, a damaged one is refused, one taken out is its group again. Not yet: arms and cranes
-carrying a group by order (only the cab does), and a stock target naming a packed kind.
+different orders and turns go in as one kind, a damaged one is refused, one taken out is its group again. Arms and cranes
+carry a group by a hand order as any piece (`--pack-check --arm`: a Kit Plasma Arm moves one pad to pad in 19 s). **A stock target
+naming a packed kind** (storage review brief H, 2026-12-05; `StockTargetsPacked.cs`): a pad set to "Keep what it holds" that holds a
+group keeps its packed kind like any piece, but no machine makes one, so at its low mark it (1) gives a lifter that reaches it and another
+store holding the kind a hand order for the rest (shown on its panel, saved, cancellable; a store keeping the kind gives only what it
+holds past its own keep), else (2) has an idle Building Station on its body or within 60 m start the blueprint the kind was last built
+from (`ConstructWorld.PackedMakers`, noted when a station's build is packed onto a pad; not saved, known again at the next pack), one at a
+time. What lifters carry in and stations build counts as coming; a packed target looks again at most every 5 s once it asked.
+`--pack-check --arm --keep` tries both.
 
 ### Arm kit (2026-11-24, part 1)
 

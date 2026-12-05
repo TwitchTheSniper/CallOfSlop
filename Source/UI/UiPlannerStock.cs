@@ -94,7 +94,7 @@ public sealed partial class Ui
             if (r.Fill >= 0)
             {
                 ImGui.PushStyleColor(ImGuiCol.PlotHistogram, r.Fill >= 0.9f ? ThWarn : ThGood);
-                ImGui.ProgressBar(r.Fill, new float2(-1, 0), PlPercents[Math.Clamp((int)MathF.Round(r.Fill * 100), 0, 100)]);
+                ImGui.ProgressBar(r.Fill, new float2(-1, ImGui.GetTextLineHeight()), PlPercents[Math.Clamp((int)MathF.Round(r.Fill * 100), 0, 100)]);
                 ImGui.PopStyleColor();
             }
             else

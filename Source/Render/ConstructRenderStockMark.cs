@@ -5,7 +5,7 @@ namespace CallOfSlop;
 /// <summary>
 /// The Planner Console's Stock tab mark (UiPlannerStock.cs): the store a row was clicked for, outlined (a pad: every tile of it) with a
 /// beam standing up from it for <see cref="StockMarkSeconds"/>, so it can be found in a big works. This peer's own; nothing on the wire.
-/// The tiles are listed once when marked; a frame draws at most <see cref="MaxStockMarkTiles"/> outlines and one beam.
+/// The tiles are listed once when marked (a pad's tiles are welded: their numbers outlast the rebuilds a working works makes); a frame draws at most <see cref="MaxStockMarkTiles"/> outlines and one beam.
 /// </summary>
 public static partial class ConstructRender
 {
@@ -14,7 +14,8 @@ public static partial class ConstructRender
     public const float StockBeamMetres = 40f;
 
     private static Construct? _stockMarkBody;
-    private static int _stockMarkPart = -1, _stockMarkStamp, _stockMarkTileN;
+    private static int _stockMarkPart = -1, _stockMarkTileN;
+    private static ushort _stockMarkDef;
     private static double _stockMarkUntil;
     private static readonly int[] _stockMarkTiles = new int[MaxStockMarkTiles];
 
@@ -23,7 +24,7 @@ public static partial class ConstructRender
     {
         if (part < 0 || part >= c.PartCount)
             return;
-        (_stockMarkBody, _stockMarkPart, _stockMarkStamp, _stockMarkUntil, _stockMarkTileN) = (c, part, c.StructStamp, now + StockMarkSeconds, 0);
+        (_stockMarkBody, _stockMarkPart, _stockMarkDef, _stockMarkUntil, _stockMarkTileN) = (c, part, c.Parts[part].Def, now + StockMarkSeconds, 0);
         _stockMarkTiles[_stockMarkTileN++] = part;
         if (c.PadOwner.Length > 0)
             for (var t = 0; t < c.PartCount && t < c.PadOwner.Length && _stockMarkTileN < MaxStockMarkTiles; t++)
@@ -33,7 +34,10 @@ public static partial class ConstructRender
 
     /// <summary>The store marked on <paramref name="c"/> now, or -1.</summary>
     public static int StockMarked(Construct c, double now) =>
-        ReferenceEquals(_stockMarkBody, c) && now < _stockMarkUntil && _stockMarkStamp == c.StructStamp ? _stockMarkPart : -1;
+        ReferenceEquals(_stockMarkBody, c) && now < _stockMarkUntil && Same(c) ? _stockMarkPart : -1;
+
+    // (the marked part is still there: a works hands pieces on and rebuilds every few seconds, and its stores keep their numbers then)
+    private static bool Same(Construct c) => _stockMarkPart < c.PartCount && c.Parts[_stockMarkPart].Def == _stockMarkDef;
 
     /// <summary>The marked store's box in the body's rest frame (false: none on this body now).</summary>
     public static bool StockMarkAt(Construct c, double now, out Vector3 min, out Vector3 max)
@@ -58,7 +62,7 @@ public static partial class ConstructRender
             _stockMarkBody = null;
             return;
         }
-        if (_stockMarkStamp != c.StructStamp)
+        if (!Same(c))
             return; // (its parts moved: the mark would name another)
         var cyan = new Vector3(0.3f, 0.9f, 1f);
         var fade = (float)Math.Min(1.0, (_stockMarkUntil - now) / 1.5);
