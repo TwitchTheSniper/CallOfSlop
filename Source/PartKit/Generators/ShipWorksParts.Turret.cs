@@ -271,9 +271,9 @@ public sealed partial class ShipWorksParts
             return p.Stats(lm, lh, 40);
         }
         var wallBack = style == 3 ? front + 0.4 * k : back;
-        // A faceted house (look check, 2026-12-05): the roof's side and back edges and the front corners cut by about a fifth of its
+        // A faceted house (look check, 2026-12-05): the roof's side and back edges and the front corners cut by about a quarter of its
         // height, the cheeks angled in toward the mantlet, so the side and plan both change; c is the cut (0: square edges).
-        var c = style == 2 ? Math.Min(0.2 * roof, wo - slot - 0.02 * k) : 0;
+        var c = style == 2 ? Math.Min(0.25 * roof, wo - slot - 0.02 * k) : 0;
         if (c < 2 * wall)
             c = 0;
         var (wallTop, roofOut, roofEnd) = c > 0 ? (roof - c - 0.003, wo - c, back - c - 0.003) : (roof, wi - 0.003, back - wall);

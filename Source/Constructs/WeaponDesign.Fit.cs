@@ -276,7 +276,7 @@ public sealed partial class WeaponDesign
             {
                 // (a faceted roof's edges are cut by c down (ShipWorksParts.TurretHouse's rule): the house stands tall enough that a breech
                 // swinging up behind the back cut passes under it)
-                var c = MathF.Min(0.2f * f.Roof, f.Wo - f.Slot - 0.02f * k);
+                var c = MathF.Min(0.25f * f.Roof, f.Wo - f.Slot - 0.02f * k);
                 if (c < 2 * f.Wall)
                     break;
                 var hb = Sweep(body, f.Min, f.Max, float.MaxValue, f.Back - c - 0.02f * k).HiYBehind;
