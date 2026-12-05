@@ -134,6 +134,15 @@ public static partial class DesignFurnishings
     {
         foreach (var p in d.Pieces)
         {
+            if (DesignSeats.IsSeat(p.Kind) && DesignSeats.RoomOf(d, p) is { } sr)
+            {
+                // A seat and its console in a doorway (2026-12-02: the Horizon Freighter's captain's seat stood in the bridge's door, so
+                // nobody could walk through it): the same warning as an interior piece's.
+                var sb = d.Box(sr);
+                if (InDoorway(d, c, p, SeatFoot, sr, d.Stacked ? sb[5] - sb[4] : sb[3] - sb[2]) is { } sq)
+                    c.Issues.Add(new("warn", $"The {p.Role} seat stands in {(DesignScene.IsHole(sq) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(sr)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
+                continue;
+            }
             if (Of(p.Kind) is not { } f || DesignSeats.RoomOf(d, p) is not { } r)
                 continue;
             if ((DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh)
@@ -152,6 +161,9 @@ public static partial class DesignFurnishings
                 c.Issues.Add(new("warn", $"{p.Kind} stands in {(DesignScene.IsHole(q) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(r)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
         }
     }
+
+    /// <summary>A seat with its console as a footprint for <see cref="InDoorway"/>: the chair behind its frame's origin, the desk 0.78 m ahead (DesignSeats.Draw).</summary>
+    private static readonly Fur SeatFoot = new(DesignSeats.Kind, "Crew", 0.45, 0.6, 1.3, false, "", _ => { });
 
     /// <summary>The doorway (a door's foot, or a hatch or shaft through the floor or ceiling) whose clearance an interior piece's footprint
     /// takes, or null: a person needs the door's width and 0.9 m in from its wall (2026-11-27: furniture blocked doors in a walk).</summary>

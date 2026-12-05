@@ -914,7 +914,7 @@
       "feed": 0,
       "fit": "",
       "at": [
-        1.0,
+        1,
         0.35,
         5.5
       ],
@@ -1131,6 +1131,66 @@
       ],
       "hull": 0,
       "id": 76
+    },
+    {
+      "kind": "Life support unit",
+      "surface": "skin",
+      "z": 11.6,
+      "t": 0.1943,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 56,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "at": [
+        2,
+        0.35,
+        11.6
+      ],
+      "hull": 0,
+      "id": 77
+    },
+    {
+      "kind": "Oxygen tanks",
+      "surface": "skin",
+      "z": 5.2,
+      "t": 0.2339,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 9,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "at": [
+        2.6,
+        0.35,
+        5.2
+      ],
+      "hull": 0,
+      "id": 78
     }
   ],
   "doors": [

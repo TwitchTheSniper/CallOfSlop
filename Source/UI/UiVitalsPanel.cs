@@ -85,6 +85,8 @@ public sealed partial class Ui
         var roomBody = game.Constructs.Get(ShipAir.Aboard(me, game.SandboxHands.Hand(me.Id)));
         var room = roomBody != null ? ShipRooms.CompAt(roomBody, me.Eye) : -1;
         var vacuum = !shipAir && Eva.Vacuum(me.Position);
+        // (a room holding air the rules don't let them breathe: the ship has no working life support. Say that, not "vacuum", beside a room line reading 1.00 atm)
+        var unserved = vacuum && room >= 0 && roomBody!.RoomAir!.Pressure(room) >= ShipRooms.BreathAtm;
         var holding = Eva.Breathes(me) && me.Breath < Eva.BreathSeconds - 0.05f;
 
         var hp = Math.Clamp(me.Health * 100 / World.MaxHealth, 0, 100);
@@ -111,7 +113,7 @@ public sealed partial class Ui
         // The heading: who, where they breathe, their health large on the right.
         CmdText(dl, p0 + new float2(12 * s, 7 * s), 13.5f, CmdWhite, 0.95f, "VITALS");
         var (state, stateCol) = vacuum
-            ? suited && me.SuitAir > 0 ? ("VACUUM: ON SUIT AIR", CmdAmber) : ("VACUUM: NO AIR", CmdRed)
+            ? suited && me.SuitAir > 0 ? (unserved ? "NO LIFE SUPPORT: SUIT AIR" : "VACUUM: ON SUIT AIR", CmdAmber) : (unserved ? "NO LIFE SUPPORT: NO AIR" : "VACUUM: NO AIR", CmdRed)
             : shipAir ? ("SHIP AIR", CmdDim) : ("BREATHABLE AIR", CmdDim);
         CmdText(dl, p0 + new float2(12 * s, 23 * s), 10.5f, stateCol, stateCol == CmdRed ? 0.9f * blink : 0.9f, state);
         CmdText(dl, new float2(p1.X - 12 * s, p0.Y + 6 * s), 19f, hpCol, hp <= 15 ? blink : 1f, SpPct[hp], 2);
