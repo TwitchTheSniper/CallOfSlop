@@ -785,6 +785,12 @@ public static partial class DesignScene
         var rc = l.Recess;
         var well = l.Depth + 0.06;
         (double, double, double) Out(GlazePt q, double dd) => g.World(c.Offset(q.P, dd));
+        // Into a room out to the hull, the glass stands no further in than the lining's face, and its reveal ends just past it, where the
+        // lining (cut to the glass's outline, GlazeCut) covers its end: deeper, the glass stood in the room in a dark box of reveal, and
+        // where two of its edges met at a sharp tip they made a dark pocket (Sean's Grafter S sill corners, 2026-12-05).
+        double Cap(GlazePane p) => p.Opens is { Q: not null, Room: { ToHull: true } r } ? ShellInset + Math.Clamp(r.WallThick, 0, Room.WallThickMax) - rc : double.MaxValue;
+        double Back(GlazePane p, double back) => Math.Max(Math.Min(back, Cap(p) - 0.005), l.Double && back > 0.02 ? 0.03 : 0);
+        double WellOf(GlazePane p) => Math.Min(well, Math.Max(Back(p, l.Depth) + 0.01, Cap(p) + 0.01));
         // (a polygon wound out of the skin; inward: drawn the other way round, as the flat window's glass is)
         void Poly(List<GlazePt> p, double dd, (byte, byte, byte) col, bool inward)
         {
@@ -807,15 +813,18 @@ public static partial class DesignScene
         void Panes(double back) => m.Pane(() =>
         {
             foreach (var p in g.Panes)
-                Poly(p.Poly, -rc - back, glass, true);
+                Poly(p.Poly, -rc - Back(p, back), glass, true);
         });
         if (l.Double)
             Panes(0.02);
         Panes(l.Depth);
         // The reveal from the skin in to just past the inner pane, round the glass's outline.
         foreach (var p in g.Panes)
+        {
+            var pw = WellOf(p);
             foreach (var (a, b) in Edges(p.Poly, t => OnRim(t) || t == GlazeKeep)) // (and where it gives way to a flat window: no slit beside it)
-                m.Quad(Out(b, 0.02 - rc), Out(a, 0.02 - rc), Out(a, -rc - well), Out(b, -rc - well), gun, false);
+                m.Quad(Out(b, 0.02 - rc), Out(a, 0.02 - rc), Out(a, -rc - pw), Out(b, -rc - pw), gun, false);
+        }
         // The frame: a strip round the glass on the skin, standing proud of it (as PieceKinds.WindowFrame's armour), its top mitred over
         // every crease it crosses, its inner side down to the reveal and its outer side into the skin.
         var top = l.Proud - rc;
@@ -880,6 +889,7 @@ public static partial class DesignScene
         // mullions' (no shared face) and its sides down past the reveal, so the hole under it is closed (Fable's review of step 2).
         if (g.Posts.Count > 0)
         {
+            var postWell = g.Panes.Count > 0 ? g.Panes.Min(WellOf) : well; // (a post beside panes into a room out to the hull ends as their reveal does)
             var ptop = (g.Mullions ? MullionHeight * l.Proud : l.Proud) - rc - 0.004;
             var cosTurn = Math.Cos(MullionTurn * Math.PI / 180);
             // (a crease two posts share gets one wall, from the lower face, so the hairline crack where their tops meet shows it, not the
@@ -896,7 +906,7 @@ public static partial class DesignScene
                 var nl = Math.Max(1e-12, Math.Sqrt(nx * nx + ny * ny + nz * nz));
                 double[] pn = [nx / nl, ny / nl, nz / nl];
                 Poly(p, ptop, armour, false);
-                Poly(p, -rc - well, armour, true);
+                Poly(p, -rc - postWell, armour, true);
                 for (var i = 0; i < p.Count; i++)
                 {
                     var (q0, q1) = (p[i], p[(i + 1) % p.Count]);
@@ -907,7 +917,7 @@ public static partial class DesignScene
                     // (on a crease it stands 3 mm over the tops, a hairline ridge: the two faces' tops meet there at different points,
                     // and the cracks between showed pale as a dashed line)
                     var wt = c.Crease(mq, cosTurn) ? ptop + 0.003 : ptop;
-                    m.Quad(Out(q0, wt), Out(q1, wt), Out(q1, -rc - well), Out(q0, -rc - well), armour, false);
+                    m.Quad(Out(q0, wt), Out(q1, wt), Out(q1, -rc - postWell), Out(q0, -rc - postWell), armour, false);
                 }
             }
         }
