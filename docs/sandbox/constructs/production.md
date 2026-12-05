@@ -2317,7 +2317,7 @@ at each joint (`"seamSame"`: a part's seams hide on faces welded to its own kind
 holds nothing while it is in a bigger pad; pieces it held from before it joined show again if it is split off. Not yet: the showcases'
 Piece Racks and Lay-down Pads aren't swapped for tiles, and the old rack parts stay until they are.
 
-**Pallet racks** (storage brief A, Sean 2026-12-05; parts from `PieceRackParts.cs`, `Constructs/Parts/Racking`; code
+**Pallet racks** (storage brief A, Sean 2026-12-05; beams 15 cm deep on a 4 m span, 10 cm on 2 m; parts from `PieceRackParts.cs`, `Constructs/Parts/Racking`; code
 `ConstructRackLevels.cs`). A **Rack Upright** is a frame of two dark steel posts with punched slots, foot plates and a zigzag of braces:
 2, 4 or 6 m high, 1 m deep (Deep: 2 m); uprights stand on each other by their foot and top sockets (a section on one of its own kind hides
 its foot plates and cap: `seamSame`). A **Rack Beam Level** is two yellow beams and a slat deck, 2 or 4 m long, 1 m deep (Deep: 2 m),
@@ -2325,8 +2325,8 @@ welded to an upright's side at any half metre (its end sockets are on the deck's
 a store of its own that is a pad (`storage.pieces.open` and `level`): it takes what a pad takes (pieces, baked parts, welded groups,
 machine blocks, empty store parts), its columns lie side by side as a Pad Tile pad's do (`ConstructRackPack.TilePad`), a piece that only
 fits turned lies across it, F takes the piece looked at, and a loose piece set down on it goes in (the pad's take-in). Its hold's top is
-the underside of the level over it (2 cm under its beams), else the top of the uprights at its ends, at least 1 m over its deck (a level
-on its own: 1.5 m); `ConstructRackLevels.Build` works this out on every peer at the rebuild into a derived def (`Construct.PadDefs`, read
+10 cm under the beams of the level over it, else 0.5 m past the top of the uprights at its ends, at least 0.5 m over its deck (a
+level on its own: 1.5 m); pieces a new level over it leaves with no room are set down loose in front of it, and said in the log; `ConstructRackLevels.Build` works this out on every peer at the rebuild into a derived def (`Construct.PadDefs`, read
 through `ConstructPads.RackDef`), so nothing new is saved or sent and a level whose hold changed is packed again. A level with another
 over it is *covered*: cranes and arms reach down from above, so their point lists skip it (`ConstructLifterCarry`, a station's pick
 pads), and the look line says "by hand" beside its clear height. The Pad role setting applies. The **Pallet Rack Row** blueprint is three
