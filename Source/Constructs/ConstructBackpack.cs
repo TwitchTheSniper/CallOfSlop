@@ -70,6 +70,35 @@ public sealed partial class ConstructEdits
         return true;
     }
 
+    /// <summary>Does this player's backpack hold a part of this kind?</summary>
+    public bool PackHolds(byte player, ushort def)
+    {
+        var pack = Packs[player];
+        for (var k = 0; k < pack.SlotCount; k++)
+            if (pack.Def[k] == def && pack.Count[k] > 0)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Server: a part straight into the backpack (a start's gear: the crash start's Cap Lamp, GameSiteStart.cs), or by
+    /// <see cref="Give"/>'s rules when the backpack has no slot for it.
+    /// </summary>
+    public GiveResult PackGive(ConstructWorld world, byte player, ConstructPartDef def, Vector3 where)
+    {
+        var pack = Packs[player];
+        if (InfiniteParts || def.PhysicsOnly || PackSlotFor(pack, def, out _, out var rot) is not (var slot and >= 0))
+            return Give(world, player, def, where);
+        pack.Def[slot] = def.Id;
+        pack.Rot[slot] = rot;
+        pack.Count[slot] = 1;
+        pack.Health[slot] = 1f;
+        pack.Version++;
+        PackDirty.Add(player);
+        Done.Add($"player {player}: {def.Name} into backpack slot {slot} (given)");
+        return GiveResult.Backpack;
+    }
+
     /// <summary>Would a part go into this player's backpack now? Never in creative.</summary>
     public bool PackTakes(byte player, ConstructPartDef d) => !InfiniteParts && PackSlotFor(Packs[player], d, out _, out _) >= 0;
 

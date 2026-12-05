@@ -192,7 +192,10 @@ stay cleared; nests feed endless hordes until destroyed). `Source/Game/GameSandb
 - **Where.** `wilds.nests` (`WildNests`, MapSandbox.cs) scatters sites by its `seed` over a jittered Fibonacci lattice
   (one candidate per lattice cell, a step of 1.15 x `spacing`): kept where a seeded roll passes `chance`, the ground is
   land a zombie stands on (not water, not past the wilds' `slope`, not a high flat top), its strongest biome names a kind
-  in `biomes`, it is at least `spacing` from every kept site and `clear` from every safe circle's centre (the landing). A
+  in `biomes`, it is at least `spacing` from every kept site, `clear` from every safe circle's centre (the landing) and
+  outside every `keep` circle (`[{"lat", "lon", "radius"}]`: no nest there, but zombies still rise). Nests in `placed`
+  (`[{"lat", "lon", "kind"}]`: Tangle's start district's hive on its rich copper) are laid first, where they are put, as
+  structures with ids from `WildNestSites.PlacedIds` (20,000) on, and the scatter keeps its spacing from them. A
   site is a `matriarch` instead of a structure by its `share`. The scatter is a function of the map, laid on a worker at
   the first tick (Tangle: 458 nests in about 20 ms), so a site's id is its place in the lattice and only what changed is
   saved: the world file's NEST section (cleared, or hurt and its health), read on a load and on landing on a planetoid.

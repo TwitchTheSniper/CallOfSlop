@@ -63,7 +63,7 @@ public static class RainCli
         for (var t = from * 3600; t <= (from + hours) * 3600; t += every * 60)
         {
             var sunNow = Sun(t);
-            var sunLag = Sun(t - 2.5 * 3600);
+            var sunLag = Sun(t - RainStorm.HeatLag(bubble?.BodyInfo.RotationPeriod ?? 0));
             sw.Start();
             var n = RainStorm.CellsAt(s, t, radius, sunLag, cells);
             var spell = RainStorm.SpellAt(s, t, dir);

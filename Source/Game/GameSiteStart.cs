@@ -25,6 +25,13 @@ public sealed partial class Game
             Log($"[opening] no blueprint named {script.Site}: no site");
             return false;
         }
+        if (script.SiteAt.Set)
+        {
+            if (OpeningPlaceGround(script.SiteAt) is { } at)
+                from = at; // (the start's own spot for its site: the district's warehouse, brief D)
+            else
+                Log($"[opening] the site's place {script.SiteAt} isn't on this map: it stands near the spawn");
+        }
         var g0 = ConstructWorld.Ground(World.Query, from);
         var c = ConstructBuild.BuildOnGround(Constructs, bp, g0, 0, out var why, beside: false); // (its bodies beside it once it stands where it stays, below)
         if (c == null)
@@ -95,15 +102,104 @@ public sealed partial class Game
         var stopped = script.SiteIdle ? SiteStopConsoles(c) : 0;
         if (SandboxInfiniteParts && ConstructLifters.StockDieWalls(Constructs, c) is var dies and > 0)
             Log($"[opening] the site's Die Walls start with {dies} press dies (creative)"); // (as its bins start full; survival's are empty: dies come off the Die Lathe)
-        // Everyone wakes past its front (the blueprint's low z), facing it.
-        var front = c.Pos + Vector3.Transform(new Vector3(mid.X, 0, min.Z - script.SiteGap), rot);
-        var wake = ConstructWorld.Ground(World.Query, front);
-        _opMiddle = _opGate = _opWake = _opCrash = wake;
-        _opWakeYaw = GravityFrames.YawOf(wake, Vector3.Transform(Vector3.UnitZ, rot));
+        // Everyone wakes past its front (the blueprint's low z), facing it; or far off at the start's crash site.
+        Vector3 wake;
+        if (script.CrashAt.Set && OpeningCrash(script, c.WorldCom) is { } crash)
+            wake = crash;
+        else
+        {
+            if (script.CrashAt.Set)
+                Log($"[opening] the crash site's place {script.CrashAt} isn't on this map: everyone wakes in front of the site");
+            var front = c.Pos + Vector3.Transform(new Vector3(mid.X, 0, min.Z - script.SiteGap), rot);
+            wake = ConstructWorld.Ground(World.Query, front);
+            _opMiddle = _opGate = _opWake = _opCrash = wake;
+            _opWakeYaw = GravityFrames.YawOf(wake, Vector3.Transform(Vector3.UnitZ, rot));
+        }
         Constructs.Events.Add($"opening: the site ({script.Site}) as construct {c.Id}");
         Log($"[opening] the site {script.Site} is construct {c.Id}, {max.X - min.X:0} x {max.Z - min.Z:0} m, its middle {Vector3.Distance(best, g0):0} m from the spawn on ground varying {bestSpread:0.0} m "
             + $"({tried} spots tried, {sw.Elapsed.TotalMilliseconds:0} ms){(script.SiteIdle ? $", {stopped} Line Console(s) stopped" : "")}{(beside.Count > 0 ? $", {beside.Count} body(ies) beside it" : "")}; everyone wakes at {wake.X:0},{wake.Y:0},{wake.Z:0}");
         return true;
+    }
+
+    /// <summary>
+    /// Server, a crash start (the opening's <c>"crashAt"</c>; Sean, 2026-12-05, the Tangle crash): the burnt wreck (the opening's
+    /// <c>"wreck"</c>) lies at the crash site, its nose towards <paramref name="site"/>, and everyone wakes <c>"crashGap"</c> m from
+    /// it on the site's side, looking at it. Late joiners and respawns before a bunk wake there too (the Opening section keeps
+    /// the spot). The wake spot, or null when the place isn't on this map.
+    /// </summary>
+    private Vector3? OpeningCrash(OpeningScript script, Vector3 site)
+    {
+        if (OpeningPlaceGround(script.CrashAt) is not { } g)
+            return null;
+        var up = GravityFrames.UpAt(g);
+        var toSite = site - g;
+        toSite -= up * Vector3.Dot(toSite, up);
+        var away = toSite.Length();
+        var dir = away > 1f ? toSite / away : Vector3.Normalize(Vector3.Cross(up, MathF.Abs(up.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ));
+        Construct? wreck = null;
+        if (script.Wreck.Length > 0 && ConstructBuild.FindBlueprint(script.Wreck) is { } bp)
+        {
+            // Nose (+z) along the way it came down, towards the site: yaw measured as GroundRot measures it (its basis at g).
+            var basis = GravityFrames.Basis(g);
+            var lx = Vector3.Dot(dir, new Vector3(basis.M11, basis.M12, basis.M13));
+            var lz = Vector3.Dot(dir, new Vector3(basis.M31, basis.M32, basis.M33));
+            wreck = ConstructBuild.BuildOnGround(Constructs, bp, g, MathF.Atan2(-lx, lz), out var why, beside: false); // (GroundRot: local +z goes to -sin(yaw) r + cos(yaw) (-n))
+            if (wreck == null)
+                Log($"[opening] the wreck {script.Wreck} didn't build at the crash site: {why}");
+            else
+                OpeningBurn(wreck);
+        }
+        var wake = ConstructWorld.Ground(World.Query, g + dir * script.CrashGap);
+        _opMiddle = _opGate = _opWake = _opCrash = wake;
+        _opWakeYaw = GravityFrames.YawOf(wake, wreck?.WorldCom - wake ?? -dir);
+        Log($"[opening] the crash site {script.CrashAt}{(wreck != null ? $": the wreck {script.Wreck} is construct {wreck.Id}" : "")}, {away:0} m from the site; everyone wakes at {wake.X:0},{wake.Y:0},{wake.Z:0}");
+        return wake;
+    }
+
+    /// <summary>A crash's wreck: every part burnt out (broken, no health: darkened, nothing works, salvage only), lying still where it came down. Not a debris wreck, so it never clears away.</summary>
+    private void OpeningBurn(Construct c)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            ref var p = ref c.Parts[i];
+            p.Broken = true;
+            p.Health = 0;
+        }
+        c.Damaged = true;
+        c.Owner = 255;
+        c.Frozen = true; // (as a kit piece: it lies as it came down until someone moves it)
+        c.Dirty = true;
+        c.Rebuild();
+        Constructs.StructureDirty.Add(c.Id);
+        Constructs.Events.Add($"opening: the wreck as construct {c.Id}, burnt out ({c.PartCount} parts)");
+    }
+
+    /// <summary>The ground at a place of the opening's on this planetoid (a name from the map's places, or a latitude and longitude), or null.</summary>
+    private Vector3? OpeningPlaceGround(OpeningScript.Place place)
+    {
+        if (World.Map.Planetoid is not { } pl || !place.Set)
+            return null;
+        Vector3 dir;
+        if (place.Named)
+        {
+            if (!OpeningNamedPlace(pl, place.Name, out dir))
+                return null;
+        }
+        else
+        {
+            float la = place.Lat * MathF.PI / 180, lo = place.Lon * MathF.PI / 180;
+            dir = new Vector3(MathF.Cos(la) * MathF.Sin(lo), MathF.Sin(la), MathF.Cos(la) * MathF.Cos(lo)); // (as Planetoid's places: +y the north pole)
+        }
+        return ConstructWorld.Ground(World.Query, pl.Center + Vector3.Normalize(dir) * (float)(pl.Radius + pl.MaxHeight + 50));
+    }
+
+    /// <summary>A map's named place (brief D's district: "start.crash", "start.warehouse"): its direction from the centre.</summary>
+    private static bool OpeningNamedPlace(Planetoid pl, string name, out Vector3 dir)
+    {
+        if (pl.Place(name, out dir))
+            return true;
+        Console.WriteLine($"[start] REFUSED: the map has no place \"{name}\" (planetoid.places)");
+        return false;
     }
 
     /// <summary>A ground point's height: over a planetoid's centre, else its y.</summary>

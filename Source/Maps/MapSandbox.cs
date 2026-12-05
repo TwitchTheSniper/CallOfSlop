@@ -23,7 +23,20 @@ public sealed class SandboxLoose
 /// (clients get every construct from the server), so it is not part of the map's fingerprint.
 /// </summary>
 /// <summary>A deposit a map places by hand (the sandbox section's "resources"): one of Constructs/Resources.json's kinds.</summary>
-public sealed record SandboxDeposit(string Kind, float X, float Z, float Radius, float Aspect, float Yaw);
+public sealed record SandboxDeposit(string Kind, float X, float Z, float Radius, float Aspect, float Yaw)
+{
+    /// <summary>On a planetoid: the middle by latitude and longitude (degrees) instead of x and z (survival start brief D).</summary>
+    public bool OnSphere { get; init; }
+
+    public double Lat { get; init; }
+    public double Lon { get; init; }
+
+    /// <summary>The body's cover (m), grade (0 to 1) and thickness (m) set by hand instead of drawn from the kind's ranges (below 0: drawn).</summary>
+    public float Cover { get; init; } = -1;
+
+    public float Grade { get; init; } = -1;
+    public float Thickness { get; init; } = -1;
+}
 
 /// <summary>
 /// A map's say over its raw resources (<c>"resources": {"generate": false, "seed": 7, "deposits": [{"kind": "forest", "x": 0,
@@ -75,8 +88,20 @@ public sealed class SandboxResources
                         var aspect = d.TryGetProperty("aspect", out var a) ? a.GetSingle() : 1f;
                         if (radius is < 4 or > 2000 || aspect is <= 0 or > 1)
                             throw new MapFileException($"{source}: sandbox.resources: a deposit's radius is 4 to 2000 and its aspect above 0 up to 1");
-                        r.Deposits.Add(new SandboxDeposit(kind, d.GetProperty("x").GetSingle(), d.GetProperty("z").GetSingle(), radius, aspect,
-                            d.TryGetProperty("yaw", out var y) ? y.GetSingle() : 0f));
+                        var onSphere = d.TryGetProperty("lat", out var dla) & d.TryGetProperty("lon", out var dlo);
+                        float Opt(string key, float lo, float hi)
+                        {
+                            if (!d.TryGetProperty(key, out var v))
+                                return -1;
+                            var f = v.GetSingle();
+                            return f >= lo && f <= hi ? f : throw new MapFileException($"{source}: sandbox.resources: a deposit's \"{key}\" is {lo} to {hi}");
+                        }
+                        r.Deposits.Add(new SandboxDeposit(kind, onSphere ? 0 : d.GetProperty("x").GetSingle(), onSphere ? 0 : d.GetProperty("z").GetSingle(), radius, aspect,
+                            d.TryGetProperty("yaw", out var y) ? y.GetSingle() : 0f)
+                        {
+                            OnSphere = onSphere, Lat = onSphere ? dla.GetDouble() : 0, Lon = onSphere ? dlo.GetDouble() : 0,
+                            Cover = Opt("cover", 0, 200), Grade = Opt("grade", 0.01f, 1), Thickness = Opt("thickness", 0.1f, 300),
+                        });
                     }
                     break;
                 default:
@@ -630,6 +655,19 @@ public sealed class WildNests
 
     public readonly List<int> BiomeKinds = new();
 
+    /// <summary>
+    /// Nests set by hand (survival start brief D: the one guarding the start district's rich copper), laid before the scatter,
+    /// which keeps its spacing from them; a structure of the kind named, never a matriarch, never refused for the clear
+    /// distance. <c>"placed": [{"lat": 44.5, "lon": 126.3, "kind": "hive"}]</c>.
+    /// </summary>
+    public readonly List<(float Lat, float Lon, int Kind)> Placed = new();
+
+    /// <summary>
+    /// Circles the scatter lays no nest in (<c>"keep": [{"lat", "lon", "radius"}]</c>; the start district's iron bed and tracks),
+    /// unlike a safe circle quiet only of nests: zombies still rise there.
+    /// </summary>
+    public readonly List<(float Lat, float Lon, float Radius)> Keep = new();
+
     /// <summary>Each planetoid biome's kind (-1: no nests there), set by <see cref="Check"/>.</summary>
     public int[] KindOf = [];
 
@@ -640,6 +678,7 @@ public sealed class WildNests
             throw new MapFileException($"{source}: {where} must be an object");
         var n = new WildNests();
         var biomes = new List<(string Biome, string Kind)>();
+        var placed = new List<(float Lat, float Lon, string Kind)>();
         foreach (var q in e.EnumerateObject())
             switch (q.Name.ToLowerInvariant())
             {
@@ -668,6 +707,27 @@ public sealed class WildNests
                     foreach (var k in q.Value.EnumerateObject())
                         n.Kinds.Add(WildNestKind.Read(k.Name, k.Value, source, $"{where}.kinds.{k.Name}"));
                     break;
+                case "placed":
+                    if (q.Value.ValueKind != JsonValueKind.Array)
+                        throw new MapFileException($"{source}: {where}.placed is a list of {{\"lat\", \"lon\", \"kind\"}}");
+                    foreach (var pe in q.Value.EnumerateArray())
+                    {
+                        if (!pe.TryGetProperty("lat", out var la) || !pe.TryGetProperty("lon", out var lo) || !pe.TryGetProperty("kind", out var kk))
+                            throw new MapFileException($"{source}: {where}.placed: each nest is {{\"lat\", \"lon\", \"kind\"}}");
+                        placed.Add((SandboxMap.Num(la, source, where + ".placed.lat", -90, 90), SandboxMap.Num(lo, source, where + ".placed.lon", -360, 360), kk.GetString() ?? ""));
+                    }
+                    break;
+                case "keep":
+                    if (q.Value.ValueKind != JsonValueKind.Array)
+                        throw new MapFileException($"{source}: {where}.keep is a list of {{\"lat\", \"lon\", \"radius\"}}");
+                    foreach (var ke in q.Value.EnumerateArray())
+                    {
+                        if (!ke.TryGetProperty("lat", out var la) || !ke.TryGetProperty("lon", out var lo) || !ke.TryGetProperty("radius", out var kr))
+                            throw new MapFileException($"{source}: {where}.keep: each circle is {{\"lat\", \"lon\", \"radius\"}}");
+                        n.Keep.Add((SandboxMap.Num(la, source, where + ".keep.lat", -90, 90), SandboxMap.Num(lo, source, where + ".keep.lon", -360, 360),
+                            SandboxMap.Num(kr, source, where + ".keep.radius", 1, 20000)));
+                    }
+                    break;
                 case "biomes":
                     if (q.Value.ValueKind != JsonValueKind.Object)
                         throw new MapFileException($"{source}: {where}.biomes must be an object of biome name to kind key");
@@ -675,7 +735,7 @@ public sealed class WildNests
                         biomes.Add((b.Name, b.Value.GetString() ?? ""));
                     break;
                 default:
-                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (spacing, clear, territory, chance, show, hide, seed, matriarch, kinds, biomes)");
+                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (spacing, clear, territory, chance, show, hide, seed, matriarch, kinds, biomes, placed, keep)");
             }
         if (n.Hide < n.Show + 50)
             throw new MapFileException($"{source}: {where}: hide must be at least show + 50");
@@ -688,6 +748,13 @@ public sealed class WildNests
                 throw new MapFileException($"{source}: {where}.biomes.{b}: no kind \"{k}\" ({string.Join(", ", n.Kinds.Select(x => x.Key))})");
             n.BiomeNames.Add(b);
             n.BiomeKinds.Add(ki);
+        }
+        foreach (var (la, lo, k) in placed)
+        {
+            var ki = n.Kinds.FindIndex(x => x.Key.Equals(k, StringComparison.OrdinalIgnoreCase));
+            if (ki < 0)
+                throw new MapFileException($"{source}: {where}.placed: no kind \"{k}\" ({string.Join(", ", n.Kinds.Select(x => x.Key))})");
+            n.Placed.Add((la, lo, ki));
         }
         return n;
     }
