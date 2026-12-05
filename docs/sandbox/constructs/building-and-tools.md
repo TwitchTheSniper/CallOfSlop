@@ -948,6 +948,13 @@ ghost is gone the body is whole. The starter flatbed uses it (brief V); the shut
 - **Data**: `Constructs/PartBuilt.json` (`"format": "call-of-slop-part-built/1"`, a `"partBuilt"` list). Each entry names a shipped
   design (`Constructs/Designs`) and its `"missing"` parts by part name, `"Name xN"` for N of them (the first N in part order). Flags: `"loose"` (the missing parts dropped loose in a row on the body's +x side), `"emptyTanks"`,
   `"flatBattery"` and `"unowned"` (owner 255 and a wreck, as a wreck is: the first part fitted to it ends its wreck state, `ConstructJoin.Merge`). A joint's part can't be left off (refused, logged). Bad entries are logged REFUSED.
+  A name is a part file's name or a design part's element id (`"p20.0"`).
+- **Whole modules** (brief S, 2026-12-05): `"module NAME"` in `"missing"` takes the module (plug, bell, train and any submodule on it)
+  off each socket whose plate is NAME, as an eject cuts it (`ConstructEdits.CutModule`); the plate stays on, every module part is a
+  ghost. A design socket's element id names its mirrored copies too (`"module p20"` is `p20.0` and `p20.1`: `--design-check` lists
+  the sockets by id). With `"loose"` the module lies beside the body as one body; without it, `Apply(world, body, spec, out _, keep)`
+  hands the cut-out modules to the caller (a cache's module stands), or they go when `keep` is null. Seating one on its socket
+  (F, a pull-in, the physics gun) lands every part on its ghost, so `Settle` takes them all off.
 - **Placing**: Sandbox Creative's Designs menu lists the entries under "Part-built"; the spawn goes through `SpawnDesign` with the
   entry's name (a trailing string, protocol 575) and `ConstructPlans.Apply` runs once the body is built. Code that places one
   (a start, a site) calls `ConstructPlans.Apply(world, body, spec)` with `ConstructPlans.FindShipped(name)` or `Spec.Parse(json)`.
@@ -956,4 +963,7 @@ ghost is gone the body is whole. The starter flatbed uses it (brief V); the shut
 - **Fitting**: after each rebuild the server's flush calls `ConstructPlans.Settle`: a part of the same def on the same segment within
   5 cm of a ghost (and turned the same way, but a wheel) takes it off. A loose part merged in (`ConstructJoin.Merge`) carries its own
   ghosts over. The look text shows what is still missing.
-- **Check**: `--part-built-check [NAME] [--range]`.
+- **Check**: `--part-built-check [NAME] [--range]` (an entry without `"loose"` is checked with its parts laid beside it, so each is
+  fitted back; modules are seated on their empty sockets first).
+- **Shipped**: "Depot Flatbed (half-finished)" (brief V) and "Depot Shuttle (wreck)" (brief S: its belly lift modules `p20`, `p25`,
+  life support, oxygen tank and four RCS thrusters missing, tanks empty, unowned; the parts come from the warehouse cache).
