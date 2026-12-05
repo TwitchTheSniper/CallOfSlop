@@ -321,3 +321,7 @@ Tangle now turns once an hour (it took 18), so its days and nights come in one s
 ### Pressed gun receivers: load and reach (2026-12-05)
 
 A gun receiver pressed to a bore other than its catalogue one now follows one rule either side of the old 15 cm step. At every size, a load holds the catalogue receiver's load divided by the scale squared, so it no longer jumps at 15 cm and a bigger bore never holds more rounds. At any size, reach grows with the square root of the scale. Catalogue receivers and the shipped turrets are unchanged. A gun you built before on a pressed receiver may hold more rounds and reach a little further or shorter than it did.
+
+### Workbench gun receivers kick and weigh by their round (2026-12-05)
+
+The Workbench receivers that a Sandbox gun is built on used to kick 6 a shot and weigh 3 to 10 kg, whatever they fired. Now their kick and weight follow the round they fire, the same rule that gives the Rifle, Heavy and Shell receivers their numbers. Every one weighs more than before, as the Rifle, Heavy and Shell receivers always did: a pistol receiver about 8 to 14 kg. A light pistol kicks a little less than before. A receiver that hits hard kicks much more: a Bunker Buster kicks about 125 and weighs about 81 kg, a Hammerfall Autocannon about 83 and 64 kg. A vehicle or turret built before this with such a receiver is heavier, and it rocks back and turns further on each shot. If a light mount now shakes too much, stiffen or brace it, or use a smaller receiver.

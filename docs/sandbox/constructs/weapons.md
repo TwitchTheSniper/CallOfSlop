@@ -114,7 +114,7 @@ so one bomb sets off the next. The Aerial Bomb and Small Nuke parts (Weapons > B
   tick add up per segment (no allocation). Clients see it through the poses (no wire change); the gunner (in the gun's
   seat, or the driver of its body) gets a small camera shake to the pull's kick (`GunnerShake`: an MG a tremor, a
   Cannon about 0.6). Kicks: Mounted MG 12, Autocannon 120, Cannon 900, Rocket Pod 10 (rockets are nearly recoilless),
-  Flamethrower 0; receivers 6 (Rifle), 8 (Shell), 25 (Heavy), generated receivers `receiverKick` (6).
+  Flamethrower 0; receivers 6 (Rifle), 8 (Shell), 25 (Heavy); a generated receiver's kick and mass follow its round (Sean, 2026-12-05: `ConstructWeaponParts.KickAndMass`): kick = `receiverKick` x (round damage / `kickDamage`)^`kickDamagePower` x pellets^`kickPelletPower`, mass = `receiverMass` x (kick / `receiverKick`)^`massKickPower`, fitted on the three hand-made receivers, so a Bunker Buster (255 a round) kicks about 125 and weighs about 81 kg.
 
 ### Flame and harpoon
 
@@ -673,7 +673,8 @@ rules: `Constructs/WeaponParts.json`; self-test: "Sandbox weapon parts" (`Source
 | --- | --- |
 | `scale`, `massScale` | Model size and mass against the handheld part. |
 | `healthBase`, `healthPerKg`, `armour` | Health and armour. |
-| `attachSeconds`, `receiverAttachSeconds`, `receiverKick` | Fitting time; a receiver's kick a shot. |
+| `attachSeconds`, `receiverAttachSeconds` | Fitting time. |
+| `receiverKick`, `kickDamage`, `kickDamagePower`, `kickPelletPower`, `receiverMass`, `massKickPower` | A generated receiver's kick a shot and mass from its round (see Recoil). |
 | `creativeOnly` | Builder categories offered only with infinite parts. |
 | `skip` | Builder categories never generated. |
 
