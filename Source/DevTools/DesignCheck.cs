@@ -274,6 +274,8 @@ public static partial class DesignCheck
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }
+        if (run.Has("--ascent"))
+            return Ascent(run, what, hash); // (flown from a planetoid's ground into orbit by its helm, and the fuel to a station worked out: DesignCheck.Ascent.cs)
         if (run.Has("--gaps"))
         {
             // (the meshes alone, as the game draws them: no drop, no flight; DesignCheck.Gaps.cs)

@@ -2225,6 +2225,16 @@
     {"output": "Round Module Plug 4 m", "materials": {"steel": 151, "concrete": 30}, "seconds": 24.6, "techTier": 2},
     {"output": "Round Module Stand 4 m", "materials": {"steel": 276, "concrete": 55}, "seconds": 43.5, "techTier": 2},
     {"output": "Large Shelf Bay 4", "materials": {"planks": 40, "steel": 60}, "seconds": 20},
+    {"output": "Rack Upright 2 m", "materials": {"steel": 10, "concrete": 2}, "seconds": 3.4},
+    {"output": "Rack Upright 4 m", "materials": {"steel": 19, "concrete": 4}, "seconds": 4.9},
+    {"output": "Rack Upright 6 m", "materials": {"steel": 29, "concrete": 6}, "seconds": 6.3},
+    {"output": "Deep Rack Upright 2 m", "materials": {"steel": 12, "concrete": 2}, "seconds": 3.9},
+    {"output": "Deep Rack Upright 4 m", "materials": {"steel": 25, "concrete": 5}, "seconds": 5.7},
+    {"output": "Deep Rack Upright 6 m", "materials": {"steel": 37, "concrete": 7}, "seconds": 7.6},
+    {"output": "Rack Beam Level 2 m", "materials": {"steel": 12, "rubber": 2}, "seconds": 3.8},
+    {"output": "Rack Beam Level 4 m", "materials": {"steel": 24, "rubber": 5}, "seconds": 5.6},
+    {"output": "Deep Rack Beam Level 2 m", "materials": {"steel": 17, "rubber": 3}, "seconds": 4.5},
+    {"output": "Deep Rack Beam Level 4 m", "materials": {"steel": 34, "rubber": 7}, "seconds": 7.0},
     {"output": "Kit Crate 1 m", "materials": {"planks": 12, "steel": 3}, "seconds": 4},
     {"output": "Kit Crate 2 m", "materials": {"planks": 40, "steel": 9}, "seconds": 8}
   ]

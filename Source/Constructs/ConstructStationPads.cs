@@ -70,8 +70,8 @@ public static partial class ConstructStation
     {
         mid = half = default;
         var d = ConstructPads.RackDef(c, pad);
-        if (!d.IsLayDownPad || BaySize(c, t) is not { X: > 0 })
-            return false;
+        if (!d.IsLayDownPad || d.RackCovered || BaySize(c, t) is not { X: > 0 })
+            return false; // (a pallet rack's level under another isn't a crane's: ConstructRackLevels.Covered)
         Bay(c, t, out var floor, out var rot, out _);
         Freeform.PartWorld(c, pad, out var pos, out var prot);
         ConstructRackPack.Hold(d, out var lo, out var hi);

@@ -801,6 +801,8 @@ public sealed class Assembling : IPartGenerator
         ("Modules/Round", "Round Module Stand 4 m", null),
         // (the Large Shelf Bay 4, open warehouse racking for heavy parts, storage brief D 2026-12-05: ShelfParts; planks and its heavy steel frame; after everything: AfterCloche)
         (null, null, Rec(ShelfParts.LargeBay, 20, 1, m: [("planks", 40), ("steel", 60)])),
+        // (pallet racks, storage brief A 2026-12-05: uprights and beam levels, PieceRackParts.RackingNames; after everything: AfterCloche)
+        .. PieceRackParts.RackingNames.Select(n => ((string?)"Racking", (string?)n, (PyDict?)null)),
         // (the Kit Crates, storage brief F 2026-12-05: KitCrateParts; after everything: AfterCloche)
         (null, null, Rec("Kit Crate 1 m", 4, 1, m: [("planks", 12), ("steel", 3)])),
         (null, null, Rec("Kit Crate 2 m", 8, 1, m: [("planks", 40), ("steel", 9)])),
@@ -990,7 +992,7 @@ public sealed class Assembling : IPartGenerator
         "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console",
         "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod", .. CabinetParts.Names,
         "Weapon Designer Console", "Works Generator", .. ScoopParts.RigNames, .. RigParts.Names, "Small Ballast Slab", DrillKitParts.ChargeName, .. ReactorKitParts.Names, "Reactor Designer Console", .. ReactorKitParts.LateNames,
-        "Round Module Socket 4 m", "Round Module Plug 4 m", "Round Module Stand 4 m", ShelfParts.LargeBay, .. KitCrateParts.Names];
+        "Round Module Socket 4 m", "Round Module Plug 4 m", "Round Module Stand 4 m", ShelfParts.LargeBay, .. PieceRackParts.RackingNames, .. KitCrateParts.Names];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i
