@@ -24,6 +24,10 @@ public static class ConstructWeaponParts
     public sealed class Rules
     {
         public float Scale = 2f, MassScale = 2f, HealthBase = 40f, HealthPerKg = 15f, Armour = 2f, AttachSeconds = 1.2f, ReceiverAttachSeconds = 2f, ReceiverKick = 6f;
+        // A generated receiver's kick and mass follow its round (Sean, 2026-12-05): kick = receiverKick x (round damage / kickDamage)^kickDamagePower
+        // x pellets^kickPelletPower; mass = receiverMass x (kick / receiverKick)^massKickPower. Anchored on the three hand-made receivers.
+        public float KickDamage = 26f, KickDamagePower = 1.3305f, KickPelletPower = 0.4903f, ReceiverMass = 14f, MassKickPower = 0.5793f;
+        public Dictionary<string, float> BoreKick = new(StringComparer.Ordinal) { ["energy"] = 0.25f }; // (a bore's kick times this: energy rounds push back less; mass still follows the round)
         public float FlameReach = 1.25f, FlameReachPerStep = 0.5f, FlameRoundsPerLitre = 5f, FlameArmourHalf = 10f; // docs/sandbox/CONSTRUCTS.md, "Flame and harpoon"
         public float HarpoonReachPerStep = 0.5f, HarpoonReel = 4f, HarpoonHandReel = 3f;
         public float ShellBlast = 9f, ShellBlastMax = 45f, ShellCrater = 0.4f, ShellCraterMax = 14f, ShellSiegeCrater = 1.5f, ShellRangePerStep = 0.25f, ShellKick = 1500f; // docs/sandbox/CONSTRUCTS.md, "Artillery"
@@ -56,6 +60,18 @@ public static class ConstructWeaponParts
                     case "attachSeconds": r.AttachSeconds = Clamp(p.Value, 0.2f, 20f, file, p.Name); break;
                     case "receiverAttachSeconds": r.ReceiverAttachSeconds = Clamp(p.Value, 0.2f, 20f, file, p.Name); break;
                     case "receiverKick": r.ReceiverKick = Clamp(p.Value, 0f, 1000f, file, p.Name); break;
+                    case "kickDamage": r.KickDamage = Clamp(p.Value, 1f, 100000f, file, p.Name); break;
+                    case "kickDamagePower": r.KickDamagePower = Clamp(p.Value, 0f, 3f, file, p.Name); break;
+                    case "kickPelletPower": r.KickPelletPower = Clamp(p.Value, 0f, 2f, file, p.Name); break;
+                    case "receiverMass": r.ReceiverMass = Clamp(p.Value, 0.1f, 10000f, file, p.Name); break;
+                    case "massKickPower": r.MassKickPower = Clamp(p.Value, 0f, 2f, file, p.Name); break;
+                    case "boreKick":
+                        if (p.Value.ValueKind != JsonValueKind.Object)
+                            throw new ConstructPartException($"{file}: \"boreKick\" is an object of bore names to numbers");
+                        r.BoreKick = new(StringComparer.Ordinal);
+                        foreach (var b in p.Value.EnumerateObject())
+                            r.BoreKick[b.Name] = Clamp(b.Value, 0f, 10f, file, "boreKick." + b.Name);
+                        break;
                     case "flameReach": r.FlameReach = Clamp(p.Value, 1f, 5f, file, p.Name); break;
                     case "flameReachPerStep": r.FlameReachPerStep = Clamp(p.Value, 0f, 3f, file, p.Name); break;
                     case "flameRoundsPerLitre": r.FlameRoundsPerLitre = Clamp(p.Value, 0.1f, 100f, file, p.Name); break;
@@ -246,6 +262,9 @@ public static class ConstructWeaponParts
         var half = Vector3.Max((mx - mn) * 0.5f, new Vector3(0.02f));
         var mass = MathF.Max(0.5f, MathF.Round(p.Weight * rules.MassScale * 10f) / 10f);
         var receiver = p.Category == PartCategory.Receiver && p.Receiver != null;
+        var kick = rules.ReceiverKick;
+        if (receiver)
+            (kick, mass) = KickAndMass(p, rules);
         if (receiver)
             half = MergeGrid(half); // (whole centimetres a side, so an NxN square built socket to socket stays on the merge grid)
         var ic = CultureInfo.InvariantCulture;
@@ -306,7 +325,7 @@ public static class ConstructWeaponParts
             sb.Append(", \"gun\": {\"receiver\": ").Append(JsonSerializer.Serialize(p.Name));
             if (act != null)
                 sb.Append(", \"action\": ").Append(JsonSerializer.Serialize(act));
-            sb.Append(string.Create(ic, $", \"kick\": {rules.ReceiverKick}}}"));
+            sb.Append(string.Create(ic, $", \"kick\": {kick}}}"));
             if (PowderCharge.Takes(p))
                 sb.Append(", \"config\": [").Append(ChargeEntry).Append(']');
         }
@@ -314,6 +333,41 @@ public static class ConstructWeaponParts
             sb.Append(", \"gunPart\": {\"part\": ").Append(JsonSerializer.Serialize(p.Name)).Append('}');
         sb.Append('}');
         return sb.ToString();
+    }
+
+    /// <summary>A builder receiver's round: its bore's damage and pellets, after the receiver's own damage and pellet effects.</summary>
+    public static (float Damage, int Pellets) RoundOf(PartDef p)
+    {
+        var cls = p.Receiver is { } r ? Parts.Registry.ClassOf(r.Bore) : BoreClass.Default;
+        var w = WeaponDef.Blank();
+        w.Damage = cls.Calibre.Damage;
+        w.Pellets = cls.Calibre.Pellets;
+        foreach (var e in p.Effects)
+            if (e.Field.Name is nameof(WeaponDef.Damage) or nameof(WeaponDef.Pellets))
+                e.ApplyTo(w);
+        return (Math.Max(1, w.Damage), Math.Clamp(w.Pellets, 1, 30));
+    }
+
+    /// <summary>
+    /// A generated receiver's kick (N s a shot) and mass (kg), from its round (Sean, 2026-12-05: "scale kick and mass with the
+    /// round", every construct): a harder-hitting round kicks more and needs a heavier receiver to hold it. The rules' numbers are
+    /// fitted so the three hand-made receivers' rounds land on their own kick and mass (Rifle 6 and 14 kg, Heavy 25 and 32 kg, Shell 8
+    /// and 15 kg). A bore in the rules' boreKick kicks that much of it (energy: a quarter). Only the construct part reads these: a
+    /// hand-held Workbench gun is built from the builder part (BuildStats), whose recoil and weight are its own and unchanged.
+    /// A pressed or merged receiver scales these further, as before (ConstructMerge.ScaleGun, the pressed def's mass).
+    /// </summary>
+    public static (float Kick, float Mass) KickAndMass(PartDef p, Rules rules)
+    {
+        var (damage, pellets) = RoundOf(p);
+        var kick = rules.ReceiverKick * MathF.Pow(damage / rules.KickDamage, rules.KickDamagePower) * MathF.Pow(pellets, rules.KickPelletPower);
+        var mass = rules.ReceiverMass * MathF.Pow(kick / MathF.Max(0.1f, rules.ReceiverKick), rules.MassKickPower); // (before the bore's factor: a heavy round needs a heavy receiver either way)
+        if (p.Receiver is { } rc && rules.BoreKick.TryGetValue(rc.Bore, out var f))
+            kick *= f;
+        kick = Math.Clamp(MathF.Round(kick * 10f) / 10f, 0.5f, 1000f);
+        // (kept to what a hand carries, ConstructParts.HandCarryLimit: a generated receiver stays an item for the hands, a backpack or
+        // storage, never a physics-only part; the heaviest rounds' receivers meet there, Bunker Buster and Parade Cannon alike)
+        mass = MathF.Min(mass, ConstructParts.HandCarryLimit);
+        return (kick, MathF.Max(0.5f, MathF.Round(mass * 10f) / 10f));
     }
 
     /// <summary>
