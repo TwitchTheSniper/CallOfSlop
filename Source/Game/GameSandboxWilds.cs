@@ -52,6 +52,8 @@ public sealed partial class Game
             for (var i = Horde.Count - 1; i >= 0; i--)
             {
                 var z = Horde[i];
+                if (z.SbGone > 0)
+                    z.SbGone = MathF.Max(0f, z.SbGone - 0.8f); // (a zombie risen past held ground: its leave shrinks 0.8 m a second, under a walker's 1.3, so one stuck out there still goes)
                 if (!z.SbWild || WildNear(z.Position, MathF.Max(w.Gone, z.SbGone)))
                     continue;
                 if (z.State != ZState.Dead && _zAlive > 0)

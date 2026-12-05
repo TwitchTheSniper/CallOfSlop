@@ -8,6 +8,14 @@ public sealed partial class Zombie
     public float SbGone;
 }
 
+public sealed partial class Construct
+{
+    /// <summary>Server, held ground (GameSandboxHeld.cs): the part count <see cref="HeldDrill"/> was read at (-1: never), and whether a Rotary Head is on it.</summary>
+    public int HeldDrillParts = -1;
+
+    public bool HeldDrill;
+}
+
 /// <summary>
 /// Held ground (survival start brief B, Sean 2026-12-05: "the player never sees a zombie appear"). Ground round a base a
 /// person holds raises no wild zombie: the footprint of every standing structure (an anchored or pinned body, or one with a
@@ -77,10 +85,15 @@ public sealed partial class Game
             return false;
         if (c.Anchored || c.Pinned)
             return true;
-        for (var i = 0; i < c.PartCount; i++)
-            if (c.DefOf(i).Drill == DrillPiece.Head)
-                return true;
-        return false;
+        if (c.HeldDrillParts != c.PartCount)
+        {
+            // (read once per body and part count, kept on the body: a big vehicle's parts aren't walked every pass)
+            c.HeldDrillParts = c.PartCount;
+            c.HeldDrill = false;
+            for (var i = 0; i < c.PartCount && !c.HeldDrill; i++)
+                c.HeldDrill = c.DefOf(i).Drill == DrillPiece.Head;
+        }
+        return c.HeldDrill;
     }
 
     /// <summary>Server, each Sandbox tick with wilds: the rolling pass over the bodies, and once a second the taking of ground.</summary>
@@ -133,6 +146,9 @@ public sealed partial class Game
         HeldPasses++;
         if (_heldTaken.Count > 0)
         {
+            // A structure taken after the pass looked at it keeps its taking (HeldTake adds to _heldTaken); ids gone lapse.
+            for (var i = 0; i < _heldCount; i++)
+                _held[i].Taken |= _heldTaken.Contains(_held[i].Id);
             _heldTaken.Clear();
             for (var i = 0; i < _heldCount; i++)
                 if (_held[i].Taken)

@@ -41,10 +41,10 @@ A rising try whose ground lands on held ground (`WildQuiet.Held`) is not dropped
 away from the person, in 16 m steps until it leaves every band, then 10 m more, and rises there only if no person within
 `heldSight` sees it (a clear line from their eye to its head past the ground, trunks, rocks, constructs and dense cover),
 so as many come. Such a zombie isn't sent away nearer than where it rose plus 40 m (`Zombie.SbGone`), and counts toward
-the person's number while it walks in. The surge's crowd groups take their spot the same way; a perch or a hide is never
+the person's number while it walks in; that leave shrinks 0.8 m a second (a walker makes 1.3), so one stuck out there still goes. The surge's crowd groups take their spot the same way; a perch or a hide is never
 on held ground. Zombies still walk in, follow people in and attack what is there.
 
-Cost: the bodies are looked at 512 a tick in a rolling pass, never per rising; a finished pass lays a hash of 64 m cells
+Cost: the bodies are looked at 512 a tick in a rolling pass, never per rising (whether a free body carries a Rotary Head is kept on the body per part count); a finished pass lays a hash of 64 m cells
 naming the structures that reach each (only when what stands changed), so a try asks one cell's few boxes. With Zero Day
 Works II standing on Tangle (one 5,646-part body, 323 m across) the held tick was 0.002-0.015 ms mean.
 
