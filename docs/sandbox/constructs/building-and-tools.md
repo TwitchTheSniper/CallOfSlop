@@ -953,7 +953,7 @@ ghost is gone the body is whole. The starter flatbed uses it (brief V); the shut
   off each socket whose plate is NAME, as an eject cuts it (`ConstructEdits.CutModule`); the plate stays on, every module part is a
   ghost. A design socket's element id names its mirrored copies too (`"module p20"` is `p20.0` and `p20.1`: `--design-check` lists
   the sockets by id). With `"loose"` the module lies beside the body as one body; without it, `Apply(world, body, spec, out _, keep)`
-  hands the cut-out modules to the caller (a cache's module stands), or they go when `keep` is null. Seating one on its socket
+  hands the cut-out modules to the caller (a cache's module stands); with no `keep` (a Creative placing) they lie beside it. Seating one on its socket
   (F, a pull-in, the physics gun) lands every part on its ghost, so `Settle` takes them all off.
 - **Placing**: Sandbox Creative's Designs menu lists the entries under "Part-built"; the spawn goes through `SpawnDesign` with the
   entry's name (a trailing string, protocol 575) and `ConstructPlans.Apply` runs once the body is built. Code that places one

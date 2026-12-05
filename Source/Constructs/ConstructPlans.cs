@@ -150,8 +150,15 @@ public static class ConstructPlans
     {
         var plans = c.Plans ?? [];
         var had = plans.Count;
+        var built = c.PartCount;
         var pieces = TakeModules(world, c, spec, plans);
         modules = pieces.Count;
+        var inModules = plans.Count - had; // (a plan per module part: a submodule's parts go with it unghosted)
+        var cut = 0;
+        foreach (var piece in pieces)
+            cut += piece.PartCount;
+        if (c.PartCount != built - cut)
+            Console.WriteLine($"[partbuilt] construct {c.Id}: {built - cut - c.PartCount} part(s) hung only on the modules left off and split away with them");
         if (c.Dirty)
             c.Rebuild();
         var doomed = new bool[c.PartCount];
@@ -188,9 +195,6 @@ public static class ConstructPlans
         var before = c.PartCount;
         var joints = c.JointCount;
         var defs = new List<ConstructPartDef>(n);
-        var inModules = 0;
-        foreach (var piece in pieces)
-            inModules += piece.PartCount;
         for (var k = had + inModules; k < plans.Count; k++)
             defs.Add(plans[k].Def);
         if (defs.Count > 0)
@@ -212,9 +216,8 @@ public static class ConstructPlans
             DropBeside(world, c, defs, pieces);
         else if (keep != null)
             keep.AddRange(pieces); // (supplied by whatever placed it: a cache's module stands)
-        else
-            foreach (var piece in pieces)
-                world.Remove(piece, quiet: true);
+        else if (pieces.Count > 0)
+            DropBeside(world, c, [], pieces); // (no one to supply them, a Creative placing: a design's module is made of its own parts, so it is laid beside it)
         world.StructureDirty.Add(c.Id);
         Console.WriteLine($"[partbuilt] construct {c.Id} placed part-built: {n} part(s) left off ({(pieces.Count > 0 ? $"{pieces.Count} whole module(s) of {inModules} parts{(defs.Count > 0 ? ", " : "")}" : "")}{string.Join(", ", defs.GroupBy(d => d.Name).Select(g => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key))}){(spec.Loose ? ", loose beside it" : "")}{(spec.Unowned ? ", unowned" : "")}");
         return n;
@@ -263,6 +266,7 @@ public static class ConstructPlans
                 plans.AddRange(marked);
                 pieces.Add(piece!);
                 took++;
+                si = -1; // (the rebuild may renumber the sockets: from the first again, the taken ones now empty)
             }
             if (took == 0)
                 Console.WriteLine($"[partbuilt] REFUSED \"module {name}\" on construct {c.Id}: no socket plate by that name holds a module");
