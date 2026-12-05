@@ -364,6 +364,9 @@ public static class ConstructWeaponParts
         if (p.Receiver is { } rc && rules.BoreKick.TryGetValue(rc.Bore, out var f))
             kick *= f;
         kick = Math.Clamp(MathF.Round(kick * 10f) / 10f, 0.5f, 1000f);
+        // (kept to what a hand carries, ConstructParts.HandCarryLimit: a generated receiver stays an item for the hands, a backpack or
+        // storage, never a physics-only part; the heaviest rounds' receivers meet there, Bunker Buster and Parade Cannon alike)
+        mass = MathF.Min(mass, ConstructParts.HandCarryLimit);
         return (kick, MathF.Max(0.5f, MathF.Round(mass * 10f) / 10f));
     }
 

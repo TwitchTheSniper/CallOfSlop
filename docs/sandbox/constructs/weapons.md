@@ -114,7 +114,7 @@ so one bomb sets off the next. The Aerial Bomb and Small Nuke parts (Weapons > B
   tick add up per segment (no allocation). Clients see it through the poses (no wire change); the gunner (in the gun's
   seat, or the driver of its body) gets a small camera shake to the pull's kick (`GunnerShake`: an MG a tremor, a
   Cannon about 0.6). Kicks: Mounted MG 12, Autocannon 120, Cannon 900, Rocket Pod 10 (rockets are nearly recoilless),
-  Flamethrower 0; receivers 6 (Rifle), 8 (Shell), 25 (Heavy); a generated receiver's kick and mass follow its round (Sean, 2026-12-05: `ConstructWeaponParts.KickAndMass`): kick = `receiverKick` x (round damage / `kickDamage`)^`kickDamagePower` x pellets^`kickPelletPower`, mass = `receiverMass` x (kick / `receiverKick`)^`massKickPower`, times the bore's `boreKick` (energy 0.25), fitted on the three hand-made receivers (hand-held guns read the builder part and are unchanged), so a Bunker Buster (255 a round) kicks about 125 and weighs about 81 kg.
+  Flamethrower 0; receivers 6 (Rifle), 8 (Shell), 25 (Heavy); a generated receiver's kick and mass follow its round (Sean, 2026-12-05: `ConstructWeaponParts.KickAndMass`): kick = `receiverKick` x (round damage / `kickDamage`)^`kickDamagePower` x pellets^`kickPelletPower`, mass = `receiverMass` x (kick / `receiverKick`)^`massKickPower`, times the bore's `boreKick` (energy 0.25), fitted on the three hand-made receivers (hand-held guns read the builder part and are unchanged), so a Bunker Buster (255 a round) kicks about 125; mass stops at `ConstructParts.HandCarryLimit` (40 kg), so every generated receiver stays an item.
 
 ### Flame and harpoon
 
