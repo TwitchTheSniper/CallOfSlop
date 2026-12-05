@@ -42,7 +42,7 @@ public sealed partial class Game
         public ushort Id;
         public Vector3 C, Half;
         public Quaternion Inv;
-        public bool Taken, Nest;
+        public bool Taken, Nest, Holds; // (Holds: a standing structure; else only a noisy body the noise reads: GameSandboxNoise.cs)
     }
 
     private HeldSrc[] _held = new HeldSrc[64], _heldNext = new HeldSrc[64];
@@ -60,11 +60,21 @@ public sealed partial class Game
     /// <summary>Tries that met held ground (moved out), moved spots refused as seen, and the passes done in this match (the check).</summary>
     public int HeldMoved, HeldSeenCount, HeldPasses;
 
-    /// <summary>The held tick's time in this match (ms: the sum and the worst; the check).</summary>
+    /// <summary>The held tick's time in this match, machine noise's second included, less the JIT (ms: the sum and the worst; the check).</summary>
     public double HeldMsSum, HeldMsWorst;
 
     /// <summary>Structures holding ground now, and how many of them are taken.</summary>
-    public int HeldStructures => _heldCount;
+    public int HeldStructures
+    {
+        get
+        {
+            var n = 0;
+            for (var i = 0; i < _heldCount; i++)
+                if (_held[i].Holds)
+                    n++;
+            return n;
+        }
+    }
 
     public int HeldTakenCount
     {
@@ -72,7 +82,7 @@ public sealed partial class Game
         {
             var n = 0;
             for (var i = 0; i < _heldCount; i++)
-                if (_held[i].Taken && !_held[i].Nest)
+                if (_held[i].Taken && !_held[i].Nest && _held[i].Holds)
                     n++;
             return n;
         }
@@ -99,19 +109,17 @@ public sealed partial class Game
     /// <summary>Server, each Sandbox tick with wilds: the rolling pass over the bodies, and once a second the taking of ground.</summary>
     private void SandboxHeldTick(SandboxWilds w, double now)
     {
-        if (w.Held <= 0)
-        {
-            _heldCount = 0;
-            return;
-        }
+        // (with "held" 0 the pass still runs: machine noise reads its standing bodies, GameSandboxNoise.cs; HeldAt answers no)
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var j0 = System.Runtime.JitInfo.GetCompilationTime(true);
         var bodies = Constructs.Bodies;
         var end = Math.Min(_heldCursor + HeldScanPerTick, bodies.Count);
         for (var i = _heldCursor; i < end; i++)
         {
             var c = bodies[i];
-            if (!HeldBody(c))
-                continue;
+            var holds = HeldBody(c);
+            if (!holds && (c.PartCount == 0 || c.Wreck || c.WildNest || !MachineNoise.Noisy(c)))
+                continue; // (neither standing nor noisy: a vehicle's digging pieces still make noise, but hold nothing)
             if (_heldNextCount == _heldNext.Length)
                 Array.Resize(ref _heldNext, _heldNext.Length * 2);
             var mid = (c.LocalMin + c.LocalMax) * 0.5f;
@@ -122,6 +130,7 @@ public sealed partial class Game
             s.Inv = Quaternion.Conjugate(c.Rot);
             s.Taken = _heldTaken.Contains(c.Id);
             s.Nest = WildNestScale(s.C) > 1f;
+            s.Holds = holds;
         }
         _heldCursor = end;
         if (_heldCursor >= bodies.Count)
@@ -130,8 +139,9 @@ public sealed partial class Game
         {
             _heldTakeAt = now + 1.0;
             HeldTake(w);
+            SandboxNoiseSecond(w, now); // (machine noise: GameSandboxNoise.cs)
         }
-        var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMilliseconds; // (less the JIT: performance.md 2026-11-27)
         HeldMsSum += ms;
         HeldMsWorst = Math.Max(HeldMsWorst, ms);
     }
@@ -159,7 +169,12 @@ public sealed partial class Game
         for (var i = 0; i < _heldCount; i++)
         {
             ref var h = ref _held[i];
-            sig = sig * 31 + h.Id;
+            if (!h.Holds)
+            {
+                sig = sig * 31 + i; // (a noisy body's place moves the cells' indices only: it lays none)
+                continue;
+            }
+            sig = sig * 31 + h.Id + 65536;
             sig = sig * 31 + (long)MathF.Round(h.C.X) * 7 + (long)MathF.Round(h.C.Y) * 13 + (long)MathF.Round(h.C.Z) * 17 + (long)MathF.Round(h.Half.X + h.Half.Y + h.Half.Z);
         }
         sig = sig * 31 + (long)w.Held;
@@ -172,6 +187,8 @@ public sealed partial class Game
         for (var i = 0; i < _heldCount; i++)
         {
             ref var s = ref _held[i];
+            if (!s.Holds)
+                continue;
             var r = s.Half.Length() + w.Held;
             var lo = HeldKeyOf(s.C - new Vector3(r));
             var hi = HeldKeyOf(s.C + new Vector3(r));
@@ -198,7 +215,7 @@ public sealed partial class Game
         for (var i = 0; i < _heldCount; i++)
         {
             ref var s = ref _held[i];
-            if (s.Taken || s.Nest)
+            if (s.Taken || s.Nest || !s.Holds)
                 continue;
             var person = false;
             foreach (var p in Players.Values)
@@ -238,7 +255,7 @@ public sealed partial class Game
         for (; e >= 0; e = _heldCellNext[e])
         {
             ref var s = ref _held[_heldCellSrc[e]];
-            if (s.Taken && !s.Nest && HeldOut(ref s, at) < w.Held)
+            if (s.Taken && !s.Nest && s.Holds && HeldOut(ref s, at) < w.Held)
                 return true;
         }
         return false;
@@ -320,6 +337,7 @@ public sealed partial class Game
         _heldTakeAt = 0;
         HeldMoved = HeldSeenCount = HeldPasses = HeldLaid = 0;
         _heldSig = 0;
+        ResetSandboxNoise();
         HeldMsSum = HeldMsWorst = 0;
     }
 }

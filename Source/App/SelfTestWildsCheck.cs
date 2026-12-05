@@ -143,6 +143,7 @@ public static partial class SelfTest
         var stuck = new HashSet<ushort>();
         var minNear = float.MaxValue;
         var seenIds = new HashSet<ushort>();
+        var noiseMost = 0f;
         var risenHeld = 0;
         var alloc0 = 0L;
         for (var k = 0; k < ticks; k++)
@@ -167,6 +168,10 @@ public static partial class SelfTest
             g.Update(now += 1 / 60.0, 1 / 60f);
             tickMs[k] = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             flowMs += g.ZFlow.LastMs;
+            if (k % 60 == 0)
+                noiseMost = MathF.Max(noiseMost, g.NoiseAt[me.Id]);
+            if (baseBody != null && k % 600 == 0)
+                Line($"  t {k / 60} s: base noise now {MachineNoise.Now(g.Constructs, baseBody, now):F1}, level {baseBody.NoiseLevel:F1}, host {g.NoiseAt[me.Id]:F1}, waves {g.NoiseWaves}");
             g.ZFlow.LastMs = 0;
             foreach (var z in g.Horde)
             {
@@ -213,6 +218,16 @@ public static partial class SelfTest
         if (baseBody != null)
         {
             Line($"  held ground: {g.HeldStructures} structures in {g.HeldPasses} passes (cells laid {g.HeldLaid} times), {g.HeldTakenCount} taken; {g.HeldMoved} tries moved out, {g.HeldSeenCount} refused as seen; {risenHeld} rose on held ground; held tick mean {g.HeldMsSum / ticks:F4} ms, worst {g.HeldMsWorst:F3} ms");
+            var running = 0;
+            var runningNames = new List<string>();
+            for (var i = 0; i < baseBody.PartCount; i++)
+                if (MachineNoise.PartNoise(baseBody, i) > 0 && MachineNoise.Running(g.Constructs, baseBody, i, now))
+                {
+                    running++;
+                    runningNames.Add(baseBody.DefOf(i).Name);
+                }
+            Line($"  running: {string.Join(", ", runningNames.GroupBy(n => n).Select(x => $"{x.Key} x{x.Count()}"))}");
+            Line($"  machine noise: the base {MachineNoise.Now(g.Constructs, baseBody, now):F1} now ({running} noisy parts running of {baseBody.NoiseN}), level {baseBody.NoiseLevel:F1}; the host's noise at most {noiseMost:F1}; {g.NoiseWaves} wave(s) of {g.NoiseWaveTries} due, {g.NoiseWaveZombies} zombies in them");
             if (g.HeldTakenCount == 0)
                 Bad("the base held no ground");
             if (risenHeld > 0)
