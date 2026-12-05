@@ -226,6 +226,8 @@ public static class DesignStats
             else
                 solid += a;
         }
+        if (p.Kind == DesignVehicles.Skip)
+            return solid * PieceKgPerM2 + DesignVehicles.SkipKg * (p.Mirror ? 2 : 1); // (its skip is the game's Tipper Body, not a door leaf: DesignParts.Skips.cs)
         return solid * (glass ? GlassKgPerM2 : PieceKgPerM2) + leaf * DoorKgPerM2;
     }
 
