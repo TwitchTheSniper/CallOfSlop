@@ -1310,10 +1310,10 @@ public static partial class ConstructRender
         {
             if (cd.IsVolumeStore)
                 fh -= new Vector3(0.015f); // (the box ends on the player's walls: clear of their faces)
-            drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, seg * body);
+            drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, st.Amount > 0 ? st.Material : (byte)0, seg * body);
         }
         if (ConstructStorage.InputBox(c, i, st.InTotal, out var ic, out var ih))
-            drawn += DrawFill(gfx, ic, ih, table.ColourOf(st.MixN > 0 ? st.MixMat![0] : st.InMaterial), seg * body); // (a production machine's input; a mixed one in its first material's colour)
+            drawn += DrawFill(gfx, ic, ih, table.ColourOf(st.MixN > 0 ? st.MixMat![0] : st.InMaterial), st.MixN > 0 ? st.MixMat![0] : st.InMaterial, seg * body); // (a production machine's input; a mixed one in its first material's colour)
         return drawn;
     }
 
@@ -1329,37 +1329,109 @@ public static partial class ConstructRender
         return true;
     }
 
-    private const int HeapLayers = 8;
+    // A Stockpile Pad's heap and a bin's mounded top: cached shapes, posed by matrix each frame (no allocation). Each shape's size is in the
+    // proportions it is drawn at (a heap's height a third of its width, a mound's a twelfth), since a shape's normals are made for its own size.
+    private static readonly ushort HeapCone = PartShapes.For(new PartBox { Shape = "cylinder", Size = new Vector3(1, 1, 0.35f), Segments = 16, Taper = new Vector2(0.002f) });
+    private static readonly ushort HeapRidge = PartShapes.For(new PartBox { Shape = "wedge", Size = new Vector3(1, 1, 0.35f), Taper = new Vector2(1f, 0.002f) });
+    private static readonly ushort BinMound = PartShapes.For(new PartBox { Shape = "cylinder", Size = new Vector3(1, 1, 0.08f), Segments = 16, Taper = new Vector2(0.3f) });
+    private static readonly ushort RoughLump = PartShapes.For(new PartBox { Shape = "bevel", Size = new Vector3(1, 0.7f, 0.85f), Radius = 0.3f });
+    private static readonly ushort SoftLump = PartShapes.For(new PartBox { Shape = "rounded", Size = new Vector3(1, 0.7f, 0.85f), Radius = 0.45f });
 
-    /// <summary>A Stockpile Pad's heap as <see cref="HeapLayers"/> stacked boxes, each the heap's width at its middle height, darker at the foot.</summary>
+    private static readonly Matrix4x4 FrontUp = Matrix4x4.CreateRotationX(MathF.PI / 2); // a shape's tapered front (-Z) turned to point up
+    private static readonly float ConeFull = 1f / MathF.Cos(MathF.PI / 16); // (the 16-sided cone's flats out to the heap's true width, so it meets the ridge's sides)
+
+    // Lumps on a heap: (along the heap -1..1, across -1..1, size, turn); on a bin's mound the first two are fractions of its half sizes.
+    private static readonly Vector4[] Lumps =
+    [
+        new(-0.55f, 0.45f, 1.0f, 0.3f), new(0.35f, -0.6f, 0.7f, 1.1f), new(0.7f, 0.25f, 0.85f, 2.0f),
+        new(-0.15f, -0.2f, 0.55f, 2.7f), new(0.1f, 0.7f, 0.65f, 0.8f), new(-0.75f, -0.5f, 0.75f, 1.6f),
+    ];
+
+    /// <summary>
+    /// A Stockpile Pad's heap (<see cref="ConstructStockpiles.Heap"/>): a cone while it grows from the middle, then a ridge between two
+    /// half cones once it meets the pad's short sides, at the heap's slope (35 degrees), with rough lumps on its flanks if it is ore.
+    /// </summary>
     private static int DrawHeap(Renderer gfx, in CPart p, ConstructPartDef d, CStore st, in Matrix4x4 frame)
     {
         var heap = ConstructStockpiles.Heap(d, st.Amount, st.Material);
+        if (heap.Height <= 0.01f)
+            return 0;
         var colour = RecyclingTable.Current.ColourOf(st.Material);
+        var part = Matrix4x4.CreateFromQuaternion(Rot24.Quat(p.Rot)) * Matrix4x4.CreateTranslation(p.Pos) * frame;
+        var turn = heap.AlongX ? Matrix4x4.Identity : Matrix4x4.CreateRotationY(MathF.PI / 2); // (shapes laid along x, turned when the long way is z)
+        var r = heap.Height / MathF.Max(heap.Slope, 1e-3f); // the foot's half width
+        const float Sink = 0.01f; // (the foot 1 cm into the pad's deck: no face on its top)
+        var h = heap.Height + Sink;
+        var mid = heap.Base + new Vector3(0, h * 0.5f - Sink, 0);
+        var along = heap.AlongX ? Vector3.UnitX : Vector3.UnitZ;
         var n = 0;
-        for (var k = 0; k < HeapLayers; k++)
+        var cone = Matrix4x4.CreateScale(2 * r * ConeFull * (h / heap.Height), 2 * r * ConeFull * (h / heap.Height), h) * FrontUp;
+        if (heap.Ridge < 0.02f)
         {
-            if (!ConstructStockpiles.Layer(heap, k, HeapLayers, out var lc, out var lh))
-                break;
-            var mid = p.Pos + Rot24.Apply(p.Rot, lc + new Vector3(0, 0.004f * k, 0)); // (each layer's top a few mm off the next's foot)
-            var half = Rot24.ApplyHalf(p.Rot, lh + new Vector3(0, 0.005f, 0)); // (and 5 mm taller each way: it overlaps the next, no shared face)
-            gfx.Draw(Matrix4x4.CreateScale(half * 2) * Matrix4x4.CreateTranslation(mid) * frame, colour * (0.78f + 0.22f * k / HeapLayers), 1f, mode: 0);
+            gfx.Draw(cone * Matrix4x4.CreateTranslation(mid) * part, colour, 1f, mode: 0, shape: HeapCone);
+            n++;
+        }
+        else
+        {
+            var w = 2 * r * (h / heap.Height);
+            gfx.Draw(Matrix4x4.CreateScale(heap.Ridge, w, h) * FrontUp * turn * Matrix4x4.CreateTranslation(mid) * part, colour, 1f, mode: 0, shape: HeapRidge);
+            gfx.Draw(cone * Matrix4x4.CreateTranslation(mid + along * (heap.Ridge * 0.5f)) * part, colour, 1f, mode: 0, shape: HeapCone);
+            gfx.Draw(cone * Matrix4x4.CreateTranslation(mid - along * (heap.Ridge * 0.5f)) * part, colour, 1f, mode: 0, shape: HeapCone);
+            n += 3;
+        }
+        if (RecyclingTable.Current.ShapeOf(st.Material) != ResourceShape.Ore || heap.Height < 0.3f)
+            return n;
+        var size = Math.Clamp(0.1f * heap.Height + 0.2f, 0.3f, 0.9f);
+        var across = heap.AlongX ? Vector3.UnitZ : Vector3.UnitX;
+        foreach (var l in Lumps)
+        {
+            var at = heap.Base + along * (l.X * (heap.Ridge * 0.5f + r * 0.5f)) + across * (l.Y * r * 0.75f);
+            var s = size * l.Z;
+            var off = at - heap.Base;
+            var run = MathF.Sqrt(MathF.Pow(MathF.Max(MathF.Abs(Vector3.Dot(off, along)) - heap.Ridge * 0.5f, 0), 2) + MathF.Pow(Vector3.Dot(off, across), 2));
+            at.Y += MathF.Max(0, heap.Height - heap.Slope * run) - s * 0.25f; // (the drawn heap's height there, round at its ends, not the rule's square one; sunk a little)
+            var tint = l.W > 1.5f ? 0.62f : 1.22f;
+            gfx.Draw(Matrix4x4.CreateScale(s, s * 0.7f, s * 0.85f) * Matrix4x4.CreateRotationY(l.W) * Matrix4x4.CreateRotationX(0.35f * l.Y) * Matrix4x4.CreateTranslation(at) * part,
+                colour * tint, 1f, mode: 0, shape: RoughLump);
             n++;
         }
         return n;
     }
 
-    private static int DrawFill(Renderer gfx, Vector3 fc, Vector3 fh, Vector3 colour, in Matrix4x4 frame)
+    /// <summary>
+    /// A bin's fill (body frame, its top up y): the level as a box, and for loose material a low mound on top with lumps of varied size,
+    /// rough for ore, soft for the rest, none for powder. A Storage Volume holding parts (<paramref name="material"/> 0) is the box alone.
+    /// </summary>
+    private static int DrawFill(Renderer gfx, Vector3 fc, Vector3 fh, Vector3 colour, byte material, in Matrix4x4 frame)
     {
         gfx.Draw(Matrix4x4.CreateScale(fh * 2) * Matrix4x4.CreateTranslation(fc) * frame, colour, 1f, mode: 0);
-        // A few lumps on top, so it reads as a heap.
-        for (var l = 0; l < 3; l++)
+        if (material == 0)
+            return 1;
+        var kind = RecyclingTable.Current.ShapeOf(material);
+        var small = MathF.Min(fh.X, fh.Z);
+        var mh = Math.Clamp(small * 0.16f, 0.02f, 0.3f); // the mound's rise over the level
+        const float Sink = 0.006f; // (its foot inside the box: no shared face)
+        var top = fc + new Vector3(0, fh.Y, 0);
+        var mound = new Vector3(fh.X * 2 - 0.012f, fh.Z * 2 - 0.012f, mh + Sink); // (a round mound 6 mm in from the box's sides; the corners stay at the level, as at a bin's walls)
+        gfx.Draw(Matrix4x4.CreateScale(mound) * FrontUp * Matrix4x4.CreateTranslation(top + new Vector3(0, (mh - Sink) * 0.5f, 0)) * frame, colour * 1.04f, 1f, mode: 0, shape: BinMound);
+        if (kind == ResourceShape.Heap)
+            return 2;
+        var ore = kind == ResourceShape.Ore;
+        var size = Math.Clamp(small * (ore ? 0.2f : 0.12f), 0.03f, 0.45f);
+        var n = 2;
+        for (var k = 0; k < (ore ? Lumps.Length : 3); k++)
         {
-            var off = new Vector3((l - 1) * fh.X * 0.5f, fh.Y, (l == 1 ? -0.3f : 0.25f) * fh.Z);
-            var size = new Vector3(fh.X * 0.35f, MathF.Min(0.06f, fh.Y), fh.Z * 0.35f);
-            gfx.Draw(Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(fc + off) * frame, colour * (0.8f + 0.15f * l), 1f, mode: 0);
+            var l = Lumps[k];
+            var u = l.X * 0.8f;
+            var w = l.Y * 0.8f;
+            var rise = mh * Math.Clamp((1 - MathF.Sqrt(u * u + w * w)) / 0.7f, 0, 1); // (the mound's height there: its flat top is 0.3 across)
+            var s = size * l.Z;
+            var at = top + new Vector3(u * fh.X, rise - s * 0.2f, w * fh.Z);
+            gfx.Draw(Matrix4x4.CreateScale(s, s * 0.7f, s * 0.85f) * Matrix4x4.CreateRotationY(l.W) * Matrix4x4.CreateTranslation(at) * frame,
+                colour * (l.W > 1.5f ? 0.64f : 1.2f), 1f, mode: 0, shape: ore ? RoughLump : SoftLump);
+            n++;
         }
-        return 4;
+        return n;
     }
 
     private static int LastStoredCount;
