@@ -22,6 +22,8 @@ public enum WildQuiet : byte
     Cleared,
     /// <summary>The spot's density roll said no (thin ground: savanna beside jungle).</summary>
     Thin,
+    /// <summary>Held ground (GameSandboxHeld.cs): the try moved on out past the base's edge, out of sight.</summary>
+    Held,
 }
 
 /// <summary>
@@ -32,7 +34,7 @@ public enum WildQuiet : byte
 /// </summary>
 public static class WildsGround
 {
-    public const int QuietReasons = 9;
+    public const int QuietReasons = 10;
 
     /// <summary>The ground's slope at unit direction (x, y, z), height <paramref name="h"/>: two tangents, 3 m each way (degrees).</summary>
     public static float Slope(Planetoid p, double x, double y, double z, double h)

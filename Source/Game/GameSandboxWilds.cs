@@ -27,6 +27,7 @@ public sealed partial class Game
     private readonly Player?[] _wildSurgeFor = new Player?[256];
     private readonly double[] _wildSurgeUntil = new double[256], _wildNoiseAt = Enumerable.Repeat(double.NegativeInfinity, 256).ToArray();
     private int _wildRowAt = -1;
+    private bool _wildMoved; // (the last WildSpot moved its try out of held ground)
 
     /// <summary>Wild zombies raised and sent away in this match (the check, logs).</summary>
     public int WildRaised, WildGone;
@@ -43,6 +44,7 @@ public sealed partial class Game
         if (World.Map.Sandbox?.Wilds is not { Zombies: > 0 } w || SandboxZMap is not { } zm)
             return;
         SandboxNestsTick(w, now); // (the nests: their scatter, structures, matriarchs and crowds, GameSandboxNests.cs)
+        SandboxHeldTick(w, now); // (held ground round bases: GameSandboxHeld.cs)
         // Away: a wild one far from every person goes (once a second).
         if (now >= _wildSweep)
         {
@@ -50,7 +52,9 @@ public sealed partial class Game
             for (var i = Horde.Count - 1; i >= 0; i--)
             {
                 var z = Horde[i];
-                if (!z.SbWild || WildNear(z.Position, w.Gone))
+                if (z.SbGone > 0)
+                    z.SbGone = MathF.Max(0f, z.SbGone - 0.8f); // (a zombie risen past held ground: its leave shrinks 0.8 m a second, under a walker's 1.3, so one stuck out there still goes)
+                if (!z.SbWild || WildNear(z.Position, MathF.Max(w.Gone, z.SbGone)))
                     continue;
                 if (z.State != ZState.Dead && _zAlive > 0)
                     _zAlive--;
@@ -101,7 +105,7 @@ public sealed partial class Game
                 if (z.State == ZState.Dead)
                     continue;
                 alive++;
-                if (z.SbWild && Vector3.DistanceSquared(z.Position, p.Position) < g2)
+                if (z.SbWild && Vector3.DistanceSquared(z.Position, p.Position) < MathF.Max(g2, z.SbGone * z.SbGone))
                     near++;
             }
             if (near >= count)
@@ -145,6 +149,7 @@ public sealed partial class Game
         HordeSetup(zm);
         var z0 = SpawnZombie(zm, 0, now, feet, type);
         z0.SbWild = true;
+        z0.SbGone = _wildMoved ? Vector3.Distance(feet, p.Position) + 40f : 0f; // (risen past held ground: not sent away on its walk in)
         if (t.Gait < 0)
             z0.Speed = SbRand() < row.Runners ? ZSpeed.Run : ZSpeed.Walk; // (a type with its own gait keeps it: skitterers sprint)
         if (row.Danger != 1f)
@@ -155,8 +160,9 @@ public sealed partial class Game
         z0.Yaw = z0.RenderYaw = GravityFrames.YawOf(feet, p.Position - feet); // (rising, facing the one it came for)
         // An ambush (ZombiesAmbush.cs): a type with a lurk, or a crop's crawler, lies in wait near the spot instead of rising.
         var lurk = WildLurkFor(row, t, type);
-        if (lurk != ZombieLurk.None && WildLurkPlace(lurk, ref feet, out var lurkYaw))
-            LurkStart(z0, lurk, feet, lurkYaw, now);
+        var lurkAt = feet;
+        if (lurk != ZombieLurk.None && WildLurkPlace(lurk, ref lurkAt, out var lurkYaw) && !HeldAt(lurkAt)) // (never a perch on held ground: GameSandboxHeld.cs)
+            LurkStart(z0, lurk, lurkAt, lurkYaw, now);
         _zAlive++;
         _sbZombieSpawns++;
         WildRaised++;
@@ -338,6 +344,7 @@ public sealed partial class Game
         feet = default;
         row = w.Default;
         _wildRowAt = 0;
+        _wildMoved = false;
         GravityFrames.Frame(p.Position, out var right, out var up, out var north);
         var look = GravityFrames.FlatForward(p.Position, p.Yaw);
         var pl = World.Map.Planetoid;
@@ -357,6 +364,16 @@ public sealed partial class Game
             if (Vector3.Dot(dir, look) > 0.64f && dist < 60f)
                 continue; // (not in their face: they come from the sides, behind and far ahead)
             var guess = p.Position + dir * dist;
+            // Held ground (GameSandboxHeld.cs): nothing rises round a base; the try walks on out past its edge instead.
+            var moved = false;
+            if (HeldAt(HeldGroundOf(pl, guess)))
+            {
+                WildQuietCount[(int)WildQuiet.Held]++;
+                HeldMoved++;
+                if (!HeldMoveOut(pl, ref guess, dir))
+                    continue;
+                moved = true;
+            }
             // The rules first (the planetoid's own ground under the spot, read by direction): quiet ground costs no ray.
             if (WildCleared(guess))
             {
@@ -377,11 +394,23 @@ public sealed partial class Game
             if (!float.IsFinite(at.X + at.Y + at.Z))
                 continue;
             var u = GravityFrames.UpAt(at);
-            if (MathF.Abs(Vector3.Dot(at - p.Position, up)) > 25f)
+            var rise = moved && pl != null ? Vector3.Distance(at, pl.Center) - Vector3.Distance(p.Position, pl.Center) : Vector3.Dot(at - p.Position, up); // (moved far out: by the world's own up)
+            if (MathF.Abs(rise) > (moved ? 45f : 25f))
                 continue; // (a cliff top or a gorge floor: it would never reach them)
             if (World.Blocked(at + u * 0.05f) || Constructs.Raycast(at + u * 3f, -u, 3.1f, out _))
                 continue;
+            if (HeldAt(at))
+            {
+                WildQuietCount[(int)WildQuiet.Held]++; // (the ground under the try lay on held ground after all: another try)
+                continue;
+            }
+            if (moved && HeldSeen(w, at))
+            {
+                HeldSeenCount++; // (a person would see it rise: another try)
+                continue;
+            }
             feet = at + u * 0.02f;
+            _wildMoved = moved;
             return true;
         }
         return false;
@@ -439,5 +468,6 @@ public sealed partial class Game
         ResetAmbush(); // (ZombiesAmbush.cs)
         ZFlow.Clear();
         ResetNests(); // (GameSandboxNests.cs)
+        ResetSandboxHeld(); // (GameSandboxHeld.cs)
     }
 }
