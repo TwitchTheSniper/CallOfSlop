@@ -113,7 +113,15 @@ public sealed partial class WeaponDesign
                 back += ad.BoundsMax.Z - ad.BoundsMin.Z;
             if (k.Scope && ConstructParts.Find("Gun Scope") is { } sd)
                 h += sd.BoundsMax.Y - sd.BoundsMin.Y;
-            var feed = k.Feed.Length > 0 && ConstructParts.Find(k.Feed) is { } fd ? fd.BoundsMax.X - fd.BoundsMin.X : 0;
+            var feed = 0f;
+            if (k.Feed.Length > 0 && ConstructParts.Find(k.Feed) is { } fd)
+            {
+                // (a feed on the receiver's side, about its middle: a tall drum or tube stands above it and past its ends as the guns lift)
+                feed = fd.BoundsMax.X - fd.BoundsMin.X;
+                var (fh, fl, zc) = (fd.BoundsMax.Y - fd.BoundsMin.Y, fd.BoundsMax.Z - fd.BoundsMin.Z, (lo.Z + hi.Z) / 2);
+                h = MathF.Max(h, hi.Y / 2 + fh / 2 + 0.02f);
+                back = MathF.Max(back, zc + fl / 2 + 0.02f);
+            }
             var muzzle = lo.Z - KitBarrelM;
             if (k.Barrels == 2 && ConstructParts.Find("Twin Splitter") is { } sp)
             {
@@ -230,7 +238,7 @@ public sealed partial class WeaponDesign
         var pedOut = f.Hs + 0.165f * k;
         f.Wi = Rnd(pedOut + 0.035f * k);
         f.Wo = Rnd(f.Wi + f.Wall);
-        f.Slot = Rnd(f.MantHalf + 0.03f * k);
+        f.Slot = Rnd(MathF.Max(f.MantHalf, f.Hs) + 0.03f * k); // (the roof slot over the guns and their outer feeds: a tube or drum lifts with them)
         f.Front = Pivot == PivotKind.Ball ? Rnd(0.07f * k) : Rnd(f.MantZ1 + 0.02f * k);
         var roofOver = (f.N == 1 ? 0.30f : 0.34f) * k;
         f.SlotBack = Pivot == PivotKind.Ball ? f.Front : Rnd(0.14f * k);

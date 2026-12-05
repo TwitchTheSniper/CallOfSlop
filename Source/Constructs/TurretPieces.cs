@@ -67,7 +67,7 @@ public static class TurretPieces
         {
             p = inner[..sp] switch
             {
-                "pivot" when Ints(body, 13) is { } v && v[0] is >= 0 and <= 3 && v[1] is >= 1 and <= WeaponDesign.GunsMost && v[2] > 0 && v[4] > 0 && v[5] > 0 && v[7] > 0 && v[8] <= 0 && v[9] >= v[8] && v[10] > 0
+                "pivot" when Ints(body, 13) is { } v && v[0] is >= 0 and <= 3 && v[1] is >= 1 and <= WeaponDesign.GunsMost && v[2] > 0 && v[4] > 0 && v[5] > 0 && v[7] > 0 && (v[0] == 3 ? v[8] == v[9] && Math.Abs(v[8]) <= 90 : v[8] <= 0 && v[9] >= v[8]) && v[10] > 0
                     => ShipWorksParts.TurretPivot("Turret Piece", new PivotSpec(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12])),
                 "house" when Ints(body, 14) is { } v && v[0] is >= 0 and <= 4 && v[2] is >= 1 and <= WeaponDesign.GunsMost && v[3] > 0 && v[4] > 0 && v[5] > 0 && v[7] > 0 && v[8] > v[9]
                     => ShipWorksParts.TurretHouse("Turret Piece", new HouseSpec(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13])),

@@ -256,8 +256,7 @@ public sealed partial class ShipWorksParts
         }
         if (style == 3)
         {
-            // A shield: the front's brow over the slot's front, its wings' back edges trimmed.
-            Wall(-slot + 0.003, roof - wall, front + deep - 0.03 * k, slot - 0.003, roof, front + 0.3 * k);
+            // A shield: the cheeks alone, open over the slot (the guns lift through it), their wings' back edges trimmed.
             foreach (var sx in new[] { -1, 1 })
                 WeaponLook.Add(p, P(sx * (wo - 0.012), roof - 0.03 * k, front + deep), P(sx * (wo + 0.006), roof + 0.006, wallBack - 0.004), WeaponLook.ArmourTrim, "worn paint");
         }
