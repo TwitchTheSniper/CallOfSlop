@@ -148,9 +148,23 @@ public sealed partial class Construct
                 continue;
             var at = p.Pos + Rot24.Apply(p.Rot, d.ThrustAt);
             var dir = d.ThrustExhaust != Vector3.Zero ? -Rot24.Apply(p.Rot, d.ThrustExhaust) : -ConstructParts.DirVector(Rot24.ApplyDir(p.Rot, d.ThrustDir));
+            var (gx, gy) = (Rot24.Apply(p.Rot, Vector3.UnitX), Rot24.Apply(p.Rot, Vector3.UnitY));
+            var seg = p.Seg;
+            if (MoveSeg(seg) is var ms && ms != seg)
+            {
+                // A thruster on a freeform weld (a ship design's tilted engine socket, or a player's weld): its push, place and gimbal in the frame
+                // of the segment that moves it, so the hover balance and the mix read them as the body's (they read At and Dir unturned).
+                RestPose(seg, out var qs, out var ts);
+                RestPose(ms, out var qm, out var tm);
+                var iq = Quaternion.Conjugate(qm);
+                at = Vector3.Transform(ts + Vector3.Transform(at, qs) - tm, iq);
+                var turn = iq * qs;
+                (dir, gx, gy) = (Vector3.Transform(dir, turn), Vector3.Transform(gx, turn), Vector3.Transform(gy, turn));
+                seg = (byte)ms;
+            }
             ref var t = ref Thrusters[ThrusterCount];
             ConstructWorks.CapOf(this, i, out var cap, out var burnShare); // (what its works let it push: a dead drive isn't counted on for yaw)
-            t = new CThruster { Part = (ushort)i, Seg = p.Seg, At = at, Dir = dir, Lifts = dir.Y > 0.7f && d.ThrustKind is ThrustKind.Plain or ThrustKind.Air or ThrustKind.Rocket, Gap = float.MaxValue, GimbalX = Rot24.Apply(p.Rot, Vector3.UnitX), GimbalY = Rot24.Apply(p.Rot, Vector3.UnitY), Fed = d.ThrustFuel != EngineFuel.Fuel || p.Working && (ConstructWorks.InjectorFedHead(d) ? ConstructWorks.TrainFed(this, i) : FuelReaches(i)), Cap = cap, Burn = burnShare };
+            t = new CThruster { Part = (ushort)i, Seg = seg, At = at, Dir = dir, Lifts = dir.Y > 0.7f && d.ThrustKind is ThrustKind.Plain or ThrustKind.Air or ThrustKind.Rocket, Gap = float.MaxValue, GimbalX = gx, GimbalY = gy, Fed = d.ThrustFuel != EngineFuel.Fuel || p.Working && (ConstructWorks.InjectorFedHead(d) ? ConstructWorks.TrainFed(this, i) : FuelReaches(i)), Cap = cap, Burn = burnShare };
             t.MixForward = Vector3.Dot(dir, fwd);
             t.MixYaw = Vector3.Cross(at - Com, dir).Y * d.ThrustForce * cap; // (made a share below)
             most = MathF.Max(most, MathF.Abs(t.MixYaw));

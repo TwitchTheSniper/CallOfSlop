@@ -390,7 +390,11 @@ public sealed partial class ConstructWorld
     /// A blueprint's weld step: part <paramref name="def"/> as a new freeform segment on part <paramref name="anchor"/>,
     /// its own frame at <paramref name="pos"/> / <paramref name="rot"/> in the anchor's segment frame. Its index, or -1.
     /// </summary>
-    public int AddFreeform(Construct c, int anchor, ConstructPartDef def, Vector3 pos, Quaternion rot)
+    public int AddFreeform(Construct c, int anchor, ConstructPartDef def, Vector3 pos, Quaternion rot) => AddFreeform(c, anchor, def, pos, rot, Vector3.Zero, 0);
+
+    /// <summary>As above, the part at <paramref name="partAt"/> turned <paramref name="partRot"/> in its new segment's frame (a ship design's
+    /// tilted socket plate: DesignParts.BuildSteps).</summary>
+    public int AddFreeform(Construct c, int anchor, ConstructPartDef def, Vector3 pos, Quaternion rot, Vector3 partAt, byte partRot)
     {
         if (c.JointCount >= Construct.MaxJoints || TotalJoints >= JointCap)
             return -1;
@@ -401,7 +405,7 @@ public sealed partial class ConstructWorld
         if (n >= Freeform.MaxPerConstruct)
             return -1;
         var seg = (byte)(c.JointCount + 1);
-        var i = AddPart(c, def, Vector3.Zero, 0, seg);
+        var i = AddPart(c, def, partAt, partRot, seg);
         if (i < 0)
             return -1;
         c.ReserveJoints(c.JointCount + 1);

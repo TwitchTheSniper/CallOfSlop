@@ -87,7 +87,8 @@ public static partial class DesignScene
                 // A window lies on its skin's slope along the hull too (Karl, 2026-12-01: on a nose sloping 55 deg a window stood level, its
                 // glass stretched and its frame laid off the hull where the skin fell away past the reach of its cast): its Z runs down the
                 // skin's line at its t fore and aft, its Y out of the skin square to that.
-                if (PieceKinds.Find(p.Kind) is { Socket: "window" } && SkinRun(h, p) is { } run)
+                // So does a socket plate (Sean, 2026-12-04: tilted to follow the skin, DesignSocketPads), unless it sits back in a well.
+                if ((PieceKinds.Find(p.Kind) is { Socket: "window" } || p.Recess <= 0 && DesignSocketPads.Tilts(p.Kind)) && SkinRun(h, p) is { } run)
                 {
                     var x0 = Cross(y, z);
                     z = run;
@@ -1884,13 +1885,17 @@ public static partial class DesignScene
     }
 
     /// <summary>A piece's mesh in the ship's frame (what the scene sends for it); <paramref name="copies"/> false leaves out its mirrored and paired copies (DesignParts' colliders mirror one piece's hull themselves); <paramref name="shut"/> draws every door leaf shut (the game's doors start so); <paramref name="blanks"/> false leaves out an empty module socket's blanking cover (the game draws it while the socket is empty: ConstructRender.DrawSocketBlanks).</summary>
-    public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false, bool blanks = true)
+    public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false, bool blanks = true, bool square = false)
     {
         var h = d.Hull(p.Hull)!;
         var kind = PieceKinds.Find(p.Kind)!;
         var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
         var m = new DesignMesh();
         var across = kind.Footprint is not null ? p.Hole : 1;
+        // A socket plate is laid out square and turned onto the skin's slope, lifted clear of it, its skirt down to it (DesignSocketPads);
+        // the game turns its parts by the same tilt (DesignParts.Pieces.cs). <paramref name="square"/>: the square layout alone (the game's).
+        var tilt = square ? null : DesignSocketPads.Of(h, p, w);
+        var tiltFrom = m.P.Count / 3;
         m.Frame(w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess, w.X, w.Y, w.Z, p.Size, across);
         if (kind.Socket == "ramp")
         {
@@ -1921,7 +1926,15 @@ public static partial class DesignScene
             PieceKinds.CargoHatch(m, cw, ckx * p.Hole, ckz * p.Hole); // (per unit of the mesh's X and Z, which the frame scales across by Hole) // (its well runs in to its room's wall and no further, on a slant where the wall meets it so: DesignWindows.cs)
         }
         else if (PieceWeapons.MountOf(p.Kind) is { } mk)
+        {
+            if (DesignSocketPads.Tilts(p.Kind) && p.Recess <= 0 && p.Surface == "skin")
+            {
+                // (a module socket stands square, as the game's part does: on its mount's square frame, not the skin's slope)
+                var (fx, fy, fz) = DesignSocketPads.MountFrame(w);
+                m.Frame(w.O[0], w.O[1], w.O[2], fx, fy, fz, p.Size, across);
+            }
             PieceWeapons.Draw(m, mk, p, blanks); // a weapon mount or module socket: the game's part (brief F, 2026-12-02)
+        }
         else if (kind.Socket == "shaft")
             PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
         else if (!DesignRealParts.Draw(p, w, m) && !DesignReactors.Draw(p, w, m) && !DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
@@ -1941,6 +1954,12 @@ public static partial class DesignScene
             m.Box(-hx - cl, 0.005, hz, hx + cl, 0.07, hz + cl, PieceKinds.Armour);
             m.Box(-hx - cl, 0.005, -hz, -hx, 0.07, hz, PieceKinds.Armour);
             m.Box(hx, 0.005, -hz, hx + cl, 0.07, hz, PieceKinds.Armour);
+        }
+        if (tilt is { } tl)
+        {
+            if (tl.Moves)
+                DesignSocketPads.Apply(tl, m, tiltFrom);
+            DesignSocketPads.Skirt(h, tl.Pad, m, h.Paint(tl.Foot[2] - h.Z, 0.5, 1, 0, plain: true)); // (in the skin's own colour, drawn in the ship's frame)
         }
         if (copies && p.Mirror)
             m.MirrorFrom(0, h.CopyX(Math.Min(p.Copy, h.Copies - 1)));

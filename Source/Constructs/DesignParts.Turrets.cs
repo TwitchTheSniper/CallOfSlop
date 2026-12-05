@@ -33,17 +33,16 @@ public static partial class DesignParts
             return;
         }
         var e = a.E;
-        var y = Vector3.Normalize(a.Y);
-        // The part's own +z: along the ship, or back along it for a hardpoint (its guns fire along the socket's -z: PieceWeapons.PartAxes, as the designer draws it).
-        var (_, _, pz) = PieceWeapons.PartAxes(k);
-        var ahead = a.X * (float)pz[0] + a.Y * (float)pz[1] + a.Z * (float)pz[2];
-        var z = ahead - y * Vector3.Dot(ahead, y);
-        z = z.LengthSquared() > 1e-6f ? Vector3.Normalize(z) : Vector3.Cross(Vector3.UnitX, y);
+        // The part's own axes: its mount's square frame (DesignSocketPads.MountFrame, as the designer draws it), its +y out of the skin, its +z
+        // along the ship, or back along it for a hardpoint (its guns fire along the socket's -z: PieceWeapons.PartAxes).
+        var (fx, fy, fz) = DesignSocketPads.MountFrame(a.W);
+        var (_, py, pz) = PieceWeapons.PartAxes(k);
+        Vector3 F(double[] v) => V(fx) * (float)v[0] + V(fy) * (float)v[1] + V(fz) * (float)v[2];
+        var y = Vector3.Normalize(F(py));
+        var z = Vector3.Normalize(F(pz));
         e.Rot = Facing(z, y);
         var q = Rot24.Quat(e.Rot);
-        var tilt = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Transform(Vector3.UnitY, q), y), -1, 1)) * 180 / MathF.PI;
-        if (tilt > 15)
-            Console.WriteLine($"[design] the {a.P.Kind} {e.Id} stands {tilt:0} degrees off the ship's axes: its socket faces the nearest way");
+        // (laid out square here; DesignParts.Pieces.cs TiltPlate turns it onto the skin on a freeform weld, as the designer draws it)
         if (MathF.Abs(a.S - 1) > 0.01f)
             Console.WriteLine($"[design] the {a.P.Kind} {e.Id} is drawn at size {a.S:0.##}: its socket is the game's {part}");
         // The part's origin, so its module socket's face is on the skin at the piece's foot (past its recess).
@@ -69,10 +68,12 @@ public static partial class DesignParts
             return; // (a missile battery carries its own missiles and reloads: no rounds fed)
         // Its rounds: a hidden ammo store beside the socket's room, just in under the skin, fed into the plate's Ammo A (SocketFeeds), as
         // --weapon-check's stand feeds its socket; moved into a Shell magazine that feeds this socket when the design has one (SocketMagazines).
-        var x = a.X - y * Vector3.Dot(a.X, y);
-        x = x.LengthSquared() > 1e-6f ? Vector3.Normalize(x) : Vector3.Cross(y, z);
+        // (by the skin's own normal: the store stays on the body while the plate may be turned onto the skin, TiltPlate)
+        var n = Vector3.Normalize(a.Y);
+        var x = a.X - n * Vector3.Dot(a.X, n);
+        x = x.LengthSquared() > 1e-6f ? Vector3.Normalize(x) : Vector3.Cross(n, z);
         var sh = SockStoreHalf(k.Module);
-        var sm = a.O - y * (SockStoreUnder + sh.Y) + x * ((float)k.Module * 0.5f + SockStoreAside + sh.X);
+        var sm = a.O - n * (SockStoreUnder + sh.Y) + x * ((float)k.Module * 0.5f + SockStoreAside + sh.X);
         a.Els.Add(new Element { Id = e.Id + ".ammo", Kind = "ammo", Name = "ammo store", Fn = SockStoreFn, Kg = SockStoreKg, BoxMin = sm - sh, BoxMax = sm + sh, StoreAt = sm, NoCollider = true, FeedInto = a.At });
         Weld(a.Els, a.At, a.Els.Count - 1);
     }
@@ -179,7 +180,8 @@ public static partial class DesignParts
                 Console.WriteLine($"[design] REFUSED the ammo feed from {e.Id} of \"{made.E.Name}\": {no}");
                 continue;
             }
-            var (pa, pb) = (ConstructRoutes.PortPoint(c, from, fromPort, RouteType.Feed), ConstructRoutes.PortPoint(c, to, toPort, RouteType.Feed));
+            // (in the body's rest frame: a plate turned onto the skin rides a freeform segment of its own, DesignParts.Pieces.cs TiltPlate)
+            var (pa, pb) = (c.ToRest(c.Parts[from].Seg, ConstructRoutes.PortPoint(c, from, fromPort, RouteType.Feed)), c.ToRest(c.Parts[to].Seg, ConstructRoutes.PortPoint(c, to, toPort, RouteType.Feed)));
             var hops = Math.Min((int)MathF.Ceiling(Vector3.Distance(pa, pb) / RelayStep), Construct.MaxNodesPerRoute + 1);
             Span<CRouteNode> nodes = stackalloc CRouteNode[Math.Max(0, hops - 1)];
             for (var h = 1; h < hops; h++)
