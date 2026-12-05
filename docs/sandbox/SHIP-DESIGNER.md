@@ -528,6 +528,13 @@ is in `DesignParts.cs` (the bill of materials):
   the CPU's tracer runs, and it stays the reference: `--light-bake --gpu` bakes in a hidden window and compares the GPU's whole
   bake with the CPU's cell by cell (Light Test, a Zero Day copy: the same rays, 0.2% of lit cells a rounding apart, 1 by more than
   2%); `--bake-budget MS` and `--frame-ms MS` (0: straight on) set the pace.
+  **Leaks** (Sean's Grafter S, 2026-12-05: light patches on the skin under a window, black blocks on cockpit walls): a lamp's flood
+  goes one solid voxel past the first it meets (`Voxels.SolidDepth`; a sloped wall or a lining off the hull is a band of solid voxels,
+  and the cells between its first voxel and the wall got no rays), and a dark cell stores its lit neighbours' light direction
+  (`Encode`), so the filtered light at an edge keeps its way and a face turned from it stays dark. `--light-bake --leaks` reads every
+  still triangle's middle as the shader does and against the lamps traced to it: leaks (lit by the grid, no lamp seen a few cm off
+  it) and dark (lit by the lamps, under 40% in the grid), the worst places and pieces; `--leaks-out FILE` writes the probes. The
+  Grafter S 2: hull-skin leaks 404 to 105, black probes 112 to 51; leaks left are mostly faces inside wall cavities, which no one sees.
 - **Baked sky** (dark-first lighting L1, Sean 2026-12-02: option B, dark where unknown, a 3% floor; `ShipLightBake.Sky.cs`): the
   same bake stores how open the sky is at every cell, so a design's own pixels no longer ask the dark interiors' camera-centred maps
   (`RoomShade`, which gave the dark bubble, the hull X and black hull sides). The grid now spans the whole mesh and 40 cm round it

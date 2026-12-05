@@ -61,6 +61,11 @@ public static partial class DesignCheck
                     r.Fail("the GPU's light bake differs from the CPU's");
             }
         }
+        if (r.Has("--leaks"))
+        {
+            Leaks(r, ship, snap);
+            return;
+        }
         c.EnsureDoors();
         var moved = new List<(int K, bool Open)>();
         for (var k = 0; k < c.DoorCount && moved.Count < 3; k++)
@@ -138,6 +143,52 @@ public static partial class DesignCheck
                 ConstructDoors.Settle(c, k, open);
             foreach (var sw in flipped)
                 (c.Parts[sw].Out, c.Parts[sw].State) = (1f, (byte)(c.Parts[sw].State | 1));
+        }
+    }
+
+    /// <summary>
+    /// <c>--leaks</c>: the still surfaces read from the grid as the shader reads them against the lamps traced straight to them
+    /// (ShipLightBake.Leaks.cs). A leak: the grid lights a surface past a twentieth of a lit wall's light where no lamp's light gets
+    /// to a few cm off it at all; dark: the traced light is past a fifth of a lit wall's and the grid gives under 40% of it. <c>--leaks-out FILE</c>
+    /// writes every probe (x y z nx ny nz grid traced seen piece) for a look.
+    /// </summary>
+    private static void Leaks(Run r, ShipLightBake.Ship ship, ShipLightBake.Snapshot snap)
+    {
+        var sw = Stopwatch.StartNew();
+        var probes = ShipLightBake.Probes(ship, snap).Where(p => p.Piece >= 0).ToList();
+        var lit = probes.Where(p => p.Traced > 0f).Select(p => p.Traced).OrderBy(v => v).ToArray();
+        var wall = lit.Length > 0 ? lit[lit.Length / 2] : 1f; // (a lit wall's light: the median of the lit probes)
+        int leaks = 0, dark = 0, litCount = 0;
+        var worst = new List<(float Score, ShipLightBake.Probe P, bool Leak)>();
+        foreach (var p in probes)
+        {
+            if (p.Traced > 0.2f * wall)
+                litCount++;
+            if (p.Grid > 0.05f * wall && p.Seen <= 0f)
+            {
+                leaks++;
+                worst.Add(((p.Grid - p.Traced) / wall, p, true));
+            }
+            else if (p.Traced > 0.2f * wall && p.Grid < 0.4f * p.Traced)
+            {
+                dark++;
+                worst.Add(((p.Traced - p.Grid) / wall, p, false));
+            }
+        }
+        Console.WriteLine($"[design] light leaks: {probes.Count:N0} surface probes ({litCount:N0} lit), cells of {ship.Grid.Cell * 100:0.#} cm: {leaks:N0} lit by the grid but not by the lamps, {dark:N0} lit by the lamps but dark in the grid, {sw.Elapsed.TotalMilliseconds:0} ms");
+        foreach (var (score, p, leak) in worst.OrderByDescending(w => w.Score).Take(12))
+            Console.WriteLine($"[design]   {(leak ? "leak" : "dark")} at ({p.At.X:0.00}, {p.At.Y:0.00}, {p.At.Z:0.00}) facing ({p.N.X:0.0}, {p.N.Y:0.0}, {p.N.Z:0.0}): grid {p.Grid / wall:0.00}, traced {p.Traced / wall:0.00} of a lit wall, piece {p.Piece}");
+        foreach (var g in worst.GroupBy(w => w.P.Piece).OrderByDescending(g => g.Count()).Take(8))
+        {
+            var part = snap.Still[g.Key].Part;
+            Console.WriteLine($"[design]   piece {g.Key} ({(part >= 0 && part < r.Body.PartCount ? r.Body.DefOf(part).Name : "?")}): {g.Count(w => w.Leak)} leaks, {g.Count(w => !w.Leak)} dark");
+        }
+        var outIx = Array.FindIndex(r.Args, a => a.Equals("--leaks-out", StringComparison.OrdinalIgnoreCase));
+        if (outIx >= 0 && outIx + 1 < r.Args.Length)
+        {
+            using var f = new StreamWriter(r.Args[outIx + 1]);
+            foreach (var p in probes)
+                f.WriteLine(FormattableString.Invariant($"{p.At.X:0.###} {p.At.Y:0.###} {p.At.Z:0.###} {p.N.X:0.###} {p.N.Y:0.###} {p.N.Z:0.###} {p.Grid / wall:0.####} {p.Traced / wall:0.####} {p.Seen / wall:0.####} {p.Piece}"));
         }
     }
 

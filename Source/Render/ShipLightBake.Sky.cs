@@ -248,11 +248,11 @@ public static partial class ShipLightBake
             var w = ((o & 1) != 0 ? fx : 1f - fx) * ((o & 2) != 0 ? fy : 1f - fy) * ((o & 4) != 0 ? fz : 1f - fz);
             if (!OldSafe(g, Math.Clamp(x + (o & 1), 0, g.NX - 1), Math.Clamp(y + ((o >> 1) & 1), 0, g.NY - 1), Math.Clamp(z + (o >> 2), 0, g.NZ - 1), out var l, d))
                 continue;
+            dir += w * new Vector3(d[0], d[1], d[2]) / 127f; // (a dark cell's too, as the GPU's filter takes it: its lit neighbours' way, Encode)
             if (l == 0)
                 continue;
             var sc = MathF.Pow(2f, (int)(l >> 27) - 15 - 9);
             rgb += w * sc * new Vector3(l & 511, (l >> 9) & 511, (l >> 18) & 511);
-            dir += w * new Vector3(d[0], d[1], d[2]) / 127f;
         }
         return true;
     }
