@@ -165,13 +165,17 @@ public sealed class RefiningTable
         }
     }
 
-    /// <summary>A mixed recipe: 2 to <see cref="MaxMixInputs"/> different materials; the set of them picks the recipe.</summary>
+    /// <summary>
+    /// A mixed recipe: 1 to <see cref="MaxMixInputs"/> different materials; the set of them picks the recipe. A one-material recipe on a
+    /// mixed machine (a Foundry's steel-only ammo) runs when that material is all it holds; with a second material in, the recipe that uses
+    /// both does (ConstructRefining.MixRecipe).
+    /// </summary>
     private static RefineRecipe ParseMix(JsonElement e, JsonElement list, string machine, string output, byte outId, string at, RecyclingTable names, List<RefineRecipe> recipes)
     {
         if (e.TryGetProperty("input", out _) || e.TryGetProperty("unitsIn", out _))
             throw new FormatException($"{at}: \"inputs\" replaces \"input\" and \"unitsIn\"");
-        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() < 2 || list.GetArrayLength() > MaxMixInputs)
-            throw new FormatException($"{at}: \"inputs\" lists 2 to {MaxMixInputs} materials ({{\"material\", \"units\"}})");
+        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() < 1 || list.GetArrayLength() > MaxMixInputs)
+            throw new FormatException($"{at}: \"inputs\" lists 1 to {MaxMixInputs} materials ({{\"material\", \"units\"}})");
         if (recipes.Any(r => r.Machine == machine && r.Mix.Length == 0))
             throw new FormatException($"{at}: the {machine} has single-input recipes: all of a machine's recipes take \"input\" or all take \"inputs\"");
         if (outId == 0)
