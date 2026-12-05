@@ -839,13 +839,17 @@ public static partial class DesignScene
         // The frame: a strip round the glass on the skin, standing proud of it (as PieceKinds.WindowFrame's armour), its top mitred over
         // every crease it crosses, its inner side down to the reveal and its outer side into the skin.
         var top = l.Proud - rc;
+        // (its outer side from its top to just under the skin, not under the recess: the recess is the glass's, and the side ran down past
+        // the lining into the room, a step under the Grafter S windscreen and round its 4.5 m window, Sean 2026-12-05; a frame sunk below
+        // the skin by a deep recess has its side up to the skin instead)
+        double sideHi = Math.Max(top, 0), sideLo = Math.Min(top, -FrameUnder);
         foreach (var p in g.Band)
         {
             Poly(p, top, armour, false);
             foreach (var (a, b) in Edges(p, OnRim))
                 m.Quad(Out(a, top), Out(b, top), Out(b, 0.02 - rc), Out(a, 0.02 - rc), armour, false);
             foreach (var (a, b) in Edges(p, t => OnOuter(t) || t == GlazeKeep)) // (and where it stops short of a flat window's frame)
-                m.Quad(Out(a, top), Out(b, top), Out(b, -0.02 - rc), Out(a, -0.02 - rc), armour, false);
+                m.Quad(Out(a, sideHi), Out(b, sideHi), Out(b, sideLo), Out(a, sideLo), armour, false);
         }
         // Crease mullions (Sean's canopy, Fable's review 2026-12-04): on every crease inside the glass a strip half the frame's width, half
         // of it on each pane, mitred over the crease as the frame is, so the panes read as joined panes, not one bent sheet.
@@ -1047,6 +1051,9 @@ public static partial class DesignScene
     /// <summary>How far in from the glass's rim a pane's <see cref="LiningCut"/> runs (m): the lining's cut edge tucks behind the reveal's
     /// wall, whose foot follows the skin's normals at the rim, not the pane's, and a slit showed the bare skin between them.</summary>
     private const double CutInset = 0.003;
+
+    /// <summary>How far under the skin a glazed window's frame runs its outer side (m), whatever the glass's recess.</summary>
+    private const double FrameUnder = 0.02;
 
     /// <summary>How far past the lining's face a glazed pane's embrasure reaches in a room with interior panels: through the panels to
     /// their faces (<see cref="LayGlazed"/>), which stand <see cref="DesignScene.HullSideOff"/> off a side out to the hull (3 cm left
