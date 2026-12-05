@@ -76,12 +76,11 @@ public static partial class ConstructRender
     private static void DrawSocket(Renderer gfx, Construct c, int si, in CModSocket s, Vector3 eye, Construct? held)
     {
         var d = c.DefOf(s.Plate);
-        if (!ModuleSockets.PlateRest(c, s.Plate, out var pr, out var at, out _))
-            return;
-        var n = Vector3.Normalize(Vector3.Transform(Rot24.Apply(pr, Vector3.UnitY), c.Rot));
-        var across = Vector3.Normalize(Vector3.Transform(Rot24.Apply(pr, Vector3.UnitX), c.Rot));
-        var up = Vector3.Normalize(Vector3.Transform(Rot24.Apply(pr, Vector3.UnitZ), c.Rot));
-        var face = c.ToWorld(at);
+        ModuleSockets.PlateRest(c, s.Plate, out var pr, out var at, out _);
+        var n = Vector3.Normalize(ModuleSockets.FrameDirToWorld(c, s.Plate, Rot24.Apply(pr, Vector3.UnitY)));
+        var across = Vector3.Normalize(ModuleSockets.FrameDirToWorld(c, s.Plate, Rot24.Apply(pr, Vector3.UnitX)));
+        var up = Vector3.Normalize(ModuleSockets.FrameDirToWorld(c, s.Plate, Rot24.Apply(pr, Vector3.UnitZ)));
+        var face = ModuleSockets.FrameToWorld(c, s.Plate, at);
         if (Vector3.Distance(face, eye) > SocketRange)
             return;
         var hide = ModuleSockets.HideSet(c, s.Plate);
@@ -298,7 +297,8 @@ public static partial class ConstructRender
                     (oa[k], ob[k]) = (MathF.Max(a[k], hi[k]), b[k]);
                 else
                     (oa[k], ob[k]) = (a[k], MathF.Min(b[k], lo[k]));
-            var m = Matrix4x4.CreateScale(Vector3.Max(ob - oa, new Vector3(0.01f))) * Matrix4x4.CreateFromQuaternion(c.Rot) * Matrix4x4.CreateTranslation(c.ToWorld((oa + ob) * 0.5f));
+            ModuleSockets.FrameWorld(c, s.Plate, out var fq, out var ft); // (the socket's frame: a plate turned onto the skin is in its own)
+            var m = Matrix4x4.CreateScale(Vector3.Max(ob - oa, new Vector3(0.01f))) * Matrix4x4.CreateFromQuaternion(fq) * Matrix4x4.CreateTranslation(ft + Vector3.Transform((oa + ob) * 0.5f, fq));
             gfx.Draw(m, RoomBad, 0.45f, mode: 2);
             shown++;
         }

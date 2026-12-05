@@ -175,6 +175,23 @@ public static class DesignSocketPads
         }
     }
 
+    /// <summary>
+    /// How far a box (<paramref name="lo"/>..<paramref name="hi"/>, the design's frame) must go in along <paramref name="n"/> (out of the skin)
+    /// for every corner to be <paramref name="margin"/> under the skin: a store laid beside a socket along the skin's tangent stands out of a
+    /// curved hull (PC look, 2026-12-05). 0 when it is under already.
+    /// </summary>
+    public static double SinkUnder(HullBody h, double[] lo, double[] hi, double[] n, double margin)
+    {
+        var most = 0.0;
+        for (var c = 0; c < 8; c++)
+        {
+            double[] p = [(c & 1) == 0 ? lo[0] : hi[0], (c & 2) == 0 ? lo[1] : hi[1], (c & 4) == 0 ? lo[2] : hi[2]];
+            if (Skin(h, p, n) is { } s)
+                most = Math.Max(most, margin - s);
+        }
+        return most;
+    }
+
     /// <summary>Whether the skin falls away from an unlifted plate's rim anywhere (a plate standing proud on a convex curve: its skirt closes it).</summary>
     private static bool Falls(HullBody h, Pad pad)
     {

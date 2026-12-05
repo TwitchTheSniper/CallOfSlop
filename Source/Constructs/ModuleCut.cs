@@ -396,8 +396,9 @@ public static class ModuleCut
             return;
         }
         var at = face + n * (s.Depth + 0.3f + h * 0.0025f);
-        ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _); // (the rest frame: a plate welded on freeform is in its weld's)
-        if (world.Create(at, c.Rot * Rot24.Quat(pr)) is not { } slug)
+        ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _); // (the rest frame: a plate welded on freeform is in its weld's; one off the grid in its own)
+        ModuleSockets.FrameWorld(c, s.Plate, out var frameRot, out _);
+        if (world.Create(at, frameRot * Rot24.Quat(pr)) is not { } slug)
         {
             Console.WriteLine($"[modules] construct {c.Id}: the slug of socket part {s.Plate}'s well is dropped: the world is full");
             return;

@@ -59,6 +59,9 @@ public static partial class DesignParts
                 if (b >= 0)
                     Weld(els, b, at);
                 Works(new PieceAt(p, e, at, sets[k].W, els));
+                for (var i = at + 1; i < els.Count; i++)
+                    if (els[i].Fn == SockStoreFn)
+                        StoreUnder(h, els[i], sets[k].W); // (a socket's rounds' store, laid beside it: kept in under a curved skin)
                 if (DesignSocketPads.Of(h, p, sets[k].W) is { } tilt) // (a socket plate turned onto the skin, lifted, its skirt: DesignSocketPads)
                     TiltPlate(p, h, els, at, b, tilt, d.Stacked);
                 if (DesignLightBars.IsBar(p.Kind))
@@ -142,6 +145,19 @@ public static partial class DesignParts
                 (els[i].Free, els[i].Seg) = (frame, seg);
         els[first].Joint = new JointSpec { Type = JointType.Fixed, On = anchor };
     }
+
+    /// <summary>A socket's rounds' store moved in along the skin's normal until all of it is under the skin (it is laid along the skin's tangent beside the socket's room, which a curved hull falls away from).</summary>
+    private static void StoreUnder(HullBody h, Element s, DesignScene.Place w)
+    {
+        double[] D(Vector3 v) => [v.X, v.Y, v.Z];
+        var sink = DesignSocketPads.SinkUnder(h, D(s.BoxMin), D(s.BoxMax), w.Y, StoreSkinClear);
+        if (sink <= 0)
+            return;
+        var move = -V(w.Y) * (float)sink;
+        (s.BoxMin, s.BoxMax, s.StoreAt) = (s.BoxMin + move, s.BoxMax + move, s.StoreAt + move);
+    }
+
+    private const double StoreSkinClear = 0.05; // m: a socket's store's corners under the skin
 
     /// <summary>A ship air part (ShipAir.cs) from its part file: what it holds and does, nothing else (no power: a design carries no plant yet).</summary>
     private static ConstructPartDef AirStart(string part)

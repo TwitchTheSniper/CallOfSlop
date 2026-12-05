@@ -295,8 +295,9 @@ public static partial class DesignParts
                 continue;
             }
             c.SocketAt(plate, c.DefOf(plate).ModSocket, out var faceAt, out var faceDir);
-            var pos = c.ToWorld(faceAt + ConstructParts.DirVector(faceDir) * 1.5f);
-            var body = ConstructBuild.Build(world, bp, pos, c.Rot, out var whyNot);
+            ModuleSockets.FrameWorld(c, plate, out var frameRot, out var framePos); // (a plate turned onto the skin: its own frame, ModuleSockets.TiltSeg)
+            var pos = framePos + Vector3.Transform(faceAt + ConstructParts.DirVector(faceDir) * 1.5f, frameRot);
+            var body = ConstructBuild.Build(world, bp, pos, frameRot, out var whyNot);
             if (body == null)
             {
                 Console.WriteLine($"[design] REFUSED the {e.Turret} on {e.Id} of \"{made.E.Name}\": it doesn't build ({whyNot})");
