@@ -1475,6 +1475,13 @@ public static class ModuleSockets
                 if (behind && (sa.X < lo.X || sa.Y < lo.Y || sa.Z < lo.Z || sb.X > hi.X || sb.Y > hi.Y || sb.Z > hi.Z))
                     return "keep it inside the socket's room: it would leave the module's room as the turret turns";
                 front = !behind;
+                if (front) // (a fitted turret: what it sweeps in front of the face meets nothing of the ship's, as ModuleSweep holds a fit)
+                {
+                    var sw = s;
+                    (sw.RoomMin, sw.RoomMax) = (sa, sb);
+                    if (InRoom(c, sw, mi) is var hit and >= 0)
+                        return $"it would swing into the {c.DefOf(hit).Name} as the turret turns";
+                }
             }
             if (!front && (a.X < lo.X || a.Y < lo.Y || a.Z < lo.Z || b.X > hi.X || b.Y > hi.Y || b.Z > hi.Z))
                 return "keep it inside the socket's room: it would stick out of the module's room";

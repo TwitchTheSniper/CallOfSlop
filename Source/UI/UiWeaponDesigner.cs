@@ -516,6 +516,8 @@ public sealed partial class Ui
         {
             for (var i = 0; i < WeaponDesign.HouseWords.Length; i++)
             {
+                if (i != style && (HouseStyle)i is HouseStyle.Faceted or HouseStyle.Low)
+                    continue; // (held back until their looks pass the look check: a file that names one still reads and builds)
                 if (ImGui.Selectable(WeaponDesign.HouseWords[i], i == style) && i != style)
                 {
                     _wd.House = (HouseStyle)i;

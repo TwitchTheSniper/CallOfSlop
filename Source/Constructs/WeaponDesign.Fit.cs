@@ -88,9 +88,15 @@ public sealed partial class WeaponDesign
     public bool Sight = true, Hatch = true, Vents = true;
     public int FitPin; // a round socket the turret must fit (m; 0: off): anything that would outgrow it is refused by name
 
-    /// <summary>Is this turret the shipped Module Turret S's or M's catalogue build (the catalogue pivot, gunhouse and floor, so old data and the works' presets stay)?</summary>
-    public bool CatalogueTurret => Mount == WeaponMount.Turret && Kit == null && Gun == "Autocannon" && TurretGuns is 1 or 2 && SpacingCm == 0 && Pivot == PivotKind.Cradle
+    /// <summary>Is this turret the shipped Module Turret S's or M's catalogue build (the catalogue pivot, gunhouse and floor, so old data and the works' presets stay)? An Autocannon, or a kit gun the catalogue seat takes (as wide as 2 GunHalf, splitter and all: the Assembled starts), one or two, on the default cradle in a Slab house or none.</summary>
+    public bool CatalogueTurret => Mount == WeaponMount.Turret && (Kit == null ? Gun == "Autocannon" : KitSeats()) && TurretGuns is 1 or 2 && SpacingCm == 0 && Pivot == PivotKind.Cradle
         && ElevMin == ShipWorksParts.TrunnionMin && ElevMax == ShipWorksParts.TrunnionMax && House is HouseStyle.Slab or HouseStyle.None && BustleCm == 0 && ArmourMm == 0 && Sight && Hatch && Vents;
+
+    private bool KitSeats()
+    {
+        var g = Body(); // (a receiver the catalogue seat takes, no side feed, and a pair's splitters no wider than their receivers)
+        return g.W <= 2 * ShipWorksParts.GunHalf + 1e-3f && g.FeedW == 0 && (TurretGuns == 1 || g.Seat <= 0 || g.W <= g.Seat + 1e-3f);
+    }
 
     /// <summary>The gun's body, as it stands on its bottom socket: a catalogue gun's solid boxes (its wide ones the body, the rest its barrel), or a kit's receiver scaled from its pattern's catalogue receiver and its barrel.</summary>
     public GunBody Body()
@@ -213,7 +219,7 @@ public sealed partial class WeaponDesign
         f.LeafZ = Pivot switch
         {
             PivotKind.Fork => Rnd(-g.Back - 0.02f * k),
-            PivotKind.Ball => Rnd(MathF.Max(f.BallR, 0.4f * hh) + 0.06f * k - g.Front),
+            PivotKind.Ball => Rnd(MathF.Max(f.BallR, 0.4f * hh) + 0.1f * k - g.Front),
             _ => 0,
         };
         Span<(float, float)> body = [(-hh, f.LeafZ + g.Front), (hh, f.LeafZ + g.Front), (-hh, f.LeafZ + g.Back), (hh, f.LeafZ + g.Back)];
@@ -239,7 +245,7 @@ public sealed partial class WeaponDesign
         f.Wi = Rnd(pedOut + 0.035f * k);
         f.Wo = Rnd(f.Wi + f.Wall);
         f.Slot = Rnd(MathF.Max(f.MantHalf, f.Hs) + 0.03f * k); // (the roof slot over the guns and their outer feeds: a tube or drum lifts with them)
-        f.Front = Pivot == PivotKind.Ball ? Rnd(0.07f * k) : Rnd(f.MantZ1 + 0.02f * k);
+        f.Front = Pivot == PivotKind.Ball ? Rnd(0.1f * k + 0.003f) : Rnd(f.MantZ1 + 0.02f * k);
         var roofOver = (f.N == 1 ? 0.30f : 0.34f) * k;
         f.SlotBack = Pivot == PivotKind.Ball ? f.Front : Rnd(0.14f * k);
         var rise = Sweep(body, f.Min, f.Max, roofOver - f.Wall - 0.02f * k, f.SlotBack);
@@ -254,14 +260,15 @@ public sealed partial class WeaponDesign
         // The low front plate under the mantlet's lowest sweep (the shipped house's 0.19 m), and a low mount's base under the gun's.
         Span<(float, float)> mant = [(-f.MantDown, f.MantZ1), (-f.MantDown, f.MantZ0)];
         var ms = Sweep(mant, f.Min, f.Max, float.MaxValue, float.MaxValue);
-        f.LowTop = Rnd(MathF.Max(0.03f * k, f.Hp + ms.LoY - 0.03f * k));
+        f.LowTop = Pivot == PivotKind.Ball ? Rnd(f.Hp + MathF.Max(f.BallR + 0.15f * k, roofOver)) // (a ball mantlet's plate top: the house's brow stands on it)
+            : Rnd(MathF.Max(0.03f * k, f.Hp + ms.LoY - 0.03f * k));
         f.Low = Rnd(MathF.Max(0.1f * k, f.Hp + sw.LoY - 0.04f * k));
         (f.Sight, f.Hatch, f.Vents) = (Sight, Hatch, Vents);
         // The trunk's class from the guns it serves, the ring the least that takes it and carries the house, widened for torque.
         f.Trunk = f.N <= 1 ? 0 : f.N == 2 ? 1 : 2;
         var least = RingPresetCm(f.Trunk);
         var carry = (int)MathF.Ceiling(1.25f * 2 * f.Wo * 100 / RingStepCm - 1e-3f) * RingStepCm;
-        f.RingCm = Math.Max(Math.Max(least, carry), RingCm);
+        f.RingCm = Math.Max(cat ? least : Math.Max(least, carry), RingCm); // (the catalogue house sits on its own ring)
         // The swept radii: the house's (and the floor's) body, and the barrels' reach ahead.
         var houseFront = Pivot == PivotKind.Ball ? -f.BallR : f.MantZ1;
         var bodyR = House == HouseStyle.None ? MathF.Sqrt(f.Hs * f.Hs + MathF.Max(f.LeafZ + g.Back, -(f.LeafZ + g.Front)) * MathF.Max(f.LeafZ + g.Back, -(f.LeafZ + g.Front)))
@@ -273,7 +280,7 @@ public sealed partial class WeaponDesign
         // The ring's torque: what spins the turret up against what the shipped S asks of its Ring S (12 kN m), by mass and reach.
         var mass = f.ElevKg + f.PivotKg + HouseKg(f) + 80;
         f.RingNeed = 12000 * 0.8f * mass / 640f * MathF.Max(f.Reach, 0.5f) / 1.25f;
-        while (RingRatingOf(f.RingCm) < f.RingNeed && f.RingCm + RingStepCm <= 80 * 4)
+        while (!cat && RingRatingOf(f.RingCm) < f.RingNeed && f.RingCm + RingStepCm <= 80 * 4)
             f.RingCm += RingStepCm;
         // (a ring past the trunk class's own takes the next class's trunk, floor neck and catalogue ring: a stretched ring's taller body would meet the works)
         while (!cat && f.Trunk < 2 && f.RingCm > RingPresetCm(f.Trunk) && RingCm == 0)

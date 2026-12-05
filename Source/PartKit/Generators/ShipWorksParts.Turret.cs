@@ -52,10 +52,10 @@ public sealed partial class ShipWorksParts
         if (kind == 2)
         {
             // A ball mantlet: the base plate under the gun, then a thick front plate round the ball, its hole the ball's (four solid slabs round it).
-            var (r, t) = (M(s.BallRMm), 0.06 * k);
+            var (r, t) = (M(s.BallRMm), 0.1 * k); // (a thick plate, 2.5 walls, its sides flush with the house's)
             var hx = (n - 1) * half + r; // (the hole's half width: a ball for each gun in a row)
-            var (x1, y1) = (hs + 0.19 * k, hp + Math.Max(r + 0.15 * k, (n == 1 ? 0.30 : 0.34) * k));
-            Solid(p, -x1, 0, -t, x1, 0.04 * k, t + 0.1 * k, WeaponLook.Frame, "dirty steel");
+            var (x1, y1) = (hs + 0.24 * k, hp + Math.Max(r + 0.15 * k, (n == 1 ? 0.30 : 0.34) * k));
+            Solid(p, -(hs + 0.19 * k), 0, -t, hs + 0.19 * k, 0.04 * k, t + 0.1 * k, WeaponLook.Frame, "dirty steel"); // (its foot inside the house's walls)
             Solid(p, -x1, 0.04 * k, -t, x1, hp - r, t, WeaponLook.Armour, "painted plating");
             Solid(p, -x1, hp + r, -t, x1, y1, t, WeaponLook.Armour, "painted plating");
             Solid(p, -x1, hp - r, -t, -hx, hp + r, t, WeaponLook.Armour, "painted plating");
@@ -272,7 +272,9 @@ public sealed partial class ShipWorksParts
             }
         }
         if (!frontless)
-            Wall(-slot + 0.003, 0.004, front + 0.02 * k, slot - 0.003, M(s.LowTopMm), front + 0.06 * k); // (the low front plate under the mantlet's lowest sweep; a ball mantlet's plate is its own front)
+            Wall(-slot + 0.003, 0.004, front + 0.02 * k, slot - 0.003, M(s.LowTopMm), front + 0.06 * k);
+        else if (style != 3 && M(s.LowTopMm) < roof - wall - 0.01)
+            Wall(-wo, M(s.LowTopMm) + 0.003, front, wo, roof, front + wall); // (a ball mantlet's brow: from its plate's top to the roof, so the house is closed in front) // (the low front plate under the mantlet's lowest sweep; a ball mantlet's plate is its own front)
         if (style != 3)
         {
             var roofBack = frontless ? front + wall : slotBack;

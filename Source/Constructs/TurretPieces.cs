@@ -115,7 +115,13 @@ public static class TurretPieces
     }
 
     /// <summary>A key from the wire, as this machine's part id: a stand-in, never a dropped packet, when it can't be made.</summary>
-    public static ushort ReadWire(string key) => Parse(key) is { } d ? d.Id : ConstructParts.Need("Gun Trunnion S").Id;
+    public static ushort ReadWire(string key)
+    {
+        if (Parse(key) is { } d)
+            return d.Id;
+        Console.WriteLine($"[turret] REFUSED from the wire: {key} can't be made here, a Gun Trunnion S stands in");
+        return ConstructParts.Need("Gun Trunnion S").Id;
+    }
 
     /// <summary>(RuntimeParts) Drops the doomed pieces from the key table.</summary>
     internal static void Forget(Func<ConstructPartDef, bool> doomed)

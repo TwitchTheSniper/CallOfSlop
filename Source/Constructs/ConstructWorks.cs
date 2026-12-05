@@ -252,7 +252,8 @@ public sealed partial class Construct
 public static class ConstructWorks
 {
     public const int KindCount = 14; // (WorksKind's values)
-    private const int MountSteps = 10; // joints a head may stand on between it and its mount (a gun's hinge and ring; the far gun of four side by side, spacers between, is nine steps off)
+    private const int MountSteps = 4; // joints a head may stand on between it and its mount (a gun's hinge and ring)
+    private const int GunMountSteps = 10; // a gun's: the far gun of four side by side, spacers between, is nine steps off its ring
 
     public static readonly string[] KindNames = ["", "mount", "core", "pump", "exchanger", "turbopump", "manifold", "conditioner", "loader", "lasergen", "hoist", "injector", "train", "trunk"];
 
@@ -989,7 +990,8 @@ public static class ConstructWorks
         int n = 0, at = 0;
         queue[n++] = (ushort)head;
         var depthEnd = n;
-        for (var depth = 0; depth < MountSteps && at < n; depth++)
+        var steps = c.Parts[head].D.Role == PartRole.Gun ? GunMountSteps : MountSteps; // (only a gun walks the longer way, through the guns beside it)
+        for (var depth = 0; depth < steps && at < n; depth++)
         {
             for (; at < depthEnd; at++)
                 for (var e = c.FirstLink(queue[at]); e >= 0; e = c.NextLink(e))
