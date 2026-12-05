@@ -1310,10 +1310,10 @@ public static partial class ConstructRender
         {
             if (cd.IsVolumeStore)
                 fh -= new Vector3(0.015f); // (the box ends on the player's walls: clear of their faces)
-            drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, st.Amount > 0 ? st.Material : (byte)0, seg * body);
+            drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, st.Amount > 0 ? st.Material : (byte)0, AxisOf(p.Rot) == 1, seg * body);
         }
         if (ConstructStorage.InputBox(c, i, st.InTotal, out var ic, out var ih))
-            drawn += DrawFill(gfx, ic, ih, table.ColourOf(st.MixN > 0 ? st.MixMat![0] : st.InMaterial), st.MixN > 0 ? st.MixMat![0] : st.InMaterial, seg * body); // (a production machine's input; a mixed one in its first material's colour)
+            drawn += DrawFill(gfx, ic, ih, table.ColourOf(st.MixN > 0 ? st.MixMat![0] : st.InMaterial), st.MixN > 0 ? st.MixMat![0] : st.InMaterial, AxisOf(p.Rot) == 1, seg * body); // (a production machine's input; a mixed one in its first material's colour)
         return drawn;
     }
 
@@ -1460,20 +1460,22 @@ public static partial class ConstructRender
     }
 
     /// <summary>
-    /// A bin's fill (body frame, its top up y): the level as a box, and for loose material a low mound on top with lumps of varied size,
-    /// rough for ore, soft for the rest, none for powder. A Storage Volume holding parts (<paramref name="material"/> 0) is the box alone.
+    /// A bin's fill (body frame): the level as a box, and for loose material with its up along y (<paramref name="upY"/>) a low mound and lumps
+    /// of varied size, rough for ore, soft for the rest, none for powder. The mound's crown is the level: the box's top drops by its rise, so
+    /// nothing reaches past the fill box (a lid or a Storage Volume's ceiling 1.5 cm over it). A Storage Volume holding parts
+    /// (<paramref name="material"/> 0) is the box alone.
     /// </summary>
-    private static int DrawFill(Renderer gfx, Vector3 fc, Vector3 fh, Vector3 colour, byte material, in Matrix4x4 frame)
+    private static int DrawFill(Renderer gfx, Vector3 fc, Vector3 fh, Vector3 colour, byte material, bool upY, in Matrix4x4 frame)
     {
-        gfx.Draw(Matrix4x4.CreateScale(fh * 2) * Matrix4x4.CreateTranslation(fc) * frame, colour, 1f, mode: 0);
-        if (material == 0)
+        var small = MathF.Min(fh.X, fh.Z);
+        var mh = material == 0 || !upY ? 0 : MathF.Min(Math.Clamp(small * 0.16f, 0.02f, 0.3f), fh.Y); // the mound's rise
+        gfx.Draw(Matrix4x4.CreateScale(fh.X * 2, fh.Y * 2 - mh, fh.Z * 2) * Matrix4x4.CreateTranslation(fc - new Vector3(0, mh * 0.5f, 0)) * frame, colour, 1f, mode: 0);
+        if (mh <= 0)
             return 1;
         var kind = RecyclingTable.Current.ShapeOf(material);
-        var small = MathF.Min(fh.X, fh.Z);
-        var mh = Math.Clamp(small * 0.16f, 0.02f, 0.3f); // the mound's rise over the level
         const float Sink = 0.006f; // (its foot inside the box: no shared face)
-        var top = fc + new Vector3(0, fh.Y, 0);
-        var mound = new Vector3(fh.X * 2 - 0.012f, fh.Z * 2 - 0.012f, mh + Sink); // (a round mound 6 mm in from the box's sides; the corners stay at the level, as at a bin's walls)
+        var top = fc + new Vector3(0, fh.Y - mh, 0); // the box's top, the mound's foot
+        var mound = new Vector3(fh.X * 2 - 0.012f, fh.Z * 2 - 0.012f, mh + Sink); // (a round mound 6 mm in from the box's sides; the corners stay lower, as at a bin's walls)
         gfx.Draw(Matrix4x4.CreateScale(mound) * FrontUp * Matrix4x4.CreateTranslation(top + new Vector3(0, (mh - Sink) * 0.5f, 0)) * frame, colour * 1.04f, 1f, mode: 0, shape: BinMound);
         if (kind == ResourceShape.Heap)
             return 2;
@@ -1487,7 +1489,7 @@ public static partial class ConstructRender
             var w = l.Y * 0.8f;
             var rise = mh * Math.Clamp((1 - MathF.Sqrt(u * u + w * w)) / 0.7f, 0, 1); // (the mound's height there: its flat top is 0.3 across)
             var s = size * l.Z;
-            var at = top + new Vector3(u * fh.X, rise - s * 0.2f, w * fh.Z);
+            var at = top + new Vector3(u * fh.X, MathF.Min(rise - s * 0.2f, mh - s * 0.35f), w * fh.Z); // (sunk in the mound, its top no higher than the crown)
             gfx.Draw(Matrix4x4.CreateScale(s, s * 0.7f, s * 0.85f) * Matrix4x4.CreateRotationY(l.W) * Matrix4x4.CreateTranslation(at) * frame,
                 colour * (l.W > 1.5f ? 0.64f : 1.2f), 1f, mode: 0, shape: ore ? RoughLump : SoftLump);
             n++;
