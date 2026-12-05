@@ -341,14 +341,30 @@ public static partial class ConstructLift
             c.Wake();
     }
 
-    /// <summary>A Gas Compressor: the hydrogen or helium in its bin goes down its pipes as gas, as fast as what they feed takes it.</summary>
+    /// <summary>Is a Gas Compressor set to make fuel (its Makes setting, <see cref="CfgKey.Mode"/>: 0 gas, 1 fuel)?</summary>
+    public static bool MakesFuel(in CPart p, ConstructPartDef d) => d.GasLitres > 0 && ConstructConfig.Get(p, d, CfgKey.Mode, 0) >= 0.5f;
+
+    /// <summary>
+    /// A Gas Compressor: the hydrogen or helium in its bin goes down its pipes as gas, as fast as what they feed takes it. Set to Fuel (its
+    /// Makes setting, <see cref="MakesFuel"/>), its hydrogen goes down as fuel instead, <see cref="Game.FuelPerHydrogen"/> litres a unit, the
+    /// stations' rate (survival start brief F, Sean 2026-12-05): a starter base's genset and vehicles run on dirt through a Smelter.
+    /// </summary>
     private static bool Compress(ConstructWorld world, Construct c, ushort part, float dt)
     {
         if (part >= c.PartCount || !c.Parts[part].Working || world.StoreOf(c, part) is not { Amount: > 0 } st)
             return false;
         var names = RecyclingTable.Current;
         Fluid gas;
-        if (st.Material == names.IdOf("hydrogen"))
+        var d = c.Parts[part].D;
+        var per = d.GasLitres;
+        if (MakesFuel(c.Parts[part], d))
+        {
+            if (st.Material != names.IdOf("hydrogen"))
+                return false; // (only hydrogen makes fuel: the look line says so)
+            gas = Fluid.Fuel;
+            per = Game.FuelPerHydrogen;
+        }
+        else if (st.Material == names.IdOf("hydrogen"))
             gas = Fluid.Hydrogen;
         else if (st.Material == names.IdOf("oxidiser"))
             gas = Fluid.Oxidiser;
@@ -356,20 +372,22 @@ public static partial class ConstructLift
             gas = Fluid.Helium;
         else
             return false;
-        var d = c.Parts[part].D;
         var moved = false;
         for (var k = 0; k < c.RouteCount; k++)
         {
             ref var r = ref c.Routes[k];
             if (r.Type != RouteType.Pipe || r.Source != part || !r.FedEnd || r.To >= c.PartCount)
                 continue;
-            var units = (int)MathF.Ceiling(MathF.Min(d.GasLitres * CompressUnits * dt, st.Amount * d.GasLitres) / d.GasLitres);
-            var room = (int)(ConstructFluid.Room(c, r.To, gas) / d.GasLitres);
+            var units = (int)MathF.Ceiling(MathF.Min(per * CompressUnits * dt, st.Amount * per) / per);
+            var roomL = ConstructFluid.Room(c, r.To, gas);
+            // (fuel: a unit is 80 l, more than a small Fuel Tank's 40, so the last unit tops the tank up and its spare is lost, as at a
+            // station's refuel; gas waits for room for a whole unit)
+            var room = gas == Fluid.Fuel ? (int)MathF.Ceiling(roomL / per - 0.001f) : (int)(roomL / per);
             units = Math.Min(units, room);
             if (units <= 0)
                 continue;
             world.Withdraw(c, part, units);
-            ConstructFluid.Give(c, r.To, gas, units * d.GasLitres);
+            ConstructFluid.Give(c, r.To, gas, MathF.Min(units * per, roomL));
             moved = true;
         }
         return moved;

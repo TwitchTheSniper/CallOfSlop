@@ -13,9 +13,6 @@ public static unsafe partial class Program
 {
     private static double _rainSeen = -1;
 
-    /// <summary>How long the ground's heat lags the sun, seconds: a tropical afternoon is hottest about 2.5 hours after noon.</summary>
-    private const double RainHeatLag = 2.5 * 3600;
-
     private static void RainFrame(double now, Vector3 eye)
     {
         var map = World.Map;
@@ -28,7 +25,7 @@ public static unsafe partial class Program
         {
             var t = s.SpaceRenderTime;
             clock = t.Seconds;
-            var lag = (long)(RainHeatLag * SpaceTime.NsPerSecond);
+            var lag = (long)(RainStorm.HeatLag(space.Bubble.BodyInfo.RotationPeriod) * SpaceTime.NsPerSecond);
             sunLag = space.Bubble.SunDirection(t.Ns > lag ? t + -lag : t, eye);
         }
         RainStorm.Frame(map, clock, dt, eye, sunLag, map.Light, _game.SandboxOn ? _game.Constructs : null);

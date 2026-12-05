@@ -61,26 +61,37 @@ public static class WeaponDesignCli
         }
         // Every choice (sampled: each gun at each size with the full works, then each works choice with the Autocannon).
         var tried = new List<WeaponDesign>();
-        foreach (var size in new[] { 'S', 'M' })
-        {
+        // A turret has no size (brief 1): its guns (1 to 4) set the trunk; each gun at each count, each pivot kind with each gunhouse style.
+        for (var n = 1; n <= WeaponDesign.GunsMost; n++)
             foreach (var gun in WeaponDesign.Guns)
-                tried.Add(new WeaponDesign { Name = $"Try {size} {gun}", Size = size, Gun = gun, Ready = size == 'M' });
-            for (var seg = 1; seg <= WeaponDesign.MostSegments(size); seg++)
+                tried.Add(new WeaponDesign { Name = $"Try {n}x {gun}", TurretGuns = n, Gun = gun, Ready = n >= 2 });
+        foreach (var kind in Enum.GetValues<PivotKind>())
+            foreach (var style in Enum.GetValues<HouseStyle>())
+                foreach (var n in new[] { 1, 2 })
+                {
+                    var band = WeaponDesign.PivotBand(kind);
+                    tried.Add(new WeaponDesign { Name = $"Try {kind} {style} {n}", TurretGuns = n, Pivot = kind, House = style, Gunhouse = style != HouseStyle.None, ElevMin = band.Min, ElevMax = band.Max, SpacingCm = n == 2 ? 20 : 0 });
+                }
+        foreach (var n in new[] { 1, 2 })
+            for (var seg = 1; seg <= WeaponDesign.MostSegments(n - 1); seg++)
                 foreach (var loader in new[] { true, false })
                     foreach (var house in new[] { true, false })
-                        tried.Add(new WeaponDesign { Name = $"Try {size} {seg}{(loader ? " loader" : "")}{(house ? " house" : "")}", Size = size, Segments = seg, Loader = loader, Gunhouse = house });
-        }
-        // Sized pieces (Sean's answer Q5): a ring between its size's own and the widest its plug takes, and a loader serving a share of guns;
-        // each saved and read back (a sized field is written only when set).
-        foreach (var size in new[] { 'S', 'M' })
-            foreach (var cm in new[] { (WeaponDesign.RingLeastCm(size) + WeaponDesign.RingMostCm(size)) / 2 / WeaponDesign.RingStepCm * WeaponDesign.RingStepCm, WeaponDesign.RingMostCm(size) })
-                foreach (var serves in new[] { 0f, size == 'M' ? 3f : 0.5f })
+                        tried.Add(new WeaponDesign { Name = $"Try {n}x {seg}{(loader ? " loader" : "")}{(house ? " house" : "")}", TurretGuns = n, Segments = seg, Loader = loader, Gunhouse = house, House = house ? HouseStyle.Slab : HouseStyle.None });
+        // Sized pieces (Sean's answer Q5): a ring wider than the turret needs, up to the widest its plug takes, and a loader serving a share
+        // of guns; each saved and read back (a sized field is written only when set).
+        foreach (var n in new[] { 1, 2 })
+        {
+            var probe = new WeaponDesign { TurretGuns = n, Ready = n == 2 };
+            var (least, most) = (probe.RingLeast(), probe.RingMost);
+            foreach (var cm in new[] { (least + most) / 2 / WeaponDesign.RingStepCm * WeaponDesign.RingStepCm, most })
+                foreach (var serves in new[] { 0f, n == 2 ? 3f : 0.5f })
                 {
-                    var d = new WeaponDesign { Name = $"Try {size} ring {cm} serves {serves:0.#}", Size = size, RingCm = cm, Serves = serves, Ready = size == 'M' };
+                    var d = new WeaponDesign { Name = $"Try {n}x ring {cm} serves {serves:0.#}", TurretGuns = n, RingCm = cm, Serves = serves, Ready = n == 2 };
                     var back = WeaponDesign.FromJson(d.ToJson(), out var why);
                     Say(back != null && why == null && back.ToJson() == d.ToJson() && back.RingPart() == d.RingPart() && back.LoaderPart() == d.LoaderPart(), $"{d.Name}: saved and read back the same, {d.RingPart()}{(why != null ? $" ({why})" : "")}");
                     tried.Add(d);
                 }
+        }
         foreach (var size in new[] { 'S', 'M' })
             foreach (var gun in WeaponDesign.Guns)
             {
@@ -111,7 +122,7 @@ public static class WeaponDesignCli
         }
         var kits = new List<WeaponDesign>();
         static string Short(string n) => n.Length > WeaponDesign.MaxName ? n[..WeaponDesign.MaxName].TrimEnd() : n;
-        WeaponDesign Kit(string name, WeaponMount mount, char size, GunKit k) => new() { Name = name, Mount = mount, Size = size, Kit = k, Ready = mount == WeaponMount.Turret && size == 'M' };
+        WeaponDesign Kit(string name, WeaponMount mount, char size, GunKit k) => new() { Name = name, Mount = mount, Size = size, TurretGuns = size == 'M' ? 2 : 1, Kit = k, Ready = mount == WeaponMount.Turret && size == 'M' };
         WeaponDesign KitMm(string name, WeaponMount mount, char size, GunKit k, int mm)
         {
             var d = Kit(name, mount, size, k);
@@ -146,7 +157,7 @@ public static class WeaponDesignCli
                     kits.Add(Kit(Short($"K{(mount == WeaponMount.Turret ? "T" : "H")} {pat} {m.Part}"), mount, 'S', new GunKit { Pattern = pat, Muzzle = m.Part, Scope = true, Charge = 150 }));
             }
         foreach (var ready in new[] { WeaponDesign.ReadyLeast, 0.4f, WeaponDesign.ReadyMost })
-            kits.Add(new WeaponDesign { Name = $"KTM ready {ready:0.0}", Size = 'M', Kit = new GunKit(), Ready = true, ReadyX = ready });
+            kits.Add(new WeaponDesign { Name = $"KTM ready {ready:0.0}", Size = 'M', TurretGuns = 2, Kit = new GunKit(), Ready = true, ReadyX = ready });
         var kitBuilt = 0;
         var kitResults = new Dictionary<string, WeaponDesignCheck.Result>();
         foreach (var d in kits)
@@ -159,7 +170,7 @@ public static class WeaponDesignCli
             if (r.Ok)
                 kitBuilt++;
             if (r.Ok && d.Mount == WeaponMount.Turret)
-                Say(d.TurretDepth() >= r.Depth - 1e-3, $"{d.Name}: a ship's socket for it is cut {d.TurretDepth():0.00} m deep unbuilt (built, it needs {r.Depth:0.00})");
+                Say(d.TurretDepth() >= r.Depth - 1e-3, $"{d.Name}: a ship's socket for it is cut {d.TurretDepth():0.00} m deep unbuilt (built, it needs {r.Depth:0.00}; reach {d.TurretReach():0.00}, trunk {d.Trunk}, segs {d.Segments}, ring {d.RingAcross}, loader {d.Loader} {d.LoaderServes})");
             if (r.Ok)
                 foreach (var g in r.Guns)
                     Say(g.Damage > 0 && g.Rpm > 0 && g.Mag > 0 && g.Range > 0 && g.Problem.Length == 0, $"{d.Name}: {g.Name} {g.Damage:0} dmg, {g.Rpm:0} rpm, {g.Range:0} m, {g.Mag} a load{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
@@ -195,7 +206,7 @@ public static class WeaponDesignCli
             if (r.Ok)
                 built++;
             if (r.Ok && d.Mount == WeaponMount.Turret) // (the depth a ship's socket is cut to, worked out unbuilt: never shallower than the built one)
-                Say(d.TurretDepth() >= r.Depth - 1e-3, $"{d.Name}: a ship's socket for it is cut {d.TurretDepth():0.00} m deep unbuilt (built, it needs {r.Depth:0.00})");
+                Say(d.TurretDepth() >= r.Depth - 1e-3, $"{d.Name}: a ship's socket for it is cut {d.TurretDepth():0.00} m deep unbuilt (built, it needs {r.Depth:0.00}; reach {d.TurretReach():0.00}, trunk {d.Trunk}, segs {d.Segments}, ring {d.RingAcross}, loader {d.Loader} {d.LoaderServes})");
         }
         Console.WriteLine($"[design] {built} of {tried.Count} choices build and pass their checks (a refused one says why: the designer shows it)");
         Say(built > 0, "some choices build");

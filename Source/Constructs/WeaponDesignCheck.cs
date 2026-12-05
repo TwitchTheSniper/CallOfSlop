@@ -87,11 +87,18 @@ public static class WeaponDesignCheck
         var plugDef = c.DefOf(plug);
         var pAt = c.Parts[plug].Pos; // (built at the origin unturned, the plug unturned at its root: the body's frame is the plug's, shifted)
         var side = MathF.Max(MathF.Max(pAt.X + plugDef.BoundsMin.X - m.Min.X, m.Max.X - pAt.X - plugDef.BoundsMax.X), MathF.Max(pAt.Z + plugDef.BoundsMin.Z - m.Min.Z, m.Max.Z - pAt.Z - plugDef.BoundsMax.Z));
+        if (d.Mount == WeaponMount.Turret)
+        {
+            // A turret's head turns in front of the plate: its swing is checked against the ship when fitted (ModuleSweep), so only what hangs behind is held to the plug (brief 1).
+            var f = d.Fit();
+            res.Checks.Add((true, $"it sweeps {f.Swept:0.00} m round its axis ({f.BodyR:0.00} m without the barrels): keep that clear round its socket"));
+        }
+        else
         res.Checks.Add((side < 0.02f, side < 0.02f ? $"inside its plug's {(d.Round ? $"{d.D} m circle" : $"{d.W}x{d.L} m square")}" : $"it sticks out {side:0.00} m past the plug's side: a {d.SocketName} won't take it (a bigger mount will)"));
         // A gun built from pieces: each piece a station puts on stays in the socket's room (the footprint, W x L metres round the plug's
         // middle, and the room's side clearance: ModuleSockets.Room), or the station refuses it (ModuleSockets.PlaceRefusal: a muzzle
         // device past a round plug's edge). Turned turrets keep inside, as the room is the footprint's square.
-        if (d.Kit != null)
+        if (d.Kit != null && d.Mount != WeaponMount.Turret)
         {
             var mid = pAt + (plugDef.BoundsMin + plugDef.BoundsMax) * 0.5f;
             var room = new Vector3(d.W * 0.5f, 0, d.L * 0.5f) + new Vector3(d.Style == "Proud" ? table.Side : ModuleCut.WellSide);
@@ -147,7 +154,9 @@ public static class WeaponDesignCheck
             var pd = c.DefOf(i);
             if (!seen.Add(pd.Id))
                 continue;
-            if (Pressed.SpecOf(pd.Name) is { Preset: null } spec) // (a sized piece: a press makes it to order by its key, WorkOrders.CatalogueMaker)
+            if (TurretPieces.IsName(pd.Name))
+                res.Warnings.Add($"the turret's {pd.Name[TurretPieces.Prefix.Length..pd.Name.IndexOf(' ', TurretPieces.Prefix.Length)]} is made to its gun: no works machine makes it yet, so a station waits for it to be brought (Creative builds it)");
+            else if (Pressed.SpecOf(pd.Name) is { Preset: null } spec) // (a sized piece: a press makes it to order by its key, WorkOrders.CatalogueMaker)
             {
                 var across = Pressed.Across(spec.Blank);
                 res.Warnings.Add($"the {spec.Pattern.Label} {across / 100f:0.0#} m across{(spec.BoreMm > 0 ? $" ({spec.BoreMm:0.#} mm bore, on its die's least body)" : "")} is pressed to order: a {Pressed.ClassWord(Pressed.PressClass(across))} Press with a {Pressed.ClassWord(Pressed.PressClass(across))} {spec.Die.Family} Die makes it{(spec.BoreMm > 0 ? ", the bore from its order" : "")}");
@@ -180,7 +189,7 @@ public static class WeaponDesignCheck
     {
         var j = -1;
         for (var k = 0; k < c.JointCount; k++)
-            if (c.DefOf(c.Joints[k].Hinge).Name.StartsWith("Gun Trunnion", StringComparison.Ordinal))
+            if (TurretPieces.IsPivot(c.DefOf(c.Joints[k].Hinge)))
                 j = k;
         if (j < 0)
             return;

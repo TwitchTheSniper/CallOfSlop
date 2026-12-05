@@ -993,7 +993,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      Start Cell, Heat Sink, Core Fuel Buffer, Core Armour, Reactor Sensor Ring, S/M/L) move later part ids, and a stack's state byte
     //      in the pose carries 0x80 while a cold start waits for charge.
     // 572: the reactor Shaft Take-off and Baffle (2026-12-03): 6 new part files (S/M/L) move later part ids.
-    public const ushort ProtocolVersion = 572;
+    // 573: the crash start (brief A, 2026-12-05): Msg.Fate's byte carries a start's spare sidearm magazines in bits 2-5 (count + 1;
+    //      0 endless) and the respawn spot moves to bits 0-1.
+    // 574: turret pieces made to their gun (Turret Piece (pivot|house|floor|spacer ...)) go on the wire by name (HullLoft.Read: TurretPieces), Weapon Designer brief 1.
+    public const ushort ProtocolVersion = 574;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

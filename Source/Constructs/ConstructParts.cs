@@ -1436,6 +1436,8 @@ public static partial class ConstructParts
             return Extrusion.Parse(name); // (a piece names itself: a blueprint's extrusion)
         if (name.StartsWith(Pressed.Prefix, StringComparison.Ordinal))
             return Pressed.Parse(name); // (a pressed part names itself, a preset's key its catalogue part: Pressed.cs)
+        if (TurretPieces.IsName(name))
+            return TurretPieces.Parse(name); // (a turret piece made to its gun names its numbers: TurretPieces.cs)
         if (BakedParts.IsName(name))
             return BakedParts.Parse(name); // (a Bake Oven's baked part names its design by hash: BakedParts.cs)
         if (DesignParts.IsName(name))

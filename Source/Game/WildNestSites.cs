@@ -24,6 +24,9 @@ public static class WildNestSites
         return (h >> 11) / (double)(1UL << 53);
     }
 
+    /// <summary>The first placed nest's id: past the most lattice points a scatter has (20,000).</summary>
+    public const int PlacedIds = 20000;
+
     public static List<NestSite> Lay(SandboxWilds w, Planetoid p)
     {
         var n = w.Nests!;
@@ -33,6 +36,20 @@ public static class WildNestSites
         var golden = Math.PI * (3 - Math.Sqrt(5));
         Span<float> shares = stackalloc float[PlanetBiomes.MaxBiomes];
         var cosSpacing = Math.Cos(n.Spacing / p.Radius);
+        // Nests set by hand first (ids past every lattice index), standing where they are put: the scatter keeps its spacing from them.
+        for (var k = 0; k < n.Placed.Count; k++)
+        {
+            var (la, lo, kind) = n.Placed[k];
+            var dir = Planetoid.DirOfLatLon(la, lo);
+            var h = p.HeightAt(dir.X, dir.Y, dir.Z);
+            var slope = WildsGround.Slope(p, dir.X, dir.Y, dir.Z, h);
+            WildsGround.Shares(p, dir.X, dir.Y, dir.Z, h, slope, shares);
+            var biome = 0;
+            for (var b = 1; b < shares.Length; b++)
+                if (shares[b] > shares[biome])
+                    biome = b;
+            sites.Add(new NestSite(PlacedIds + k, dir, (byte)kind, false, (byte)biome, (float)(p.Radius + h)));
+        }
         for (var i = 0; i < count; i++)
         {
             // The lattice point, nudged up to a quarter step each way across.
@@ -96,7 +113,7 @@ public static class WildNestSites
         return sites;
     }
 
-    /// <summary>Within the clear distance of a safe circle's centre (the landing: Sean 2026-12-02, no nest within 1.5 km)?</summary>
+    /// <summary>Within the clear distance of a safe circle's centre (the landing: Sean 2026-12-02, no nest within 1.5 km), or in a keep circle?</summary>
     private static bool TooClose(SandboxWilds w, WildNests n, Planetoid p, double x, double y, double z)
     {
         foreach (var c in w.Safe)
@@ -106,6 +123,12 @@ public static class WildNestSites
             var d = c.Dir;
             var cos = Math.Clamp(x * d.X + y * d.Y + z * d.Z, -1, 1);
             if (Math.Acos(cos) * p.Radius < MathF.Max(n.Clear, c.Radius))
+                return true;
+        }
+        foreach (var (la, lo, r) in n.Keep)
+        {
+            var d = Planetoid.DirOfLatLon(la, lo);
+            if (Math.Acos(Math.Clamp(x * d.X + y * d.Y + z * d.Z, -1, 1)) * p.Radius < r)
                 return true;
         }
         return false;

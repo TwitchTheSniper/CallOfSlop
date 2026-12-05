@@ -2224,6 +2224,7 @@
     {"output": "Round Module Socket 4 m", "materials": {"steel": 214, "concrete": 43}, "seconds": 34.0, "techTier": 2},
     {"output": "Round Module Plug 4 m", "materials": {"steel": 151, "concrete": 30}, "seconds": 24.6, "techTier": 2},
     {"output": "Round Module Stand 4 m", "materials": {"steel": 276, "concrete": 55}, "seconds": 43.5, "techTier": 2},
+    {"output": "Large Shelf Bay 4", "materials": {"planks": 40, "steel": 60}, "seconds": 20},
     {"output": "Rack Upright 2 m", "materials": {"steel": 10, "concrete": 2}, "seconds": 3.4},
     {"output": "Rack Upright 4 m", "materials": {"steel": 19, "concrete": 4}, "seconds": 4.9},
     {"output": "Rack Upright 6 m", "materials": {"steel": 29, "concrete": 6}, "seconds": 6.3},
