@@ -52,7 +52,8 @@ public static partial class RouteRender
     /// and every cable on a vehicle, is drawn as always.
     /// </summary>
     public static bool Concealed(Construct c, in CRoute r) => r.Parent == CRoute.NoParent && (r.Type == RouteType.Data && r.Count == 0 && (c.Anchored || r.From < c.PartCount && DesignParts.IsDesign(c.DefOf(r.From)))
-        || DesignParts.HiddenChute(c, r)); // (and a design's chutes from its terminals to its stores: DesignParts.Storage.cs)
+        || DesignParts.HiddenChute(c, r) // (and a design's chutes from its terminals to its stores: DesignParts.Storage.cs)
+        || DesignParts.HiddenFeed(c, r)); // (and each module socket's feed from its hidden store under the skin: DesignParts.Turrets.cs)
     // (a ship design's wires, its guns' and lamps' from the helm through hidden relays, run in its walls: a straight line through the hull otherwise)
 
     /// <summary>Every link of every construct (lit, instanced).</summary>
