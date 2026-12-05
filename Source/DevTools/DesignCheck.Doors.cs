@@ -18,7 +18,7 @@ public static partial class DesignCheck
         var (w, c) = (r.World, r.Body);
         c.Frozen = true; // (held where it landed: the person walks a still ship)
         c.EnsureDoors();
-        var gear = Enumerable.Range(0, c.PartCount).Count(i => c.DefOf(i).Door is { Gear: > 0 } && DesignParts.IsDesign(c.DefOf(i))); // (landing legs: the helm's gear key works them, not F; DesignCheck.Flight.cs --legs)
+        var gear = Enumerable.Range(0, c.PartCount).Count(i => c.DefOf(i).Door is { Gear: > 0 }); // (landing legs, a Leg Pod kit's catalogue parts too: the helm's gear key works them, not F; DesignCheck.Flight.cs --legs)
         var doors = Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Door is { Gear: 0 } && DesignParts.IsDesign(c.DefOf(i))).ToList();
         string Name(int part) => ElementOf(r, part) is { } e ? $"{e.Id} ({e.Name})" : $"part {part}";
         Console.WriteLine($"[design] doors: {doors.Count} door elements ({c.DoorCount} event doors listed): {string.Join(", ", doors.Select(Name))}");
@@ -154,7 +154,7 @@ public static partial class DesignCheck
             var ok = !shutOk && no == null && openOk && !ConstructDoors.SettledOpen(c, i);
             passed += ok ? 1 : 0;
             if (!ok)
-                Console.WriteLine($"[design]   {e.Id} ({e.Name}): shut, {(shutOk ? "walked through it" : $"stopped at {shutAt.X:0.00}, {shutAt.Z:0.00}")}; F {(no == null ? "opened it" : $"refused: {no}")}; then {(openOk ? "through" : $"stuck at {openAt.X:0.00}, {openAt.Z:0.00}")}; shut again {!ConstructDoors.SettledOpen(c, i)}");
+                Console.WriteLine($"[design]   {e.Id} ({e.Name}): shut, {(shutOk ? "walked through it" : $"stopped at {shutAt.X:0.00}, {shutAt.Z:0.00}")}; F {(no == null ? "opened it" : $"refused: {no}")}; then {(openOk ? "through" : $"stuck at {openAt.X:0.00}, {openAt.Z:0.00}")}; shut again {!ConstructDoors.SettledOpen(c, i)}{(openOk ? "" : InTheWay(r, i, openAt, b))}");
         }
         if (n == 0)
             return;
@@ -310,5 +310,28 @@ public static partial class DesignCheck
             best = Math.Min(best, Ms(s));
         }
         Console.WriteLine($"[design] render: a merge of the whole ship ({n / 3} triangles) takes {best:0.00} ms of CPU before its upload; a door move costs none of it (doors drawn apart, a draw each)");
+    }
+
+    /// <summary>What stands where a person stuck past door <paramref name="door"/> meant to walk on: the elements whose boxes meet
+    /// a person-sized column from where they stopped to the goal (from the floor up to head height), named for the log.</summary>
+    private static string InTheWay(Run r, int door, Vector3 at, Vector3 goal)
+    {
+        var c = r.Body;
+        var lo = Vector3.Min(at, goal) - new Vector3(0.35f, 0, 0.35f);
+        var hi = Vector3.Max(at, goal) + new Vector3(0.35f, 0, 0.35f);
+        lo.Y = goal.Y + 0.25f; // (above a floor plate's lip or a threshold)
+        hi.Y = goal.Y + 1.8f;
+        var names = new List<string>();
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            if (i == door || c.DefOf(i).Door != null)
+                continue;
+            c.RestBounds(i, out var plo, out var phi);
+            if (phi.X - plo.X > 3 && phi.Z - plo.Z > 3 || ElementOf(r, i) is { } shell && shell.Name.EndsWith(" shell", StringComparison.Ordinal))
+                continue; // (a hull band or a room's shell: its box holds the doorway whatever is in it)
+            if (plo.X < hi.X && phi.X > lo.X && plo.Y < hi.Y && phi.Y > lo.Y && plo.Z < hi.Z && phi.Z > lo.Z)
+                names.Add(ElementOf(r, i) is { } e ? $"{e.Id} ({e.Name})" : $"part {i} ({c.DefOf(i).Name})");
+        }
+        return names.Count == 0 ? "" : $"; in the way: {string.Join(", ", names.Distinct().Take(6))}";
     }
 }
