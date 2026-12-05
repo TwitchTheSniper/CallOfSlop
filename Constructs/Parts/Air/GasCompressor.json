@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Gas Compressor",
-  "description": "Takes hydrogen or helium by chute and sends it down its pipe as gas: a unit is 50 l, 50 m3 of cell.",
+  "description": "Takes hydrogen or helium by chute and sends it down its pipe as gas: a unit is 50 l, 50 m3 of cell. Set to Fuel, a unit of hydrogen goes down as 80 l of fuel.",
   "group": "Small",
   "section": "Gas",
   "role": "storage",
@@ -40,6 +40,20 @@
         0
       ],
       "face": "+x"
+    }
+  ],
+  "config": [
+    {
+      "key": "mode",
+      "type": "choice",
+      "label": "Makes",
+      "group": "Gas",
+      "options": [
+        "Gas",
+        "Fuel"
+      ],
+      "default": 0,
+      "tooltip": "Gas: hydrogen, helium or oxidiser down its pipe as gas. Fuel: hydrogen down its pipe as fuel, 80 l a unit, for gensets, engines and vehicles."
     }
   ],
   "boxes": [

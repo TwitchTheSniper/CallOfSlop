@@ -46,6 +46,13 @@ public static class RainStorm
 
     public const int MaxCells = 96, MaxFlashes = 4;
 
+    /// <summary>
+    /// How long the ground's heat lags the sun, seconds: a tropical afternoon is hottest about 2.5 hours after noon in a
+    /// 24-hour day, so the same share of the body's own turn (Tangle's one-hour day, survival start brief D: 6 minutes;
+    /// a fixed 2.5 h there would be 2.5 turns and put the heat at midnight). A locked or unknown turn counts as 24 hours.
+    /// </summary>
+    public static double HeatLag(double rotationPeriod) => (rotationPeriod > 0 ? rotationPeriod : 86400) * (2.5 / 24);
+
     /// <summary>The rain of the map last given to <see cref="Frame"/>, or null (no tropical weather there).</summary>
     public static RainSettings? Settings { get; private set; }
 

@@ -1,0 +1,18 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Zombie Sentry",
+  "description": "A machine gun on a turntable that turns onto the nearest zombie it can see and fires; never at people. Runs while its battery (or the building it is on) has power. Feed it from its ammo box or an ammo feed.",
+  "steps": [
+    {"part": "Foundation"},
+    {"part": "Frame Block", "on": 0, "socket": "top11", "by": "-y"},
+    {"part": "Turntable", "on": 1, "socket": "+y", "by": "base"},
+    {"part": "Frame Block", "on": 2, "socket": "top", "by": "-y"},
+    {"part": "Mounted MG", "on": 3, "socket": "+y", "by": "bottom"},
+    {"part": "Ammo Box", "on": 4, "socket": "back", "by": "front"},
+    {"part": "Proximity Sensor", "on": 0, "socket": "top22", "by": "-y", "config": {"radius": 25, "mode": 1}},
+    {"part": "Battery", "on": 0, "socket": "top02", "by": "-y"}
+  ],
+  "wires": [
+    [6, 4]
+  ]
+}

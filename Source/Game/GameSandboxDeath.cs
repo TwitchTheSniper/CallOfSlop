@@ -114,6 +114,7 @@ public sealed partial class Game
         Array.Clear(_sbFateSent);
         SandboxFallenLocal = false;
         SandboxRespawnSpot = RespawnSpot.Spawn;
+        SandboxCarriedMags = -1;
     }
 
     /// <summary>Server: someone left (their record has what they had); the id is free for the next.</summary>
@@ -205,7 +206,8 @@ public sealed partial class Game
         if (p.Bot != null)
             return;
         var spot = SandboxSpotOf(p.Id);
-        var fate = (byte)(0x80 | (_sbFallen[p.Id] ? 0x40 : 0) | (byte)spot);
+        var mags = OpeningSidearmMags; // (a crash start's spare magazines, bits 2-5 as the count + 1; 0: endless; GameCrashStart.cs)
+        var fate = (byte)(0x80 | (_sbFallen[p.Id] ? 0x40 : 0) | (mags >= 0 ? Math.Min(mags, 14) + 1 : 0) << 2 | (byte)spot);
         if (fate == _sbFateSent[p.Id])
             return;
         _sbFateSent[p.Id] = fate;
@@ -226,7 +228,14 @@ public sealed partial class Game
     private void HearFate(byte fate)
     {
         SandboxFallenLocal = (fate & 0x40) != 0;
-        SandboxRespawnSpot = (RespawnSpot)Math.Min(fate & 0x3F, (int)RespawnSpot.Bunk);
+        SandboxRespawnSpot = (RespawnSpot)Math.Min(fate & 0x03, (int)RespawnSpot.Bunk);
+        var mags = ((fate >> 2) & 0x0F) - 1; // (protocol 573: a crash start's spare magazines; -1 endless)
+        if (mags != SandboxCarriedMags)
+        {
+            SandboxCarriedMags = mags;
+            if (mags >= 0 && Local is { Alive: true })
+                CarriedReserves(); // (the rule arrived after the spawn's slots)
+        }
     }
 
     /// <summary>The line beside the Respawn button: where they will wake (null: the mode's own hint).</summary>
@@ -236,6 +245,7 @@ public sealed partial class Game
         : SandboxRespawnSpot switch
         {
             RespawnSpot.Bunk => "You will wake in your bunk.",
+            _ when SandboxCarriedMags >= 0 => SandboxDeathRule == SurvivalDeath.Checkpoint ? "You will wake at the wreck. Lie in a Bunk to make it your checkpoint." : "You will wake at the wreck.",
             _ => SandboxDeathRule == SurvivalDeath.Checkpoint ? "You will wake at the world's spawn points. Lie in a Bunk to make it your checkpoint." : null,
         };
 
@@ -246,7 +256,10 @@ public sealed partial class Game
             return;
         _sbDied[p.Id] = false;
         if (!SandboxCheckpoints)
+        {
+            OpeningCrashRespawn(p); // (a crash start: back at the wreck, not the map's spawn points; GameCrashStart.cs)
             return;
+        }
         var seat = SandboxBunkOf(p.Id, out var c);
         if (seat >= 0 && c != null)
         {
@@ -259,6 +272,7 @@ public sealed partial class Game
             _sbBunk[p.Id] = default;
             SandboxHands.Notices.Add((p.Id, "Your bunk is gone: lie in another to make it your checkpoint"));
         }
+        OpeningCrashRespawn(p); // (no bunk yet: back at the wreck, GameCrashStart.cs)
         SandboxFateSend(p);
     }
 

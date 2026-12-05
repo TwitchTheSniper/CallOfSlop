@@ -101,7 +101,8 @@ public sealed partial class ResourceField : IOreShade
     private const int MaxNear = 16; // candidate deposits a point is tested against
 
     /// <summary>A deposit's body drawn from its seed and its kind's ranges (after its plan shape).</summary>
-    private static void MakeBody(ref Deposit d, ResourceKind kind, uint h)
+    /// <remarks>A placed deposit may set its cover, grade and thickness by hand (<paramref name="cover"/> and the rest at 0 or more): the draws still happen, so the rest stays as its seed gives it.</remarks>
+    private static void MakeBody(ref Deposit d, ResourceKind kind, uint h, float cover = -1, float grade = -1, float thick = -1)
     {
         d.Seed = h;
         if (kind.Body is not { } b)
@@ -110,6 +111,12 @@ public sealed partial class ResourceField : IOreShade
         d.Cover = Lerp(ref h, b.CoverMin, b.CoverMax);
         d.Thick = Lerp(ref h, b.ThickMin, b.ThickMax);
         d.Grade = Lerp(ref h, b.GradeMin, b.GradeMax);
+        if (cover >= 0)
+            d.Cover = cover;
+        if (thick >= 0)
+            d.Thick = thick;
+        if (grade >= 0)
+            d.Grade = grade;
         d.Depth = Lerp(ref h, b.DepthMin, b.DepthMax);
         var dip = Lerp(ref h, b.DipMin, b.DipMax) * MathF.PI / 180;
         d.Branches = (byte)Math.Clamp(b.BranchMin + (int)(Unit(ref h) * (b.BranchMax - b.BranchMin + 1)), 1, 8);
@@ -300,7 +307,7 @@ public sealed partial class ResourceField : IOreShade
                 }
         }
         foreach (var di in _placed)
-            if (n < into.Length && !_table.Kinds[_deposits[di].Kind].Surface && Strength(_deposits[di], x, z) > -0.3f)
+            if (n < into.Length && _deposits[di].Face == face && !_table.Kinds[_deposits[di].Kind].Surface && Strength(_deposits[di], x, z) > -0.3f)
                 into[n++] = di;
         return n;
     }
