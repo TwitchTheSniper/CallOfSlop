@@ -458,6 +458,16 @@ the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (proje
 
 ## Flying a design (Karl, 2026-11-26)
 
+**Out of a planetoid's pull** (brief S, 2026-12-05): `--design-check NAME --ascent [--map Tangle] [--station-orbit M]` builds the design on
+the planetoid's ground at the pole and flies it from its Bridge Helm as a player does: Shift (the hover climbs at about 10 m/s), Shift and W
+from 200 m up, out of the bubble, then W in space until the orbit's low point is 1 km up. A clean 10 s burn then gives the litres a metre a
+second (the velocity change less gravity's), and the rest of a trip to a station's orbit round the primary (default 40 km, the Highport) is
+worked out on paper: out of the planetoid's pull and a Hohmann transfer. It fails past 75% of the tank (`DesignCheck.Ascent.cs`, lines
+`[ascent]`). The Depot Shuttle (the survival start's wreck, `Constructs/Designs/Depot Shuttle.json`: the Grafter's hull and drives with a
+helm, three passenger seats, a bunk, a suit locker, life support and a small hold) leaves Tangle in about 5 minutes on 690 L and needs
+about 740 L of its 2,000 L to reach Caledon Highport. What a starter line must make to build it is in the project file
+`survival-start/shuttle-line.md`.
+
 A spawned design flies from its own helm on its own drives and RCS; nothing is turned into the shipped parts. All the mapping
 is in `DesignParts.cs` (the bill of materials):
 
