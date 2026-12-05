@@ -787,6 +787,56 @@ public static partial class RouteRender
                         }
                     }
                 }
+                if (rd.IsToastRack)
+                    ToastDividers(gfx, rd, st, s, d, frame);
+            }
+        }
+    }
+
+    private static readonly Vector3 DividerSteel = new(0x39 / 255f, 0x42 / 255f, 0x4b / 255f), DividerCap = new(0x1c / 255f, 0x1d / 255f, 0x1f / 255f),
+        DividerBand = new(0xf2 / 255f, 0xb0 / 255f, 0x1e / 255f); // (MachineLook.Accent)
+
+    /// <summary>
+    /// A toast rack's divider posts (storage review, brief C look check): where a column of stood pieces crosses a seam between the rack's
+    /// tiles, a 1 m post between its slots, at the column's two sides and every third gap between, so the pieces in the middle of a long
+    /// rack read as held. Drawn only near and only beside stored pieces (a 16 x 16 rack draws none where it is empty): a slot's gap is 5 cm
+    /// (ConstructRackPack.SlotSide), the post 3 cm, so a long piece runs past it.
+    /// </summary>
+    private static void ToastDividers(Renderer gfx, ConstructPartDef rd, CStore st, int s, ConstructPartDef d, Matrix4x4 frame)
+    {
+        ref readonly var sl = ref st.Slabs![s];
+        if (sl.Lanes == 0 || rd.BlockCell <= 0)
+            return;
+        ConstructRackPack.Hold(rd, out var lo, out var hi);
+        ConstructRackPack.StackBox(rd, sl, d, 0, 1, out var mn0, out var mx0);
+        ConstructRackPack.StackBox(rd, sl, d, sl.Lanes - 1, 1, out var mnN, out var mxN);
+        // (the seams: a tile's edge, its middle a cell from the next; the hold's -z end is 0.17 m inside the first tile's edge)
+        var len = hi.Z - lo.Z;
+        var edge = (rd.BlockCell - (len - rd.BlockCell * MathF.Floor(len / rd.BlockCell + 1e-4f))) * 0.5f; // (one tile's hold is shorter than its cell)
+        for (var z = lo.Z - edge + rd.BlockCell; z < hi.Z - 0.05f; z += rd.BlockCell)
+        {
+            if (z <= mn0.Z + 0.05f || z >= mx0.Z - 0.05f)
+                continue;
+            for (var g = 0; g <= sl.Lanes; g++)
+            {
+                if (g != 0 && g != sl.Lanes && g % 3 != 0)
+                    continue;
+                float x;
+                if (g == 0)
+                    x = MathF.Min(mn0.X, mnN.X) - ConstructRackPack.GapX * 0.5f;
+                else if (g == sl.Lanes)
+                    x = MathF.Max(mx0.X, mxN.X) + ConstructRackPack.GapX * 0.5f;
+                else
+                {
+                    ConstructRackPack.StackBox(rd, sl, d, g - 1, 1, out var a, out var b);
+                    ConstructRackPack.StackBox(rd, sl, d, g, 1, out var a2, out var b2);
+                    x = (MathF.Min(b.X, b2.X) + MathF.Max(a.X, a2.X)) * 0.5f; // (the middle of the gap, whichever way the rack is mirrored)
+                }
+                if (x < lo.X - 0.02f || x > hi.X + 0.02f)
+                    continue;
+                gfx.Draw(Matrix4x4.CreateScale(0.03f, 1f, 0.08f) * Matrix4x4.CreateTranslation(x, lo.Y + 0.5f, z) * frame, DividerSteel);
+                gfx.Draw(Matrix4x4.CreateScale(0.036f, 0.08f, 0.086f) * Matrix4x4.CreateTranslation(x, lo.Y + 0.85f, z) * frame, DividerBand); // (a yellow band, as the end rails)
+                gfx.Draw(Matrix4x4.CreateScale(0.04f, 0.05f, 0.09f) * Matrix4x4.CreateTranslation(x, lo.Y + 1.022f, z) * frame, DividerCap);
             }
         }
     }

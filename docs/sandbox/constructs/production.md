@@ -2343,7 +2343,9 @@ one piece to a slot as wide as the piece plus 5 cm, no layers. The turn is the f
 alone and kept on it (`ConstructPartDef.StandRot`), so nothing is saved or sent; packing, drawing, lifters and the take-in all read it
 through `ConstructRackPack.Turn`, `Lo` and `Hi`. The hold is 2 m tall, 2 m more for each Mast Block on the rack. A crane or arm putting
 a piece in storage prefers a toast rack in reach over a flat pad (`ConstructLifterCarry.PutFor`). There is no conveyor way in: cranes,
-arms and hands load it.
+arms and hands load it. Where a column of stood pieces crosses a seam between tiles, 1 m divider posts stand between its slots (its two
+sides and every third gap), drawn near and only beside stored pieces (`RouteRender.ToastDividers`), so the pieces in a long rack's
+middle read as held.
 
 **Pad roles and tidying** (Sean, 2026-12-01: "idle arms ... should be allowed to move pieces around storage pads to better utilize the
 space available", with pads that are outputs of production systems told apart from pure storage; code `ConstructPads.IsOutput`,
