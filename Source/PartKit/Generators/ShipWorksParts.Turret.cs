@@ -167,7 +167,7 @@ public sealed partial class ShipWorksParts
         var area = s.Style switch
         {
             3 => 2 * wo * roof + 2 * 0.3 * k * roof,
-            4 => 2 * len * low + 2 * 2 * wo * low + 2 * wo * len * 0.3,
+            4 => 2 * len * M(s.LowTopMm) * 1.15 + 2 * wo * M(s.LowTopMm) + 2 * wo * low,
             _ => 2 * len * roof + 2 * wo * roof + 2 * wo * len,
         };
         var mass = Math.Max(1, Math.Round(area * M(s.WallMm) * 7850 * 0.33, 1));
@@ -208,10 +208,18 @@ public sealed partial class ShipWorksParts
             d["finish"] = "painted plating";
             p.Add(d);
         }
-        void Glacis(double x0, double z0, double x1, double z1, double top, double taperX, double slope)
+        void Glacis(double x0, double z0, double x1, double z1, double top, double taperX, double slope, double shiftX = 0)
         {
             var b = Box(P(Math.Min(x0, x1), 0.004, z0), P(Math.Max(x0, x1), top, z1), WeaponLook.Armour, detail: true,
-                shape: Kw(("shape", "wedge"), ("taper", Py.L(taperX, slope)), ("shift", Py.L(0, -(1 - slope) / 2)), ("front", "-z")))!;
+                shape: Kw(("shape", "wedge"), ("taper", Py.L(taperX, slope)), ("shift", Py.L(shiftX, -(1 - slope) / 2)), ("front", "-z")))!;
+            b["finish"] = "painted plating";
+            p.Add(b);
+        }
+        void Chamfer(double x0, double y0, double z0, double x1, double y1, double z1, string toward, double[] taper, double[] shift)
+        {
+            // (a bevel piece: a wedge whose thin end points toward the outside, the corner it cuts; its armour a hidden box in its thick half)
+            var (lo, hi) = (P(Math.Min(x0, x1), Math.Min(y0, y1), Math.Min(z0, z1)), P(Math.Max(x0, x1), Math.Max(y0, y1), Math.Max(z0, z1)));
+            var b = Box(lo, hi, WeaponLook.Armour, detail: true, shape: Kw(("shape", "wedge"), ("taper", Py.L(taper[0], taper[1])), ("shift", Py.L(shift[0], shift[1])), ("front", toward)))!;
             b["finish"] = "painted plating";
             p.Add(b);
         }
@@ -222,37 +230,77 @@ public sealed partial class ShipWorksParts
         var slope = style == 1 ? 0.12 : 0.3;
         if (style == 4)
         {
-            // A low mount: a low armoured box round the pivot's base, under the gun's lowest swing; its top a plate with the pivot's well open.
-            var h = M(s.LowMm);
+            // A low mount (look check, 2026-12-05): a closed armoured skirt. Its sides slope up from the house's edge to just under the
+            // pivot's hubs, closed round the pedestals; between them a well the guns and their arms swing in, its front a glacis under the
+            // guns' lowest swing and its back a plate; the guns and mantlet stand in the open above.
+            var (h, top) = (M(s.LowMm), Math.Max(M(s.LowMm), M(s.LowTopMm)));
+            var inner = frontless ? slot : Math.Max(slot, wi - 0.115 * k); // (a cradle's arms and arc swing inside its pedestals: TurretFit.Wi is their outside + 0.035 k)
+            inner = Math.Min(inner, wo - 2 * wall);
+            const double OuterShare = 0.35; // (the skirt's outer edge, as a share of its top)
             foreach (var sx in new[] { -1, 1 })
-                Wall(sx * wi, 0.004, front, sx * wo, h, back);
-            Wall(-wo, 0.004, back - wall, wo, h, back);
+            {
+                // (its armour hidden in the skirt clear of the pivot's pedestals and foot: TurretPivot's, out to pedOut = wi - 0.035 k, z within
+                // 0.2 k, a ball's foot out to wi - 0.01 k and its plate and foot within 0.3 k; the skirt's look runs through them)
+                var (clear, zIn) = ((frontless ? wi - 0.01 * k : wi - 0.035 * k) + 0.006, (frontless ? 0.3 : 0.2) * k + 0.006);
+                var (z0, z1, yTop) = (front + wall + 0.003, back - wall - 0.003, top * (1 + OuterShare) / 2);
+                if (z0 < -zIn)
+                    Hidden(p, sx * inner, 0.004, z0, sx * (wo - 0.003), yTop, -zIn);
+                if (zIn < z1)
+                    Hidden(p, sx * inner, 0.004, Math.Max(z0, zIn), sx * (wo - 0.003), yTop, z1);
+                if (clear < wo - 0.01)
+                    Hidden(p, sx * clear, 0.004, Math.Max(z0, -zIn), sx * (wo - 0.003), yTop, Math.Min(z1, zIn));
+                var b = Box(P(Math.Min(sx * inner, sx * wo), 0.004, front + wall + 0.003), P(Math.Max(sx * inner, sx * wo), top, back), WeaponLook.Armour, detail: true,
+                    shape: Kw(("shape", "wedge"), ("taper", Py.L(1, OuterShare)), ("shift", Py.L(0, -(1 - OuterShare) / 2)), ("front", sx > 0 ? "+x" : "-x")))!;
+                b["finish"] = "painted plating";
+                p.Add(b);
+                WeaponLook.Add(p, P(sx * inner, top - 0.02 * k, front + wall + 0.02 * k), P(sx * (inner + 0.006), top + 0.006, back - wall - 0.004), WeaponLook.ArmourTrim, "worn paint");
+            }
+            Wall(-inner + 0.003, 0.004, back - wall, inner - 0.003, top - 0.003, back);
             if (!frontless) // (a ball mantlet's plate is the low mount's front)
             {
                 Glacis(-wo, front - 0.1 * k, wo, front + wall, h, 1, 0.4);
                 Hidden(p, -wi, 0.004, front + wall + 0.003, wi, h, front + wall + 0.02);
             }
-            WeaponLook.BoltRow(p, P(-wo + 0.03, h, back - 0.02), P(wo - 0.03, h, back - 0.02), 1, 1, pitch: 0.2 * k, boltRadius: 0.014 * k, height: 0.016 * k);
+            WeaponLook.BoltRow(p, P(-inner + 0.03, top - 0.003, back - 0.02), P(inner - 0.03, top - 0.003, back - 0.02), 1, 1, pitch: 0.2 * k, boltRadius: 0.014 * k, height: 0.016 * k);
             if ((s.Flags & 4) != 0)
-                WeaponLook.LouverBank(p, P(0, h * 0.5, back), 2, 1, Math.Min(0.5 * k, wo), h * 0.5, depth: 0.04 * k, slats: 4);
-            WeaponLook.StatusPip(p, P(wo, h * 0.6, back - 0.12 * k), 0, 1, WeaponLook.PipReady, 0.026 * kd);
+                WeaponLook.LouverBank(p, P(0, top * 0.5, back), 2, 1, Math.Min(0.5 * k, inner - 0.02), top * 0.5, depth: 0.04 * k, slats: 4);
+            WeaponLook.StatusPip(p, P(0.5 * (inner + wo), top * 0.25, back), 2, 1, WeaponLook.PipReady, 0.026 * kd);
             p.Sock("base", P(0, 0, zs), "-y");
             p.Set(("collider", "boxes"));
             var (lm, lh) = TurretHouseMass(s);
             return p.Stats(lm, lh, 40);
         }
         var wallBack = style == 3 ? front + 0.4 * k : back;
+        // A faceted house (look check, 2026-12-05): the roof's side and back edges and the front corners cut by about a fifth of its
+        // height, the cheeks angled in toward the mantlet, so the side and plan both change; c is the cut (0: square edges).
+        var c = style == 2 ? Math.Min(0.2 * roof, wo - slot - 0.02 * k) : 0;
+        if (c < 2 * wall)
+            c = 0;
+        var (wallTop, roofOut, roofEnd) = c > 0 ? (roof - c - 0.003, wo - c, back - c - 0.003) : (roof, wi - 0.003, back - wall);
+        var cheekOut = c > 0 ? wo - c - 0.003 : style == 1 ? wo + 0.003 : wi - 0.003;
         foreach (var sx in new[] { -1, 1 })
         {
             // (a wedge's sides run forward under its glacis: their armour hidden there, drawn from the glacis' back)
-            Wall(sx * wi, 0.004, front + (frontless ? 0 : 0.1 * k), sx * wo, roof, wallBack, style == 1 ? front + deep : double.MinValue);
+            Wall(sx * wi, 0.004, front + (frontless ? 0 : c > 0 ? c : 0.1 * k), sx * wo, wallTop, wallBack, style == 1 ? front + deep : double.MinValue);
             if (style != 3)
-                Wall(sx * slot, roof - wall, front + (frontless ? 0 : deep - 0.03 * k), sx * (wi - 0.003), roof, back - wall);
+                Wall(sx * slot, roof - wall, front + (frontless ? 0 : deep - 0.03 * k), sx * roofOut, roof, roofEnd);
+            if (c > 0)
+            {
+                var zc = front + (frontless ? 0 : c);
+                // (the side cut stops where the back cut begins: the corner between them is left cut away, so both silhouettes change)
+                Hidden(p, sx * (wo - c), roof - c, zc, sx * (wo - 0.5 * c), roof - 0.5 * c, back - c - 0.003);
+                Chamfer(sx * (wo - c), roof - c, zc, sx * wo, roof, back - c - 0.003, sx > 0 ? "+x" : "-x", [1, 0.02], [0, -0.49]);
+                if (!frontless) // (the front corner: a vertical cut from the cheek's outer edge back to the side wall)
+                {
+                    Hidden(p, sx * (wo - c), 0.004, front + 0.5 * c, sx * (wo - 0.5 * c), wallTop, front + c);
+                    Chamfer(sx * (wo - c), 0.004, front, sx * wo, wallTop, front + c, "-z", [0.02, 1], [-sx * 0.49, 0]);
+                }
+            }
             if (frontless)
                 continue;
             // (a cheek: a sloped glacis down to the front edge, with a hidden box behind its slope for its armour; a wedge's over the side walls too)
-            Hidden(p, sx * slot, 0.004, front + 0.06 * k, sx * (wi - 0.003), roof - wall - 0.003, front + 0.13 * k);
-            Glacis(sx * slot, front, sx * (style == 1 ? wo + 0.003 : wi - 0.003), front + deep, roof - wall - 0.003 + (style == 1 ? wall + 0.006 : 0), style == 2 ? 0.75 : 1, slope);
+            Hidden(p, sx * slot, 0.004, front + 0.06 * k, sx * Math.Min(wi - 0.003, cheekOut), roof - wall - 0.003, front + 0.13 * k);
+            Glacis(sx * slot, front, sx * cheekOut, front + deep, roof - wall - 0.003 + (style == 1 ? wall + 0.006 : 0), c > 0 ? 0.6 : 1, slope, c > 0 ? -sx * 0.2 : 0);
         }
         if (style == 3)
         {
@@ -262,31 +310,41 @@ public sealed partial class ShipWorksParts
         }
         else
         {
-            Wall(-wo, 0.004, back - wall, wo, roof, back);
-            Wall(-slot + 0.003, roof - wall, slotBack, slot - 0.003, roof, back - wall - 0.003);
+            Wall(-wo, 0.004, back - wall, wo, wallTop, back);
+            Wall(-slot + 0.003, roof - wall, slotBack, slot - 0.003, roof, c > 0 ? roofEnd : back - wall - 0.003);
+            if (c > 0)
+            {
+                // (the roof's back edge cut, between the side cuts)
+                Hidden(p, -(wo - c), roof - c, back - c, wo - c, roof - 0.5 * c, back - 0.5 * c);
+                Chamfer(-(wo - c), roof - c, back - c, wo - c, roof - 0.003, back, "+z", [1, 0.02], [0, -0.49]);
+            }
             foreach (var sx in new[] { -1, 1 })
             {
-                WeaponLook.Add(p, P(sx * (wo - 0.012), roof - 0.03 * k, front + deep - 0.026 * k), P(sx * (wo + 0.006), roof + 0.006, back - 0.004), WeaponLook.ArmourTrim, "worn paint");
-                foreach (var z in new[] { front + deep + 0.03 * k, back - 0.08 * k })
-                    WeaponLook.Add(p, P(sx * (wo - 0.035 * k), roof - 0.004, z - 0.02 * k), P(sx * (wo - 0.005), roof + 0.04 * k, z + 0.02 * k), WeaponLook.Frame, "dirty steel");
+                var edge = wo - c; // (a faceted roof's flat ends where its cut begins)
+                if (c == 0)
+                    WeaponLook.Add(p, P(sx * (wo - 0.012), roof - 0.03 * k, front + deep - 0.026 * k), P(sx * (wo + 0.006), roof + 0.006, back - 0.004), WeaponLook.ArmourTrim, "worn paint");
+                foreach (var z in new[] { front + deep + 0.03 * k, (c > 0 ? roofEnd : back) - 0.08 * k })
+                    WeaponLook.Add(p, P(sx * (edge - 0.035 * k), roof - 0.004, z - 0.02 * k), P(sx * (edge - 0.005), roof + 0.04 * k, z + 0.02 * k), WeaponLook.Frame, "dirty steel");
             }
         }
         if (!frontless)
             Wall(-slot + 0.003, 0.004, front + 0.02 * k, slot - 0.003, M(s.LowTopMm), front + 0.06 * k);
-        else if (style != 3 && M(s.LowTopMm) < roof - wall - 0.01)
-            Wall(-wo, M(s.LowTopMm) + 0.003, front, wo, roof, front + wall); // (a ball mantlet's brow: from its plate's top to the roof, so the house is closed in front) // (the low front plate under the mantlet's lowest sweep; a ball mantlet's plate is its own front)
+        else if (style != 3 && M(s.LowTopMm) < (c > 0 ? roof - c : roof - wall) - 0.01)
+            Wall(-wo, M(s.LowTopMm) + 0.003, front, wo, wallTop, front + wall); // (a ball mantlet's brow: from its plate's top to the roof, so the house is closed in front) // (the low front plate under the mantlet's lowest sweep; a ball mantlet's plate is its own front)
         if (style != 3)
         {
             var roofBack = frontless ? front + wall : slotBack;
             if ((s.Flags & 2) != 0)
             {
-                var (hx, hz, hr) = (0.5 * wi, (roofBack + back) / 2 + 0.03 * k, 0.12 * kd + 0.04 * kd * Math.Min(1, s.N - 1));
+                var (hx, hz, hr) = (0.5 * wi, (roofBack + (c > 0 ? roofEnd : back)) / 2 + 0.03 * k, 0.12 * kd + 0.04 * kd * Math.Min(1, s.N - 1));
+                if (c > 0)
+                    hx = Math.Max(0, Math.Min(hx, wo - c - hr - 0.02));
                 Up(p, hx, hz, hr, roof - 0.004, roof + 0.03 * kd, WeaponLook.Frame, "dirty steel", segments: 16);
                 WeaponLook.Add(p, P(hx - 0.06 * kd, roof + 0.026 * kd, hz - 0.01 * kd), P(hx + 0.06 * kd, roof + 0.05 * kd, hz + 0.01 * kd), WeaponLook.Machined, "steel");
             }
             if ((s.Flags & 4) != 0)
                 WeaponLook.LouverBank(p, P(0, roof * 0.55, back), 2, 1, Math.Min(0.5 * k, wo), roof * 0.4, depth: 0.05 * k, slats: 5);
-            WeaponLook.StatusPip(p, P(wo, roof - 0.1 * k, back - 0.12 * k), 0, 1, WeaponLook.PipReady, 0.026 * kd);
+            WeaponLook.StatusPip(p, P(wo, Math.Min(roof - 0.1 * k, wallTop - 0.05 * k), back - 0.12 * k - c), 0, 1, WeaponLook.PipReady, 0.026 * kd);
             if ((s.Flags & 1) != 0)
             {
                 var big = Math.Min(1, s.N - 1);

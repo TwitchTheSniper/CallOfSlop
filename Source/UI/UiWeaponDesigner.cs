@@ -577,8 +577,6 @@ public sealed partial class Ui
         {
             for (var i = 0; i < WeaponDesign.HouseWords.Length; i++)
             {
-                if (i != style && (HouseStyle)i is HouseStyle.Faceted or HouseStyle.Low)
-                    continue; // (held back until their looks pass the look check: a file that names one still reads and builds)
                 if (ImGui.Selectable(WeaponDesign.HouseWords[i], i == style) && i != style)
                 {
                     _wd.House = (HouseStyle)i;
@@ -719,7 +717,7 @@ public sealed partial class Ui
     [
         "Trunnion cradle: the guns lift on side pins in a cradle, -10 to 70 deg. The shipped turrets' pivot.",
         "High-angle fork: tall fork arms let the guns lift to 90 deg for anti-air, at more weight and torque.",
-        "Ball mantlet: each gun swings in a ball in an armoured front plate, a narrow 20 deg either way, well protected.",
+        "Ball mantlet: each gun swings in a ball in an armoured front plate, -10 to 20 deg, well protected and short.",
         "Fixed elevation: no pivot motor; the guns are held at one angle and the turret only turns.",
     ];
 
@@ -727,9 +725,9 @@ public sealed partial class Ui
     [
         "Slab: upright walls and a flat roof, the shipped gunhouse's look.",
         "Wedge: a long sloped glacis at the front, the sides running under it.",
-        "Faceted: every plate bevelled, a cut-edged look.",
+        "Faceted: the roof edges and front corners cut away, the cheeks angled in.",
         "Shield: a front plate and cheeks only, open behind.",
-        "Low mount: a low armoured base under the guns' lowest swing, the guns open above.",
+        "Low mount: a sloped armoured skirt up to the pivot, the guns and mantlet open above.",
         "None: the guns and pivot bare on the floor, lightest.",
     ];
 
