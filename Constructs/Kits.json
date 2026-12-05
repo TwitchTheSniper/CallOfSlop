@@ -1,10 +1,10 @@
 {
   "format": "call-of-slop-kits/1",
-  "about": "Kit Crates (docs/sandbox/constructs/storage-and-cargo.md, Kit Crates): a crate's text names a kit here, else a blueprint, whose steps' parts it holds. A kit is a blueprint's parts or a list of part names and counts.",
+  "about": "Kit Crates (docs/sandbox/constructs/storage-and-cargo.md, Kit Crates): a crate's text names a kit here, else a blueprint, whose steps' parts it holds (foundations and all). A kit is a blueprint's parts or a list of part names and counts.",
   "kits": [
-    { "name": "Smelter kit", "blueprint": "Starter Smelter" },
-    { "name": "Press kit", "blueprint": "Starter Press" },
-    { "name": "Foundry kit", "blueprint": "Starter Foundry" },
+    { "name": "Smelter kit", "parts": { "Smelter": 1, "Materials Bin": 2, "Small Genset": 1, "Fuel Tank": 1 } },
+    { "name": "Press kit", "parts": { "Press": 1, "Extruder": 1, "Materials Bin": 1, "Small Genset": 1, "Fuel Tank": 1 } },
+    { "name": "Foundry kit", "parts": { "Foundry": 1, "Materials Bin": 3, "Small Genset": 1, "Fuel Tank": 1 } },
     { "name": "Shelving kit", "parts": { "Medium Shelf Bay 4": 4, "Shelf Bay 1": 4 } }
   ]
 }

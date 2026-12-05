@@ -584,6 +584,9 @@ public static class ConstructBuild
 
     public static IReadOnlyList<Blueprint> Blueprints => _blueprints.Value;
 
+    /// <summary>The shipped blueprints are loaded (false while they load: their own build check must not look them up again, ConstructKits).</summary>
+    public static bool BlueprintsReady => _blueprints.IsValueCreated;
+
     public static IReadOnlyList<string> RefusedBlueprints
     {
         get

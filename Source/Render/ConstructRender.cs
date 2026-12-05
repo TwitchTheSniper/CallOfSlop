@@ -1312,7 +1312,10 @@ public static partial class ConstructRender
         {
             if (cd.IsVolumeStore)
                 fh -= new Vector3(0.015f); // (the box ends on the player's walls: clear of their faces)
-            drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, seg * body);
+            if (cd.IsVolumeStore && st.Amount == 0 && st.KindN > 0)
+                drawn += DrawCrates(gfx, c, i, st, fc, Vector3.Max(fh, new Vector3(0.01f)), seg * body); // (parts: stacked crates, ConstructRenderCrates.cs)
+            else
+                drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, seg * body);
         }
         if (ConstructStorage.InputBox(c, i, st.InTotal, out var ic, out var ih))
             drawn += DrawFill(gfx, ic, ih, table.ColourOf(st.MixN > 0 ? st.MixMat![0] : st.InMaterial), seg * body); // (a production machine's input; a mixed one in its first material's colour)

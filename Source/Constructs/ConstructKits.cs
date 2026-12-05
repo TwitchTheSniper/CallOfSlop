@@ -238,6 +238,8 @@ public sealed partial class ConstructWorld
         while (st.KindN > 0)
             st.AddKind(st.KindDef![0], -st.KindCount![0]);
         var name = ConstructKits.NameOf(c.Parts[part]);
+        if (!ConstructBuild.BlueprintsReady)
+            return null; // (the blueprints' own load-time build check: a kit may name a blueprint, which isn't there to read yet; the crate stays empty)
         string? why = null;
         if (name.Length > 0 && ConstructKits.Resolve(name, out why) is { } list)
             foreach (var (def, n) in list)
@@ -314,8 +316,27 @@ public sealed partial class ConstructWorld
                 rowDeep = 0;
             }
             var centreLocal = (d.BoundsMin + d.BoundsMax) * 0.5f;
-            var at = floor + along * (x + size.X * 0.5f) + outDir * (row + size.Z * 0.5f) + up * (0.05f - d.BoundsMin.Y)
-                - Vector3.Transform(new Vector3(centreLocal.X, 0, centreLocal.Z), rot);
+            Vector3 at = default;
+            var free = false;
+            for (var tries = 0; tries < 48 && !free; tries++)
+            {
+                // A spot clear of every body near it (the crate's own, a wall, what this unpack set down already): along the row, then out a row.
+                if (tries > 0)
+                {
+                    x += 0.5f;
+                    if (x + size.X > MathF.Max(ConstructKits.RowWidth * 0.5f, alongHalf))
+                    {
+                        x = -alongHalf;
+                        row += MathF.Max(rowDeep, 0.5f) + 0.3f;
+                        rowDeep = 0;
+                    }
+                }
+                var mid0 = floor + along * (x + size.X * 0.5f) + outDir * (row + size.Z * 0.5f) + up * (0.05f + size.Y * 0.5f);
+                at = mid0 - Vector3.Transform(centreLocal, rot);
+                free = KitSpotFree(mid0, size * 0.5f, rot);
+            }
+            if (!free)
+                break; // (nowhere clear in reach of the crate: the rest stay packed)
             if (Create(at, rot) is not { } loose)
                 break;
             if (AddPart(loose, d, Vector3.Zero, 0) < 0)
@@ -338,6 +359,44 @@ public sealed partial class ConstructWorld
             c.Wake();
         }
         return made;
+    }
+
+    private readonly List<Construct> _kitNear = new();
+
+    /// <summary>Is a box (world centre, half size, turn) clear of every body's parts? Rough: each part's bounds against the box's bounds in that body's frame.</summary>
+    private bool KitSpotFree(Vector3 centre, Vector3 half, Quaternion rot)
+    {
+        var ext = Vector3.Abs(Vector3.Transform(new Vector3(half.X, 0, 0), rot)) + Vector3.Abs(Vector3.Transform(new Vector3(0, half.Y, 0), rot)) + Vector3.Abs(Vector3.Transform(new Vector3(0, 0, half.Z), rot));
+        var reach = ext.Length();
+        _kitNear.Clear();
+        for (var b = 0; b < Bodies.Count; b++)
+            if (Vector3.DistanceSquared(Bodies[b].Pos, centre) < (Bodies[b].Radius + reach + 1) * (Bodies[b].Radius + reach + 1))
+                _kitNear.Add(Bodies[b]);
+        foreach (var c in _kitNear)
+        {
+            var lc = c.ToLocal(centre);
+            var inv = Quaternion.Conjugate(c.Rot);
+            var le = Vector3.Abs(Vector3.Transform(new Vector3(ext.X, 0, 0), inv)) + Vector3.Abs(Vector3.Transform(new Vector3(0, ext.Y, 0), inv)) + Vector3.Abs(Vector3.Transform(new Vector3(0, 0, ext.Z), inv));
+            le -= new Vector3(0.03f); // (touching is fine: it stands on the floor beside them)
+            if (c.HasVolumeStore)
+                for (var i = 0; i < c.PartCount; i++)
+                    if (c.Parts[i].D.IsVolumeStore)
+                    {
+                        // A Storage Volume's box (its walls are outside its part's own bounds): kept clear whole.
+                        ConstructCargo.Settings(c.Parts[i], c.Parts[i].D, out var vs, out var va);
+                        ConstructCargo.BoxFrom(c.Parts[i], vs, va, out var vc, out var vh);
+                        if (MathF.Abs(vc.X - lc.X) < vh.X + le.X && MathF.Abs(vc.Y - lc.Y) < vh.Y + le.Y && MathF.Abs(vc.Z - lc.Z) < vh.Z + le.Z)
+                            return false;
+                    }
+            var n = c.PartsInBox(lc - le, lc + le, Construct.PartScratch);
+            for (var k = 0; k < n; k++)
+            {
+                c.PartBounds(Construct.PartScratch[k], out var mn, out var mx);
+                if (mn.X < lc.X + le.X && mx.X > lc.X - le.X && mn.Y < lc.Y + le.Y && mx.Y > lc.Y - le.Y && mn.Z < lc.Z + le.Z && mx.Z > lc.Z - le.Z)
+                    return false;
+            }
+        }
+        return true;
     }
 
     // ---- A ghost's parts from crates in reach (ConstructEdits.TakeForAid) ----

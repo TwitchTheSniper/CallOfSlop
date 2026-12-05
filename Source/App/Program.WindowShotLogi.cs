@@ -414,8 +414,8 @@ public static partial class Program
                     return;
                 }
                 var put = 0;
-                while (put < most && w.RackPut(fc, part, what))
-                    put++;
+                while (put < most && (fc.DefOf(part).IsVolumeStore ? w.PutPart(fc, part, what) == null : w.RackPut(fc, part, what)))
+                    put++; // (a Storage Volume takes parts by kind: its crates, ConstructRenderCrates.cs)
                 WsSay($"[logi] fill {fc.DefOf(part).Name}#{part}: {put} x {what.Name}");
                 return;
             }
