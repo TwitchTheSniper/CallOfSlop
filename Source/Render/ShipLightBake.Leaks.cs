@@ -37,7 +37,15 @@ public static partial class ShipLightBake
                     n += new Vector3(look.Normal[(v + j) * 3], look.Normal[(v + j) * 3 + 1], look.Normal[(v + j) * 3 + 2]);
                 if (n.LengthSquared() < 1e-8f)
                     continue;
-                pts.Add(((a + b + c) / 3f, Vector3.Normalize(Vector3.Transform(n, q)), k));
+                var nn = Vector3.Normalize(Vector3.Transform(n, q));
+                pts.Add(((a + b + c) / 3f, nn, k));
+                if (Vector3.Cross(b - a, c - a).Length() * 0.5f >= 0.02f)
+                {
+                    // (a big triangle: three more points, towards its corners, so a strip of light along one edge shows)
+                    pts.Add((a * (4f / 6f) + (b + c) / 6f, nn, k));
+                    pts.Add((b * (4f / 6f) + (a + c) / 6f, nn, k));
+                    pts.Add((c * (4f / 6f) + (a + b) / 6f, nn, k));
+                }
             }
 
             Vector3 P(int i) => t + Vector3.Transform(new Vector3(look.Pos[i * 3], look.Pos[i * 3 + 1], look.Pos[i * 3 + 2]), q);

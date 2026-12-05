@@ -995,7 +995,15 @@ public static partial class ShipLightBake
         {
             var d = to - from;
             var len = d.Length();
-            return len > glassPass && glass!.Blocked(from + d * (glassPass / len), to);
+            if (len < 0.02f)
+                return false;
+            if (len > glassPass && glass!.Blocked(from + d * (glassPass / len), to))
+                return true; // (a window further off than GlassPass)
+            if (!glass!.Blocked(from, from + d * (MathF.Min(glassPass + 0.02f, len) / len), out var n))
+                return false;
+            // A window near: the light goes through only if the cell is in front of a pane (a line through it along the normal of
+            // the glass it met crosses glass), in the window's own opening, not beside it over the skin.
+            return n == Vector3.Zero || !glass.Blocked(from - n * glassPass, from + n * glassPass);
         }
     }
 
@@ -1003,12 +1011,13 @@ public static partial class ShipLightBake
     /// How far past a window a lamp's light still reaches a cell (m; the GPU's tracer reads it as uGlassPass). A room's light out through
     /// a window lit the cells over the skin round it, and the skin, reading the grid a cell and a half off, showed patches of light
     /// where no lamp reaches (Sean's Grafter S, 2026-12-05); stopped at the glass itself, the window's own sill and jambs read the dark
-    /// cells just past it and went black. So a ray from a cell to a lamp stops at glass it meets more than this far from the cell: the
-    /// cells just outside a pane keep their light, the skin round it gets none. Measured with `--light-bake --leaks` on the Grafter S:
-    /// at 0.3 m its side windows' sills kept 2% of their light, at 0.7 m 71% with no light yet on the skin under the 4.5 m window,
-    /// at 0.8 m that skin began to light (a tenth of a lit wall) and at 1 m a quarter.
+    /// cells just past it and went black. So a ray from a cell to a lamp goes through glass only when the glass is within this of the
+    /// cell and the cell is in front of a pane (a line through it along that glass's normal crosses glass): the window's opening, its
+    /// sill, jambs and frame, keep their light, and the skin beside or below it gets none. Measured with `--light-bake --leaks` on the
+    /// Grafter S: by distance alone, 0.3 m kept its side windows' sills 2% of their light and 0.7 m 71%, but in game a band 20 cm deep
+    /// lit on the skin under the 4.5 m window; in front of a pane only, 1 m keeps the sills 87% and that band dark.
     /// </summary>
-    public const float GlassPass = 0.7f;
+    public const float GlassPass = 1f;
 
     /// <summary>
     /// One lamp into the sums (<paramref name="sign"/> -1: taken off them): every cell in its reach within cells <c>(x0..x1, y0..y1,
@@ -1801,12 +1810,30 @@ public static partial class ShipLightBake
         [ThreadStatic] private static int[]? _stack;
 
         /// <summary>Does a triangle cross the segment from <paramref name="from"/> to <paramref name="to"/> (its last 2 cm left out: the lamp's own face)?</summary>
-        public bool Blocked(Vector3 from, Vector3 to)
+        public bool Blocked(Vector3 from, Vector3 to) => Hit(from, to) >= 0;
+
+        /// <summary>As <see cref="Blocked(Vector3, Vector3)"/>, with the unit normal of a triangle it met (zero for a sliver).</summary>
+        public bool Blocked(Vector3 from, Vector3 to, out Vector3 normal)
+        {
+            var t = Hit(from, to);
+            normal = Vector3.Zero;
+            if (t < 0)
+                return false;
+            var v0 = new Vector3(_t[t], _t[t + 1], _t[t + 2]);
+            var n = Vector3.Cross(new Vector3(_t[t + 3], _t[t + 4], _t[t + 5]) - v0, new Vector3(_t[t + 6], _t[t + 7], _t[t + 8]) - v0);
+            var l = n.Length();
+            if (l > 1e-9f)
+                normal = n / l;
+            return true;
+        }
+
+        /// <summary>The first float of a triangle found crossing the segment (as <see cref="Blocked(Vector3, Vector3)"/>), or -1.</summary>
+        private int Hit(Vector3 from, Vector3 to)
         {
             var d = to - from;
             var len = d.Length();
             if (len < 0.02f || _count == 0)
-                return false;
+                return -1;
             var tmax = 1f - 0.02f / len;
             var inv = new Vector3(1f / (MathF.Abs(d.X) < 1e-12f ? 1e-12f : d.X), 1f / (MathF.Abs(d.Y) < 1e-12f ? 1e-12f : d.Y), 1f / (MathF.Abs(d.Z) < 1e-12f ? 1e-12f : d.Z));
             var stack = _stack ??= new int[128];
@@ -1834,9 +1861,9 @@ public static partial class ShipLightBake
                 }
                 for (int i = _a[node], e = _a[node] + _n[node]; i < e; i++)
                     if (Hits(i * 9, from, d, tmax))
-                        return true;
+                        return i * 9;
             }
-            return false;
+            return -1;
         }
 
         private bool Hits(int t, Vector3 o, Vector3 d, float tmax)

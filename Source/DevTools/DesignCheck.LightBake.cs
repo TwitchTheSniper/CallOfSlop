@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 
 namespace CallOfSlop;
 
@@ -113,7 +114,7 @@ public static partial class DesignCheck
             else
             {
                 var (cells, differ, worst, _) = Compare(ship.Grid, whole.Grid);
-                Console.WriteLine($"[design] light bake: after {moved.Count} door(s) and {flipped.Count} switch(es), the local bakes' grid against a whole bake: {differ:N0} of {cells:N0} lit cells differ, the most by {worst:0.###}");
+                Console.WriteLine($"[design] light bake: after {moved.Count} door(s) and {flipped.Count} switch(es), the local bakes' grid against a whole bake: {differ:N0} of {cells:N0} lit cells differ, the most by {worst:0.###} (at ({_worstAt.X:0.00}, {_worstAt.Y:0.00}, {_worstAt.Z:0.00}): {_worstA:0.###} against {_worstB:0.###})");
                 if (differ * 1000 > cells)
                     r.Fail("the local bakes' grid differs from a whole bake's");
                 // (the sky: ShipLightBake.Sky.cs; a door's bake traces it again within SkyReach of the door, so past that a step or two may differ)
@@ -193,6 +194,9 @@ public static partial class DesignCheck
     }
 
     /// <summary>Two grids of the same bounds cell by cell: the cells lit in either, those that differ, the most a cell's light differs, and those that differ by more than 2% of their light.</summary>
+    private static Vector3 _worstAt;
+    private static float _worstA, _worstB;
+
     private static (long Cells, long Differ, float Worst, long Far) Compare(ShipLightBake.Grid a, ShipLightBake.Grid b)
     {
         long cells = 0, differ = 0, far = 0;
@@ -211,7 +215,8 @@ public static partial class DesignCheck
                         continue;
                     differ++;
                     float ua = Lum(la), ub = Lum(lb), d = MathF.Abs(ua - ub);
-                    worst = MathF.Max(worst, d);
+                    if (d > worst)
+                        (worst, _worstAt, _worstA, _worstB) = (d, a.Origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * a.Cell, ua, ub);
                     if (d > 0.02f * MathF.Max(ua, ub))
                         far++;
                 }

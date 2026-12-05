@@ -744,6 +744,7 @@ public static unsafe class ShipLightGpu
 
         vec3 At = vec3(0.0), Hl = vec3(0.0), Face = vec3(0.0), Col = vec3(0.0);
         int Occ;
+        int HitT = -1; // (the first vec4 of the triangle BlockedIn last met: PastGlass)
         uint Rays = 0u;
 
         vec4 T(bool d, int i) { return d ? doors[i] : still[i]; }
@@ -797,6 +798,7 @@ public static unsafe class ShipLightGpu
                 {
                     if (sp + 2 > 64)
                     {
+                        HitT = -1;
                         atomicAdd(overflow, 1u);
                         return true;
                     }
@@ -806,16 +808,35 @@ public static unsafe class ShipLightGpu
                 }
                 for (int i = a; i < a + n; i++)
                     if (Hits(dt, h.y + i * 3, from, d, tmax))
+                    {
+                        HitT = h.y + i * 3;
                         return true;
+                    }
             }
             return false;
         }
 
-        bool PastGlass(vec3 from, vec3 to)
+        bool PastGlass(vec3 from, vec3 to) // (ShipLightBake.Occluders.PastGlass)
         {
+            if (uGlass.z == 0)
+                return false;
             vec3 d = to - from;
             float len = length(d);
-            return uGlass.z > 0 && len > uGlassPass && BlockedIn(true, uGlass, from + d * (uGlassPass / len), to);
+            if (len < 0.02)
+                return false;
+            if (len > uGlassPass && BlockedIn(true, uGlass, from + d * (uGlassPass / len), to))
+                return true;
+            if (!BlockedIn(true, uGlass, from, from + d * (min(uGlassPass + 0.02, len) / len)))
+                return false;
+            if (HitT < 0)
+                return true;
+            vec3 v0 = doors[HitT].xyz;
+            vec3 n = cross(doors[HitT + 1].xyz - v0, doors[HitT + 2].xyz - v0);
+            float l = length(n);
+            if (l <= 1e-9)
+                return true;
+            n /= l;
+            return !BlockedIn(true, uGlass, from - n * uGlassPass, from + n * uGlassPass);
         }
         bool Blocked(vec3 from, vec3 to) { return BlockedIn(true, Occ == 1 ? uOld : uNow, from, to) || BlockedIn(false, uStill, from, to) || PastGlass(from, to); } // (the doors' small tree first: a door's bake's rays mostly cross a door)
 
