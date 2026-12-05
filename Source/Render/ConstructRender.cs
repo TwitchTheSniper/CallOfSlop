@@ -1859,6 +1859,7 @@ public static partial class ConstructRender
             }
         }
         DrawSelection(gfx, pulse);
+        DrawStockMark(gfx, now, pulse); // (the Planner Console's Stock tab: ConstructRenderStockMark.cs)
         DrawBlueprintGhost(gfx, pulse); // (ConstructRenderBlueprintGhost.cs)
         if (AimBody is { } ab && AimPart >= 0 && AimPart < ab.PartCount && !NoAimGlow)
         {

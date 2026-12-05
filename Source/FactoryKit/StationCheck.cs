@@ -594,6 +594,8 @@ public static class StationCheck
             PlannerViewDump(w, c, seconds); // (--planner-view: the Planner Console's Lines tab with each row's part, and each row's drill-in, at the end)
         if (args.Contains("--planner-map"))
             PlannerMapDump(w, c, seconds); // (--planner-map: the Planner Console's Map tab as text, at the end)
+        if (args.Contains("--planner-stock"))
+            PlannerStockDump(w, c, seconds); // (--planner-stock: the Planner Console's Stock tab as text, its cost, and the store bytes it reads, at the end)
         if (slowMs > 0)
         {
             AllocProfile.On = false;
@@ -1302,6 +1304,48 @@ public static class StationCheck
     /// The Planner Console's Map tab as text (--planner-map): each console's floors, every machine's footprint, floor, line and state (and how
     /// long it has held it), and the links between them, read the way the panel reads them.
     /// </summary>
+    /// <summary>
+    /// The Planner Console's Stock tab as text (--planner-stock): each console's stores by kind, the rows, the time a list and a read take
+    /// (the second of each: no JIT), and the bytes the stores it reads already cost a joining client (the tab itself sends nothing).
+    /// </summary>
+    private static void PlannerStockDump(ConstructWorld w, Construct c, double now)
+    {
+        for (var p = 0; p < c.PartCount; p++)
+        {
+            if (c.DefOf(p).Logic != CLogic.PlannerConsole)
+                continue;
+            var v = PlannerStock.Of(w, c, p, now);
+            var listMs = double.MaxValue;
+            for (var rep = 0; rep < 3; rep++) // (the best of three: the first is JIT)
+            {
+                v.Stamp = -1;
+                var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+                v = PlannerStock.Of(w, c, p, now + 2 + 2 * rep);
+                listMs = Math.Min(listMs, System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds);
+            }
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            v = PlannerStock.Of(w, c, p, now + 10);
+            var readMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            var bytes = 0;
+            var pw = new PacketWriter(1 << 16);
+            for (var k = 0; k < v.RowN; k++)
+                if (w.StoreOf(c, v.Rows[k].Part) is { } st)
+                {
+                    pw.Begin(Msg.CBody);
+                    ConstructStorage.Write(pw, st);
+                    bytes += pw.Length - 1;
+                }
+            var kinds = string.Join(", ", Enumerable.Range(0, v.RowN).GroupBy(k => v.Rows[k].Kind).Select(g => $"{g.Count()} {PlannerStock.Word(g.Key)}"));
+            Console.WriteLine($"planner stock, console {p}: {v.RowN} stores ({kinds}){(v.Capped > 0 ? $", {v.Capped} past the cap" : "")}; {v.Pieces} pieces and parts, {v.Units} units of bulk, {v.Full} over 90% full; listed in {listMs:0.00} ms, read in {readMs:0.00} ms; new wire bytes 0 (the stores it reads: {bytes} bytes as a joiner gets them)");
+            for (var k = 0; k < v.RowN; k++)
+            {
+                ref readonly var r = ref v.Rows[k];
+                Console.WriteLine($"  {r.Name,-26} {PlannerStock.Word(r.Kind),-9} {(r.Fill < 0 ? "-" : $"{r.Fill * 100:0}%"),5}  {r.Role,-34} {(r.Holds.Length > 0 ? r.Holds : "empty")}");
+            }
+        }
+    }
+
     private static void PlannerMapDump(ConstructWorld w, Construct c, double now)
     {
         var map = new PlannerMap();

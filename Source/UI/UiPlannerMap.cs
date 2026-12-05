@@ -20,6 +20,7 @@ public sealed partial class Ui
     private bool _plMapLinks = true, _plMapHeld, _plMapDragged;
     private float2 _plMapDown;
     private bool _plDetailFromMap; // the drill-in was opened from the map (Back returns there)
+    private bool _plMapGoMark; // the Stock tab marked a store: the map turns to its floor once
 
     private static readonly string[] PlMapFloorIds = Enumerable.Range(0, PlannerMap.MaxFloors).Select(k => $"##plmf{k}").ToArray();
 
@@ -50,6 +51,15 @@ public sealed partial class Ui
             if (_plMapFloor >= map.FloorN)
                 _plMapFloor = 0;
         }
+        // A store the Stock tab marked (ConstructRender.MarkStock): its floor, the first time the map is drawn after.
+        var markOn = ConstructRender.StockMarkAt(c, now, out var markLo, out var markHi);
+        var markFloor = 0;
+        if (markOn)
+            while (markFloor + 1 < map.FloorN && markLo.Y >= map.Floors[markFloor + 1] - 0.01f)
+                markFloor++;
+        if (markOn && _plMapGoMark)
+            (_plMapFloor, _plMapZoom, _plMapPan) = (markFloor, 1, default);
+        _plMapGoMark = false;
         // The bar: floors, counts, Fit and Links.
         if (map.FloorN > 1)
         {
@@ -242,6 +252,15 @@ public sealed partial class Ui
                 var back = new float2(tip.X - dir.X * sz, tip.Y - dir.Y * sz);
                 dl.AddTriangleFilled(tip, back + side, back - side, col);
             }
+        if (markOn && markFloor == _plMapFloor)
+        {
+            var g = (4 + 3 * pulse) * _scale;
+            var ma = PlMapAt(new System.Numerics.Vector2(markLo.X, markLo.Z), mid, s, centre) - new float2(g, g);
+            var mb = PlMapAt(new System.Numerics.Vector2(markHi.X, markHi.Z), mid, s, centre) + new float2(g, g);
+            dl.AddRectFilled(ma, mb, Col8(ThCyan with { W = 0.25f }), 3 * _scale);
+            dl.AddRect(ma, mb, Col8(ThCyan), 3 * _scale, ImDrawFlags.None, 2.5f * _scale);
+            dl.AddText(new float2(ma.X, mb.Y + 2), Col8(ThCyan), "Store");
+        }
         dl.PopClipRect();
 
         var open = -1;
