@@ -576,7 +576,7 @@ public sealed class PieceRackParts : IPartGenerator
     private static Part Level(string name, double w, double deep)
     {
         var p = new Part(name, Small, "Racking",
-            $"A pallet rack level: two beams {Py.G(w)} m long and a slat deck {Py.G(deep)} m deep. Weld it between two Rack Uprights{(deep > 1 ? " (Deep)" : "")} at any half metre. It holds pieces, baked parts, welded groups and machine blocks as a pad does, up to the level over it. F takes the piece you look at; a piece set down on it goes in. Cranes and arms serve only a rack's top level.",
+            $"A pallet rack level: two beams {Py.G(w)} m long and a slat deck {Py.G(deep)} m deep. Weld it between two Rack Uprights{(deep > 1 ? " (Deep)" : "")} at any half metre. It holds pieces, baked parts, welded groups and machine blocks as a pad does, up to the level over it. F takes the piece you look at; a piece set down on it goes in. Cranes and arms serve only a rack's top level; an Aisle Stacker serves every level.",
             role: "storage", tool: "welder", color: UprightSteel, group: "Production");
         double hw = w / 2, hd = deep / 2;
         var beamLow = w >= 4 ? 0.15 : 0.1; // (a beam's depth under the deck: 15 cm for a 4 m span, 10 cm for 2 m; the look check, 2026-12-05)

@@ -13,7 +13,7 @@ namespace CallOfSlop;
 /// </summary>
 public static partial class ConstructLifters
 {
-    public const int StackerPoints = 192; // a stacker's points: both sides of a 20-bay, 5-level row (200 levels and the aisle's end pads, at most this)
+    public const int StackerPoints = 256; // a stacker's points: both sides of a 20-bay, 5-level aisle are 200 levels, with pads and machines at its ends
     public const float ForkSpeed = 0.8f, ForkRamp = 0.25f; // m/s and s: the forks reaching out and drawing in
     public const float ForkLift = 0.05f; // the forks raise a piece this much off its level before drawing it in, and set it down as much at the end
 

@@ -1534,6 +1534,8 @@ public static partial class ConstructLifters
         else if (l is { Why: LiftWhy.RailsShort })
             what += " - stopped: its rails no longer reach where it was going";
         var carries = ld.Payload >= 1000 ? $"{ld.Payload / 1000f:0.#} t" : $"{ld.Payload:0} kg";
+        if (ld.Stacker)
+            return $"{d.Name}: {what} - {MathF.Max(0, ld.RunHi - ld.RunLo + 2 * StackerFoot):0.#} m of aisle, forks {ld.AcrossMin:0.#} to {ld.AcrossMax:0.#} m either side up to {ld.Up:0.#} m, carries {carries}{(l is { Moves: > 0 } ? $"; {l.Moves} moved" : "")}";
         if (ld.Bridge)
             return $"{d.Name}: {what} - spans {ld.Span:0.#} m over {MathF.Max(0, ld.RunHi - ld.RunLo):0.#} m of rail, hook drop {ld.Down:0.#} m, carries {carries}{(l is { Moves: > 0 } ? $"; {l.Moves} moved" : "")}";
         if (ld.Kit && l is { Why: LiftWhy.Folding })

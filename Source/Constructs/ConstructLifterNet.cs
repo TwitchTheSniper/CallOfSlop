@@ -47,11 +47,17 @@ public struct LiftEdge
 /// </summary>
 public static partial class ConstructLifters
 {
-    public const int MaxEdges = 128; // a body's lifter edges on its map
+    public const int MaxEdges = 512; // a body's lifter edges on its map (128 until storage brief B: an Aisle Stacker's 200 rack levels each make an edge to a pad at its aisle's end)
     public const ushort PadClaim = 0xFFFE; // the OwnerId of a station's claims on its pick pads (its tray's handle is the Owner)
     private static readonly LiftPoint[] EdgePts = new LiftPoint[StackerPoints]; // (the most any lifter keeps: PointCap)
 
     // ---- The map's edges (either peer) -------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Is a store a pad, whose pieces wait to go on (never carried on from it to another pad)? A Lay-down Pad or a Pad Tile; a pallet rack's
+    /// level is a pad to a hand but stock to a lifter, as a rack is (storage brief B: an Aisle Stacker carries its levels' stock to a pad).
+    /// </summary>
+    internal static bool IsPad(ConstructPartDef d) => d.IsLayDownPad && !d.IsRackLevel;
 
     /// <summary>Is a point one a piece is put to (a want or storage), or picked from?</summary>
     private static bool PutKind(LiftPointKind k) => k is LiftPointKind.Rack or LiftPointKind.Assembler or LiftPointKind.PressBay or LiftPointKind.Former or LiftPointKind.Tray;
@@ -84,7 +90,7 @@ public static partial class ConstructLifters
                 for (var b = 0; b < pn && n < edges.Length; b++)
                 {
                     ref readonly var pb = ref EdgePts[b];
-                    if (pb.Part == pa.Part || !PutKind(pb.Kind) || pa.Kind == LiftPointKind.Rack && pb.Kind == LiftPointKind.Rack && !(c.DefOf(pb.Part).IsLayDownPad && !c.DefOf(pa.Part).IsLayDownPad))
+                    if (pb.Part == pa.Part || !PutKind(pb.Kind) || pa.Kind == LiftPointKind.Rack && pb.Kind == LiftPointKind.Rack && !(IsPad(c.DefOf(pb.Part)) && !IsPad(c.DefOf(pa.Part))))
                         continue; // (rack to pad only: a stock rack's piece to a station's pick pad)
                     if (!PointAt(c, pb, out var bt))
                         continue;

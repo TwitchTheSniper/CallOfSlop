@@ -333,7 +333,7 @@ public static partial class ConstructLifters
         if (d.IsPressDie)
             return DiePutFor(world, l, ld, shoulder, lr, d, skip, out at); // (a die goes only to a press that wants it or a die shelf: PressDieArm.cs)
         var lift = WristLift(d);
-        var fromPad = skip >= 0 && l.Points![skip].Kind == LiftPointKind.Rack && world.Get(l.Points[skip].Body) is { } sb && l.Points[skip].Part < sb.PartCount && sb.DefOf(l.Points[skip].Part).IsLayDownPad;
+        var fromPad = skip >= 0 && l.Points![skip].Kind == LiftPointKind.Rack && world.Get(l.Points[skip].Body) is { } sb && l.Points[skip].Part < sb.PartCount && IsPad(sb.DefOf(l.Points[skip].Part)); // (a pallet rack's level is stock: its pieces may go on to a pad)
         for (var k = 0; k < l.PointN; k++)
         {
             ref readonly var pt = ref l.Points![k];

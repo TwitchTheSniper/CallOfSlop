@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-blueprint/1",
   "name": "Pallet Rack Row",
-  "description": "Three bays of pallet racking, 4 m wide and 1 m deep, with levels at 0.5, 2 and 3.5 m: pieces, baked parts, welded groups and machine blocks on each level. F takes the piece you look at; a piece set down on a level goes in. Cranes and arms serve only the top level.",
+  "description": "Three bays of pallet racking, 4 m wide and 1 m deep, with levels at 0.5, 2 and 3.5 m: pieces, baked parts, welded groups and machine blocks on each level. F takes the piece you look at; a piece set down on a level goes in. Cranes and arms serve only the top level; an Aisle Stacker on a floor rail down the aisle serves every level.",
   "steps": [
     { "part": "Rack Upright 4 m" },
     { "part": "Rack Beam Level 4 m", "on": 0, "socket": "+x 0.5", "by": "-x" },

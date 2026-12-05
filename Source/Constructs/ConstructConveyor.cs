@@ -292,7 +292,7 @@ public static class ConstructConveyor
         ConstructRackPack.Ensure(d, st);
         var sb = new System.Text.StringBuilder(d.Name);
         if (d.IsRackLevel) // (a pallet rack's level: its clear height, and whether cranes reach it: ConstructRackLevels.cs)
-            sb.Append($" ({d.RackHoldMax.Y - d.RackHoldMin.Y:0.##} m clear{(d.RackCovered ? ", by hand" : "")})");
+            sb.Append($" ({d.RackHoldMax.Y - d.RackHoldMin.Y:0.##} m clear{(d.RackCovered ? ", by hand or an Aisle Stacker" : "")})");
         sb.Append(": ");
         if (st.ItemCount == 0)
             sb.Append("empty");
