@@ -52,6 +52,12 @@ public static class ModuleSweep
         var plate = ship.ModSockets[si].Plate;
         var of = mover.ModuleOf;
         var turn = Rot24.Quat(bodyTurn);
+        // A plate welded off the grid (ModuleSockets.TiltSeg): bodyTurn and rel are in its own frame, the ship's solids in the rest frame.
+        var tilt = ship.ModSockets[si].Tilt;
+        var frameQ = Quaternion.Identity;
+        var frameT = Vector3.Zero;
+        if (tilt != 0)
+            ship.RestPose(tilt, out frameQ, out frameT);
         var poses = 0;
         for (var k = 0; k < mover.JointCount; k++)
         {
@@ -85,7 +91,7 @@ public static class ModuleSweep
                     {
                         mover.BoxOf(j, b, out var bc, out var bh);
                         var centre = rel + Vector3.Transform(t + Vector3.Transform(bc, q), turn);
-                        if (Hits(ship, plate, centre, bq, bh) is var hit and >= 0)
+                        if (Hits(ship, plate, frameT + Vector3.Transform(centre, frameQ), frameQ * bq, bh) is var hit and >= 0)
                         {
                             var what = jt.Slides ? FormattableString.Invariant($"at {a:0.00} m") : FormattableString.Invariant($"at {a * 180 / MathF.PI:0} degrees");
                             return $"the {d.Name} hits the {HullHoles.Shown(ship.DefOf(hit))} (part {hit}) {what} of its {mover.DefOf(jt.DrivePart < mover.PartCount ? jt.DrivePart : j).Name}";
@@ -205,7 +211,7 @@ public static class ModuleSweep
     }
 
     /// <summary>Does an oriented box (its middle <paramref name="d"/> from an axis-aligned box's, axes, half sizes) overlap the axis-aligned one (<paramref name="e"/>)? The separating axis test, 15 axes.</summary>
-    private static bool ObbAabb(Vector3 d, Vector3 ax, Vector3 ay, Vector3 az, Vector3 h, Vector3 e)
+    internal static bool ObbAabb(Vector3 d, Vector3 ax, Vector3 ay, Vector3 az, Vector3 h, Vector3 e)
     {
         h = Vector3.Max(h, Vector3.Zero);
         e = Vector3.Max(e, Vector3.Zero);

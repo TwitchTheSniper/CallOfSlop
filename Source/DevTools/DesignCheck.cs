@@ -53,8 +53,9 @@ public static partial class DesignCheck
             return;
         foreach (var s in c.ModSockets)
         {
-            if (s.Module < 0 || !ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _))
+            if (s.Module < 0)
                 continue;
+            ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _);
             var m = c.Modules[s.Module];
             var n = Rot24.Apply(pr, Vector3.UnitY);
             var len = Vector3.Dot(m.Max - m.Min, Vector3.Abs(n)) + 1f;
@@ -79,7 +80,7 @@ public static partial class DesignCheck
                         hl.Bounds(out var mn, out var mx);
                         var oc = p.Pos + Rot24.Apply(p.Rot, (mn + mx) * 0.5f);
                         var oh = Rot24.ApplyHalf(p.Rot, (mx - mn) * 0.5f);
-                        ModuleSockets.RestAabb(c, p.Seg, ref oc, ref oh);
+                        ModuleSockets.SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh); // (the socket's frame: a plate turned onto the skin is in its own)
                         if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z
                             && (c.Parts[j].Seg != 0 || HullMeetsBox(hl, p.Pos, p.Rot, lo, hi)))
                         {
@@ -92,7 +93,7 @@ public static partial class DesignCheck
                 for (var k = 0; k < d.SolidBoxes; k++)
                 {
                     c.BoxOf(j, k, out var oc, out var oh);
-                    ModuleSockets.RestAabb(c, p.Seg, ref oc, ref oh);
+                    ModuleSockets.SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh); // (the socket's frame: a plate turned onto the skin is in its own)
                     if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z)
                     {
                         hits.Add($"{d.Name} box {oc - oh:0.00} .. {oc + oh:0.00}");
@@ -117,9 +118,10 @@ public static partial class DesignCheck
             if (c.Dirty)
                 c.Rebuild();
             var s = c.ModSockets[si];
-            if (s.Module < 0 || !ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _))
+            if (s.Module < 0)
                 continue;
-            var nl = Rot24.Apply(pr, Vector3.UnitY);
+            ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _);
+            var nl = c.DirToRest(s.Tilt, Rot24.Apply(pr, Vector3.UnitY)); // (the ship's frame: a tilted plate's normal turned out of its own)
             var n = Vector3.Normalize(Vector3.Transform(nl, c.Rot));
             var name = c.DefOf(s.Plate).Name;
             if (edits.ModuleEject(world, 255, c, si) is { } why)

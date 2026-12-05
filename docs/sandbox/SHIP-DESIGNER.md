@@ -400,6 +400,23 @@ engine on a plug of that size fits the socket, and `ConstructWorks` finds the tr
 feed its engines and their injectors with no pipes. `--design-check` prints a line per engine with what the game made of it. Not yet: a Bore
 Adapter always faces bell-forward, so a train can step its bore one way only.
 
+### Socket plates follow the skin (Sean, 2026-12-04)
+
+`DesignSocketPads.cs`. A socketed engine's plate (with its plug, bell and train) and a module socket's plate are laid out square on the
+ship's grid as before, about the piece's foot, then turned as one onto the skin's own slope, across the ring and fore and aft (`Where`
+gives these pieces the skin's run, as windows have it). In game they ride one freeform weld on their band (`DesignParts.Pieces.cs`
+`TiltPlate`, `Element.Free`, a `JointType.Fixed` element in `BuildSteps`), every part on that segment's own grid; a thruster on such a
+segment reads its push and place in the body's frame (`ConstructThrust`). A socket on a plate off the 90-degree grid keeps its room,
+face and a module's fit in its plate's own frame (`ModuleSockets.TiltSeg`, `FrameWorld`; other frames' boxes and hulls are tested
+against its room as they lie), so it takes modules by hand, by a fitter and at a design's build as any socket does. A module socket's
+plate lies on the plane fitted through the skin under it (not one facet's normal at its foot); an engine keeps the normal at its foot,
+its thrust's line. A flat plate on a curved skin still stands off it towards its rim, so it is lifted `Clear` (2 cm) over the highest
+skin under it and a skirt in the skin's colour (the `.pad` element, no collider) closes the gap down to the skin, from an engine's
+ring face (its layout's first step out) or a plate's face. A socket's rounds' store sinks in until it is under a curved skin
+(`StoreUnder`). The skin is never cut. A recessed piece keeps its well, square; past
+the body's joints or freeform welds a plate stands square, logged. The designer draws the same turn, lift and skirt (`PieceMesh`; the
+game's piece look is drawn `square` and turned with its segment).
+
 ## The Ship Designer Console (Sean, 2026-11-28)
 
 A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).
