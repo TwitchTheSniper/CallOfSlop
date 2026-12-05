@@ -877,6 +877,9 @@ public sealed partial class ConstructPartDef
     public byte StationDock; // a Dock Expansion ("stationDock": small 1, medium 2, large 3): a dock pad holding one arm rover of that class (ConstructStationRovers.cs)
     public float StationLiftKg; // a Building Station ("storage.pieces.lift"): the heaviest piece its crane picks off a pick pad of its own (0: none; ConstructStation.PadPick)
     public bool IsCargoHold; // a Heavy Container's piece hold (storage.pieces.cargo): what a hauler carries for a store, physics-only pieces and new empty stores alike (GameStationHaulers.HaulParts)
+    public bool IsRackLevel; // a pallet rack's Rack Beam Level (storage.pieces.level): an open pad between two uprights, its hold up to the level above (ConstructRackLevels.cs)
+    public bool RackCovered; // ...a derived level def (ConstructRackLevels.Derived): another level is over it, so lifters from above don't serve it
+    public bool IsRackUpright; // a pallet rack's Rack Upright ("rackUpright"): its top caps the hold of the top level welded to it (ConstructRackLevels.cs)
     public bool IsLayDownPad; // a Lay-down Pad (storage.pieces.open): a Piece Rack that takes in a loose piece set down on its deck (ConstructLifterPads.cs)
     public bool IsPieceRack; // a Piece Rack (ConstructConveyor.cs): holds whole pieces by kind, up to RackCount, each within RackSection x RackLength
     public bool IsCraftTerminal; // a Crafting Terminal (ConstructCrafting.cs): a Piece Rack whose hold is its tray (storage.pieces.crafting)
@@ -1560,7 +1563,7 @@ public static partial class ConstructParts
         "format", "name", "description", "role", "tool", "attachSeconds", "blank", "mass", "health", "armour", "material", "finish", "friction", "collider",
         "onBreak", "color", "boxes", "sockets", "engine", "wheel", "suspension", "fuelTank", "fluidTank", "seat", "hinge", "joint", "logic",
         "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "creativeOnly", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
-        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "radiator", "reactorPiece", "shipDock", "shipDesigner", "weaponDesigner", "reactorDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
+        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "rackUpright", "turntable", "light", "armPiece", "stationDock", "radiator", "reactorPiece", "shipDock", "shipDesigner", "weaponDesigner", "reactorDesigner", "bulkBelt", "rig", "trencher", "stockpile", "drill",
     ];
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, a contoured shape with its settings (index 8 up to the last), and the glass flag (last).</summary>
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, and a contoured shape with its settings.</summary>
@@ -1990,6 +1993,7 @@ public static partial class ConstructParts
         d.Sockets = socks.ToArray();
         d.CentreOptOut = Opt(root, "centreSockets") is { ValueKind: JsonValueKind.False };
         d.Sheet = Opt(root, "sheet") is { ValueKind: JsonValueKind.True };
+        d.IsRackUpright = Opt(root, "rackUpright") is { ValueKind: JsonValueKind.True };
         MachineBlocks.Parse(d, root, file); // (after the sockets and bounds: a cell is checked against its lattice step)
         if (Opt(root, "runOut") is { } rout)
         {

@@ -1,0 +1,1321 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Deep Rack Upright 2 m",
+  "description": "A pallet rack frame, 2 m high and 2 m deep. Weld a Rack Beam Level (Deep) to its side at any half metre and another upright to the level's far end; stand uprights on each other to go higher. The top level holds up to the uprights' top.",
+  "group": "Production",
+  "section": "Racking",
+  "role": "frame",
+  "tool": "welder",
+  "mass": 62.4,
+  "health": 360,
+  "armour": 4,
+  "material": "steel",
+  "color": "#39424b",
+  "attachSeconds": 2.5,
+  "rackUpright": true,
+  "seamSame": true,
+  "centreSockets": false,
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.045,
+        0.0,
+        -1.0
+      ],
+      "max": [
+        0.045,
+        2.0,
+        -0.91
+      ]
+    },
+    {
+      "min": [
+        -0.013,
+        0.176,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        0.224,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.301,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        0.349,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.426,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        0.474,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.551,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        0.599,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.676,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        0.724,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.801,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        0.849,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.926,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        0.974,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.051,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        1.099,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.176,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        1.224,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.301,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        1.349,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.426,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        1.474,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.551,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        1.599,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.676,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        1.724,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.801,
+        -1.004
+      ],
+      "max": [
+        0.013,
+        1.849,
+        -0.988
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.22,
+        -0.967
+      ],
+      "max": [
+        -0.037,
+        0.28,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.47,
+        -0.967
+      ],
+      "max": [
+        -0.037,
+        0.53,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.72,
+        -0.967
+      ],
+      "max": [
+        -0.037,
+        0.78,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.97,
+        -0.967
+      ],
+      "max": [
+        -0.037,
+        1.03,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        1.22,
+        -0.967
+      ],
+      "max": [
+        -0.037,
+        1.28,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        1.47,
+        -0.967
+      ],
+      "max": [
+        -0.037,
+        1.53,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        1.72,
+        -0.967
+      ],
+      "max": [
+        -0.037,
+        1.78,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.22,
+        -0.967
+      ],
+      "max": [
+        0.053,
+        0.28,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.47,
+        -0.967
+      ],
+      "max": [
+        0.053,
+        0.53,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.72,
+        -0.967
+      ],
+      "max": [
+        0.053,
+        0.78,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.97,
+        -0.967
+      ],
+      "max": [
+        0.053,
+        1.03,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        1.22,
+        -0.967
+      ],
+      "max": [
+        0.053,
+        1.28,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        1.47,
+        -0.967
+      ],
+      "max": [
+        0.053,
+        1.53,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        1.72,
+        -0.967
+      ],
+      "max": [
+        0.053,
+        1.78,
+        -0.943
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.08,
+        0.002,
+        -1.03
+      ],
+      "max": [
+        0.08,
+        0.014,
+        -0.88
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        -0.071,
+        0.014,
+        -1.018
+      ],
+      "max": [
+        -0.045,
+        0.032,
+        -0.992
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        -0.071,
+        0.014,
+        -0.918
+      ],
+      "max": [
+        -0.045,
+        0.032,
+        -0.892
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        0.045,
+        0.014,
+        -1.018
+      ],
+      "max": [
+        0.071,
+        0.032,
+        -0.992
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        0.045,
+        0.014,
+        -0.918
+      ],
+      "max": [
+        0.071,
+        0.032,
+        -0.892
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        -0.049,
+        1.984,
+        -1.004
+      ],
+      "max": [
+        0.049,
+        2.004,
+        -0.906
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false,
+      "seam": "+y"
+    },
+    {
+      "min": [
+        -0.045,
+        0.0,
+        0.91
+      ],
+      "max": [
+        0.045,
+        2.0,
+        1.0
+      ]
+    },
+    {
+      "min": [
+        -0.013,
+        0.176,
+        0.988
+      ],
+      "max": [
+        0.013,
+        0.224,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.301,
+        0.988
+      ],
+      "max": [
+        0.013,
+        0.349,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.426,
+        0.988
+      ],
+      "max": [
+        0.013,
+        0.474,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.551,
+        0.988
+      ],
+      "max": [
+        0.013,
+        0.599,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.676,
+        0.988
+      ],
+      "max": [
+        0.013,
+        0.724,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.801,
+        0.988
+      ],
+      "max": [
+        0.013,
+        0.849,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        0.926,
+        0.988
+      ],
+      "max": [
+        0.013,
+        0.974,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.051,
+        0.988
+      ],
+      "max": [
+        0.013,
+        1.099,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.176,
+        0.988
+      ],
+      "max": [
+        0.013,
+        1.224,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.301,
+        0.988
+      ],
+      "max": [
+        0.013,
+        1.349,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.426,
+        0.988
+      ],
+      "max": [
+        0.013,
+        1.474,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.551,
+        0.988
+      ],
+      "max": [
+        0.013,
+        1.599,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.676,
+        0.988
+      ],
+      "max": [
+        0.013,
+        1.724,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.013,
+        1.801,
+        0.988
+      ],
+      "max": [
+        0.013,
+        1.849,
+        1.004
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.22,
+        0.943
+      ],
+      "max": [
+        -0.037,
+        0.28,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.47,
+        0.943
+      ],
+      "max": [
+        -0.037,
+        0.53,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.72,
+        0.943
+      ],
+      "max": [
+        -0.037,
+        0.78,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        0.97,
+        0.943
+      ],
+      "max": [
+        -0.037,
+        1.03,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        1.22,
+        0.943
+      ],
+      "max": [
+        -0.037,
+        1.28,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        1.47,
+        0.943
+      ],
+      "max": [
+        -0.037,
+        1.53,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.053,
+        1.72,
+        0.943
+      ],
+      "max": [
+        -0.037,
+        1.78,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.22,
+        0.943
+      ],
+      "max": [
+        0.053,
+        0.28,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.47,
+        0.943
+      ],
+      "max": [
+        0.053,
+        0.53,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.72,
+        0.943
+      ],
+      "max": [
+        0.053,
+        0.78,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        0.97,
+        0.943
+      ],
+      "max": [
+        0.053,
+        1.03,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        1.22,
+        0.943
+      ],
+      "max": [
+        0.053,
+        1.28,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        1.47,
+        0.943
+      ],
+      "max": [
+        0.053,
+        1.53,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.037,
+        1.72,
+        0.943
+      ],
+      "max": [
+        0.053,
+        1.78,
+        0.967
+      ],
+      "color": "#15171a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.08,
+        0.002,
+        0.88
+      ],
+      "max": [
+        0.08,
+        0.014,
+        1.03
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        -0.071,
+        0.014,
+        0.892
+      ],
+      "max": [
+        -0.045,
+        0.032,
+        0.918
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        -0.071,
+        0.014,
+        0.992
+      ],
+      "max": [
+        -0.045,
+        0.032,
+        1.018
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        0.045,
+        0.014,
+        0.892
+      ],
+      "max": [
+        0.071,
+        0.032,
+        0.918
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        0.045,
+        0.014,
+        0.992
+      ],
+      "max": [
+        0.071,
+        0.032,
+        1.018
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel",
+      "seam": "-y"
+    },
+    {
+      "min": [
+        -0.049,
+        1.984,
+        0.906
+      ],
+      "max": [
+        0.049,
+        2.004,
+        1.004
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false,
+      "seam": "+y"
+    },
+    {
+      "min": [
+        -0.02,
+        0.13,
+        -0.91
+      ],
+      "max": [
+        0.02,
+        0.17,
+        0.91
+      ],
+      "color": "#39424b",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.02,
+        1.86,
+        -0.91
+      ],
+      "max": [
+        0.02,
+        1.9,
+        0.91
+      ],
+      "color": "#39424b",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.017,
+        0.1319,
+        -0.9186
+      ],
+      "max": [
+        0.017,
+        1.0331,
+        0.9186
+      ],
+      "color": "#39424b",
+      "detail": true,
+      "shape": "hull",
+      "points": [
+        [
+          -0.017,
+          0.1319,
+          -0.9014
+        ],
+        [
+          -0.017,
+          0.1681,
+          -0.9186
+        ],
+        [
+          -0.017,
+          0.9969,
+          0.9186
+        ],
+        [
+          -0.017,
+          1.0331,
+          0.9014
+        ],
+        [
+          0.017,
+          0.1319,
+          -0.9014
+        ],
+        [
+          0.017,
+          0.1681,
+          -0.9186
+        ],
+        [
+          0.017,
+          0.9969,
+          0.9186
+        ],
+        [
+          0.017,
+          1.0331,
+          0.9014
+        ]
+      ]
+    },
+    {
+      "min": [
+        -0.0135,
+        0.9969,
+        -0.9186
+      ],
+      "max": [
+        0.0135,
+        1.8981,
+        0.9186
+      ],
+      "color": "#39424b",
+      "detail": true,
+      "shape": "hull",
+      "points": [
+        [
+          -0.0135,
+          1.0331,
+          0.9186
+        ],
+        [
+          -0.0135,
+          0.9969,
+          0.9014
+        ],
+        [
+          -0.0135,
+          1.8981,
+          -0.9014
+        ],
+        [
+          -0.0135,
+          1.8619,
+          -0.9186
+        ],
+        [
+          0.0135,
+          1.0331,
+          0.9186
+        ],
+        [
+          0.0135,
+          0.9969,
+          0.9014
+        ],
+        [
+          0.0135,
+          1.8981,
+          -0.9014
+        ],
+        [
+          0.0135,
+          1.8619,
+          -0.9186
+        ]
+      ]
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "+x 0.5",
+      "at": [
+        0.045,
+        0.5,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x 0.5",
+      "at": [
+        -0.045,
+        0.5,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+x 1",
+      "at": [
+        0.045,
+        1.0,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x 1",
+      "at": [
+        -0.045,
+        1.0,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+x 1.5",
+      "at": [
+        0.045,
+        1.5,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x 1.5",
+      "at": [
+        -0.045,
+        1.5,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+x 2",
+      "at": [
+        0.045,
+        2.0,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x 2",
+      "at": [
+        -0.045,
+        2.0,
+        0.0
+      ],
+      "dir": "-x"
+    }
+  ]
+}
