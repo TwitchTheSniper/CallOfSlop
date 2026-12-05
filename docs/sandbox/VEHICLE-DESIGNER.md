@@ -36,7 +36,7 @@ undo, Save and Load, with its own rules in `DesignVehicles.cs`.
   giant).
 
 - **Tipping skip** (`DesignVehicles.Skip`, `DesignParts.Skips.cs`): a 2 m by 2.5 m ore skip on bearers, the game's Tipper Body (a
-  bulk store) on a motor hinge along its starboard edge, tipped 62 degrees in 4 s by F on its lever (the lift path,
+  bulk store) on a motor hinge along its starboard edge, tipped 75 degrees in 4 s (20 past the Tipper Body's 55-degree spill, so it pours on a side slope) by F on its lever (the lift path,
   `DesignParts.LiftUse`, one stop as a ramp) and set down by F again. The hinge pushes 160 kN m: a skip full of iron ore with half
   again to spare. It needs the vehicle's power. The designer weighs it at 374 kg.
 

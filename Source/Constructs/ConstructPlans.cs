@@ -222,6 +222,14 @@ public static class ConstructPlans
         for (var k = plans.Count - 1; k >= 0; k--)
         {
             var pl = plans[k];
+            if (pl.Seg > c.JointCount)
+            {
+                // (its segment is gone: the body split or lost a joint, so the ghost has nowhere to go)
+                Console.WriteLine($"[partbuilt] construct {c.Id}: the {pl.Def.Name}'s ghost dropped: its segment {pl.Seg} is gone ({c.JointCount} joints)");
+                plans.RemoveAt(k);
+                took = true;
+                continue;
+            }
             for (var i = 0; i < c.PartCount; i++)
             {
                 ref var p = ref c.Parts[i];

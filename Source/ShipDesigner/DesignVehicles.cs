@@ -31,7 +31,7 @@ public static class DesignVehicles
     /// (the Tipper Body's own, Constructs/Parts/Scoops/TipperBody.json), the bearers' height under it, the hinge's line (X) and its tip angle
     /// (past the body's 55 degree spill, so it pours over the hinge side).
     /// </summary>
-    public const double SkipHx = 1.0, SkipHz = 1.25, SkipBearer = 0.08, SkipTip = 62;
+    public const double SkipHx = 1.0, SkipHz = 1.25, SkipBearer = 0.08, SkipTip = 75;
 
     /// <summary>The part a tipping skip's bed is (the game's own, a bulk store with a scoop's pour).</summary>
     public const string SkipPart = "Tipper Body";
