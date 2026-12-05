@@ -13,7 +13,7 @@ public static partial class SelfTest
     {
         var names = RecyclingTable.Current;
         var table = RefiningTable.Current;
-        want(table.Problem.Length == 0 && table.Recipes.Length == 16, $"the shipped table (\"{table.Problem}\", {table.Recipes.Length} recipes)");
+        want(table.Problem.Length == 0 && table.Recipes.Length == 17, $"the shipped table (\"{table.Problem}\", {table.Recipes.Length} recipes)");
         want(names.Problem.Length == 0 && names.Materials.Length > 0 && names.Materials.Length <= RecyclingTable.MaxMaterials && RecyclingTable.MaxMaterials == 63 && RecyclingTable.MaxMaterials < SandboxInventory.MaxMaterials, $"the materials fit the inventory ({names.Materials.Length})");
         (string Machine, string In, string Out)[] shipped = [("smelter", "iron ore", "metal"), ("smelter", "copper ore", "copper"), ("smelter", "gold ore", "gold"), ("smelter", "sand", "glass"), ("sawmill", "wood", "planks")];
         foreach (var (m, i, o) in shipped)
@@ -45,7 +45,7 @@ public static partial class SelfTest
             (RefineHead + mixed.Replace("\"inputs\": [", "\"inputs\": [{\"material\": \"metal\", \"units\": 1}, ") + "]}", "twice"),
             (RefineHead + mixed.Replace("{\"material\": \"stone\", \"units\": 1}", "{\"material\": \"jam\", \"units\": 1}") + "]}", "jam"),
             (RefineHead + mixed.Replace("{\"material\": \"stone\", \"units\": 1}", "{\"material\": \"stone\", \"units\": 0}") + "]}", "units"),
-            (RefineHead + mixed.Replace(", {\"material\": \"stone\", \"units\": 1}", "") + "]}", "2 to 4"),
+            (RefineHead + mixed.Replace("[{\"material\": \"metal\", \"units\": 2}, {\"material\": \"stone\", \"units\": 1}]", "[]") + "]}", "1 to 4"),
             (RefineHead + mixed.Replace("\"steel\"", "\"metal\"") + "]}", "itself"),
             (RefineHead + mixed.Replace("\"inputs\":", "\"input\": \"sand\", \"inputs\":") + "]}", "replaces"),
             (RefineHead + mixed + ", " + mixed + "]}", "already has a recipe"),

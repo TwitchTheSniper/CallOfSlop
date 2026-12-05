@@ -61,7 +61,7 @@ public static class ConstructRefining
         var held = ConstructGatherer.HeldOff(c, part);
         ConstructGatherer.SetHeld(world, st, held);
         var size = RefineOf(c, part);
-        var state = StateOf(table, d, size, st, out var recipe);
+        var state = StateOf(table, d, size, st, out var recipe, d.RefineMix ? SetOf(c.Parts[part], d) : null);
         if (state != RefineState.Ready)
             st.JobTicks = 0;
         if (held || state != RefineState.Ready || !ConstructRecycler.Powered(world, c, part))
@@ -185,9 +185,15 @@ public static class ConstructRefining
         return true;
     }
 
-    /// <summary>The recipe a mixed input picks: one that uses all of what is there, first one with a whole batch. Null: none does.</summary>
-    internal static RefineRecipe? MixRecipe(RefiningTable table, ConstructPartDef d, CStore st)
+    /// <summary>
+    /// The recipe a mixed input picks: the set one (<paramref name="set"/>) when it uses all of what is there, else one that uses all of
+    /// what is there, first one with a whole batch. Null: none does. The set one matters where one recipe's inputs are part of another's: a
+    /// Foundry set to ammo from steel and bronze waits for its bronze instead of working its steel alone at the poorer yield.
+    /// </summary>
+    internal static RefineRecipe? MixRecipe(RefiningTable table, ConstructPartDef d, CStore st, RefineRecipe? set = null)
     {
+        if (set != null && UsesAll(set, st))
+            return set;
         RefineRecipe? first = null;
         foreach (var r in table.MixesOf(d.RefineMachine))
         {
@@ -204,14 +210,17 @@ public static class ConstructRefining
     }
 
     /// <summary>Where a machine stands with what it holds, and the recipe its input picks.</summary>
-    public static RefineState StateOf(RefiningTable table, Construct c, int part, CStore st, out RefineRecipe? recipe) =>
-        StateOf(table, c.DefOf(part), RefineOf(c, part), st, out recipe);
+    public static RefineState StateOf(RefiningTable table, Construct c, int part, CStore st, out RefineRecipe? recipe)
+    {
+        var d = c.DefOf(part);
+        return StateOf(table, d, RefineOf(c, part), st, out recipe, d.RefineMix ? SetOf(c.Parts[part], d) : null);
+    }
 
-    private static RefineState StateOf(RefiningTable table, ConstructPartDef d, in RefineSize size, CStore st, out RefineRecipe? recipe)
+    private static RefineState StateOf(RefiningTable table, ConstructPartDef d, in RefineSize size, CStore st, out RefineRecipe? recipe, RefineRecipe? set = null)
     {
         if (d.RefineMix)
         {
-            recipe = MixRecipe(table, d, st);
+            recipe = MixRecipe(table, d, st, set);
             if (st.MixN == 0)
                 return RefineState.Empty;
         }
@@ -272,7 +281,7 @@ public static class ConstructRefining
         var names = RecyclingTable.Current;
         var table = RefiningTable.Current;
         var d = c.DefOf(part);
-        var state = StateOf(table, d, RefineOf(c, part), st, out var r);
+        var state = StateOf(table, d, RefineOf(c, part), st, out var r, d.RefineMix ? set : null);
         var doing = st.Held ? Program.HeldLook
             : st.Busy ? $", refining {r?.InputName} to {r?.OutputName}"
             : state switch
