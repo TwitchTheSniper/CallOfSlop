@@ -2341,9 +2341,22 @@ fits turned lies across it, F takes the piece looked at, and a loose piece set d
 level on its own: 1.5 m); pieces a new level over it leaves with no room are set down loose in front of it, and said in the log; `ConstructRackLevels.Build` works this out on every peer at the rebuild into a derived def (`Construct.PadDefs`, read
 through `ConstructPads.RackDef`), so nothing new is saved or sent and a level whose hold changed is packed again. A level with another
 over it is *covered*: cranes and arms reach down from above, so their point lists skip it (`ConstructLifterCarry`, a station's pick
-pads), and the look line says "by hand" beside its clear height. The Pad role setting applies. The **Pallet Rack Row** blueprint is three
-4 m bays of 4 m uprights with levels at 0.5, 2 and 3.5 m. Not yet: levels side by side don't join into one store; the aisle stacker
-(brief B) serves the covered levels.
+pads), and the look line says "by hand or an Aisle Stacker" beside its clear height. The Pad role setting applies. The **Pallet Rack Row** blueprint is three
+4 m bays of 4 m uprights with levels at 0.5, 2 and 3.5 m. Not yet: levels side by side don't join into one store.
+
+**Aisle Stacker** (storage brief B; code `ConstructLifterStacker.cs`, part `LifterParts.Stacker`, drawn by `LifterRender.DrawStacker`).
+A lifter of kind `"stacker"`: a drive cabinet (Racking section) at the near end of a run of Small Crane Rails laid on the floor down an
+aisle, welded to its `rail` socket. It is of the cranes' family (`LifterDef.Bridge` and `Stacker`): its def is copied per part with its
+rail's run worked out on each peer (`ConstructCraneRails.Walk`, one run, no far rail; nothing saved or sent), and its lift word and
+clocks are a crane's. It reaches every rack level, pad or machine point either side of its rail between 0.6 and 2.4 m across, along its
+run, from the floor to 7.5 m, covered levels too (`InReach`'s stacker box), up to 256 points (`PointCap`; other lifters keep 32). A carry
+is worked-out legs, no physics: the forks lift the piece 5 cm and draw it into the aisle, the mast travels and the carriage rises or
+falls together, the forks reach out and set it down (`StackerAt`); its hand is under the piece (`HandOn`), and an empty return draws its
+forks in. It serves no station bay (`NearBay`). On the logistics map a pallet rack's level is stock, not a pad (`ConstructLifters.IsPad`):
+a level's piece may go to a pad (a station's pick pad at the aisle's end) but never to another level, and levels take the map's
+destination slots after every other store (past 128 they get none, logged `[logi]`). A 20-bay, 5-level aisle (200 levels) costs about
+4 us a tick idle and under 0.3 ms at worst. Not yet: a three-way turret head (a piece turned end on into a level), and the panel names
+levels only by part.
 
 **Toast racks** (storage brief C, Sean 2026-12-01: deck plates stored on edge; the part from `PieceRackParts.cs`, code
 `ConstructRackPack.StandTurn`). A **Toast Rack Tile** is a Pad Tile's deck, kerb and skirt with a row of dark steel posts (rubber caps,

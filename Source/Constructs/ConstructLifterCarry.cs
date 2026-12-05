@@ -208,9 +208,10 @@ public static partial class ConstructLifters
     /// </summary>
     private static void PointsOn(Construct b, int self, LifterDef ld, Vector3 shoulder, Quaternion lr, LiftPoint[] pts, ref int n)
     {
+        var cap = Math.Min(pts.Length, PointCap(ld)); // (the panel's and the map's lists are sized for a stacker: an arm or a crane keeps its 32, as the server does)
         var far = ld.ReachMax + ld.Travel + MathF.Max(ld.Up, ld.Down);
         var local = Vector3.Transform(shoulder - b.Pos, Quaternion.Conjugate(b.Rot)); // (the shoulder in the body's frame: a cheap cut for parts on it)
-        for (var i = 0; i < b.PartCount && n < pts.Length; i++)
+        for (var i = 0; i < b.PartCount && n < cap; i++)
         {
             if (i == self || b.Parts[i].Broken)
                 continue;
@@ -242,7 +243,7 @@ public static partial class ConstructLifters
                     pts[n++] = re;
                 // A run's own first tile with nothing butted on its in end: a lifter may put a piece on it (a hand-off toward a station).
                 var rs = new LiftPoint { Body = b.Id, Part = (ushort)i, Kind = LiftPointKind.RunStart };
-                if (n < pts.Length && PointAt(b, rs, out var sa) && InReach(ld, shoulder, lr, sa, SafeLift, out _))
+                if (n < cap && PointAt(b, rs, out var sa) && InReach(ld, shoulder, lr, sa, SafeLift, out _))
                     pts[n++] = rs;
                 continue;
             }
@@ -270,7 +271,7 @@ public static partial class ConstructLifters
 
     private static void TryIn(LiftPoint[] pts, ref int n, Construct b, int i, ConstructPartDef d, LiftPointKind kind, int bay, string port, LifterDef ld, Vector3 shoulder, Quaternion lr)
     {
-        if (n >= pts.Length || ConveyorPort(d, port) is not { } np || ConveyorInto(b, i, np.Byte))
+        if (n >= Math.Min(pts.Length, PointCap(ld)) || ConveyorPort(d, port) is not { } np || ConveyorInto(b, i, np.Byte))
             return;
         if (InReach(ld, shoulder, lr, PartPoint(b, i, np.At), SafeLift, out _))
             pts[n++] = new LiftPoint { Body = b.Id, Part = (ushort)i, Kind = kind, Bay = (byte)bay };
@@ -333,6 +334,7 @@ public static partial class ConstructLifters
         if (d.IsPressDie)
             return DiePutFor(world, l, ld, shoulder, lr, d, skip, out at); // (a die goes only to a press that wants it or a die shelf: PressDieArm.cs)
         var lift = WristLift(d);
+        var fromLevel = skip >= 0 && l.Points![skip].Kind == LiftPointKind.Rack && world.Get(l.Points[skip].Body) is { } lvb && l.Points[skip].Part < lvb.PartCount && lvb.DefOf(l.Points[skip].Part).IsRackLevel;
         var fromPad = skip >= 0 && l.Points![skip].Kind == LiftPointKind.Rack && world.Get(l.Points[skip].Body) is { } sb && l.Points[skip].Part < sb.PartCount && IsPad(sb.DefOf(l.Points[skip].Part)); // (a pallet rack's level is stock: its pieces may go on to a pad)
         for (var k = 0; k < l.PointN; k++)
         {
@@ -340,8 +342,8 @@ public static partial class ConstructLifters
             if (k == skip || pt.Kind == LiftPointKind.Out || !asNew && pt.Kind is LiftPointKind.Rack or LiftPointKind.Tray || world.Get(pt.Body) is not { } b // (a damaged or painted piece is never made a count)
                 || RefusedNow(world, l, pt))
                 continue;
-            if (pt.Kind == LiftPointKind.Rack && (fromPad || pt.Part >= b.PartCount || !b.DefOf(pt.Part).IsLayDownPad))
-                continue; // (a rack is a want only as a station's pick pad, and never from another pad)
+            if (pt.Kind == LiftPointKind.Rack && (fromPad || pt.Part >= b.PartCount || !b.DefOf(pt.Part).IsLayDownPad || fromLevel && !IsPad(b.DefOf(pt.Part))))
+                continue; // (and a level's piece only to a pad, never another level: a stacker's 200 levels each asked a station's pad rules) // (a rack is a want only as a station's pick pad, and never from another pad)
             if (!Wants(world, b, pt, d) || Bound(world, l, pt))
                 continue;
             Vector3 p;

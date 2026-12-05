@@ -59,6 +59,9 @@ public static partial class ConstructLifters
     /// </summary>
     internal static bool IsPad(ConstructPartDef d) => d.IsLayDownPad && !d.IsRackLevel;
 
+    /// <summary>A rack-to-rack lifter edge: from stock (a rack, or a pallet rack's level) to a pad or a level (a station's pick pad), never level to level.</summary>
+    private static bool RackEdge(ConstructPartDef from, ConstructPartDef to) => to.IsLayDownPad && !IsPad(from) && !(from.IsRackLevel && to.IsRackLevel);
+
     /// <summary>Is a point one a piece is put to (a want or storage), or picked from?</summary>
     private static bool PutKind(LiftPointKind k) => k is LiftPointKind.Rack or LiftPointKind.Assembler or LiftPointKind.PressBay or LiftPointKind.Former or LiftPointKind.Tray;
 
@@ -90,7 +93,7 @@ public static partial class ConstructLifters
                 for (var b = 0; b < pn && n < edges.Length; b++)
                 {
                     ref readonly var pb = ref EdgePts[b];
-                    if (pb.Part == pa.Part || !PutKind(pb.Kind) || pa.Kind == LiftPointKind.Rack && pb.Kind == LiftPointKind.Rack && !(IsPad(c.DefOf(pb.Part)) && !IsPad(c.DefOf(pa.Part))))
+                    if (pb.Part == pa.Part || !PutKind(pb.Kind) || pa.Kind == LiftPointKind.Rack && pb.Kind == LiftPointKind.Rack && !RackEdge(c.DefOf(pa.Part), c.DefOf(pb.Part)))
                         continue; // (rack to pad only: a stock rack's piece to a station's pick pad)
                     if (!PointAt(c, pb, out var bt))
                         continue;

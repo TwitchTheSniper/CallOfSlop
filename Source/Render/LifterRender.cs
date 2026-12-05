@@ -324,7 +324,7 @@ public static class LifterRender
             + MathF.Abs(Vector3.Transform(Vector3.UnitZ, rot).Z) * half.Z;
     }
 
-    private static readonly Vector3 StackerLampOn = new(1f, 0.62f, 0.12f), StackerLampOff = new(0.42f, 0.27f, 0.08f);
+    private static readonly Vector3 StackerLampOn = new(1f, 0.62f, 0.12f), StackerLampOff = new(0.42f, 0.27f, 0.08f), MastSteel = new(0.2f, 0.23f, 0.27f);
 
     /// <summary>
     /// An Aisle Stacker (storage brief B, ConstructLifterStacker.cs), in its part's frame, from where its forks are (<paramref name="fork"/>:
@@ -337,32 +337,42 @@ public static class LifterRender
     {
         var id = Matrix4x4.Identity;
         var b = ld.Base;
-        var lo = b.Z + 0.4f;
-        var hi = b.Z + MathF.Max(ld.RunLo, ld.RunHi) + ConstructLifters.StackerFoot - 0.4f;
-        var back = fork.Z - halfZ - 0.42f;
-        var zm = back >= lo ? back : fork.Z + halfZ + 0.42f; // (behind the load; ahead of it at the rail's start)
+        var lo = b.Z + 0.56f;
+        var hi = b.Z + MathF.Max(ld.RunLo, ld.RunHi) + ConstructLifters.StackerFoot - 0.5f;
+        var back = fork.Z - halfZ - 0.5f;
+        var zm = back >= lo ? back : fork.Z + halfZ + 0.5f; // (behind the load; ahead of it at the rail's start)
         zm = Math.Clamp(zm, lo, MathF.Max(lo, hi));
         var head = new Vector3(b.X, fork.Y, fork.Z);
-        // The travelling base: a low frame on the rail, its wheels, hazard ends.
-        Box(gfx, part, id, new Vector3(b.X, b.Y + 0.11f, zm), new Vector3(0.62f, 0.18f, 0.8f), CraneDark);
-        Box(gfx, part, id, new Vector3(b.X, b.Y + 0.11f, zm), new Vector3(0.66f, 0.06f, 0.84f), CraneYellow);
+        // The travelling base: a low yellow body over the rail, a wheel block straddling the rail at each end, black chevrons on the
+        // ends that face along the aisle (look check: it read as a slab).
+        var by = b.Y + 0.2f;
+        Box(gfx, part, id, new Vector3(b.X, by, zm), new Vector3(0.72f, 0.26f, 0.92f), CraneYellow);
+        Box(gfx, part, id, new Vector3(b.X, by + 0.135f, zm), new Vector3(0.6f, 0.012f, 0.8f), CraneDark); // (its deck plate)
         for (var s = -1; s <= 1; s += 2)
         {
-            Box(gfx, part, id, new Vector3(b.X, b.Y + 0.03f, zm + s * 0.3f), new Vector3(0.1f, 0.14f, 0.14f), CraneSteel); // (its wheels on the rail's head)
-            Box(gfx, part, id, new Vector3(b.X, b.Y + 0.15f, zm + s * 0.423f), new Vector3(0.5f, 0.08f, 0.012f), MachineAccent); // (hazard on its ends)
+            Box(gfx, part, id, new Vector3(b.X, b.Y + 0.07f, zm + s * 0.33f), new Vector3(0.24f, 0.16f, 0.22f), CraneDark); // (a wheel block over the rail's head)
+            var face = zm + s * 0.462f;
+            Box(gfx, part, id, new Vector3(b.X, by, face), new Vector3(0.68f, 0.2f, 0.006f), CraneYellow);
+            for (var k = -2; k <= 2; k++) // (chevrons: dark bars at 45 degrees, pointing up)
+            {
+                var tilt = Matrix4x4.CreateRotationZ((k < 0 ? 1 : -1) * MathF.PI / 4);
+                Box(gfx, part, tilt, new Vector3(b.X + k * 0.12f, by, face + s * 0.004f), new Vector3(0.045f, 0.17f, 0.006f), CraneDark);
+            }
         }
-        // The mast: two columns, ties every 1.5 m, a head with the lamp.
+        // The mast: two dark steel columns (the uprights' steel: yellow is for what moves on it), cross bars every 1.5 m, a head beam with the lamp.
         var top = b.Y + ld.Up + 0.9f;
         for (var s = -1; s <= 1; s += 2)
-            Box(gfx, part, id, new Vector3(b.X + s * 0.24f, (b.Y + 0.2f + top) * 0.5f, zm), new Vector3(0.12f, top - b.Y - 0.2f, 0.16f), CraneYellow);
-        for (var y = b.Y + 1.2f; y < top - 0.6f; y += 1.5f)
-            Box(gfx, part, id, new Vector3(b.X, y, zm - 0.06f), new Vector3(0.36f, 0.06f, 0.03f), CraneDark);
-        Box(gfx, part, id, new Vector3(b.X, top + 0.08f, zm), new Vector3(0.66f, 0.16f, 0.26f), CraneDark);
+            Box(gfx, part, id, new Vector3(b.X + s * 0.25f, (by + 0.13f + top) * 0.5f, zm), new Vector3(0.15f, top - by - 0.13f, 0.17f), MastSteel);
+        for (var y = by + 1.2f; y < top - 0.5f; y += 1.5f)
+            Box(gfx, part, id, new Vector3(b.X, y, zm - 0.04f), new Vector3(0.36f, 0.08f, 0.05f), MastSteel);
+        Box(gfx, part, id, new Vector3(b.X, top + 0.07f, zm), new Vector3(0.74f, 0.14f, 0.26f), MastSteel);
+        Box(gfx, part, id, new Vector3(b.X, top + 0.07f, zm), new Vector3(0.62f, 0.06f, 0.266f), MachineAccent); // (a hazard band round the head beam)
         var lit = moving && now * 2.5 % 1 < 0.5;
-        gfx.Draw(Matrix4x4.CreateScale(0.12f, 0.1f, 0.12f) * Matrix4x4.CreateTranslation(new Vector3(b.X, top + 0.22f, zm)) * part, lit ? StackerLampOn : StackerLampOff, mode: lit ? 2 : 0);
+        Box(gfx, part, id, new Vector3(b.X, top + 0.17f, zm), new Vector3(0.14f, 0.06f, 0.14f), CraneDark); // (the lamp's foot)
+        gfx.Draw(Matrix4x4.CreateScale(0.12f, 0.12f, 0.12f) * Matrix4x4.CreateTranslation(new Vector3(b.X, top + 0.26f, zm)) * part, lit ? StackerLampOn : StackerLampOff, mode: lit ? 2 : 0);
         // The lift carriage on the mast, and its arm out over the load to the head.
-        var cy = Math.Clamp(fork.Y + 0.25f, b.Y + 0.3f, top - 0.3f);
-        Box(gfx, part, id, new Vector3(b.X, cy, zm), new Vector3(0.62f, 0.5f, 0.3f), CraneYellow);
+        var cy = Math.Clamp(fork.Y + 0.25f, by + 0.4f, top - 0.3f);
+        Box(gfx, part, id, new Vector3(b.X, cy, zm), new Vector3(0.7f, 0.5f, 0.3f), CraneYellow); // (round the columns)
         Box(gfx, part, id, new Vector3(b.X, cy + 0.05f, zm + MathF.Sign(head.Z - zm) * 0.152f), new Vector3(0.4f, 0.08f, 0.004f), CraneDark); // (a dark band on its face)
         Beam(gfx, part, new Vector3(b.X, cy + 0.18f, zm), new Vector3(b.X, cy + 0.18f, head.Z), 0.14f, CraneDark);
         // The head over the load's middle: a plate the tines run in, standing over the aisle.

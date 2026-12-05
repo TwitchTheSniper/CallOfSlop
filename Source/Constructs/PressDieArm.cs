@@ -23,7 +23,7 @@ public static partial class ConstructLifters
     /// <summary>The points on a die rack and a press's die slot a lifter reaches (PointsOn's die part).</summary>
     private static void DiePointsOn(LiftPoint[] pts, ref int n, Construct b, int i, ConstructPartDef d, LifterDef ld, Vector3 shoulder, Quaternion lr)
     {
-        if (n >= pts.Length)
+        if (n >= Math.Min(pts.Length, PointCap(ld)))
             return;
         var pt = new LiftPoint { Body = b.Id, Part = (ushort)i, Kind = IsDieRack(d) ? LiftPointKind.DieRack : LiftPointKind.DieSlot };
         if (PointAt(b, pt, out var at) && InReach(ld, shoulder, lr, at, SafeLift + 0.3f, out _))
