@@ -41,6 +41,7 @@
       "material": "any",
       "capacity": 2400,
       "chuteLoad": 160,
+      "gauge": true,
       "min": [
         -0.025,
         0.475,

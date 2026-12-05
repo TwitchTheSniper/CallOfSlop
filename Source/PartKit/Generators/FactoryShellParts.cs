@@ -50,7 +50,7 @@ public sealed partial class FactoryShellParts : IPartGenerator
         p.Sock("-x", [x0, h * 0.5, 0], "-x");
         double i0 = x0 + t + 0.005, i1 = x1 - t - 0.005;
         var volume = (i1 - i0) * (i1 - i0) * (h - 0.05 - t - 0.005);
-        p.Set(("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", (int)Math.Min(MaxBulk, Math.Round(volume * UnitsPerM3))), ("chuteLoad", 160),
+        p.Set(("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", (int)Math.Min(MaxBulk, Math.Round(volume * UnitsPerM3))), ("chuteLoad", 160), ("gauge", true),
                 ("min", Vec(i0, t + 0.005, i0)), ("max", Vec(i1, h - 0.05, i1)))))),
             ("ports", Py.L(
                 Kw(("name", "Chute in"), ("type", "chute"), ("dir", "in"), ("at", Vec(x0 + t * 0.5, h, 0)), ("face", "+y")),

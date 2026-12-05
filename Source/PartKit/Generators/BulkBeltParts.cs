@@ -224,7 +224,7 @@ public sealed class BulkBeltParts : IPartGenerator
         p.Sock("-y", [cx, y0, cz], "-y");
         p.Stats(620, 2400, 10, 4.0);
         p.Set(("ports", Py.L(Port("Chute in", "in", [cx, y1, cz], "+y"), Port("Chute out", "out", outAt, "+z"))),
-            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 2400), ("chuteLoad", 160),
+            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 2400), ("chuteLoad", 160), ("gauge", true),
                 ("min", Vec(x0 + 0.1, waist - 0.5, z0 + 0.1)), ("max", Vec(x1 - 0.1, y1 - 0.1, z1 - 0.1)))))),
             ("bulkBelt", Kind("hopper")), ("collider", "boxes"));
         return p;

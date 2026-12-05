@@ -719,6 +719,7 @@ public static partial class RouteRender
             var segFrame = SegFrames[p.Seg <= c.JointCount && p.Seg <= Construct.MaxJoints ? p.Seg : 0];
             var rackRot = Rot24.Quat(p.Rot);
             var frame = Matrix4x4.CreateFromQuaternion(rackRot) * Matrix4x4.CreateTranslation(p.Pos) * segFrame;
+            StoreLabels.Rack(gfx, rd, st, frame); // (its label: what it holds, StoreLabels.cs)
             var sliding = rd.IsLayDownPad && PadLanding.Arrivals(c, part, st, ConstructConveyor.Clock); // (a piece just rolled off its run slides into its place: PadLanding.cs)
             var centre = Vector3.Transform((rd.BoundsMin + rd.BoundsMax) * 0.5f, frame);
             var spread = (rd.BoundsMax - rd.BoundsMin).Length() * 0.5f;

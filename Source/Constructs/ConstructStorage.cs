@@ -739,7 +739,7 @@ public static class ConstructStorage
         {
             if (bulk.ValueKind != JsonValueKind.Object)
                 throw new ConstructPartException($"{file}: storage \"bulk\" is an object (material, capacity, min, max)");
-            ConstructParts.Known(bulk, ["material", "capacity", "min", "max", "volume", "chuteLoad"], $"{bw}.bulk");
+            ConstructParts.Known(bulk, ["material", "capacity", "min", "max", "volume", "chuteLoad", "gauge"], $"{bw}.bulk");
             d.BulkMaterial = ConstructParts.Str(ConstructParts.Need(bulk, "material", $"{bw}.bulk"), file, "storage.bulk.material");
             d.IsVolumeStore = ConstructParts.Opt(bulk, "volume") is { ValueKind: JsonValueKind.True };
             if (d.IsVolumeStore && (d.BulkMaterial != Any || ConstructParts.Opt(bulk, "capacity") != null || ConstructParts.Opt(bulk, "min") != null || ConstructParts.Opt(bulk, "max") != null))
@@ -747,6 +747,7 @@ public static class ConstructStorage
             if (d.BulkMaterial != Any && RecyclingTable.Current.IdOf(d.BulkMaterial) == 0)
                 throw new ConstructPartException($"{file}: storage.bulk.material \"{d.BulkMaterial}\" isn't a bulk material (\"{Any}\", {string.Join(", ", RecyclingTable.Current.Materials)})");
             d.AmmoStore = ConstructParts.Opt(b, "ammoStore") is { ValueKind: JsonValueKind.True };
+            d.Gauge = ConstructParts.Opt(bulk, "gauge") is { ValueKind: JsonValueKind.True }; // (a level mark on its side: StoreLabels.Gauge)
             d.ChuteLoad = ConstructParts.Opt(bulk, "chuteLoad") is { } cl ? (int)ConstructParts.Num(cl, file, "storage.bulk.chuteLoad") : ConstructRoutes.ChuteLoad;
             ConstructParts.Range(d.ChuteLoad, ConstructRoutes.ChuteLoad, MaxBulk, file, "storage.bulk.chuteLoad");
             if (d.IsVolumeStore)

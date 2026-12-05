@@ -249,6 +249,7 @@ public static partial class ConstructRender
         CullPlanes(gfx.ViewProj);
         PanelRender.Begin();
         WorldTiles.Begin(gfx); // (store labels' pictures and counts, crate faces: one draw for text, one per atlas page, flushed with the panels)
+        StoreLabels.Begin();
         if (!CameraFeeds.InPass && Matrix4x4.Invert(gfx.ViewRelative, out var viewInverse))
             PanelRender.BeginWorld(gfx.CameraPosition - gfx.Origin, Vector3.Normalize(-new Vector3(viewInverse.M31, viewInverse.M32, viewInverse.M33)));
         var cam = gfx.CameraPosition;
@@ -1305,6 +1306,8 @@ public static partial class ConstructRender
                 }
             LastStoredCount++;
         }
+        if (cd.Slots.Length > 0)
+            StoreLabels.Shelf(gfx, in p, cd, st, seg * body); // (a Shelf Bay's slot labels: StoreLabels.cs)
         var table = RecyclingTable.Current;
         if (cd.Stockpile == StockpilePiece.Pad && st.Amount > 0)
             drawn += DrawHeap(gfx, in p, i, cd, st, seg * body); // (a Stockpile Pad's heap: ConstructStockpiles.Heap)
@@ -1317,6 +1320,8 @@ public static partial class ConstructRender
             else
                 drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, st.Amount > 0 ? st.Material : (byte)0, AxisOf(p.Rot) == 1, seg * body);
         }
+        if (StoreLabels.HasGauge(in p, cd))
+            drawn += StoreLabels.Gauge(gfx, c, i, st, seg * body); // (a bunker's or a walled volume's level mark)
         if (ConstructStorage.InputBox(c, i, st.InTotal, out var ic, out var ih))
             drawn += DrawFill(gfx, ic, ih, table.ColourOf(st.MixN > 0 ? st.MixMat![0] : st.InMaterial), st.MixN > 0 ? st.MixMat![0] : st.InMaterial, AxisOf(p.Rot) == 1, seg * body); // (a production machine's input; a mixed one in its first material's colour)
         return drawn;

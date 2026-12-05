@@ -235,7 +235,9 @@ public static unsafe class WorldTiles
     private static int Digits(Span<char> to, int value)
     {
         value = Math.Max(0, value);
-        var len = value == 0 ? 1 : (int)MathF.Floor(MathF.Log10(value)) + 1;
+        var len = 1;
+        for (var v = value; v >= 10; v /= 10)
+            len++;
         if (len > to.Length)
             len = to.Length;
         for (var k = len - 1; k >= 0; k--)
