@@ -14,6 +14,7 @@ namespace CallOfSlop;
 public sealed partial class Game
 {
     private bool _opClockDue; // a fresh crash world: the clock is set once the map's space is up (OpeningClock)
+    private readonly bool[] _opGearDue = new bool[256]; // killed on the opening's card: the start's gear comes with their next spawn
 
     /// <summary>The world plays a crash start: people wake at the crash site and come back to it.</summary>
     private bool OpeningCrashOn => _opOn && _opShip == 0 && OpScript is { Problem.Length: 0, CrashAt.Set: true };
@@ -27,8 +28,8 @@ public sealed partial class Game
     /// </summary>
     private void OpeningArm(Player p)
     {
-        if (p.Bot != null || OpeningSidearmMags < 0)
-            return;
+        if (p.Bot != null || OpeningSidearmMags < 0 || p.BuiltPrimary != null || p.BuiltSecondary != null)
+            return; // (a gun built at a Gun Workbench is theirs: it stays through a death, KeepBuiltGuns)
         var side = Weapons.DefaultSecondary;
         p.WantPrimary = p.WantSecondary = side.Id;
         p.WantPrimaryKit = p.WantSecondaryKit = Attachments.DefaultKit(side);
@@ -44,6 +45,12 @@ public sealed partial class Game
     {
         if (p.Bot != null || SandboxInfiniteParts || !_opOn || OpScript is not { Problem.Length: 0, CapLamp: true })
             return;
+        if (!p.Alive)
+        {
+            _opGearDue[p.Id] = true; // (killed lying there: given as they come back, OpeningGearDue)
+            return;
+        }
+        _opGearDue[p.Id] = false;
         if (ConstructParts.Find("Cap Lamp") is not { } lamp)
         {
             Log("[opening] no Cap Lamp part: none given");
@@ -53,6 +60,13 @@ public sealed partial class Game
             return;
         var went = SandboxHands.PackGive(Constructs, p.Id, lamp, p.Eye);
         Log($"[opening] {p.Name}: a Cap Lamp ({went})");
+    }
+
+    /// <summary>Server, a spawn: the start's gear owed to someone killed on the opening's card.</summary>
+    private void OpeningGearDue(Player p)
+    {
+        if (_opGearDue[p.Id])
+            OpeningGear(p);
     }
 
     /// <summary>
@@ -134,9 +148,10 @@ public sealed partial class Game
     {
         if (!SandboxOn || SandboxCarriedMags < 0)
             return;
+        var side = Weapons.DefaultSecondary.Id;
         foreach (var s in Slots)
-            if (!s.Def.IsLauncher)
-                s.Reserve = s.Def.Mag * SandboxCarriedMags;
+            if (s.Def.Id == side && !s.Def.IsLauncher)
+                s.Reserve = s.Def.Mag * SandboxCarriedMags; // (the start's sidearm only: a built gun keeps the Sandbox's endless reserve)
     }
 
     /// <summary>Client: spare magazines the local person carries under the start's rule (-1: endless).</summary>

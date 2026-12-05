@@ -245,7 +245,7 @@ public sealed partial class Game
         : SandboxRespawnSpot switch
         {
             RespawnSpot.Bunk => "You will wake in your bunk.",
-            _ when SandboxCarriedMags >= 0 => "You will wake at the crash site. Lie in a Bunk to make it your checkpoint.",
+            _ when SandboxCarriedMags >= 0 => SandboxDeathRule == SurvivalDeath.Checkpoint ? "You will wake at the wreck. Lie in a Bunk to make it your checkpoint." : "You will wake at the wreck.",
             _ => SandboxDeathRule == SurvivalDeath.Checkpoint ? "You will wake at the world's spawn points. Lie in a Bunk to make it your checkpoint." : null,
         };
 

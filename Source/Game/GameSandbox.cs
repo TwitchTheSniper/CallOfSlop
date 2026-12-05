@@ -288,6 +288,7 @@ public sealed partial class Game
             WorldOnSpawn(p); // (back where they were, in a saved world)
             SandboxRespawnAt(p); // (after a death: at their checkpoint, GameSandboxDeath.cs)
             OpeningArm(p); // (a crash start: the sidearm alone, GameCrashStart.cs)
+            OpeningGearDue(p);
             SandboxFateSend(p); // (the rule's spare magazines with it)
         }
     }

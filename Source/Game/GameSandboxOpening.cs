@@ -87,6 +87,7 @@ public sealed partial class Game
         Array.Clear(_opDone);
         _opOn = false;
         _opClockDue = false;
+        Array.Clear(_opGearDue);
         _opShip = 0;
         _opHolds.Clear();
         StationsReset(); // (stations' markets and haulers: GameStationMarket.cs)
@@ -294,8 +295,7 @@ public sealed partial class Game
         run.Stage = OpeningStage.None;
         OpeningSend(p, OpeningStage.None, 0, 0, default, "", "");
         Log($"[opening] {p.Name}: {(skipped ? "skipped" : "awake")}");
-        if (p.Alive)
-            OpeningGear(p); // (a crash start's Cap Lamp: GameCrashStart.cs)
+        OpeningGear(p); // (a crash start's Cap Lamp, or owed until they come back: GameCrashStart.cs)
         SandboxTellKit(p);
     }
 
