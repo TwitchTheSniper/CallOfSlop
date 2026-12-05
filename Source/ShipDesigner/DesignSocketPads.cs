@@ -27,6 +27,14 @@ public static class DesignSocketPads
     /// <summary>How far past the plate's outline the skirt stands (m): clear of its rim's side, so no two faces share a plane.</summary>
     public const double Out = 0.005;
 
+    /// <summary>
+    /// How far the skirt's lid reaches in under the plate's rim and out to the skirt (m): a socket's side controls stand 2-3 cm out of its
+    /// side (the lock's track and knob, the eject button) and showed through a skirt 5 mm out, and an engine's ring stands a little inside
+    /// its outline, which left a dark line between ring and skirt (PC, 2026-12-05). The skirt stands <see cref="LidOut"/> out and a flat lid
+    /// just under the face closes the band from <see cref="LidIn"/> inside the outline to it.
+    /// </summary>
+    public const double LidOut = 0.035, LidIn = 0.04;
+
     /// <summary>How far the skirt's foot runs on into the skin (m), so no crack shows where it meets a curve between its samples.</summary>
     public const double Sink = 0.03;
 
@@ -176,8 +184,10 @@ public static class DesignSocketPads
         if (pad.Lift <= 0 && !Falls(h, pad))
             return;
         var n = pad.Round ? 48 : 40;
-        var rim = Outline(pad.U0 - Out, pad.U1 + Out, pad.V0 - Out, pad.V1 + Out, pad.Round, n, 1).ToList();
+        var rim = Outline(pad.U0 - LidOut, pad.U1 + LidOut, pad.V0 - LidOut, pad.V1 + LidOut, pad.Round, n, 1).ToList();
+        var inner = Outline(pad.U0 + LidIn, pad.U1 - LidIn, pad.V0 + LidIn, pad.V1 - LidIn, pad.Round, n, 1).ToList();
         var top = new (double, double, double)[rim.Count];
+        var lid = new (double, double, double)[rim.Count];
         var bot = new (double, double, double)[rim.Count];
         var gap = new bool[rim.Count];
         var up = pad.Lift - 0.002; // (just under the face: the plate's own rim stands over it)
@@ -188,6 +198,8 @@ public static class DesignSocketPads
             gap[i] = s < up - 0.003;
             var lo = Math.Min(s, up) - Sink;
             top[i] = (at[0] + pad.Y[0] * up, at[1] + pad.Y[1] * up, at[2] + pad.Y[2] * up);
+            var li = At(pad.Foot, pad.X, pad.Z, inner[i].U, inner[i].V);
+            lid[i] = (li[0] + pad.Y[0] * up, li[1] + pad.Y[1] * up, li[2] + pad.Y[2] * up);
             bot[i] = (at[0] + pad.Y[0] * lo, at[1] + pad.Y[1] * lo, at[2] + pad.Y[2] * lo);
         }
         double cu = (pad.U0 + pad.U1) / 2, cv = (pad.V0 + pad.V1) / 2;
@@ -211,6 +223,14 @@ public static class DesignSocketPads
                 m.Quad(top[i], top[j], bot[j], bot[i], shade, false);
             else
                 m.Quad(top[j], top[i], bot[i], bot[j], shade, false);
+            // (the lid, facing out along Y: from under the plate's rim out to the skirt's top)
+            var (f1, f2) = ((lid[j].Item1 - lid[i].Item1, lid[j].Item2 - lid[i].Item2, lid[j].Item3 - lid[i].Item3), (top[j].Item1 - lid[i].Item1, top[j].Item2 - lid[i].Item2, top[j].Item3 - lid[i].Item3));
+            var ly = (f1.Item2 * f2.Item3 - f1.Item3 * f2.Item2) * pad.Y[0] + (f1.Item3 * f2.Item1 - f1.Item1 * f2.Item3) * pad.Y[1] + (f1.Item1 * f2.Item2 - f1.Item2 * f2.Item1) * pad.Y[2];
+            var lidShade = DesignMesh.Tone(colour, 0.95);
+            if (ly >= 0)
+                m.Quad(lid[i], lid[j], top[j], top[i], lidShade, false);
+            else
+                m.Quad(lid[j], lid[i], top[i], top[j], lidShade, false);
         }
     }
 
