@@ -721,8 +721,15 @@ public sealed partial class Game : IDisposable
     public void StartReload(double now)
     {
         var w = Active;
-        if (IsReloading(now) || w.Ammo == w.Def.Mag || now < EquipUntil || Local is not { Alive: true } || w.Reserve == 0)
+        if (IsReloading(now) || w.Ammo == w.Def.Mag || now < EquipUntil || Local is not { Alive: true })
+            return;
+        var topUp = SidearmTopUp(w); // (a Sandbox sidearm's counted reserve takes carried bulk ammo: GameSandboxSidearmAmmo.cs)
+        if (w.Reserve == 0)
+        {
+            if (SandboxOn && w.Ammo == 0)
+                SandboxSay("Out of rounds: carry bulk ammo (a Foundry makes it from steel)", 2f);
             return; // (Zombies: no reserve left, nothing to reload with)
+        }
         w.ReloadStarted = now;
         w.ReloadUntil = now + w.Def.Reload * StreakReloadMult(Local, now) * Perks.ReloadMult(Local!.Perks); // Overdrive halves it, Sleight of Hand
         _burstLeft = 0;
@@ -731,12 +738,16 @@ public sealed partial class Game : IDisposable
 
         if (IsServer)
         {
+            if (topUp > 0 && Local is { } me)
+                SandboxAmmoTopUp(me, topUp);
             Net.Broadcast(ReloadFx(LocalId, w.Def.Id), PacketReliability.Unreliable);
         }
         else
         {
             _w.Begin(Msg.Reload).U8(w.Def.Id);
-            Net.SendToServer(_w.Span, PacketReliability.Unreliable);
+            if (topUp > 0)
+                _w.U8((byte)topUp); // (protocol 574: the bulk ammo units the reload took; sent reliably so the backpack pays them)
+            Net.SendToServer(_w.Span, topUp > 0 ? PacketReliability.ReliableOrdered : PacketReliability.Unreliable);
         }
     }
 
@@ -2336,6 +2347,8 @@ public sealed partial class Game : IDisposable
                 var weapon = r.U8();
                 if (!p.Owns(weapon))
                     break;
+                if (r.Has(1))
+                    SandboxAmmoTopUp(p, r.U8()); // (protocol 574: bulk ammo into a counted sidearm reserve, GameSandboxSidearmAmmo.cs)
                 Audio.Reload(Weapons.Get(weapon), p.RenderEye);
                 ThirdPersonArms.OnReload(p.Id, p.DefFor(weapon).Reload * Perks.ReloadMult(p.Perks), now);
                 Net.Broadcast(ReloadFx(p.Id, weapon), PacketReliability.Unreliable);

@@ -66,7 +66,9 @@ survival-start/BRIEFS.md) wakes everyone far from the site. Places are a map's n
   clock on, under one turn of the planet, the first tick the map's space is up; polar day or night leaves it.
 - Survival only: `"sidearmOnly"` gives the sidearm in both gun slots (no rifle; one gun, one magazine) with `"sidearmMags"` spare
   magazines (0 to 14), full again at each spawn; the count reaches the client in `Msg.Fate`'s bits 2-5 (protocol 573). Other
-  Survival worlds keep endless reserve. `"capLamp"` puts a Cap Lamp in each person's backpack as they first wake.
+  Survival worlds keep endless reserve. A reload short of a full magazine tops the counted reserve up from carried bulk `ammo`, 10 rounds
+  a unit (the Foundry's, production.md "Ammunition"): the client counts the rounds and the server takes the units, a byte after
+  `Msg.Reload` (protocol 574, `GameSandboxSidearmAmmo.cs`). With none carried an empty gun says so. `"capLamp"` puts a Cap Lamp in each person's backpack as they first wake.
 
 Code: `Source/Game/GameSiteStart.cs` (the places, the wreck, the wake), `Source/Game/GameCrashStart.cs` (guns, lamp, respawn,
 clock).
