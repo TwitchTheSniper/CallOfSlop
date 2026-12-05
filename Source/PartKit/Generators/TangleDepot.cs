@@ -123,6 +123,8 @@ public sealed partial class TangleDepot : IPartGenerator
             s.LayYard();
             s.LaySentries();
             s.LaySleepers();
+            s.LayButtresses();
+            s.LayStack();
             s.Note($"{s.Live.PartCount} parts, {s.Live.LinkCount} links");
             return s;
         }
@@ -183,6 +185,8 @@ public sealed partial class TangleDepot : IPartGenerator
 
         private readonly List<VPart> _upper = new();
 
+        private readonly List<VPart> _blank = new(); // (the ground course's plain walls on the ends and the back: the buttresses go on them)
+
         private void LayShell()
         {
             for (var c = 0; c < Courses; c++)
@@ -215,19 +219,22 @@ public sealed partial class TangleDepot : IPartGenerator
                         _peopleDoor = Piece("Concrete Door Wall 2 m", X1, z, c, N);
                         _doorSide = Piece("Concrete Wall 2 m", X1, z + 2, c, N);
                     }
-                    else
-                        Piece(top ? "Concrete Slot Wall 4 m" : "Concrete Wall 4 m", X1, z, c, N);
+                    else if (Piece(top ? "Concrete Slot Wall 4 m" : "Concrete Wall 4 m", X1, z, c, N) is var e && c == 0)
+                        _blank.Add(e);
                 }
                 Piece("Concrete Wall Corner", X1, Z1, c, W);
                 for (var k = 0; k < NX; k++)
                 {
                     var w = Piece(top ? "Concrete Ribbon Wall 4 m" : "Concrete Wall 4 m", X1 - 2 - 4 * k, Z1, c, W);
+                    if (c == 0)
+                        _blank.Add(w);
                     if (c == 1 && k % 2 == 1)
                         _upper.Add(w);
                 }
                 Piece("Concrete Wall Corner", X0, Z1, c, S);
                 for (var k = 0; k < NZ; k++)
-                    Piece(top ? "Concrete Slot Wall 4 m" : "Concrete Wall 4 m", X0, Z1 - 2 - 4 * k, c, S);
+                    if (Piece(top ? "Concrete Slot Wall 4 m" : "Concrete Wall 4 m", X0, Z1 - 2 - 4 * k, c, S) is var e && c == 0)
+                        _blank.Add(e);
             }
             // The doors: two leaves on each garage wall's hinges, a steel door in the people's door.
             foreach (var g in _garages)
@@ -265,23 +272,36 @@ public sealed partial class TangleDepot : IPartGenerator
                 }
             // The lid: a fascia on every edge slab's outer edge, from the slab's underside up (its back toward the slab), and the corners.
             var ly = y + 0.125f; // (a slab's edge sockets at its middle)
+            VPart? south = null, north = null, west = null, east = null;
             for (var i = 0; i <= NX; i++)
             {
-                Lid(_roof[(i, 0)], V(X0 + 4 * i, ly, Z0 - 0.125f), E);
-                Lid(_roof[(i, NZ)], V(X0 + 4 * i + 3.75f, ly, Z1 + 0.125f), W);
+                south = Lid(_roof[(i, 0)], V(X0 + 4 * i, ly, Z0 - 0.125f), E);
+                if (i == 0)
+                    north = Lid(_roof[(i, NZ)], V(X0 + 4 * i + 3.75f, ly, Z1 + 0.125f), W); // (the west end of the north run, running west: its last)
+                else
+                    Lid(_roof[(i, NZ)], V(X0 + 4 * i + 3.75f, ly, Z1 + 0.125f), W);
             }
             for (var j = 0; j <= NZ; j++)
             {
-                Lid(_roof[(0, j)], V(X0 - 0.125f, ly, Z0 + 4 * j + 3.75f), S);
-                Lid(_roof[(NX, j)], V(X1 + 0.125f, ly, Z0 + 4 * j), N);
+                var w = Lid(_roof[(0, j)], V(X0 - 0.125f, ly, Z0 + 4 * j + 3.75f), S);
+                if (j == 0)
+                    west = w; // (the south end of the west run, running south: its last)
+                east = Lid(_roof[(NX, j)], V(X1 + 0.125f, ly, Z0 + 4 * j), N);
+            }
+            // The corners, each on the end of the run that arrives there going round counterclockwise.
+            foreach (var f in new[] { south!, east!, north!, west! })
+            {
+                var k = Paint(Onto(f, "r", "Concrete Fascia Corner", "+z"), Cap);
+                Finish(k, "concrete");
             }
         }
 
-        private void Lid(VPart slab, Vector3 at, Vector3 d)
+        private VPart Lid(VPart slab, Vector3 at, Vector3 d)
         {
             var p = Stand("Concrete Fascia 4 m", at, Run(d), slab, "back0");
             Paint(p, Cap);
             Finish(p, "concrete");
+            return p;
         }
 
 
@@ -383,7 +403,13 @@ public sealed partial class TangleDepot : IPartGenerator
         {
             var press = On("Press", -5f, 33f, Front, "-y.0.0", Steel);
             OrdersOnly(press);
-            var rack = On("Die Rack", -1f, 35f, Front, "-y.0.0", Steel);
+            // (a Die Rack holds one kind: a rack a die along the back wall, each chuted into the press, so an order brings its own die)
+            for (var k = 0; k < RackDies.Length; k++)
+            {
+                var r = On("Die Rack", -1f + 2 * k, 35f, Front, "-y.0.0", Steel);
+                Store(r, 0, RackDies[k], 1);
+                Chute(r, null, press, null, 3.5f + 0.3f * k);
+            }
             // (the run along the hall: Roller Tiles west to east down the bay's middle)
             for (var x = -7; x <= 9; x += 2)
                 On("Roller Tile", x, 21, Run(E), "bottom", "#3d7ab8");
@@ -393,15 +419,16 @@ public sealed partial class TangleDepot : IPartGenerator
                 var c = SlabAt(i, j);
                 On("Heavy Power Terminal", c.X - 3, c.Z - 3, Front, "bottom", Power);
             }
-            Dies = rack;
         }
+
+        /// <summary>The basic dies on the rack, the shuttle line's (survival-start/shuttle-line.md): housings, brackets, beams, plates, boards, cables.</summary>
+        public static readonly string[] RackDies = ["Housing Die", "Bracket Die", "Beam Die", "Plate Die", "Board Die", "Cable Die"];
 
         /// <summary>The floor bays, by slab, in build order: Extruder, Building Station, Bake Oven, Panel Former.</summary>
         public static readonly (int I, int J)[] Bays = [(3, 3), (4, 3), (4, 1), (3, 1)];
 
         public const string BayPaint = "#9a8a4e"; // (faded yellow floor paint)
 
-        private VPart? Dies;
 
         /// <summary>The east bay: the vehicle bay (the flatbed on its stands, brief V; step 2) and the stores, with the bunk room at the back.</summary>
         private void LayEastBay()
@@ -419,6 +446,30 @@ public sealed partial class TangleDepot : IPartGenerator
         /// loose body standing on its plug's face along the east wall, train up. The player carries one out (well under the physics gun's
         /// 3,000 kg) and fits it in the wreck's empty socket with F. (A Round Module Stand won't hold one: its closed foot meets the train.)
         /// </summary>
+        /// <summary>The bold move: the Smelter's stack, three lifts of concrete chimney out of the roof over the refinery bay, seen from the track.</summary>
+        private void LayStack()
+        {
+            var c = Onto(_roof[(1, 3)], "t0_0", "Concrete Chimney 2.75 m", "b00"); // (the roof slab over the Smelter)
+            Paint(c, Cap);
+            Finish(c, "concrete");
+            for (var k = 1; k < 3; k++)
+            {
+                c = Paint(Onto(c, "t00", "Concrete Chimney 2.75 m", "b00"), Cap);
+                Finish(c, "concrete");
+            }
+        }
+
+        /// <summary>The weight: a stepped buttress on every plain wall of the ends and the back, at 8 m centres (buildings.md: blank, long walls).</summary>
+        private void LayButtresses()
+        {
+            for (var k = 0; k < _blank.Count; k += 2) // (every other wall: 8 m centres, so 60 m of wall has a rhythm and isn't ribbed)
+            {
+                var w = _blank[k];
+                var b = Paint(Onto(w, "f8_0", "Concrete Buttress 2.75 m", "back0"), Cap);
+                Finish(b, "concrete");
+            }
+        }
+
         /// <summary>
         /// Four walkers lying dormant in the dark bays (Sean, 2026-12-05: "a few dormant zombies to clear"): one in the refinery
         /// bay between the Smelter and the Foundry, two in the floor bays and one in the east bay's dark end. The site start lays
@@ -496,7 +547,7 @@ public sealed partial class TangleDepot : IPartGenerator
         private void LayLamps()
         {
             foreach (var w in _upper)
-                Onto(w, "k8_10", "Hall Floodlight", "back");
+                Config(Onto(w, "k8_10", "Hall Floodlight", "back"), ("colour", "#e4f2dc")); // (cold inside, amber outside: buildings.md Brutalism "Light")
         }
 
         /// <summary>
@@ -514,12 +565,20 @@ public sealed partial class TangleDepot : IPartGenerator
                     base.Paint(c, Cap);
                     Finish(c, "concrete");
                     if (GarageAt.Contains(x) && sock == "f8_10")
-                        Config(Onto(c, "lamp", "Bulkhead Light", "back"), ("colour", 0));
+                        Config(Onto(c, "lamp", "Bulkhead Light", "back"), ("colour", "#ffb347"));
                     if (x == 0 && sock == "f0_10")
                         Text(Paint(Onto(c, "sign", "Sign Board 3 m", "back"), Navy), "SUPPLY DEPOT 7");
                 }
                 if (x == 24)
                     Onto(w, "f8_5", "Ammo Crate", "back"); // (hung on the wall at chest height: the apron is under its foot)
+            }
+            // The people's door on the east end: its own canopy, an amber lamp under it and a name on its front.
+            if (_peopleDoor != null)
+            {
+                var c = Paint(Onto(_peopleDoor, "f0_10", "Concrete Canopy 2 m", "back0"), Cap);
+                Finish(c, "concrete");
+                Config(Onto(c, "lamp", "Bulkhead Light", "back"), ("colour", "#ffb347"));
+                Text(Paint(Onto(c, "sign", "Sign Board 3 m", "back"), Navy), "STAFF ONLY");
             }
         }
 
