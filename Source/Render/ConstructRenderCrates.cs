@@ -21,7 +21,7 @@ public static partial class ConstructRender
     private static int DrawCrates(Renderer gfx, Construct c, int part, CStore st, Vector3 fc, Vector3 fh, in Matrix4x4 frame)
     {
         if (Hud.Camera.Valid && Vector3.DistanceSquared(c.Pos, Hud.Camera.Eye) > (CratesFar + c.Radius) * (CratesFar + c.Radius))
-            return DrawFill(gfx, fc, fh, ConstructStoreVolume.PartsColour, frame);
+            return DrawFill(gfx, fc, fh, ConstructStoreVolume.PartsColour, 0, false, frame);
         ref var p = ref c.Parts[part];
         // The fill's axes: y along the part's up (its sign: which way the level rises), x and z the other two in the segment frame.
         var upAxis = AxisOf(p.Rot);

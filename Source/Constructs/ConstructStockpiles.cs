@@ -160,24 +160,6 @@ public static class ConstructStockpiles
         return new StockpileHeap(foot, peak, ridge, slope, alongX);
     }
 
-    /// <summary>
-    /// The heap's layers for drawing (part frame): <paramref name="layers"/> boxes from the foot up, each as wide as the heap at its middle
-    /// height. False when the pad is empty.
-    /// </summary>
-    public static bool Layer(in StockpileHeap h, int layer, int layers, out Vector3 centre, out Vector3 half)
-    {
-        centre = half = Vector3.Zero;
-        if (h.Height <= 0.01f)
-            return false;
-        var dy = h.Height / layers;
-        var mid = dy * (layer + 0.5f);
-        var across = MathF.Max(0.05f, (h.Height - mid) / MathF.Max(h.Slope, 1e-3f));
-        var along = across + h.Ridge * 0.5f;
-        centre = h.Base + new Vector3(0, mid, 0);
-        half = h.AlongX ? new Vector3(along, dy * 0.5f, across) : new Vector3(across, dy * 0.5f, along);
-        return true;
-    }
-
     /// <summary>Is the world point <paramref name="world"/> inside pad <paramref name="part"/>'s heap on <paramref name="c"/> (with its store)?</summary>
     public static bool InHeap(Construct c, int part, CStore st, Vector3 world)
     {

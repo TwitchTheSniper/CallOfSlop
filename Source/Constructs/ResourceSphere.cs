@@ -72,6 +72,24 @@ public sealed partial class ResourceField
         return Vector3.Lerp(col, Vector3.Lerp(target, g, 0.5f), w);
     }
 
+    /// <summary>
+    /// A placed deposit's long axis on its face: <paramref name="bearing"/> is a compass bearing (degrees clockwise from north,
+    /// north towards the +Y pole, east as <see cref="NearestUnderground"/> takes it) at <paramref name="dir"/>, turned into the
+    /// face's own x and z (the plan's cos and sin).
+    /// </summary>
+    private static (float Cos, float Sin) FaceYaw(int face, Vector3 dir, float bearing)
+    {
+        var north = Vector3.UnitY - dir * dir.Y;
+        if (north.LengthSquared() < 1e-6f)
+            north = Vector3.UnitZ - dir * dir.Z; // (at a pole: any way is north)
+        north = Vector3.Normalize(north);
+        var east = Vector3.Cross(dir, north);
+        var b = bearing * MathF.PI / 180f;
+        var along = north * MathF.Cos(b) + east * MathF.Sin(b);
+        var a = MathF.Atan2(Vector3.Dot(along, FaceV[face]), Vector3.Dot(along, FaceU[face]));
+        return (MathF.Cos(a), MathF.Sin(a));
+    }
+
     private const float GroundFade = 0.3f; // strength over which a deposit's ground colour fades in from its edge
 
     /// <summary>The direction from a planetoid's centre of a place on one of its faces.</summary>

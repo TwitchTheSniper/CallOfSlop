@@ -207,10 +207,15 @@ public static partial class DesignCheck
             d.Name = "New Horizon";
             File.WriteAllText(Path.Combine(dir, "New Horizon.json"), d.ToJson() + "\n");
             Console.WriteLine($"[design] wrote {Path.Combine(dir, "New Horizon.json")}");
+            // The starter flatbed (brief V): the Vehicle Designer's Flatbed start, shipped as the Depot Flatbed (Constructs/PartBuilt.json places it half-finished).
+            var flat = DesignVehicles.Start("Flatbed")!;
+            flat.Name = "Depot Flatbed";
+            File.WriteAllText(Path.Combine(dir, "Depot Flatbed.json"), flat.ToJson() + "\n");
+            Console.WriteLine($"[design] wrote {Path.Combine(dir, "Depot Flatbed.json")}");
             // The other shipped designs read and written again, so a piece kind retired since (brief E's drives) is saved as what it loads as.
             foreach (var file in Directory.GetFiles(dir, "*.json").Order(StringComparer.Ordinal))
             {
-                if (Path.GetFileName(file) == "New Horizon.json")
+                if (Path.GetFileName(file) is "New Horizon.json" or "Depot Flatbed.json")
                     continue;
                 var was = File.ReadAllText(file);
                 var now = ShipDesign.FromJson(was).ToJson() + "\n";

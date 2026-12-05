@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Proximity Sensor",
-  "description": "On while a player is in range.",
+  "description": "On while a player, or a zombie if set to watch for them, is in range.",
   "role": "logic",
   "tool": "wrench",
   "attachSeconds": 1.0,
@@ -104,6 +104,7 @@
     "setting": 1
   },
   "config": [
-    {"key": "radius", "label": "Range", "group": "Detection", "unit": "m", "min": 0.5, "max": 30, "step": 0.1, "tooltip": "It is on while a player is within this distance (a sentry turret aims at anyone within it)."}
+    {"key": "radius", "label": "Range", "group": "Detection", "unit": "m", "min": 0.5, "max": 60, "step": 0.1, "tooltip": "It is on while what it watches for is within this distance (a sentry turret aims at the nearest within it)."},
+    {"key": "mode", "label": "Watches", "group": "Detection", "options": ["People", "Zombies"], "default": 0, "tooltip": "People: players and bots, its owner too. Zombies: only with power; a gun wired to it aims at the nearest zombie it can see, never at people, and holds fire while someone is in its line."}
   ]
 }

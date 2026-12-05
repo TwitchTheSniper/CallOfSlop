@@ -161,6 +161,26 @@ public interface IConstructTargets
     /// crater is dug at <paramref name="at"/> (down the hole), leaving <paramref name="rubbleShare"/> of the stone it broke as loose rubble.
     /// </summary>
     void ChargeBlast(Vector3 at, Vector3 mouth, PropBreakable blast, float rubbleShare, Construct? by) => ExplodePart(mouth, blast, by);
+
+    /// <summary>
+    /// A zombie sentry's target (<see cref="ConstructWeapons.WatchesZombies"/>): the chest of the nearest living zombie, an individual or the
+    /// crowd's, within <paramref name="range"/> of <paramref name="at"/> (the sensor) that the map doesn't hide from <paramref name="eye"/> (the muzzle).
+    /// </summary>
+    bool NearestZombie(Vector3 at, float range, Vector3 eye, out Vector3 chest)
+    {
+        chest = default;
+        return false;
+    }
+
+    /// <summary>Is any living zombie, an individual or the crowd's, within <paramref name="range"/> of <paramref name="at"/> (a Proximity Sensor watching for zombies)?</summary>
+    bool ZombieWithin(Vector3 at, float range) => false;
+
+    /// <summary>
+    /// Does a living person (a player or a bot, not riding <paramref name="ignoreBody"/>) stand near a line of fire from <paramref name="o"/> along
+    /// <paramref name="d"/> (unit) out to <paramref name="reach"/> m: within <paramref name="clear"/> m of it, plus <paramref name="spread"/> m a metre
+    /// out (the gun's cone)? A zombie sentry holds fire on one, so a round that misses or a stray never finds them.
+    /// </summary>
+    bool PersonNearLine(Vector3 o, Vector3 d, float reach, float clear, float spread, ushort ignoreBody) => false;
 }
 
 /// <summary>
@@ -186,6 +206,9 @@ public static class ConstructWeapons
     public const float OpticSpread = 0.6f; // an optic steadies a gun: this share of its spread
     public const float SentryHoldFire = 0.14f; // a sentry fires once it points within this (radians) of its target
     public const float SentryAimHeight = 1.1f; // a sentry aims at a player's chest (this above the feet)
+    public const float SentryPersonClear = 0.7f; // a zombie sentry holds fire while a person's middle is this near its line (m)...
+    public const float SentrySpreadClear = 0.015f; // ...plus this a metre out (its cone, rounds that miss)...
+    public const float SentrySafeReach = 150f; // ...out to this far, or the gun's reach (a round that misses goes on)
     public const float DirectorReach = 1000f; // how far a fire director's gunner's look reaches for what the guns aim at
 
     private static uint _seq;
@@ -1090,6 +1113,19 @@ public static class ConstructWeapons
                 if (Aim(c, k, AimWay(c, k, muzzle, point), force: false) > SentryHoldFire)
                     trigger = false; // (held until it bears, like a sentry)
             }
+            else if (g.Sensor != CGun.NoSensor && g.AimJoints > 0 && WatchesZombies(c, g.Sensor))
+            {
+                // A zombie sentry (its sensor's Watches setting): with power, at the nearest zombie it can see; never at people, and it holds
+                // fire while a person stands in its line. Without power, or with nothing to shoot, it sleeps.
+                MuzzleWorld(c, k, out var muzzle, out var fwd);
+                if (!ConstructRecycler.Powered(world, c, g.Sensor) || world.Targets == null
+                    || !world.Targets.NearestZombie(SensorAt(c, g.Sensor), SensorRange(c, g.Sensor), muzzle, out var chest))
+                    trigger = false;
+                else if (Aim(c, k, AimWay(c, k, muzzle, chest), force: false) > SentryHoldFire)
+                    trigger = false; // (it turns onto its target first)
+                else if (trigger && p.Cool == 0 && world.Targets.PersonNearLine(muzzle, fwd, MathF.Min(g.MaxRange, SentrySafeReach), SentryPersonClear, SentrySpreadClear, c.Id))
+                    trigger = false; // (a person near its line, in front of the zombie or behind it: it waits; only on a tick it would fire)
+            }
             else if (g.Sensor != CGun.NoSensor && g.AimJoints > 0 && Nearest(world, c, g.Sensor) is { } target)
             {
                 MuzzleWorld(c, k, out var muzzle, out _);
@@ -1442,14 +1478,27 @@ public static class ConstructWeapons
         return eye + look * MathF.Max(d, 2f);
     }
 
+    /// <summary>Does Proximity Sensor <paramref name="sensor"/> watch for zombies (its Watches setting, <see cref="CfgKey.Mode"/> 1), not people?</summary>
+    public static bool WatchesZombies(Construct c, int sensor) =>
+        sensor < c.PartCount && c.Parts[sensor].D is { Logic: CLogic.Proximity } d && ConstructConfig.Get(c.Parts[sensor], d, CfgKey.Mode, 0) >= 0.5f;
+
+    /// <summary>The range of Proximity Sensor <paramref name="sensor"/> (m): its Range setting, else its preset.</summary>
+    public static float SensorRange(Construct c, int sensor)
+    {
+        var d = c.Parts[sensor].D;
+        return ConstructConfig.Get(c.Parts[sensor], d, CfgKey.Radius, d.Settings.Length > 0 ? d.Settings[Math.Min(c.Parts[sensor].Setting, (byte)(d.Settings.Length - 1))] : 6f);
+    }
+
+    /// <summary>Where a sensor sees from (its centre, world).</summary>
+    public static Vector3 SensorAt(Construct c, int sensor) => ConstructRender.PartCentre(c, sensor);
+
     /// <summary>The nearest living player within the range of sensor part <paramref name="sensor"/> (its feet), or null.</summary>
     private static Vector3? Nearest(ConstructWorld world, Construct c, int sensor)
     {
         if (sensor >= c.PartCount)
             return null;
-        var d = c.Parts[sensor].D;
-        var range = ConstructConfig.Get(c.Parts[sensor], d, CfgKey.Radius, d.Settings.Length > 0 ? d.Settings[Math.Min(c.Parts[sensor].Setting, (byte)(d.Settings.Length - 1))] : 6f);
-        var at = ConstructRender.PartCentre(c, sensor);
+        var range = SensorRange(c, sensor);
+        var at = SensorAt(c, sensor);
         Vector3? best = null;
         var bestD = range * range;
         for (var k = 0; k < world.PlayerSpotCount; k++)

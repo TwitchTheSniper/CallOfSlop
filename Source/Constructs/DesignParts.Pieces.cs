@@ -66,7 +66,9 @@ public static partial class DesignParts
                     TiltPlate(p, h, els, at, b, tilt, d.Stacked);
                 if (DesignLightBars.IsBar(p.Kind))
                     BarLamps(d, p, w0, sets[k].W, e); // (its lamps along its strip, moved to this copy's place)
-                if (p.Kind == DesignRamp.Kind)
+                if (p.Kind == DesignVehicles.Skip)
+                    SkipLeaves(new PieceAt(p, e, at, sets[k].W, els), m); // (its Tipper Body on a hinge, its tip lever: DesignParts.Skips.cs)
+                else if (p.Kind == DesignRamp.Kind)
                     RampLeaves(new PieceAt(p, e, at, sets[k].W, els), m, rampFloor); // (its ramp and extension on their joints, F lowers them)
                 else if (p.Kind == DesignArmour.Console)
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)

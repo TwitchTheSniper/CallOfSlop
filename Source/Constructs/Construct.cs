@@ -262,6 +262,8 @@ public sealed partial class Construct
     public const int BoxesPerGun = 4; // ammo boxes a gun's feed chain reaches (the nearest first)
 
     public ushort Id;
+    public List<CPlan>? Plans; // part-built: the parts it is missing, drawn as ghosts where they go (null on most bodies): ConstructPlans.cs
+    public string? PlanNote; // (its look line's "missing: ...", made once per change of Plans)
     public List<UseTag>? Uses; // the sub-blueprint uses its parts belong to (CPart.Use; null on most bodies): SubBlueprints.cs
     public UseMap? UsesFrom; // the flat blueprint whose table it took last (a build's parts tag as they go on)...
     public int[]? UsesIndex; // ...and each of its tags' index in Uses (a loaded body's own table is reused: SubBlueprints.EnsureTable)

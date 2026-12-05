@@ -1,0 +1,31 @@
+{
+  "_comment": "Machine noise (survival start brief C, Sean 2026-12-05: a base is attacked because it is loud). Each running machine adds its kind's number to its site's level; the level fades over 'fade' seconds once machines stop, is raised by 'night' after dark, carries 'carry' metres, from 'surgeAt' counts as noise for people inside it (their biome row's noise surge), and at 'threshold' or more sends waves from the jungle: one every 'waveEvery' / level seconds (between minEvery and maxEvery) of waveSize x level zombies (at most maxWave). MachineNoise.cs, docs/sandbox/WILDS.md 'Machine noise'.",
+  "kinds": {
+    "genset": 1,
+    "generator": 2,
+    "press": 2,
+    "extruder": 2,
+    "panelFormer": 2,
+    "laserCutter": 2,
+    "bakeOven": 2,
+    "assembler": 1,
+    "recycler": 3,
+    "refiner": 3,
+    "smelter": 4,
+    "foundry": 4,
+    "drill": 4,
+    "gatherer": 3,
+    "digger": 4
+  },
+  "parts": {},
+  "fade": 60,
+  "carry": 250,
+  "night": 1.5,
+  "threshold": 0.5,
+  "surgeAt": 3,
+  "waveEvery": 240,
+  "minEvery": 30,
+  "maxEvery": 300,
+  "waveSize": 2,
+  "maxWave": 120
+}
