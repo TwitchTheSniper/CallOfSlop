@@ -18,7 +18,7 @@ public sealed class ShelfParts : IPartGenerator
 
     private const string Out = "Constructs/Parts/Shelves";
     public const string LargeBay = "Large Shelf Bay 4"; // (Assembling's Tail and AfterCloche name it)
-    private const string BoardC = "#8a6b45", PostC = "#46525e", Brace = "#5a6672", Lip = "#c9a21c";
+    private const string BoardC = "#b08a58", PostC = "#46525e", Brace = "#5a6672", Lip = "#c9a21c";
     private const string Case = "#3f4c5a", Dark = "#2a3036", Screen = "#14323a", Lamp = "#39465a";
     private const double Gap = 0.015; // slots stand this clear of the boxes round them
     private const string HexWhite = "#eceeea", HexBirch = "#d6bf96", HexAsh = "#b5b9b7", HexChar = "#2b2e30", HexPine = "#3e6b5a", HexRubber = "#1e2022"; // (SpaceStationHexkey's palette)
@@ -73,51 +73,31 @@ public sealed class ShelfParts : IPartGenerator
         var side = big ? 0.08 : small ? 0.03 : 0.05; // the side panels, or the posts' width across
         var back = small ? 0.015 : 0.025; // the back panel, or the back rail's depth
         var inset = small ? 0.01 : 0.02; // boards stand this far behind the sides' front edge, so the sides frame them
+        double bx0 = x0 + side, bx1 = x1 - side, bz0 = z0 + back, bz1 = z1 - inset;
+        // The boards' heights: one at the bottom, one under the top, and one between each pair of tiers.
+        var floors = new List<(double Lo, double Hi)>(); // (bottom and top of each board)
+        for (var k = 0; k <= tiers; k++)
+        {
+            var y = y0 + (y1 - y0) * k / tiers;
+            var lo0 = k == 0 ? y : (k == tiers ? y - board : y - board / 2);
+            floors.Add((lo0, lo0 + board));
+        }
         if (!open)
         {
             // The carcass: two sides the full height and depth, a back between them, open only at the front.
             p.Add(Box([x0, y0, z0], [x0 + side, y1, z1]));
             p.Add(Box([x1 - side, y0, z0], [x1, y1, z1]));
             p.Add(Box([x0 + side, y0, z0], [x1 - side, y1, z0 + back], braceC));
+            for (var k = 0; k <= tiers; k++)
+            {
+                var (lo0, hi0) = floors[k];
+                p.Add(Box([bx0, lo0, bz0], [bx1, hi0, bz1], boardC));
+                if (k < tiers) // a lip along the board's front that a stack sits behind
+                    p.Add(Box([bx0, hi0, bz1 - 0.02], [bx1, hi0 + 0.03, bz1 - 0.005], lipC, detail: true));
+            }
         }
         else
-        {
-            // Four corner posts the full height, each with a foot plate (a detail on the post's outer faces, so it never leaves the part).
-            var pd = big ? 0.12 : small ? 0.04 : 0.07; // a post's depth front to back
-            foreach (var (xa, xb) in new[] { (x0, x0 + side), (x1 - side, x1) })
-                foreach (var front in new[] { false, true })
-                {
-                    // (the post stands 5 mm in from the bay's face, and a darker punched strip down its outer face stands 4 mm proud of it,
-                    // still inside the part: bays back to back never overlap)
-                    double za = front ? z1 - pd : z0 + 0.005, zb = front ? z1 - 0.005 : z0 + pd;
-                    p.Add(Box([xa, y0, za], [xb, y1, zb]));
-                    if (!small)
-                        p.Add(front
-                            ? Box([xa + side * 0.3, y0 + 0.1, zb - 0.01], [xb - side * 0.3, y1 - 0.1, z1 - 0.001], Dark, detail: true)
-                            : Box([xa + side * 0.3, y0 + 0.1, z0 + 0.001], [xb - side * 0.3, y1 - 0.1, za + 0.01], Dark, detail: true));
-                }
-        }
-        double bx0 = x0 + side, bx1 = x1 - side, bz0 = z0 + back, bz1 = z1 - inset;
-        // Boards: one at the bottom, one under the top, and one between each pair of tiers.
-        var floors = new List<(double Lo, double Hi)>(); // (top of the board under a tier, bottom of the board over it)
-        for (var k = 0; k <= tiers; k++)
-        {
-            var y = y0 + (y1 - y0) * k / tiers;
-            var lo0 = k == 0 ? y : (k == tiers ? y - board : y - board / 2);
-            var hi0 = lo0 + board;
-            p.Add(Box([bx0, lo0, open ? z0 + 0.004 : bz0], [bx1, hi0, bz1], boardC));
-            if (k < tiers) // a lip along the board's front that a stack sits behind
-                p.Add(Box([bx0, hi0, bz1 - 0.02], [bx1, hi0 + 0.03, bz1 - 0.005], lipC, detail: true));
-            if (open)
-            {
-                // A beam along each open side at the board (the racking's yellow), its ends in the posts; under the top board too.
-                foreach (var (xa, xb) in new[] { (x0 + 0.004, bx0 - 0.004), (bx1 + 0.004, x1 - 0.004) })
-                    p.Add(Box([xa, lo0 + 0.004, z0 + 0.01], [xb, hi0 - 0.004, z1 - 0.01], lipC));
-                if (k < tiers) // a low rail along the board's back, where the back panel stood (behind the slots)
-                    p.Add(Box([bx0, hi0 + 0.003, z0 + 0.006], [bx1, hi0 + (small ? 0.05 : big ? 0.14 : 0.09), bz0 - 0.004], braceC));
-            }
-            floors.Add((lo0, hi0));
-        }
+            OpenFrame(p, cls, big, floors, x0, x1, y0, y1, z0, z1, side, back, inset, postC, boardC, braceC, lipC);
         BlockSockets(p, nx, ny, nz, skip: ["+z"], limit: new() { ["-y"] = (4, 2), ["+y"] = (4, 2), ["-x"] = (2, 2), ["+x"] = (2, 2), ["-z"] = (4, 2) });
         double lo = bx0 + Gap, hi = bx1 - Gap;
         var each = (hi - lo) / slots;
@@ -140,6 +120,73 @@ public sealed class ShelfParts : IPartGenerator
         p.Stats(mass, 80 + 60 * wide * deep * (small ? 1 : 0.5), 3);
         p.Set(("storage", Kw(("slots", room))));
         return p;
+    }
+
+    /// <summary>
+    /// An open bay's frame (storage brief D, with the look check's changes): four uprights, each a wide flange facing the aisle (or the back) and a
+    /// web down the side, sized by class (6, 9, 14 cm across); a yellow load beam under each board's front and back edge (the Block Rack's
+    /// yellow, as deep as the post is wide); dark side beams at every board; one diagonal brace a tier in each end frame, zig-zagging up,
+    /// inside the posts' thickness; tan boards; a dark lip and a low back rail. Every box keeps clear of the slots (they stay where the
+    /// cabinet's were: the flanges sit in the 3 to 4.5 cm before and behind them) and 2 to 5 mm off any face it meets.
+    /// </summary>
+    private static void OpenFrame(Part p, Cls cls, bool big, List<(double Lo, double Hi)> floors, double x0, double x1, double y0, double y1,
+        double z0, double z1, double side, double back, double inset, string postC, string boardC, string braceC, string lipC)
+    {
+        var small = cls == Small;
+        var w = big ? 0.14 : small ? 0.06 : 0.09; // a post's width across the aisle face, and a load beam's depth
+        var pd = big ? 0.14 : small ? 0.06 : 0.09; // a post's web, front to back
+        double bx0 = x0 + side, bx1 = x1 - side, bz0 = z0 + back, bz1 = z1 - inset;
+        double fz = inset + 0.025 - 0.003, bkz = back + Gap - 0.003; // (the room before and behind the slots a flange may fill)
+        foreach (var left in new[] { true, false })
+        {
+            double xa = left ? x0 : x1 - w, xb = left ? x0 + w : x1; // the flange
+            double wa = left ? x0 : x1 - side, wb = left ? x0 + side : x1; // the web
+            foreach (var front in new[] { false, true })
+            {
+                double fa = front ? z1 - fz : z0 + 0.005, fb = front ? z1 - 0.005 : z0 + bkz;
+                p.Add(Box([xa, y0, fa], [xb, y1, fb]));
+                p.Add(Box([wa, y0, front ? z1 - pd : z0 + 0.005], [wb, y1, front ? z1 - 0.005 : z0 + pd]));
+                if (!small) // a darker punched strip down the flange's outer face, 4 mm proud, still inside the part
+                    p.Add(front
+                        ? Box([xa + w * 0.3, y0 + 0.1, fb - 0.01], [xb - w * 0.3, y1 - 0.1, z1 - 0.001], Dark, detail: true)
+                        : Box([xa + w * 0.3, y0 + 0.1, z0 + 0.001], [xb - w * 0.3, y1 - 0.1, fa + 0.01], Dark, detail: true));
+            }
+            // The end frame's braces: one diagonal a tier between the webs, zig-zagging, inside the posts' thickness (side sockets still butt).
+            double bxa = wa + 0.006, bxb = wb - 0.006, t = big ? 0.05 : small ? 0.02 : 0.035;
+            double zb0 = z0 + pd, zb1 = z1 - pd;
+            for (var k = 0; k + 1 < floors.Count; k++)
+            {
+                double ya = floors[k].Hi, yb = floors[k + 1].Lo;
+                var up = k % 2 == 0; // (back-low to front-high, then front-low to back-high)
+                double za = up ? zb0 : zb1, zc = up ? zb1 : zb0;
+                var pts = new List<object?>();
+                foreach (var x in new[] { bxa, bxb })
+                {
+                    pts.Add(Py.L(x, ya, za));
+                    pts.Add(Py.L(x, ya + t, za));
+                    pts.Add(Py.L(x, yb, zc));
+                    pts.Add(Py.L(x, yb - t, zc));
+                }
+                p.Add(Box([bxa, ya, Math.Min(za, zc)], [bxb, yb, Math.Max(za, zc)], braceC, detail: true, shape: Kw(("shape", "hull"), ("points", pts))));
+            }
+        }
+        for (var k = 0; k < floors.Count; k++)
+        {
+            var (lo0, hi0) = floors[k];
+            p.Add(Box([bx0, lo0, z0 + 0.004], [bx1, hi0, bz1], boardC));
+            if (k + 1 < floors.Count) // a dark lip along the board's front that a stack sits behind, and a low rail along its back
+            {
+                p.Add(Box([bx0, hi0, bz1 - 0.02], [bx1, hi0 + 0.03, bz1 - 0.005], braceC, detail: true));
+                p.Add(Box([bx0, hi0 + 0.003, z0 + 0.009], [bx1, hi0 + (small ? 0.05 : big ? 0.14 : 0.09), bz0 - 0.004], braceC));
+            }
+            // Load beams under the board's front and back edges (on the bottom board, its own height), ends in the flanges.
+            var beamLo = k == 0 ? lo0 + 0.003 : lo0 - w;
+            p.Add(Box([bx0, beamLo, bz1 - 0.015], [bx1, hi0 - 0.004, z1 - 0.008], lipC));
+            p.Add(Box([bx0, beamLo, z0 + 0.008], [bx1, hi0 - 0.004, bz0 + 0.008], lipC));
+            // Dark side beams at the board, along the end frames.
+            foreach (var (xa, xb) in new[] { (x0 + 0.004, bx0 - 0.004), (bx1 + 0.004, x1 - 0.004) })
+                p.Add(Box([xa, lo0 + 0.004, z0 + 0.01], [xb, hi0 - 0.004, z1 - 0.01], braceC));
+        }
     }
 
     /// <summary>A cabinet with a screen over a tray: chutes read through Network, and what is pulled lands on the tray.</summary>
