@@ -560,6 +560,7 @@ public static class ConstructBuild
         public List<byte> StepFinish = new(); // each step's texture ("finish": a material's name, Materials/Surfaces.json; 0: its own materials, or a name this build doesn't have; ConstructFinish.cs)
         public List<ConstructCargo.CarrySpec> Carry = new(); // craft it is built carrying in its docks ("carry": [{"blueprint", "at", "turn"}]: the Zero Day's Shuttle; ConstructCargo.BuildCarry)
         public List<ConstructCargo.CarrySpec> Loose = new(); // loose bodies spawned with it ("loose": [{"blueprint", "at", "turn"}]: what a building holds on its floor, the Tangle Depot's engine modules), each its own body, no cable (SpawnBeside)
+        public List<(Vector3 At, string Type)> Sleepers = new(); // zombies lying dormant in it ("sleepers": [{"at", "type"}], at most 16; the Tangle Depot's dark bays): laid prone by a site start when a person first comes near (GameSiteStart.cs), in its frame like "loose"
         public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets until 2026-12-01), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
@@ -863,6 +864,17 @@ public static class ConstructBuild
                         throw new ConstructPartException($"{file}: \"loose\" lists up to 32 bodies");
                     foreach (var lo in p.Value.EnumerateArray())
                         bp.Loose.Add(ConstructCargo.ParseCarry(lo, file, bp.Loose.Count, "loose"));
+                    break;
+                case "sleepers":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 16)
+                        throw new ConstructPartException($"{file}: \"sleepers\" lists up to 16 zombies");
+                    foreach (var sl in p.Value.EnumerateArray())
+                    {
+                        if (!sl.TryGetProperty("at", out var sa) || sa.ValueKind != JsonValueKind.Array || sa.GetArrayLength() != 3)
+                            throw new ConstructPartException($"{file}: sleeper {bp.Sleepers.Count}: \"at\" is [x, y, z] in its frame");
+                        var st = sl.TryGetProperty("type", out var sty) ? sty.GetString() ?? "walker" : "walker";
+                        bp.Sleepers.Add((new Vector3(sa[0].GetSingle(), sa[1].GetSingle(), sa[2].GetSingle()), st));
+                    }
                     break;
                 case "tow":
                     bp.Tow = p.Value.GetString() ?? "";

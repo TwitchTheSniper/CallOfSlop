@@ -16,6 +16,9 @@ public sealed partial class Game
     private const float SiteRing = 48f; // m between the rings of spots tried
     private const float SiteSample = 24f; // m between the ground samples under a spot
     private const float SiteLevel = 2.5f; // m: ground that varies less than this under the whole footprint is taken at once
+    private const float SleeperWake = 120f; // m: a site's dormant zombies are laid when a person first comes this near (not before: nothing far from everyone is ticked for nothing)
+
+    private readonly List<(Vector3 At, string Type)> _siteSleepers = new(); // world spots of the site's "sleepers" not yet laid (not saved: a world loaded before anyone went near has none)
 
     /// <summary>Server, a fresh world's site start: the site built near <paramref name="from"/> and the wake spot in front of it. False: it couldn't be built.</summary>
     private bool OpeningSite(OpeningScript script, Vector3 from)
@@ -90,6 +93,9 @@ public sealed partial class Game
         c.NetHistReset();
         c.Rebuild();
         var beside = ConstructBuild.SpawnBeside(Constructs, c, bp); // (bodies a blueprint names beside it, each on a heavy power cable; Zero Day Works II had its gensets so until 2026-12-01)
+        _siteSleepers.Clear();
+        foreach (var (at, type) in bp.Sleepers)
+            _siteSleepers.Add((c.ToWorld(at), type)); // (laid when a person first comes near: SiteSleepersTick)
         int stores = 0, full = 0;
         for (var i = 0; i < c.PartCount; i++)
             if (ConstructStoreVolume.HasContents(c.Parts[i].D) && Constructs.StoreOf(c, i) is { } st)
@@ -119,6 +125,41 @@ public sealed partial class Game
         Log($"[opening] the site {script.Site} is construct {c.Id}, {max.X - min.X:0} x {max.Z - min.Z:0} m, its middle {Vector3.Distance(best, g0):0} m from the spawn on ground varying {bestSpread:0.0} m "
             + $"({tried} spots tried, {sw.Elapsed.TotalMilliseconds:0} ms){(script.SiteIdle ? $", {stopped} Line Console(s) stopped" : "")}{(beside.Count > 0 ? $", {beside.Count} body(ies) beside it" : "")}; everyone wakes at {wake.X:0},{wake.Y:0},{wake.Z:0}");
         return true;
+    }
+
+    /// <summary>
+    /// Server, ten times a second while the opening runs: the site's dormant zombies (its blueprint's <c>"sleepers"</c>; the
+    /// Tangle Depot's dark bays, Sean 2026-12-05) laid prone at their spots once a living person comes within
+    /// <see cref="SleeperWake"/> m of any. They wake as any prone lurker does: near, loud or hurt (ZombiesAmbush.cs).
+    /// </summary>
+    private void SiteSleepersTick(double now)
+    {
+        if (_siteSleepers.Count == 0)
+            return;
+        var near = false;
+        foreach (var p in Players.Values)
+        {
+            if (p.Bot != null || !p.Alive)
+                continue;
+            foreach (var s in _siteSleepers)
+                if (Vector3.DistanceSquared(p.Position, s.At) < SleeperWake * SleeperWake)
+                {
+                    near = true;
+                    break;
+                }
+            if (near)
+                break;
+        }
+        if (!near)
+            return;
+        var laid = 0;
+        foreach (var (at, type) in _siteSleepers)
+            if (CheckSpawnLurker(at, type, ZombieLurk.Prone, now) != null)
+                laid++;
+            else
+                Log($"[opening] a site sleeper ({type}) couldn't be laid at {at.X:0.0},{at.Y:0.0},{at.Z:0.0}");
+        Log($"[opening] the site's {laid} of {_siteSleepers.Count} dormant zombie(s) laid: someone came near");
+        _siteSleepers.Clear();
     }
 
     /// <summary>

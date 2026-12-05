@@ -121,6 +121,8 @@ public sealed partial class TangleDepot : IPartGenerator
             s.LayLamps();
             s.LayFront();
             s.LayYard();
+            s.LaySentries();
+            s.LaySleepers();
             s.Note($"{s.Live.PartCount} parts, {s.Live.LinkCount} links");
             return s;
         }
@@ -417,6 +419,19 @@ public sealed partial class TangleDepot : IPartGenerator
         /// loose body standing on its plug's face along the east wall, train up. The player carries one out (well under the physics gun's
         /// 3,000 kg) and fits it in the wreck's empty socket with F. (A Round Module Stand won't hold one: its closed foot meets the train.)
         /// </summary>
+        /// <summary>
+        /// Four walkers lying dormant in the dark bays (Sean, 2026-12-05: "a few dormant zombies to clear"): one in the refinery
+        /// bay between the Smelter and the Foundry, two in the floor bays and one in the east bay's dark end. The site start lays
+        /// them prone when a person first comes near; the genset's noise or a step close wakes them.
+        /// </summary>
+        public static readonly (float X, float Z)[] SleeperAt = [(-19.5f, 22.5f), (-3.5f, 13.5f), (5.5f, 28.5f), (15.5f, 19.5f)];
+
+        private void LaySleepers()
+        {
+            foreach (var (x, z) in SleeperAt)
+                Sleepers.Add((ToRest(V(x, FloorY + 0.05f, z)), "walker"));
+        }
+
         private void EngineRack()
         {
             var down = FirstTurn(new Orient(Vector3.UnitY, -Vector3.UnitY, Vector3.UnitX, Vector3.UnitX)); // (upside down: the plug's face on the floor)
@@ -508,12 +523,44 @@ public sealed partial class TangleDepot : IPartGenerator
             }
         }
 
+        public const string PadPaint = "#6f6b62", PadMark = "#8c7a3e"; // (the pad's slabs a darker concrete, its middle faded yellow paint)
+
         /// <summary>The yard in front: the apron's row of slabs, and the shuttle pad (3 x 3 slabs, its ring painted, its middle dark) off the middle door.</summary>
         private void LayYard()
         {
             for (var j = -2; j >= -4; j--)
                 for (var i = 3; i <= 5; i++)
-                    Slab(i, j, i == 4 && j == -3 ? "#34383b" : Hazard);
+                    Slab(i, j, i == 4 && j == -3 ? PadMark : PadPaint);
+        }
+
+
+        // ---------------------------------------------------------------- the sentries (brief T)
+
+        /// <summary>Rounds each roof sentry's Ammo Box starts with: the depot's reserve (brief W: about night one alone, thin through night two).</summary>
+        public const int SentryRounds = 150;
+
+        public const int SentryRange = 35; // m (the shipped Zombie Sentry's sensor is 25)
+
+        /// <summary>
+        /// Three zombie sentries on the roof (brief T's: a Mounted MG on a turntable, its Ammo Box, a Proximity Sensor watching zombies
+        /// wired into it), at the two front corners over the yard and the middle of the back. On the depot's circuit, so they sleep until
+        /// the genset runs; their boxes start with <see cref="SentryRounds"/>, and refill only by hand (or a feed from the ammo bin, later).
+        /// </summary>
+        private void LaySentries()
+        {
+            foreach (var (i, j, gun, eye) in new[] { (0, 0, "t8_8", "t15_15"), (NX, 0, "t8_8", "t0_15"), (NX / 2, NZ, "t8_8", "t0_0") })
+            {
+                var slab = _roof[(i, j)];
+                var fb = Paint(Onto(slab, gun, "Frame Block", "-y"), Steel);
+                var tt = Onto(fb, "+y", "Turntable", "base");
+                var fb2 = Paint(Onto(tt, "top", "Frame Block", "-y"), Steel);
+                var mg = Onto(fb2, "+y", "Mounted MG", "bottom");
+                var box = Onto(mg, "back", "Ammo Box", "front");
+                Rounds(box, SentryRounds);
+                var eyeP = Onto(slab, eye, "Proximity Sensor", "-y");
+                Config(eyeP, ("radius", SentryRange), ("mode", 1));
+                Wire(eyeP, mg);
+            }
         }
     }
 }

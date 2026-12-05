@@ -86,6 +86,7 @@ public sealed partial class Game
         Array.Clear(_op);
         Array.Clear(_opDone);
         _opOn = false;
+        _siteSleepers.Clear();
         _opClockDue = false;
         Array.Clear(_opGearDue);
         _opShip = 0;
@@ -155,6 +156,7 @@ public sealed partial class Game
         if (_opClockDue)
             OpeningClock(); // (a fresh crash world's late afternoon: GameCrashStart.cs)
         _opNextLook = now + 0.1;
+        SiteSleepersTick(now); // (the site's dormant zombies: GameSiteStart.cs)
         for (var id = 0; id < MaxPlayers; id++)
         {
             if (!Players.TryGetValue((byte)id, out var p) || p.Bot != null)
