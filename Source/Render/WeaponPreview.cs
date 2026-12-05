@@ -26,7 +26,8 @@ public static unsafe class WeaponPreview
     private static readonly List<TileBox> Turned = new(1024);
     private static readonly List<TileBox> RealBoxes = new(1024), TrialBoxes = new(1024); // (the real design's and the last trial's boxes)
     private static readonly List<byte> Roles = new(1024), RealRoles = new(1024), TrialRoles = new(1024); // (each box's role: RoleHouse, RoleAbove or 0)
-    private const byte RoleHouse = 1, RoleAbove = 2;
+    private const byte RoleHouse = 1, RoleAbove = 2, RolePlug = 3;
+    private static readonly Vector3 WorksTint = new(0.95f, 0.62f, 0.2f);
 
     /// <summary>How the picture is drawn (Weapon Designer brief 4: the view follows the step): solid, the gunhouse ghosted, or what stands above the turret's floor dimmed (the works below it bright).</summary>
     public enum Look : byte { Solid, GhostHouse, DimAbove }
@@ -231,32 +232,44 @@ public static unsafe class WeaponPreview
         {
             var d = c.DefOf(i);
             var house = d.Name.StartsWith("Turret Piece (house", StringComparison.Ordinal) || d.Name.StartsWith("Gunhouse", StringComparison.Ordinal);
+            var plug = d.Name.StartsWith("Module Plug", StringComparison.Ordinal) || d.Name.StartsWith("Round Module Plug", StringComparison.Ordinal);
             foreach (var b in d.Boxes)
             {
                 if (b.Hidden)
                     continue;
                 var at = Roles.Count < Boxes.Count ? Boxes[Roles.Count].Model.Translation.Y : 0;
-                Roles.Add(house ? RoleHouse : at > floorY ? RoleAbove : (byte)0);
+                Roles.Add(house ? RoleHouse : plug ? RolePlug : at > floorY ? RoleAbove : (byte)0);
             }
         }
         while (Roles.Count < Boxes.Count)
             Roles.Add(0);
     }
 
-    /// <summary>The middle of the boxes' bounds and a sphere round them: the view turns about it and keeps one scale as it turns.</summary>
+    /// <summary>
+    /// The middle of the boxes' bounds and a sphere round them: the view turns about it and keeps one scale as it turns. Framed on the
+    /// weapon and its collar, not the plug's plate (brief 4's look check: a hardpoint's plate filled the view, the gun a sliver).
+    /// </summary>
     private static void FrameBoxes()
     {
         var mn = new Vector3(float.MaxValue);
         var mx = new Vector3(float.MinValue);
-        foreach (var b in Boxes)
+        var anyOther = false;
+        for (var i = 0; i < Boxes.Count && !anyOther; i++)
+            anyOther = i >= Roles.Count || Roles[i] != RolePlug;
+        for (var i = 0; i < Boxes.Count; i++)
+        {
+            var b = Boxes[i];
+            if (anyOther && i < Roles.Count && Roles[i] == RolePlug)
+                continue;
             for (var k = 0; k < 8; k++)
             {
                 var p = Vector3.Transform(new Vector3((k & 1) == 0 ? -0.5f : 0.5f, (k & 2) == 0 ? -0.5f : 0.5f, (k & 4) == 0 ? -0.5f : 0.5f), b.Model);
                 mn = Vector3.Min(mn, p);
                 mx = Vector3.Max(mx, p);
             }
+        }
         _centre = (mn + mx) * 0.5f;
-        _radius = MathF.Max(0.1f, (mx - mn).Length() * 0.5f);
+        _radius = MathF.Max(0.1f, (mx - mn).Length() * 0.5f); // (the plate runs on past the frame)
     }
 
     /// <summary>A part's bounds in the model's frame (its boxes as drawn: <see cref="SandboxTiles.CollectBuilt"/>'s transforms).</summary>
@@ -385,10 +398,14 @@ public static unsafe class WeaponPreview
             {
                 var b = Boxes[i];
                 var role = i < Roles.Count ? Roles[i] : (byte)0;
-                if (_look == Look.GhostHouse && role == RoleHouse)
+                if (role == RolePlug)
+                    b = b with { Color = b.Color * 0.25f + new Vector3(0.16f, 0.18f, 0.2f) }; // (the plug's plate quiet, whatever the step: the weapon on it is the subject)
+                else if (_look == Look.GhostHouse && role == RoleHouse)
                     b = b with { Color = new Vector3(0.62f, 0.72f, 0.8f), Glass = 0.06f }; // (the gunhouse a pale ghost: the gun inside shows)
-                else if (_look == Look.DimAbove && role != 0)
+                else if (_look == Look.DimAbove && role is RoleHouse or RoleAbove)
                     b = b with { Color = b.Color * 0.3f + Backdrop * 0.5f }; // (what turns above the plate dimmed: the works under it stand out)
+                else if (_look == Look.DimAbove && role == 0)
+                    b = b with { Color = Vector3.Lerp(b.Color, WorksTint, 0.3f) * 1.15f }; // (the works under the plate warmed and lifted: what the step is about)
                 Turned.Add(b with { Model = b.Model * turn });
             }
             var view = Matrix4x4.CreateLookAt(Eye * (_radius * 3 + 1), Vector3.Zero, Vector3.UnitY);

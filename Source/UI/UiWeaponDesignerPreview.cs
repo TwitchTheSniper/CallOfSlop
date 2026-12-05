@@ -64,6 +64,11 @@ public sealed partial class Ui
         var mouse = ImGui.GetMousePos();
         var over = WdInView(mouse);
         WeaponPreview.SetLook(WdLookNow);
+        if (_wd.Mount != _wdViewMount)
+        {
+            _wdViewMount = _wd.Mount;
+            WdFrameView();
+        }
 
         // The picture: the design, or (a piece dragged over it) the design with that piece on.
         uint tex;
@@ -130,17 +135,21 @@ public sealed partial class Ui
         // The rail: Frame (the whole design in view again) and Ghost (the gunhouse see-through, or solid, by hand).
         var railHot = WdRail(at);
 
-        // The refusal, once: a banner over the dimmed picture.
+        // The refusal, once: a banner along the top of the view, over the dimmed picture, with the way out.
         if (why != null)
         {
-            var bw = MathF.Min(w - 40 * _scale, 560 * _scale);
+            var b0 = new float2(at.X + 80 * _scale, at.Y + 10 * _scale);
+            var bw = MathF.Min(w - 100 * _scale, 720 * _scale);
             var wrap = bw - 28 * _scale;
-            var th = ImGui.CalcTextSize("Can't be built: " + why, false, wrap).Y;
-            var b0 = new float2(at.X + (w - bw) * 0.5f, at.Y + h * 0.42f - th * 0.5f - 12 * _scale);
-            var b1 = b0 + new float2(bw, th + 24 * _scale);
-            dl.AddRectFilled(b0, b1, new ImColor8(58, 26, 26, 235), 6 * _scale);
+            var head = "Can't be built: " + why;
+            var way = WdWayOut(why);
+            var th = ImGui.CalcTextSize(head, false, wrap).Y;
+            var wh = ImGui.CalcTextSize(way, false, wrap).Y;
+            var b1 = b0 + new float2(bw, th + wh + 30 * _scale);
+            dl.AddRectFilled(b0, b1, new ImColor8(58, 26, 26, 240), 6 * _scale);
             dl.AddRect(b0, b1, Sd8(ThBad), 6 * _scale, ImDrawFlags.None, 1.4f * _scale);
-            dl.AddText(ImGui.GetFont(), ImGui.GetFontSize(), b0 + new float2(14 * _scale, 12 * _scale), new ImColor8(240, 180, 170, 255), "Can't be built: " + why, wrap);
+            dl.AddText(ImGui.GetFont(), ImGui.GetFontSize(), b0 + new float2(14 * _scale, 10 * _scale), new ImColor8(240, 180, 170, 255), head, wrap);
+            dl.AddText(ImGui.GetFont(), ImGui.GetFontSize(), b0 + new float2(14 * _scale, 18 * _scale + th), new ImColor8(236, 238, 242, 255), way, wrap);
         }
 
         // The mouse on the picture (no piece in hand): take a piece off, turn, zoom, put the view back.
@@ -149,7 +158,7 @@ public sealed partial class Ui
             if (hot && _wdHoverSlot >= 0 && (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)))
                 WdTakeOff((WeaponDesign.KitSlot)_wdHoverSlot);
             else if (hot && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-                WeaponPreview.Turn(0, 0, 0, reset: true);
+                WdFrameView();
             if (active && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 0))
                 WeaponPreview.Turn(io.MouseDelta.X * 0.01f, io.MouseDelta.Y * 0.01f, 0);
         }
@@ -162,6 +171,16 @@ public sealed partial class Ui
             : _wd.Kit != null && _wdStep == 1 ? "drag a piece onto a pin - double-click a pin: take it off - drag: turn - wheel: zoom"
             : "drag: turn - wheel: zoom - double-click: frame it again";
         DlText(dl, new float2(at.X + 12 * _scale, p1.Y - 24 * _scale), new ImColor8(120, 122, 132, 255), hint);
+    }
+
+    private WeaponMount _wdViewMount = (WeaponMount)255;
+
+    /// <summary>The view put back: from the usual side, and a hardpoint from above, so its guns read on the plug rather than the plug's side.</summary>
+    private void WdFrameView()
+    {
+        WeaponPreview.Turn(0, 0, 0, reset: true);
+        if (_wd.Mount == WeaponMount.Hardpoint)
+            WeaponPreview.Turn(0, -0.9f, 0);
     }
 
     private bool WdInView(float2 m) => m.X >= _wdViewMin.X && m.Y >= _wdViewMin.Y && m.X <= _wdViewMax.X && m.Y <= _wdViewMax.Y;
@@ -196,7 +215,7 @@ public sealed partial class Ui
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             {
                 if (i == 0)
-                    WeaponPreview.Turn(0, 0, 0, reset: true);
+                    WdFrameView();
                 else
                     _wdLookHand = _wdLookHand < 0 ? (int)(WdLookNow == WeaponPreview.Look.GhostHouse ? WeaponPreview.Look.Solid : WeaponPreview.Look.GhostHouse)
                         : _wdLookHand == (int)WeaponPreview.Look.GhostHouse ? (int)WeaponPreview.Look.Solid : -1;

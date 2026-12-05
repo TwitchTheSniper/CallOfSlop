@@ -167,26 +167,33 @@ public sealed partial class Ui
             ImGui.EndPopup();
         }
 
-        // The right-hand group: the socket pill, Keep, and (at a console) how many and Send to works.
-        var keepW = ImGui.CalcTextSize("Keep"u8).X + 2 * ImGui.GetStyle().FramePadding.X;
-        var sendW = MainMenu ? 0 : ImGui.CalcTextSize("Send to works"u8).X + 2 * ImGui.GetStyle().FramePadding.X + 90 * _scale;
+        // The right-hand group: the socket pill, Keep, and Send to works (with how many at a console; dimmed away from one), clear of the fps counter.
+        var st = ImGui.GetStyle();
+        var keepW = ImGui.CalcTextSize("Keep"u8).X + 2 * st.FramePadding.X;
+        var sendW = ImGui.CalcTextSize("Send to works"u8).X + 2 * st.FramePadding.X + (MainMenu ? 0 : 80 * _scale + st.ItemSpacing.X);
         var pillW = ImGui.CalcTextSize(_wdPill).X + 34 * _scale;
-        var sp = ImGui.GetStyle().ItemSpacing.X;
-        var right = x0 + w;
+        var sp = st.ItemSpacing.X;
+        var right = x0 + w - FpsCounter.Width;
         ImGui.SameLine();
         var y = ImGui.GetCursorScreenPos().Y;
-        var px = MathF.Max(ImGui.GetCursorScreenPos().X, right - sendW - keepW - pillW - 3 * sp);
+        var px = MathF.Max(ImGui.GetCursorScreenPos().X, right - sendW - keepW - pillW - 2 * sp);
         ImGui.SetCursorScreenPos(new float2(px, y));
         WdPillDraw(r, pillW);
         ImGui.SameLine();
         if (ImGui.Button("Keep"u8))
             WdKeep();
         if (ImGui.IsItemHovered())
-            WdTip(MainMenu ? "Keep it in your designs (File > Start from finds it). Send to works is at a Weapon Designer Console."u8
-                : "Keep it in your designs (File > Start from finds it)."u8);
-        if (MainMenu)
-            return;
+            WdTip("Keep it in your designs (File > Start from finds it)."u8);
         ImGui.SameLine();
+        if (MainMenu)
+        {
+            ImGui.BeginDisabled();
+            PrimaryButton("Send to works"u8);
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                WdTip("Send from a Weapon Designer Console: at one in a game, the design's blueprint goes to the nearest free, powered Building Station that takes it."u8);
+            return;
+        }
         ImGui.SetNextItemWidth(80 * _scale);
         ImGui.InputInt("##wdcount"u8, ref _wdCount, 1, 5);
         _wdCount = Math.Clamp(_wdCount, 1, WeaponSendMost);
@@ -235,6 +242,18 @@ public sealed partial class Ui
             WdTip(_wdPillTip);
     }
 
+    /// <summary>The way out of a refusal, said in the banner with it.</summary>
+    private string WdWayOut(string why)
+    {
+        if (_wd.Mount == WeaponMount.Turret && _wd.FitPin != 0 && (why.Contains("socket", StringComparison.Ordinal) || why.Contains("outgrows", StringComparison.Ordinal)))
+            return _wd.TurretGuns > 1 ? "Set Fit to socket to Smallest it fits (Mount), or fewer guns." : "Set Fit to socket to Smallest it fits (Mount), or a smaller bore (Gun).";
+        if (why.Contains("calibres", StringComparison.Ordinal) || why.Contains("barrel", StringComparison.Ordinal))
+            return "Shorten the barrel or take a smaller bore (Gun).";
+        if (why.Contains("swing", StringComparison.OrdinalIgnoreCase) || why.Contains("in the way", StringComparison.Ordinal))
+            return "Narrow the elevation, or pick another pivot or gunhouse (Armour).";
+        return "Undo (Ctrl+Z) takes the last change back.";
+    }
+
     // ---- The steps ---------------------------------------------------------------------------------------------------------------
 
     /// <summary>What each step's tab says, the pill and the folded checks' lines: made again only when the design is checked again.</summary>
@@ -250,7 +269,8 @@ public sealed partial class Ui
             WeaponMount.Turret => $"Turret, {d.TurretGuns} gun{(d.TurretGuns == 1 ? "" : "s")}",
             WeaponMount.Launcher => $"Launcher, {d.Launcher}",
             WeaponMount.Spinal => "Spinal",
-            _ => $"{WdMounts[(int)d.Mount].Label} {d.Size}",
+            WeaponMount.Hardpoint => $"Hardpoint, {d.GunCount} gun{(d.GunCount == 1 ? "" : "s")}",
+            _ => WdMounts[(int)d.Mount].Label,
         };
         if (d.Mount == WeaponMount.Launcher)
             _wdSummary[1] = WdMissileName(d.Missile);
@@ -524,6 +544,8 @@ public sealed partial class Ui
     }
 
     private int[]? _wdMountTiles;
+    private string?[]? _wdTrunkSub;
+    private int _wdTrunkSegs;
 
     private bool WdLeftMount()
     {
@@ -566,20 +588,26 @@ public sealed partial class Ui
                 ImGui.TextColored(ThDim, "Guns side by side on one pivot. The gunhouse, floor, pivot and ring are made to fit whatever you build: there is no size to pick."u8);
                 break;
             case WeaponMount.Hardpoint:
+                // (no size to pick, Sean's rule: one gun or two, and the plug follows: 1x3 for one, 2x3 for a pair)
+                WdHead("GUNS"u8);
+                var hw = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
+                for (var n = 1; n <= 2; n++)
+                {
+                    if (n > 1)
+                        ImGui.SameLine();
+                    var on = (_wd.Size == 'M' ? 2 : 1) == n;
+                    ImGui.PushID(410 + n);
+                    if ((on ? PrimaryButton(WdDigits[n - 1], new float2(hw, 0)) : ImGui.Button(WdDigits[n - 1], new float2(hw, 0))) && !on)
+                    {
+                        _wd.Size = n == 2 ? 'M' : 'S';
+                        changed = true;
+                    }
+                    ImGui.PopID();
+                }
+                ImGui.TextColored(ThDim, "Guns side by side, fixed forward. The plug follows: a 1x3 for one gun, a 2x3 for a pair."u8);
+                break;
             case WeaponMount.Casemate:
-                WdHead("SIZE"u8);
-                var c2 = 0;
-                var hp = _wd.Mount == WeaponMount.Hardpoint;
-                if (WdCard(410, -1, "S", hp ? "1x3 plug, one gun" : "2x2 plug, a well 1 m deep", _wd.Size == 'S', null, ref c2) && _wd.Size != 'S')
-                {
-                    _wd.Size = 'S';
-                    changed = true;
-                }
-                if (WdCard(411, -1, "M", hp ? "2x3 plug, twin guns" : "3x3 plug, for a Cannon", _wd.Size == 'M', null, ref c2) && _wd.Size != 'M')
-                {
-                    _wd.Size = 'M';
-                    changed = true;
-                }
+                ImGui.TextColored(ThDim, "The cradle follows the gun: a 2x2 plug and a well 1 m deep for an Autocannon, a 3x3 for a Cannon."u8);
                 break;
             case WeaponMount.Launcher:
                 WdHead("LAUNCHER"u8);
@@ -623,6 +651,8 @@ public sealed partial class Ui
         if (_wd.Mount == WeaponMount.Launcher)
             return null;
         var d = WdCarried(m);
+        if (_wd.Kit != null && d.Kit != null && d.Kit.ToJson().ToJsonString() != _wd.Kit.ToJson().ToJsonString())
+            return "the gun built from pieces (it doesn't fit there as built)";
         if (_wd.Kit != null && d.Kit == null)
             return "the gun built from pieces (it takes a whole gun)";
         if (_wd.Kit == null && d.Gun != _wd.Gun)
@@ -656,7 +686,27 @@ public sealed partial class Ui
         }
         if (_wd.Box)
             d.Box = true;
+        if (m == WeaponMount.Casemate)
+            WdCasemateFit(d);
+        // (kept only when it passes there too: a spinal mount's Autocannon builds but its muzzle stays inside the hull)
+        if (WeaponDesignCheck.Run(d) is not { Ok: true })
+        {
+            var own = WeaponDesign.New(m, _wd.Name);
+            own.Box = d.Box;
+            return own;
+        }
         return d;
+    }
+
+    /// <summary>A casemate's cradle follows its gun (no size to pick): S when the gun fits it, else M.</summary>
+    private static void WdCasemateFit(WeaponDesign d)
+    {
+        d.Size = 'S';
+        if (d.Refusal() == null)
+            return;
+        d.Size = 'M';
+        if (d.Refusal() != null)
+            d.Size = 'S';
     }
 
     private bool WdSwitchMount(WeaponMount m)
@@ -682,9 +732,16 @@ public sealed partial class Ui
             var t = _wd.Copy();
             t.Gun = g;
             var why = g == _wd.Gun ? null : t.Refusal();
+            if (_wd.Mount == WeaponMount.Casemate && why != null)
+            {
+                WdCasemateFit(t);
+                why = t.Refusal();
+            }
             if (WdCard(500 + k, WdPartTile(g), g, "a catalogue ship gun", _wd.Gun == g, why, ref col) && _wd.Gun != g && why == null)
             {
                 _wd.Gun = g;
+                if (_wd.Mount == WeaponMount.Casemate)
+                    WdCasemateFit(_wd);
                 changed = true;
             }
         }
@@ -736,6 +793,12 @@ public sealed partial class Ui
         {
             case WeaponMount.Turret:
                 SandboxTiles.WantFew();
+                _wdTrunkSub ??= new string[4];
+                var tk = Math.Clamp(_wd.Trunk, 0, 2);
+                var trunkSub = _wdTrunkSub[tk] is { } ts0 && _wdTrunkSegs == _wd.Segments ? ts0 : _wdTrunkSub[tk] = $"{_wd.Segments} segment{(_wd.Segments == 1 ? "" : "s")}, size {"SML"[tk]} for its guns";
+                _wdTrunkSegs = _wd.Segments;
+                WdCard(699, WdPartTile(tk switch { 0 => "Turret Trunk S", 1 => "Turret Trunk M", _ => "Turret Trunk L" }), "Trunk", trunkSub, true, null, ref col,
+                    "The Turret Trunk down the ring's bore: it turns with the guns, and the works bolt to its last segment. Its size follows the guns; set its segments on the right.");
                 if (WdCard(700, WdPartTile("Autoloader S"), "Autoloader", _wd.Loader ? "on: reloads as it turns" : "off", _wd.Loader, null, ref col,
                         "Reloads the guns from the ring's feed while the turret turns. Click to put it on or take it off."))
                 {
@@ -836,7 +899,9 @@ public sealed partial class Ui
         ImGui.SameLine(WdLabelW);
         ImGui.SetNextItemWidth(MathF.Max(40 * _scale, ImGui.GetContentRegionAvail().X - WdBoxW - ImGui.GetStyle().ItemSpacing.X));
         var s = v;
-        if (ImGui.SliderFloat("##s"u8, ref s, lo, hi, ""u8, ImGuiSliderFlags.NoInput))
+        var sliding = ImGui.SliderFloat("##s"u8, ref s, lo, hi, ""u8, ImGuiSliderFlags.NoInput);
+        WdSliderFill(hi > lo ? (s - lo) / (hi - lo) : 1);
+        if (sliding)
         {
             s = Math.Clamp(MathF.Round(s / step) * step, lo, hi);
             if (MathF.Abs(s - v) > 1e-4f)
@@ -863,6 +928,19 @@ public sealed partial class Ui
             WdTip(t2);
         ImGui.PopID();
         return changed;
+    }
+
+    /// <summary>The slider just drawn filled in amber up to its knob (<paramref name="frac"/> of the way), so its value reads at a glance.</summary>
+    private void WdSliderFill(float frac)
+    {
+        var mn = ImGui.GetItemRectMin();
+        var mx = ImGui.GetItemRectMax();
+        var st = ImGui.GetStyle();
+        var grab = MathF.Max(st.GrabMinSize, 4 * _scale);
+        var pad = 2 * _scale;
+        var x = mn.X + pad + Math.Clamp(frac, 0, 1) * (mx.X - mn.X - 2 * pad - grab);
+        if (x > mn.X + pad)
+            ImGui.GetWindowDrawList().AddRectFilled(new float2(mn.X + pad, mn.Y + pad), new float2(x, mx.Y - pad), Sd8(ThAmber with { W = 0.45f }), st.GrabRounding);
     }
 
     private bool WdRowInt(int id, string label, ref int v, int lo, int hi, string boxFmt, string? tip = null)
@@ -1039,7 +1117,9 @@ public sealed partial class Ui
             ImGui.TextColored(ThDim, "Bore"u8);
             ImGui.SameLine(WdLabelW);
             ImGui.SetNextItemWidth(MathF.Max(40 * _scale, ImGui.GetContentRegionAvail().X - WdBoxW - ImGui.GetStyle().ItemSpacing.X));
-            if (ImGui.SliderFloat("##s"u8, ref at, lo, hi, ""u8, ImGuiSliderFlags.NoInput))
+            var sliding = ImGui.SliderFloat("##s"u8, ref at, lo, hi, ""u8, ImGuiSliderFlags.NoInput);
+            WdSliderFill(hi > lo ? (at - lo) / (hi - lo) : 1);
+            if (sliding)
             {
                 var want = at;
                 var bore = bores.MinBy(b => MathF.Abs(MathF.Log10(b) - want));
@@ -1313,6 +1393,10 @@ public sealed partial class Ui
         ImGuiSafe.TextColoredWrapped(ThDim, _wdSaid);
     }
 
+    private readonly string?[] _wdFoldOf = new string?[8];
+    private readonly string[] _wdFoldCut = ["", "", "", "", "", "", "", ""];
+    private readonly float[] _wdFoldW = new float[8];
+
     /// <summary>A folded line as a full-width bar with its arrow; true when clicked.</summary>
     private bool WdFold(int id, string text, float4 col, bool open)
     {
@@ -1326,7 +1410,12 @@ public sealed partial class Ui
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(p0, p0 + new float2(w, h), hot ? Sd8(ThSurfaceHot) : Sd8(ThSurface), 4 * _scale);
         dl.PushClipRect(p0, p0 + new float2(w - 24 * _scale, h), true);
-        DlText(dl, p0 + new float2(8 * _scale, (h - ImGui.GetFontSize()) * 0.5f), Sd8(col), text);
+        // (cut with "..." to the bar, made again only when the text or the width changes; opened, the lines under it wrap)
+        var k = Math.Clamp(id - 90, 0, _wdFoldCut.Length - 1);
+        var tw = w - 34 * _scale;
+        if (!ReferenceEquals(_wdFoldOf[k], text) || _wdFoldW[k] != tw)
+            (_wdFoldOf[k], _wdFoldW[k], _wdFoldCut[k]) = (text, tw, WdCut(text, tw));
+        DlText(dl, p0 + new float2(8 * _scale, (h - ImGui.GetFontSize()) * 0.5f), Sd8(col), _wdFoldCut[k]);
         dl.PopClipRect();
         DlText(dl, p0 + new float2(w - 18 * _scale, (h - ImGui.GetFontSize()) * 0.5f), Dim8, open ? "^" : "v");
         if (hot)
