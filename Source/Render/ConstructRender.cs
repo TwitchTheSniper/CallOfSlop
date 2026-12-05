@@ -248,8 +248,8 @@ public static partial class ConstructRender
         var cull = !gfx.ViewProj.IsIdentity; // (no camera yet, a headless renderer: everything, part by part)
         CullPlanes(gfx.ViewProj);
         PanelRender.Begin();
-        WorldTiles.Begin(gfx);
-        StoreLabels.Begin(); // (store labels' pictures and counts, crate faces: one draw for text, one per atlas page, flushed with the panels)
+        WorldTiles.Begin(gfx); // (store labels' pictures and counts, crate faces: one draw for text, one per atlas page, flushed with the panels)
+        StoreLabels.Begin();
         if (!CameraFeeds.InPass && Matrix4x4.Invert(gfx.ViewRelative, out var viewInverse))
             PanelRender.BeginWorld(gfx.CameraPosition - gfx.Origin, Vector3.Normalize(-new Vector3(viewInverse.M31, viewInverse.M32, viewInverse.M33)));
         var cam = gfx.CameraPosition;
