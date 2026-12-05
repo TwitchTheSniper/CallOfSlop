@@ -1060,6 +1060,10 @@ public static partial class DesignScene
     /// cut goes no deeper (<see cref="GlazeCut"/>).</summary>
     private const double LiningUnder = 0.15;
 
+    /// <summary>How far under a room's shell a pane's cut reaches in a room with no interior panels: just past the embrasure's end
+    /// (<see cref="LayGlazed"/>, 4 mm), so what stands across the glass inside the room keeps its face.</summary>
+    private const double ShellUnder = 0.008;
+
     /// <summary>A pane's outline (ship frame) with its rim's edges moved in by e on its plane, and its creases and seams by
     /// <paramref name="crease"/>: a pane's cut, square to its own face, reaches past a crease into the lining under the next face where
     /// the glass ends there, and the bare skin showed in a sliver; under a mullion the lining left on the crease is out of sight. Points a
@@ -1163,7 +1167,10 @@ public static partial class DesignScene
     {
         // (only as deep as its lining lies under the skin, shell and panels: deeper, a cut square to a pane on a sloping shoulder took the
         // flat ceiling under it, inside the room, 2026-12-04)
-        if (!r.ToHull || LiningCuts(d, ShellInset + Math.Clamp(r.WallThick, 0, Room.WallThickMax) + LiningUnder) is not { Count: > 0 } cuts)
+        // (a room with no panels only through its shell: cut on past it, square to a raked windscreen, a notch was taken from the top of the
+        // front wall under it, its sides open as a dark step past the embrasure, Sean's Grafter S bridge 2026-12-05)
+        var under = r.Interior != "Off" ? LiningUnder : ShellUnder;
+        if (!r.ToHull || LiningCuts(d, ShellInset + Math.Clamp(r.WallThick, 0, Room.WallThickMax) + under) is not { Count: > 0 } cuts)
             return;
         foreach (var m in ms)
             CutGlazed(m, 0, cuts);
