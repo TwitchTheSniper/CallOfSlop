@@ -11,6 +11,9 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Ui
 {
+    /// <summary>The window tool's mark (<c>stockmark N</c>): the N-th row shown, as a click; -1: none.</summary>
+    public int PlannerStockPick = -1;
+
     private ImInputString? _plStockFind;
     private string _plStockFindText = "";
     private int _plStockKind; // 0: every kind, else a StockKind
@@ -100,6 +103,12 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(ThDim, r.Role);
         }
         ImGui.EndTable();
+        if (PlannerStockPick >= 0)
+        {
+            if (PlannerStockPick < _plStockShown)
+                pick = _plStockOrder[PlannerStockPick];
+            PlannerStockPick = -1;
+        }
         if (pick >= 0)
         {
             ref readonly var r = ref v.Rows[pick];

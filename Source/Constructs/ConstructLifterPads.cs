@@ -184,6 +184,8 @@ public static partial class ConstructLifters
             var group = lo.PartCount > 1;
             var pd = group ? lo.PackDef! : lo.DefOf(0); // (a group: what TakeInWhy packed it into, PackedGroups.cs)
             var parts = lo.PartCount;
+            if (group)
+                NotePackedMaker(world, lo, pd); // (a station's build: a stock target of its kind can have it built again, StockTargetsPacked.cs)
             world.Remove(lo);
             if (!world.RackPut(c, part, pd))
                 continue; // (checked above: not reached)
