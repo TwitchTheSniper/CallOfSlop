@@ -17,15 +17,18 @@ public sealed partial class Ui
     private readonly bool[] _wdSlotShown = new bool[WeaponDesign.KitSlots];
     private int _wdHoverSlot = -1;
 
-    private static readonly string[] WdSlotNames = ["Receiver", "Barrel", "Muzzle device", "Action", "Feed", "Scope"];
+    private static readonly string[] WdSlotNames = ["Receiver", "Barrel", "Muzzle device", "Action", "Feed", "Optic", "Splitter", "Rounds", "Fitting"]; // (by WeaponDesign.KitSlot)
     private static readonly string[] WdSlotEmpty =
     [
         "drag a receiver here",
-        "drag a Gun Barrel or a Twin Splitter here",
+        "drag a barrel here to change its kind",
         "empty: drag a muzzle device here",
         "stock action: drag an action here",
         "fed straight: drag a feed here",
-        "empty: drag a scope here",
+        "empty: drag an optic here",
+        "one barrel: drag a splitter here",
+        "FMJ: drag an ammo piece on the gun",
+        "empty: drag a fitting here",
     ];
 
     private void WdCentre(WeaponDesignCheck.Result r)

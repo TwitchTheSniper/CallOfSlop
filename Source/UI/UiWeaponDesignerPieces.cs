@@ -22,18 +22,20 @@ public sealed partial class Ui
         public ushort Def = ConstructParts.None;
         public List<string> Patterns = []; // (the receiver patterns that take it)
         public string? WhyFor, Why; // (why it doesn't fit a receiver of pattern WhyFor: made once per pattern, not every frame)
+        public string SubShown = ""; // (Sub cut to the row's width with "...", made again only when the width changes)
+        public float SubFor = -1;
     }
 
-    private static readonly string[] WdGroups = ["Receivers", "Barrels", "Actions", "Feeds", "Muzzle devices", "Optics", "Whole guns"];
+    private static readonly string[] WdGroups = ["Receivers", "Barrels", "Splitters", "Actions", "Feeds", "Muzzle devices", "Optics", "Ammo", "Fittings", "Whole guns"];
     private static readonly string[] WdGroupHeads = [.. WdGroups.Select(g => g.ToUpperInvariant())];
     private static List<WdPieceRow>? _wdRows;
     private int _wdGroup = -1;
     private bool _wdShowAll;
     private ImInputString? _wdSearchInput;
     private string _wdSearch = "";
-    private readonly int[] _wdGroupCount = new int[7];
-    private readonly string[] _wdChip = new string[8];
-    private readonly int[] _wdChipWas = new int[8];
+    private readonly int[] _wdGroupCount = new int[WdGroups.Length];
+    private readonly string[] _wdChip = new string[WdGroups.Length + 1];
+    private readonly int[] _wdChipWas = new int[WdGroups.Length + 1];
 
     private static ushort WdDef(string? name) => name != null && ConstructParts.Find(name) is { } d ? d.Id : ConstructParts.None;
 
@@ -50,34 +52,51 @@ public sealed partial class Ui
             {
                 Slot = WeaponDesign.KitSlot.Receiver, Value = pat, Group = 0, Def = WdDef(like?.Name), Patterns = [.. GunKit.Patterns],
                 Name = like?.Name ?? pat,
-                Sub = pat switch { "rifle" => "rifle rounds: quick and light", "heavy" => "heavy rounds: hard hitting, long reach", _ => "shells of eight pellets: a wide spray" },
+                Sub = pat switch
+                {
+                    "rifle" => "rifle rounds: quick and light",
+                    "heavy" => "heavy rounds: hard hitting, long reach",
+                    "shell" => "shells of eight pellets: a wide spray",
+                    _ => like != null && Parts.Find(like.GunReceiver) is { } rp ? $"{rp.Receiver?.Bore} rounds. {WeaponDesign.Flavor(rp)}" : "",
+                },
             });
         }
-        rows.Add(new WdPieceRow { Slot = WeaponDesign.KitSlot.Barrel, Value = "1", Group = 1, Name = "Gun Barrel", Sub = "one barrel, pressed to the bore", Def = WdDef("Gun Barrel"), Patterns = [.. GunKit.Patterns] });
-        rows.Add(new WdPieceRow { Slot = WeaponDesign.KitSlot.Barrel, Value = "2", Group = 1, Name = "Twin Splitter", Sub = "two thin barrels: two half-shots", Def = WdDef("Twin Splitter"), Patterns = [.. GunKit.Patterns] });
-        (WeaponDesign.KitSlot Slot, PartCategory Cat, int Group)[] kinds =
-            [(WeaponDesign.KitSlot.Action, PartCategory.Action, 2), (WeaponDesign.KitSlot.Feed, PartCategory.Feed, 3), (WeaponDesign.KitSlot.Muzzle, PartCategory.Muzzle, 4)];
-        foreach (var (slot, cat, group) in kinds)
+        // (brief 3: every Workbench piece a kit's receivers take, by place; a piece's patterns are the receivers that take it)
+        (WeaponDesign.KitSlot Slot, int Group)[] kinds =
+        [
+            (WeaponDesign.KitSlot.Barrel, 1), (WeaponDesign.KitSlot.Splitter, 2), (WeaponDesign.KitSlot.Action, 3), (WeaponDesign.KitSlot.Feed, 4),
+            (WeaponDesign.KitSlot.Muzzle, 5), (WeaponDesign.KitSlot.Optic, 6), (WeaponDesign.KitSlot.Ammo, 7), (WeaponDesign.KitSlot.Fitting, 8),
+        ];
+        var all = GunKit.Patterns;
+        foreach (var (slot, group) in kinds)
         {
-            var seen = new Dictionary<string, WdPieceRow>(StringComparer.Ordinal);
-            foreach (var pat in GunKit.Patterns)
-                foreach (var kp in WeaponDesign.KitPieces(pat, cat))
+            var seen = new Dictionary<string, (WdPieceRow Row, string About)>(StringComparer.Ordinal);
+            foreach (var pat in all)
+                foreach (var kp in WeaponDesign.SlotPieces(pat, slot))
                 {
-                    if (!seen.TryGetValue(kp.Part, out var row))
+                    if (!seen.TryGetValue(kp.Part, out var have))
                     {
-                        row = new WdPieceRow { Slot = slot, Value = kp.Part, Name = kp.Part, Group = group, Def = WdDef(kp.Part), Sub = slot == WeaponDesign.KitSlot.Action ? kp.About : "" };
-                        seen[kp.Part] = row;
+                        var name = slot == WeaponDesign.KitSlot.Barrel ? WeaponDesign.BarrelKindName(kp.Part) : kp.Part;
+                        var row = new WdPieceRow
+                        {
+                            Slot = slot, Value = kp.Part, Name = name, Group = group,
+                            Def = slot == WeaponDesign.KitSlot.Ammo ? WdDef("Ammo Box") : WdDef(name),
+                        };
+                        have = (row, kp.About);
+                        seen[kp.Part] = have;
                         rows.Add(row);
                     }
-                    row.Patterns.Add(pat);
+                    have.Row.Patterns.Add(pat);
                 }
-            foreach (var row in seen.Values)
-                if (row.Sub.Length == 0 || slot != WeaponDesign.KitSlot.Action)
-                    row.Sub = row.Patterns.Count == GunKit.Patterns.Length ? "fits any receiver" : $"fits a {string.Join(" or ", row.Patterns)} receiver";
+            foreach (var (row, about) in seen.Values)
+            {
+                var fits = row.Patterns.Count == all.Length ? "any receiver" : row.Patterns.Count > 3 ? $"{row.Patterns.Count} receivers" : $"a {string.Join(" or ", row.Patterns)} receiver";
+                row.Sub = slot is WeaponDesign.KitSlot.Action or WeaponDesign.KitSlot.Splitter || about.StartsWith("Creative", StringComparison.Ordinal) ? $"{about}; fits {fits}"
+                    : about.Length > 0 ? about : $"fits {fits}";
+            }
         }
-        rows.Add(new WdPieceRow { Slot = WeaponDesign.KitSlot.Scope, Value = "Gun Scope", Group = 5, Name = "Gun Scope", Sub = "on the receiver's top: shots spread less", Def = WdDef("Gun Scope"), Patterns = [.. GunKit.Patterns] });
         foreach (var g in WeaponDesign.Guns)
-            rows.Add(new WdPieceRow { Slot = WeaponDesign.KitSlot.Receiver, Value = g, Group = 6, Name = g, Gun = true, Sub = "a catalogue ship gun, its numbers fixed", Def = WdDef(g), Patterns = [.. GunKit.Patterns] });
+            rows.Add(new WdPieceRow { Slot = WeaponDesign.KitSlot.Receiver, Value = g, Group = WdGroups.Length - 1, Name = g, Gun = true, Sub = "a catalogue ship gun, its numbers fixed", Def = WdDef(g), Patterns = [.. GunKit.Patterns] });
         return _wdRows = rows;
     }
 
@@ -188,7 +207,10 @@ public sealed partial class Ui
                 dl.AddRect(p0, p1, new ImColor8(96, 225, 120, 160), 4 * _scale, ImDrawFlags.None, 1.5f * _scale);
             WdPieceIcon(dl, p.Def, p0 + new float2(3 * _scale, 3 * _scale), new float2(p0.X + 60 * _scale, p1.Y - 3 * _scale), why != null);
             DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 4 * _scale), why != null ? new ImColor8(120, 122, 130, 255) : on ? Green8 : White8, p.Name);
-            DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 23 * _scale), why != null ? new ImColor8(105, 106, 114, 255) : Dim8, p.Sub);
+            var subW = rowW - 72 * _scale;
+            if (p.SubFor != subW)
+                (p.SubFor, p.SubShown) = (subW, WdCut(p.Sub, subW));
+            DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 23 * _scale), why != null ? new ImColor8(105, 106, 114, 255) : Dim8, p.SubShown);
             if (!hot || _wdDragging)
                 continue;
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -209,6 +231,17 @@ public sealed partial class Ui
             ImGuiSafe.TextColoredWrapped(ThDim, _wd.Mount == WeaponMount.Launcher ? "A launcher fires missiles: choose them on the right."
                 : hidden > 0 ? "None of these fit this gun. Tick \"Show pieces that don't fit\" to see them anyway." : "Nothing matches.");
         ImGui.EndChild();
+    }
+
+    /// <summary>A line cut to <paramref name="w"/> pixels, ending "..." when it was cut.</summary>
+    private static string WdCut(string text, float w)
+    {
+        if (ImGui.CalcTextSize(text).X <= w)
+            return text;
+        var n = text.Length;
+        while (n > 1 && ImGui.CalcTextSize(text.AsSpan(0, n).ToString() + "...").X > w)
+            n--;
+        return text[..n].TrimEnd() + "...";
     }
 
     private string WdChipLabel(int g, int n)
@@ -242,11 +275,8 @@ public sealed partial class Ui
         return p.Slot switch
         {
             WeaponDesign.KitSlot.Receiver => k.Pattern == p.Value,
-            WeaponDesign.KitSlot.Barrel => k.Barrels == (p.Value == "2" ? 2 : 1),
-            WeaponDesign.KitSlot.Action => k.Action == p.Value,
-            WeaponDesign.KitSlot.Feed => k.Feed == p.Value,
-            WeaponDesign.KitSlot.Muzzle => k.Muzzle == p.Value,
-            _ => k.Scope,
+            WeaponDesign.KitSlot.Barrel => (k.Barrel.Length > 0 ? k.Barrel : "plain") == p.Value,
+            _ => WeaponDesign.KitHeld(k, p.Slot) == p.Value,
         };
     }
 
@@ -302,18 +332,17 @@ public sealed partial class Ui
         _wd = d;
         WdChanged();
         var off = new List<string>();
-        if (before != null && d.Kit is { } k)
-            foreach (var (was, now) in new[] { (before.Action, k.Action), (before.Feed, k.Feed), (before.Muzzle, k.Muzzle) })
-                if (was.Length > 0 && now.Length == 0 && p.Slot == WeaponDesign.KitSlot.Receiver)
-                    off.Add(was);
+        if (before != null && d.Kit is { } k && p.Slot == WeaponDesign.KitSlot.Receiver)
+            for (var s = 1; s < WeaponDesign.KitSlots; s++)
+                if (WeaponDesign.KitHeld(before, (WeaponDesign.KitSlot)s) is { Length: > 0 } was && WeaponDesign.KitHeld(k, (WeaponDesign.KitSlot)s).Length == 0)
+                    off.Add((WeaponDesign.KitSlot)s == WeaponDesign.KitSlot.Barrel ? WeaponDesign.BarrelKindName(was) : was);
         _wdSaid = off.Count > 0 ? $"Fitted the {p.Name}; the {string.Join(" and the ", off)} came off (they don't fit it)." : $"Fitted the {p.Name}.";
     }
 
     private bool WdCanTakeOff(WeaponDesign.KitSlot s) => _wd.Kit is { } k && s switch
     {
         WeaponDesign.KitSlot.Receiver => false,
-        WeaponDesign.KitSlot.Barrel => k.Barrels == 2,
-        _ => _wd.KitInSlot(s).Length > 0,
+        _ => WeaponDesign.KitHeld(k, s).Length > 0,
     };
 
     private void WdTakeOff(WeaponDesign.KitSlot s)
@@ -324,12 +353,12 @@ public sealed partial class Ui
         if (!WdCanTakeOff(s))
         {
             _wdSaid = s == WeaponDesign.KitSlot.Receiver ? "A gun needs its receiver: drop another one on it to change it."
-                : s == WeaponDesign.KitSlot.Barrel ? "A gun needs its barrel: drop a Twin Splitter on it for two."
+                : s == WeaponDesign.KitSlot.Barrel ? "A gun needs its barrel: drop another kind on it to change it, or a splitter for more."
                 : "Nothing there to take off.";
             return;
         }
         var d = _wd.Copy();
-        if (d.KitFit(s, s == WeaponDesign.KitSlot.Barrel ? "1" : "") is { } why)
+        if (d.KitFit(s, "") is { } why)
         {
             _wdSaid = $"It can't come off: {why}.";
             return;

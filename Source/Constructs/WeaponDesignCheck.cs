@@ -12,13 +12,14 @@ namespace CallOfSlop;
 /// </summary>
 public static class WeaponDesignCheck
 {
-    public readonly record struct GunLine(string Name, float Damage, float Rpm, int Mag, float Reload, bool Ready, string Problem, float Range = 0, float SpreadDeg = 0, float Speed = 0);
+    public readonly record struct GunLine(string Name, float Damage, float Rpm, int Mag, float Reload, bool Ready, string Problem, float Range = 0, float SpreadDeg = 0, float Speed = 0, int OwnMag = 0, float Kick = 0); // (OwnMag: the gun's own load, a ready magazine's share aside; Kick: N s a shot)
 
     public sealed class Result
     {
         public string? Refused; // why it can't be built at all (null: it builds)
         public int Parts;
         public float Mass;
+        public float GunMass; // one gun's own pieces (kg): receiver, barrels, everything bolted to it
         public double Depth; // how deep its socket must be (m)
         public double MostDepth; // the deepest a socket of its size may be
         public string Tag = "";
@@ -54,6 +55,11 @@ public static class WeaponDesignCheck
             res.Refused = $"it doesn't build: {whyNot}";
             return res;
         }
+        // (the rounds it is designed to fire, brief 3: a fitted gun takes its type from its store as it loads; here the numbers are read as loaded with it)
+        if (d.Kit is { Ammo.Length: > 0 } ka && Array.IndexOf(ConstructAmmo.Types, ka.Ammo) is var ammo and >= 0)
+            for (var i = 0; i < c.PartCount; i++)
+                if (c.DefOf(i).IsReceiverGun)
+                    c.Parts[i].AmmoType = (byte)(ammo + 1);
         c.Dirty = true;
         c.Rebuild();
         res.Parts = c.PartCount;
@@ -78,11 +84,17 @@ public static class WeaponDesignCheck
             ref readonly var g = ref c.Guns[k];
             var rpm = g.Interval > 0 ? 60f * World.TickRate / g.Interval : 0;
             res.Guns.Add(new GunLine(d.Kit != null ? WeaponDesign.PieceWords(c.DefOf(g.Part).Name) : c.DefOf(g.Part).Name, g.Def == null ? 0 : (float)g.Def.Damage * Math.Max(1, g.Shots), rpm, g.Mag, g.ReloadTicks / (float)World.TickRate, g.Ready, g.Problem,
-                g.MaxRange, g.Spread * 2 * 180 / MathF.PI, g.RoundV));
+                g.MaxRange, g.Spread * 2 * 180 / MathF.PI, g.RoundV, g.Def?.Mag ?? 0, g.Kick));
         }
         for (var i = 0; i < c.PartCount; i++)
+        {
             if (c.DefOf(i).Name.StartsWith(Ordnance.Prefix, StringComparison.Ordinal))
                 res.Missiles++;
+            if (c.DefOf(i).Role is PartRole.Gun or PartRole.GunPart)
+                res.GunMass += c.PartMass(i);
+        }
+        if (c.GunCount > 1)
+            res.GunMass /= c.GunCount;
         // The footprint: nothing past the plug's sides (a socket's room is its plug's square or circle; ModuleSockets.OutOfRoom).
         var plugDef = c.DefOf(plug);
         var pAt = c.Parts[plug].Pos; // (built at the origin unturned, the plug unturned at its root: the body's frame is the plug's, shifted)
@@ -154,7 +166,9 @@ public static class WeaponDesignCheck
             var pd = c.DefOf(i);
             if (!seen.Add(pd.Id))
                 continue;
-            if (TurretPieces.IsName(pd.Name))
+            if (pd.Role == PartRole.GunPart && (pd.CreativeOnly || Parts.Find(pd.GunPartName) is { } gbp && ConstructWeaponParts.Current.CreativeOnly.Contains(gbp.Category)))
+                res.Warnings.Add($"the {pd.Name} is Creative only: a Survival station won't fit it");
+            else if (TurretPieces.IsName(pd.Name))
                 res.Warnings.Add($"the turret's {pd.Name[TurretPieces.Prefix.Length..pd.Name.IndexOf(' ', TurretPieces.Prefix.Length)]} is made to its gun: no works machine makes it yet, so a station waits for it to be brought (Creative builds it)");
             else if (Pressed.SpecOf(pd.Name) is { Preset: null } spec) // (a sized piece: a press makes it to order by its key, WorkOrders.CatalogueMaker)
             {

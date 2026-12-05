@@ -249,7 +249,7 @@ public static unsafe class WeaponPreview
         PartBounds(c, r, out var rn, out var rx);
         var rc = (rn + rx) * 0.5f;
         var rs = rx - rn;
-        var front = FirstPart(c, k.Barrels == 2 ? "Twin Splitter" : d.KitBarrel());
+        var front = FirstPart(c, k.Splitter.Length > 0 ? k.Splitter : d.KitBarrel());
         var barrel = FirstPart(c, d.KitBarrel());
         Vector3 fwd = -Vector3.UnitZ, bc = rc;
         if (front >= 0)
@@ -277,18 +277,25 @@ public static unsafe class WeaponPreview
             return (a + b) * 0.5f;
         }
         Set(WeaponDesign.KitSlot.Receiver, rc);
-        Set(WeaponDesign.KitSlot.Barrel, bc);
+        if (k.Splitter.Length > 0 && front >= 0) // (no ring where there's no splitter: the barrel's ring takes one dropped there)
+            Set(WeaponDesign.KitSlot.Splitter, At(front, rc));
         var muzzleEnd = bc;
         if (barrel >= 0)
         {
             PartBounds(c, barrel, out var bn, out var bx);
             var mid = (bn + bx) * 0.5f;
             muzzleEnd = mid + fwd * HalfAlong(bx - bn, fwd);
+            Set(WeaponDesign.KitSlot.Barrel, mid);
         }
+        else
+            Set(WeaponDesign.KitSlot.Barrel, bc);
         Set(WeaponDesign.KitSlot.Muzzle, At(FirstPart(c, k.Muzzle), muzzleEnd));
         Set(WeaponDesign.KitSlot.Action, At(FirstPart(c, k.Action), rc - fwd * HalfAlong(rs, fwd)));
         Set(WeaponDesign.KitSlot.Feed, At(FirstPart(c, k.Feed), rc + side * HalfAlong(rs, side)));
-        Set(WeaponDesign.KitSlot.Scope, At(k.Scope ? FirstPart(c, "Gun Scope") : -1, rc + up * HalfAlong(rs, up)));
+        Set(WeaponDesign.KitSlot.Optic, At(k.Optic.Length > 0 ? FirstPart(c, k.Optic) : -1, rc + up * HalfAlong(rs, up)));
+        if (k.Fitting.Length > 0 && FirstPart(c, k.Fitting) is var fp and >= 0)
+            Set(WeaponDesign.KitSlot.Fitting, At(fp, rc));
+        SlotOn[(int)WeaponDesign.KitSlot.Ammo] = false; // (the rounds have no place on the gun: dropped anywhere on it)
     }
 
     /// <summary>Draws the picture again if the design or the view changed (call before the scene: it changes framebuffer, viewport and shader state).</summary>
