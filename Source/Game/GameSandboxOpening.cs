@@ -458,6 +458,8 @@ public sealed class OpeningScript
         public bool Named => Name is { Length: > 0 };
         public override string ToString() => Named ? Name : $"{Lat:0.###},{Lon:0.###}";
     }
+    public string Shuttle = ""; // "shuttle": a part-built entry (Constructs/PartBuilt.json) placed at ShuttleAt with a site start, its cut-out modules laid at the site's "modules" spots (GameSiteStart.cs)
+    public Place ShuttleAt; // "shuttleAt": where it lies (the Tangle crash: "start.wreck", the wreck pad 2.5 km west of the depot)
     public Place CrashAt, SiteAt; // a far wake (the Tangle crash start, 2026-12-05): people wake at CrashAt, the site is built at SiteAt
     public float CrashGap = 12; // m from the wreck's middle to where people wake (a crash start's wreck lies at CrashAt)
     public float SunsetIn; // minutes of daylight left at the wake spot when a new world begins (0: the system's own clock)
@@ -529,6 +531,12 @@ public sealed class OpeningScript
                 throw new FormatException("\"siteAt\" goes with a site start (\"site\")");
             if (t.CrashAt.Set && t.Ship.Length > 0)
                 throw new FormatException("\"crashAt\" is a wake on the ground: not with a ship start");
+            t.Shuttle = Text(root, "shuttle", "");
+            t.ShuttleAt = ReadPlace(root, "shuttleAt");
+            if (t.Shuttle.Length > 0 && ConstructPlans.FindShipped(t.Shuttle) == null)
+                throw new FormatException($"no part-built entry named \"{t.Shuttle}\" in Constructs/PartBuilt.json (the shuttle)");
+            if (t.Shuttle.Length > 0 && (t.Site.Length == 0 || !t.ShuttleAt.Set))
+                throw new FormatException("\"shuttle\" goes with a site start (\"site\") and a \"shuttleAt\" place");
             if (root.TryGetProperty("crashGap", out var cg))
                 t.CrashGap = Math.Clamp(cg.GetSingle(), 3, 60);
             if (root.TryGetProperty("sunsetIn", out var sun))

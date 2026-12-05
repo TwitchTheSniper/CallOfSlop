@@ -25,33 +25,9 @@ public sealed partial class TangleDepot : IPartGenerator
     public const string BlueprintName = "Tangle Depot";
     public const string File = "Constructs/Blueprints/TangleDepot.json";
 
-    /// <summary>One lift engine module of the Depot Shuttle (brief S): the loose modules on the depot's floor are this blueprint.</summary>
-    public const string EngineBlueprintName = "Depot Lift Engine";
-    public const string EngineFile = "Constructs/Blueprints/DepotLiftEngine.json";
-
     public void Make(PartOutput o)
     {
-        o.File(EngineFile, EngineBlueprint().Text());
         o.File(File, Script.Build().Text());
-    }
-
-    /// <summary>
-    /// A whole lift engine module as the Depot Shuttle's lift sockets take it (its design's train, brief S): a Round Module Plug 1 m, the
-    /// Drive Nozzle XS on its centre, then the Reaction Chamber, Fuel Injector and Igniter XS behind it.
-    /// </summary>
-    private static BlueprintScript EngineBlueprint()
-    {
-        var s = new BlueprintScript(EngineBlueprintName)
-        {
-            Description = "A lift engine module for a 1 m round Engine socket: the Depot Shuttle's (a Drive Nozzle, Reaction Chamber, Fuel Injector and Igniter XS on a Round Module Plug 1 m). Carry it to an empty socket and fit it with F.",
-            Group = "Modules",
-        };
-        var plug = s.Root("Round Module Plug 1 m", Vector3.Zero);
-        var at = s.Onto(plug, "s0.0", "Drive Nozzle XS", "mount");
-        at = s.Onto(at, "train", "Reaction Chamber XS", "front");
-        foreach (var piece in Script.EngineTrain)
-            at = s.Onto(at, "back", piece, "front");
-        return s;
     }
 
     private sealed partial class Script : BlueprintScript
@@ -437,15 +413,9 @@ public sealed partial class TangleDepot : IPartGenerator
             EngineRack();
         }
 
-        /// <summary>How many of the Depot Shuttle wreck's lift engine modules wait on the rack (Sean's card: 2, 4 or 6; brief S).</summary>
-        public const int RackEngines = 4;
+        /// <summary>Spots for the Depot Shuttle wreck's lift engine modules (Sean's card: 2, 4 or 6; Constructs/PartBuilt.json says how many come off).</summary>
+        public const int EngineSpots = 6;
 
-        /// <summary>
-        /// The engine row (Sean, 2026-12-05: the shuttle wreck's missing lift engines "sitting on a rack back at the warehouse to get the
-        /// player introduced to the socket mechanic"): whole lift engine modules, the Depot Shuttle's (<see cref="EngineBlueprint"/>), each a
-        /// loose body standing on its plug's face along the east wall, train up. The player carries one out (well under the physics gun's
-        /// 3,000 kg) and fits it in the wreck's empty socket with F. (A Round Module Stand won't hold one: its closed foot meets the train.)
-        /// </summary>
         /// <summary>The bold move: the Smelter's stack, three lifts of concrete chimney out of the roof over the refinery bay, seen from the track.</summary>
         private void LayStack()
         {
@@ -483,14 +453,20 @@ public sealed partial class TangleDepot : IPartGenerator
                 Sleepers.Add((ToRest(V(x, FloorY + 0.05f, z)), "walker"));
         }
 
+        /// <summary>
+        /// The engine row (Sean, 2026-12-05: the shuttle wreck's missing lift engines "sitting on a rack back at the warehouse to get the
+        /// player introduced to the socket mechanic"): spots along the east wall where the site start lays the Depot Shuttle wreck's own
+        /// cut-out lift engine modules (its blueprint's "modules"; ConstructPlans.Apply's keep), each a loose body standing on its plug's
+        /// face, train up. The player carries one out (well under the physics gun's 3,000 kg) and fits it in the wreck's empty socket with F.
+        /// (A Round Module Stand won't hold one: its closed foot meets the train.) Six spots, the most Sean's card offers.
+        /// </summary>
         private void EngineRack()
         {
             var down = FirstTurn(new Orient(Vector3.UnitY, -Vector3.UnitY, Vector3.UnitX, Vector3.UnitX)); // (upside down: the plug's face on the floor)
-            for (var k = 0; k < RackEngines; k++)
-                Loose.Add((EngineBlueprintName, ToRest(V(27.5f, FloorY + 0.52f, 19 + 2.5f * k)), down));
+            for (var k = 0; k < EngineSpots; k++)
+                ModuleSpots.Add((ToRest(V(27.5f, FloorY + 0.52f, 19 + 2.5f * k)), down));
         }
 
-        public static readonly string[] EngineTrain = ["Fuel Injector XS", "Igniter XS"];
 
         /// <summary>
         /// The bunk room: a free-standing 4 by 8 m concrete room in the east bay's back, door to the front, its own ceiling: an Iron Bed (the

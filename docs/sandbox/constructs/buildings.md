@@ -144,6 +144,10 @@ What the game's build check taught (the generator's mirror doesn't know what is 
   under the hatch and stepped off forwards (a fixed ladder lands behind its top). Only a pad or a plain floor has middle
   sockets, so a second ladder can't stand on a hatch floor: one storey of shaft.
 - A Notice Board holds three lines of seven letters (`PanelRender.Columns`): a longer notice is cut mid-word.
+- A big hall from the floor-and-wall pieces (the Tangle Depot, `TangleDepot.cs`): `Concrete Floor 4x4 m` roof slabs have top
+  sockets only at 0, 1.75, 2 and 3.75 m (`t0_0`..`t15_15`), so a chimney or a turret goes `Onto` one of those, not `At` a point. A
+  fascia run's corner goes on the last fascia's `"r"` by the corner's `"+z"`, running round counterclockwise. Buttresses on every wall
+  of a 60 m face read as corrugation from 80 m: 8 m centres.
 
 ### Laying out a building
 

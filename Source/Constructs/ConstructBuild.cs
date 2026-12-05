@@ -561,6 +561,7 @@ public static class ConstructBuild
         public List<ConstructCargo.CarrySpec> Carry = new(); // craft it is built carrying in its docks ("carry": [{"blueprint", "at", "turn"}]: the Zero Day's Shuttle; ConstructCargo.BuildCarry)
         public List<ConstructCargo.CarrySpec> Loose = new(); // loose bodies spawned with it ("loose": [{"blueprint", "at", "turn"}]: what a building holds on its floor, the Tangle Depot's engine modules), each its own body, no cable (SpawnBeside)
         public List<(Vector3 At, string Type)> Sleepers = new(); // zombies lying dormant in it ("sleepers": [{"at", "type"}], at most 16; the Tangle Depot's dark bays): laid prone by a site start when a person first comes near (GameSiteStart.cs), in its frame like "loose"
+        public List<(Vector3 At, int Turn)> Modules = new(); // spots for modules a site start supplies ("modules": [{"at", "turn"}], at most 16; the Tangle Depot's engine row): a part-built wreck's cut-out modules are laid there, a module's plug at the spot turned as its own Rot24 (GameSiteStart.cs)
         public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets until 2026-12-01), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
@@ -864,6 +865,19 @@ public static class ConstructBuild
                         throw new ConstructPartException($"{file}: \"loose\" lists up to 32 bodies");
                     foreach (var lo in p.Value.EnumerateArray())
                         bp.Loose.Add(ConstructCargo.ParseCarry(lo, file, bp.Loose.Count, "loose"));
+                    break;
+                case "modules":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 16)
+                        throw new ConstructPartException($"{file}: \"modules\" lists up to 16 spots");
+                    foreach (var mo in p.Value.EnumerateArray())
+                    {
+                        if (!mo.TryGetProperty("at", out var ma) || ma.ValueKind != JsonValueKind.Array || ma.GetArrayLength() != 3)
+                            throw new ConstructPartException($"{file}: module spot {bp.Modules.Count}: \"at\" is [x, y, z] in its frame");
+                        var mt = mo.TryGetProperty("turn", out var mtu) ? mtu.GetInt32() : 0;
+                        if (mt is < 0 or >= 24)
+                            throw new ConstructPartException($"{file}: module spot {bp.Modules.Count}: \"turn\" is a Rot24 (0 to 23)");
+                        bp.Modules.Add((new Vector3(ma[0].GetSingle(), ma[1].GetSingle(), ma[2].GetSingle()), mt));
+                    }
                     break;
                 case "sleepers":
                     if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 16)

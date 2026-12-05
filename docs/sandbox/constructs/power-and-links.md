@@ -769,6 +769,12 @@ the terrain between constructs. The code is `Source/Constructs/WorldLinks.cs` (t
   terminal is a `[build] ... beside:` line in `callofslop.log`. Zero Day Works II spawned its four gensets this way until
   2026-12-01, when one Works Generator replaced them (below). Not yet: removing the blueprint's body doesn't take the bodies beside it, and a blueprint saved from the
   works (copy, stamp) doesn't carry them.
+- **Loose bodies, sleepers and module spots** (2026-12-05, the Tangle Depot): `"loose": [{"blueprint", "at", "turn"}]` (up to 32) builds
+  each as a body of its own at its spot with no cable (what stands on a building's floor; `SpawnBeside` lays them first). A site start
+  reads two more: `"sleepers": [{"at", "type"}]` (up to 16 zombies laid prone at those spots, as the wilds lay a lurker, the first time a
+  living person comes within 120 m: `SiteSleepersTick`; not saved, so a world loaded before anyone went near has none) and
+  `"modules": [{"at", "turn"}]` (up to 16 spots where an opening's `"shuttle"` lays the whole modules cut out of its part-built wreck,
+  each module's plug at the spot turned as the Rot24 says, frozen until moved: docs/story/STARTS.md "A crash start").
 
 - **The Works Generator** (Sean, 2026-12-01: one large generator instead of many small high-pitched sets; the part kit's
   `works_generator`, `Constructs/Parts/WorksPower`). One Medium part, 5 x 15 m and 8 m to its stack tops: a slow V16 and its

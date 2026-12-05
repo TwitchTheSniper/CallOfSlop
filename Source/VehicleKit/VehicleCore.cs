@@ -690,6 +690,8 @@ public partial class BlueprintScript
     public List<(string Blueprint, Vector3 At, int Turn)> Loose { get; } = new();
     /// <summary>Zombies lying dormant in it ("sleepers": a site start lays them prone when a person first comes near, GameSiteStart.cs): (its frame's spot, zombie type).</summary>
     public List<(Vector3 At, string Type)> Sleepers { get; } = new();
+    /// <summary>Spots for modules a site start supplies ("modules": a part-built wreck's cut-out modules laid there, GameSiteStart.cs): (its frame's spot for a module's plug, the plug's Rot24 turn).</summary>
+    public List<(Vector3 At, int Turn)> ModuleSpots { get; } = new();
 
     public string Text()
     {
@@ -741,6 +743,8 @@ public partial class BlueprintScript
             sb.Append(",\n  \"tow\": ").Append(Quote(Tow));
         if (Beside.Count > 0)
             sb.Append(",\n  \"beside\": [\n    ").Append(string.Join(",\n    ", Beside.Select(b => $"{{\"blueprint\": {Quote(b.Blueprint)}, \"at\": [{N(b.At.X)}, {N(b.At.Y)}, {N(b.At.Z)}], \"turn\": {b.Turn}}}"))).Append("\n  ]");
+        if (ModuleSpots.Count > 0)
+            sb.Append(",\n  \"modules\": [\n    ").Append(string.Join(",\n    ", ModuleSpots.Select(m => $"{{\"at\": [{N(m.At.X)}, {N(m.At.Y)}, {N(m.At.Z)}], \"turn\": {m.Turn}}}"))).Append("\n  ]");
         if (Sleepers.Count > 0)
             sb.Append(",\n  \"sleepers\": [\n    ").Append(string.Join(",\n    ", Sleepers.Select(z => $"{{\"at\": [{N(z.At.X)}, {N(z.At.Y)}, {N(z.At.Z)}], \"type\": {Quote(z.Type)}}}"))).Append("\n  ]");
         if (Loose.Count > 0)
