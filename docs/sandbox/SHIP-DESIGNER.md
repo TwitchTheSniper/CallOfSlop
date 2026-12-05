@@ -239,8 +239,12 @@ mitred the same way, clipped to the glass (`mullions`, on by default; the toggle
 
 Each pane is its own opening into the room behind (`GlazeLayOf`, `GlazePane`): a doorway-form opening of its box on its own plane, so a
 window across two rooms or round a corner of one opens each where its pane is, and the room's walls, ceiling and panels are cut by the same
-rule as a flat window's. A box room gets a sleeve per pane, out to the lining's box; a room out to the hull gets a reveal plate from the
-pane's box out 6 cm, cut along the pane's glass and kept off other windows' glass (`PlateOver`). The first wrap (PR 1140, then a
+rule as a flat window's. A box room gets a sleeve per pane, out to the lining's box. A room out to the hull is not opened by the pane's
+box: its shell and interior panels are cut along the pane's own outline once they are clipped to the skin (`GlazeCut`, `LiningCuts`,
+`CutGlazed`: the outline carried in along the pane's normal only as deep as the lining lies, its rim's edges 1.5 cm in so the lining tucks
+behind the reveal, its creases cut right to the line), the glass stands no further in than the lining's face and its reveal ends just
+past it, and nothing closes the reveal (Sean's Grafter S on his PC, 2026-12-04: the box round a long slanting pane opened the lining far past the glass,
+and the plate that closed it stood in the cockpit as a grey slab). The first wrap (PR 1140, then a
 projection, Sean 2026-12-03) cast the flat outline down onto the skin and opened rooms by near-flat patches; its creases came out jagged,
 its frame fanned at edge-on skin and its patches left saw-teeth, so it went in step 2 (the projection code with it).
 Step 3 (2026-12-04): the piece's panel sets the frame strip's width (`frameW`, 2-40 cm, default 15; any hull window's bezel, flat or
@@ -249,8 +253,10 @@ gets no glass: one solid post covers it crease to crease, a few mm under the mul
 clipped on the spine or keel (`SkinChart.Middles`): no frame strips there, one mullion where the middle is a crease, none where it is flat. A
 flat hull window inside a glazed one is laid as it is and the glazed one gives way to it (`GlazeKeeps`: the panes run on to the middle of
 its frame, the frame band and mullions stop clear of it); one lying across a crease (its outline bends in the skin's chart) can't be cut
-cleanly, so both are drawn and the Checks warn. A mirrored or paired glazed window only gives way to flat windows its twin meets too. A pane's reveal plate is laid only past the glass's outline, never past a crease or seam (the next pane's
-glass is there). The Corners tool's handles stand on the skin where each corner lies (`PtSkin`), and a drag is read back through the skin's
+cleanly, so both are drawn and the Checks warn. A mirrored or paired glazed window only gives way to flat windows its twin meets too.
+A flat (unwrapped) hull window whose skin falls more than 8 cm off the plane under its middle lies across a bend (`FlatAcrossBend`): it is
+glazed as a wrapped one is (`Glazed(p, h)`), since laid flat its glass stood off the hull with its plate showing and its opening ran along
+the ship as a slot in the lining (Sean's Grafter S side window, 2026-12-04). The Corners tool's handles stand on the skin where each corner lies (`PtSkin`), and a drag is read back through the skin's
 chart, so a corner round a bend moves on the skin; the white selection outline still shows the flat place. Not yet: the bow or stern cap as a
 face a window runs onto (a wrapped window on a cap is laid flat), extra pane lines the player adds.
 

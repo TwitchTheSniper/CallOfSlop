@@ -1584,6 +1584,7 @@ public static partial class DesignScene
             return true;
         }
         var shell = t >= 0.005;
+        // (a glazed window's panes: the lining ends at the glass's own outline, cut once the shell is clipped to the skin: GlazeCut)
         if (shell && r.ToHull)
             HullShell(d, r, t, colour, (p, flat) => Keep(p, p, false, flat), m, doors, strips, [.. voids.Where(v => v.Bore)]);
         double[] V(double a, double b2, double u) { var v = new double[3]; v[ax] = a; v[al] = b2; v[up] = u; return v; }

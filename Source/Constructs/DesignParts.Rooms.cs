@@ -61,6 +61,7 @@ public static partial class DesignParts
                 DesignScene.ClipToHulls(d, shell, DesignScene.ShellInset, r, over, v, v + ClipSlice, memo);
                 yield return els.Count;
             }
+            DesignScene.GlazeCut(d, r, shell); // (to each glazed pane's outline, once on the skin)
             var look = new LookBuilder();
             for (var tr = 0; tr < shell.Tris; tr++)
                 look.AddTri(shell, tr, Vector3.One, new Vector3(float.NaN));
@@ -74,6 +75,7 @@ public static partial class DesignParts
                         DesignScene.ClipToHulls(d, m, DesignScene.InteriorInset, r, 0, v, v + ClipSlice, inMemo);
                         yield return els.Count;
                     }
+                DesignScene.GlazeCut(d, r, solid, glow);
                 for (var tr = 0; tr < solid.Tris; tr++)
                     look.AddTri(solid, tr, Vector3.One, new Vector3(float.NaN));
                 for (var tr = 0; tr < glow.Tris; tr++)
