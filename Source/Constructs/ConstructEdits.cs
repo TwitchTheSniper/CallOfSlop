@@ -993,6 +993,8 @@ public sealed partial class ConstructEdits
             return UseAssembler(world, player, eye, c, part);
         if (d.IsPress)
             return UsePress(world, player, eye, c, part);
+        if (d.IsKitCrate)
+            return OpenKit(world, player, eye, c, part); // (a Kit Crate: F unpacks it beside the crate, ConstructKits.cs)
         if (d.IsPieceRack)
         {
             part = ConstructPads.Owner(c, part); // (a Pad Tile: its pad, the owner tile's store)

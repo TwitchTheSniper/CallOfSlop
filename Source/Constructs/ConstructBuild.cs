@@ -1437,6 +1437,8 @@ public static class ConstructBuild
         if (part >= 0 && step < bp.StepText.Count && bp.StepText[step] is { } texts)
             for (var k = 0; k < texts.Length && k < def.TextSlots; k++)
                 LogicText.Set(ref c.Parts[part], k, texts[k]);
+        if (part >= 0 && def.IsKitCrate && (world.Creative || !world.PlayerBuild))
+            world.PackKit(c, part); // (a Kit Crate the game builds comes packed with the kit its text names; a player's survival build comes empty: ConstructKits.cs)
         if (part >= 0 && def.IsMedia && step < bp.StepMedia.Count && bp.StepMedia[step] is { } lines)
             ConstructMedia.SetList(ref c.Parts[part], lines); // (bad lines are left out: a blueprint is someone's file)
         if (part >= 0 && bp.OrdersOnly.Contains(step) && WorkOrders.TakesOrders(def) && c.Parts[part].Orders == null)

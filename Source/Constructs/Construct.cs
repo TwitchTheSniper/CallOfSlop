@@ -1772,6 +1772,8 @@ public sealed partial class Construct
         var h = Parts[i].Store;
         if (h == 0 || StorePool == null || h >= StorePool.Length || StorePool[h] is not { Live: true } st)
             return false;
+        if (Parts[i].D.IsKitCrate)
+            return ConstructKits.Load(this, i, st, out kg, out centre, out half); // (a Kit Crate's parts weigh what they weigh)
         var table = RecyclingTable.Current;
         if (ConstructStorage.FillBox(this, i, st, out centre, out half))
             kg = st.Amount > 0 ? (BulkLoads.BinMix(Parts[i].D) ? BulkLoads.Kg(Parts[i].D, st) : st.Amount * table.WeightOf(st.Material)) : st.ItemKg; // (a Storage Volume's parts weigh what they weigh; a mixed load each kind)

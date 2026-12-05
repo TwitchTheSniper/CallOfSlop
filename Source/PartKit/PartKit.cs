@@ -68,6 +68,7 @@ public static class PartKit
         new Generators.DoorParts(),
         new Generators.StationParts(),
         new Generators.ShelfParts(),
+        new Generators.KitCrateParts(), // (Kit Crates, storage brief F: a packed machine's parts by count, ConstructKits.cs)
         new Generators.LinearParts(),
         new Generators.ScoopParts(),
         new Generators.RigParts(), // (the ore extraction kit's dragline, shovel and grab pieces: before the press, which presses them)
