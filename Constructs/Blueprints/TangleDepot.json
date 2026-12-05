@@ -559,7 +559,17 @@
     {"part": "Concrete Buttress 2.75 m", "on": 96, "socket": "f8_0", "by": "back0", "paint": "#858179", "finish": "concrete"},
     {"part": "Concrete Chimney 2.75 m", "on": 271, "socket": "t0_0", "by": "b00", "spin": 2, "paint": "#858179", "finish": "concrete"},
     {"part": "Concrete Chimney 2.75 m", "on": 553, "socket": "t00", "by": "b00", "spin": 2, "paint": "#858179", "finish": "concrete"},
-    {"part": "Concrete Chimney 2.75 m", "on": 554, "socket": "t00", "by": "b00", "spin": 2, "paint": "#858179", "finish": "concrete"}
+    {"part": "Concrete Chimney 2.75 m", "on": 554, "socket": "t00", "by": "b00", "spin": 2, "paint": "#858179", "finish": "concrete"},
+    {"part": "Kit Crate 2 m", "on": 27, "socket": "t50", "by": "-y.0.0", "text": ["Extruder kit"]},
+    {"part": "Kit Crate 2 m", "on": 28, "socket": "t50", "by": "-y.0.0", "text": ["Building Station kit"]},
+    {"part": "Kit Crate 2 m", "on": 12, "socket": "t50", "by": "-y.0.0", "text": ["Bake Oven kit"]},
+    {"part": "Kit Crate 2 m", "on": 11, "socket": "t50", "by": "-y.0.0", "text": ["Panel Former kit"]},
+    {"part": "Depot Wall Map", "on": 64, "socket": "k8_5", "by": "back"},
+    {"part": "Works Floor Slab 8 m", "on": 40, "socket": "-z", "by": "+z", "paint": "#6f6b62", "finish": "concrete"},
+    {"part": "Works Floor Slab 8 m", "on": 561, "socket": "+x", "by": "-x", "paint": "#6f6b62", "finish": "concrete"},
+    {"part": "Works Floor Slab 8 m", "on": 561, "socket": "-z", "by": "+z", "paint": "#6f6b62", "finish": "concrete"},
+    {"part": "Works Floor Slab 8 m", "on": 563, "socket": "+x", "by": "-x", "paint": "#6f6b62", "finish": "concrete"},
+    {"part": "Stockpile Pad", "weld": {"on": 563, "pos": [2, 0.079, -20.65], "rot": [0, 0, 0, 1]}}
   ],
   "wires": [[460, 457], [525, 523], [531, 529], [537, 535]],
   "links": [
@@ -575,6 +585,9 @@
     {"type": "chute", "from": 432, "to": 427, "nodes": [[35.625, 2.445, 31.25], [35.625, 4.7, 31.25], [29.75, 4.7, 31.25], [23.875, 4.7, 31.25], [23.875, 4.7, 29.875], [23.875, 2.815, 29.875]], "paint": "#c9a24a"},
     {"type": "chute", "from": 433, "to": 427, "nodes": [[37.625, 2.445, 31.25], [37.625, 5, 31.25], [30.75, 5, 31.25], [23.875, 5, 31.25], [23.875, 5, 29.875], [23.875, 2.815, 29.875]], "paint": "#c9a24a"}
   ],
+  "partBuilt": [
+    {"name": "Depot Flatbed (half-finished)", "at": [46, 0.35, 8], "turn": 0}
+  ],
   "modules": [
     {"at": [55.5, 0.82, 15], "turn": 3},
     {"at": [55.5, 0.82, 17.5], "turn": 3},
@@ -588,6 +601,9 @@
     {"at": [24.5, 0.35, 9.5], "type": "walker"},
     {"at": [33.5, 0.35, 24.5], "type": "walker"},
     {"at": [43.5, 0.35, 15.5], "type": "walker"}
+  ],
+  "loose": [
+    {"blueprint": "Pallet Rack Row", "at": [40.5, 0.3, 21.5], "turn": 0}
   ],
   "rounds": [{"step": 524, "rounds": 150}, {"step": 530, "rounds": 150}, {"step": 536, "rounds": 150}],
   "stored": [

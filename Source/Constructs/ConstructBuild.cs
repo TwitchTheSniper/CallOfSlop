@@ -562,6 +562,7 @@ public static class ConstructBuild
         public List<ConstructCargo.CarrySpec> Loose = new(); // loose bodies spawned with it ("loose": [{"blueprint", "at", "turn"}]: what a building holds on its floor, the Tangle Depot's engine modules), each its own body, no cable (SpawnBeside)
         public List<(Vector3 At, string Type)> Sleepers = new(); // zombies lying dormant in it ("sleepers": [{"at", "type"}], at most 16; the Tangle Depot's dark bays): laid prone by a site start when a person first comes near (GameSiteStart.cs), in its frame like "loose"
         public List<(Vector3 At, int Turn)> Modules = new(); // spots for modules a site start supplies ("modules": [{"at", "turn"}], at most 16; the Tangle Depot's engine row): a part-built wreck's cut-out modules are laid there, a module's plug at the spot turned as its own Rot24 (GameSiteStart.cs)
+        public List<(string Name, Vector3 At, int Turn)> PartBuilt = new(); // part-built bodies a site start places with it ("partBuilt": [{"name", "at", "turn"}], at most 8; the Tangle Depot's half-finished flatbed): the Constructs/PartBuilt.json entry's design built at its spot in its frame, then its parts left off (GameSiteStart.cs)
         public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets until 2026-12-01), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
@@ -868,6 +869,20 @@ public static class ConstructBuild
                         throw new ConstructPartException($"{file}: \"loose\" lists up to 32 bodies");
                     foreach (var lo in p.Value.EnumerateArray())
                         bp.Loose.Add(ConstructCargo.ParseCarry(lo, file, bp.Loose.Count, "loose"));
+                    break;
+                case "partBuilt":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 8)
+                        throw new ConstructPartException($"{file}: \"partBuilt\" lists up to 8 bodies");
+                    foreach (var pb in p.Value.EnumerateArray())
+                    {
+                        var pn = pb.TryGetProperty("name", out var pnv) ? pnv.GetString() ?? "" : "";
+                        if (pn.Length == 0 || !pb.TryGetProperty("at", out var pa) || pa.ValueKind != JsonValueKind.Array || pa.GetArrayLength() != 3)
+                            throw new ConstructPartException($"{file}: part-built body {bp.PartBuilt.Count}: a \"name\" and \"at\" [x, y, z] in its frame");
+                        var pt = pb.TryGetProperty("turn", out var ptv) ? ptv.GetInt32() : 0;
+                        if (pt is < 0 or >= 24)
+                            throw new ConstructPartException($"{file}: part-built body {bp.PartBuilt.Count}: \"turn\" is a Rot24 (0 to 23)");
+                        bp.PartBuilt.Add((pn, new Vector3(pa[0].GetSingle(), pa[1].GetSingle(), pa[2].GetSingle()), pt));
+                    }
                     break;
                 case "modules":
                     if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 16)

@@ -692,6 +692,8 @@ public partial class BlueprintScript
     public List<(Vector3 At, string Type)> Sleepers { get; } = new();
     /// <summary>Spots for modules a site start supplies ("modules": a part-built wreck's cut-out modules laid there, GameSiteStart.cs): (its frame's spot for a module's plug, the plug's Rot24 turn).</summary>
     public List<(Vector3 At, int Turn)> ModuleSpots { get; } = new();
+    /// <summary>Part-built bodies a site start places with it ("partBuilt": a Constructs/PartBuilt.json entry built at its spot and its parts left off, GameSiteStart.cs): (entry name, its frame's origin here, its Rot24 turn).</summary>
+    public List<(string Name, Vector3 At, int Turn)> PartBuilt { get; } = new();
 
     public string Text()
     {
@@ -743,6 +745,8 @@ public partial class BlueprintScript
             sb.Append(",\n  \"tow\": ").Append(Quote(Tow));
         if (Beside.Count > 0)
             sb.Append(",\n  \"beside\": [\n    ").Append(string.Join(",\n    ", Beside.Select(b => $"{{\"blueprint\": {Quote(b.Blueprint)}, \"at\": [{N(b.At.X)}, {N(b.At.Y)}, {N(b.At.Z)}], \"turn\": {b.Turn}}}"))).Append("\n  ]");
+        if (PartBuilt.Count > 0)
+            sb.Append(",\n  \"partBuilt\": [\n    ").Append(string.Join(",\n    ", PartBuilt.Select(b => $"{{\"name\": {Quote(b.Name)}, \"at\": [{N(b.At.X)}, {N(b.At.Y)}, {N(b.At.Z)}], \"turn\": {b.Turn}}}"))).Append("\n  ]");
         if (ModuleSpots.Count > 0)
             sb.Append(",\n  \"modules\": [\n    ").Append(string.Join(",\n    ", ModuleSpots.Select(m => $"{{\"at\": [{N(m.At.X)}, {N(m.At.Y)}, {N(m.At.Z)}], \"turn\": {m.Turn}}}"))).Append("\n  ]");
         if (Sleepers.Count > 0)
