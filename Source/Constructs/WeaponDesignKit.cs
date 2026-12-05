@@ -525,14 +525,14 @@ public sealed partial class WeaponDesign
         }
     }
 
-    /// <summary>A builder part's flavour line, cut to its first sentence and 60 characters (the pieces list's second line).</summary>
+    /// <summary>A builder part's flavour line, cut to its first sentence (the pieces list's second line, cut to the row there with its whole text in the tooltip).</summary>
     public static string Flavor(PartDef p)
     {
         var f = p.Flavor;
         var dot = f.IndexOf(". ", StringComparison.Ordinal);
         if (dot > 0)
             f = f[..(dot + 1)];
-        return f.Length > 60 ? f[..57] + "..." : f;
+        return f;
     }
 
     /// <summary>The construct gun parts of builder category <paramref name="cat"/> (action, feed, muzzle) a pattern's receiver takes (<see cref="SlotPieces"/>).</summary>

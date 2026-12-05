@@ -544,7 +544,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
         }
         if (Box)
             foreach (var g in guns.ToArray())
-                steps.Add(Kit != null ? Step("Ammo Box", g, "right", "left") : Step("Ammo Box", g, "top", "bottom")); // (a kit's top takes its scope)
+                steps.Add(Kit != null ? Step("Ammo Box", g, "right", "left", Kit.Ammo.Length > 0 ? $", \"config\": {{ \"ammoType\": \"{Kit.Ammo}\" }}" : "") : Step("Ammo Box", g, "top", "bottom")); // (a kit's top takes its optic; the box holds the rounds it is designed to fire)
         if (Kit != null)
             foreach (var g in guns.ToArray())
                 KitSteps(steps, g, "left", fitSide: Box ? null : "right");

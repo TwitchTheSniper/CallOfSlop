@@ -844,11 +844,45 @@ public sealed partial class Ui
         return _wdTrialCheck is { Refused: null, Guns.Count: > 0 } ? _wdTrialCheck : null;
     }
 
-    /// <summary>A bar on a log scale from <paramref name="lo"/> to <paramref name="hi"/> (WbBar, the Workbench's: grey now, green or red the trial's change).</summary>
+    /// <summary>
+    /// A bar on a log scale from <paramref name="lo"/> to <paramref name="hi"/>, as the Workbench's (WbBar): grey now, and while a piece is
+    /// dragged the change in green or red, with the trial's own number in its colour and the change after it ("255 a shot +236%").
+    /// </summary>
     private void WdBar(string label, float now, float? then, float lo, float hi, string fmt, bool higherIsBetter)
     {
         float Fill(float v) => v <= lo ? 0.02f : Math.Clamp(MathF.Log(v / lo) / MathF.Log(hi / lo), 0.02f, 1f);
-        WbBar(label, now, then, Fill(now), then is { } t ? Fill(t) : null, fmt, higherIsBetter);
+        var dl = ImGui.GetWindowDrawList();
+        var p0 = ImGui.GetCursorScreenPos();
+        var w = ImGui.GetContentRegionAvail().X;
+        ImGui.Dummy(new float2(w, 20 * _scale));
+        var (labelW, valueW) = (78 * _scale, 150 * _scale);
+        DlText(dl, new float2(p0.X, p0.Y + 2 * _scale), Dim8, label);
+        var b0 = new float2(p0.X + labelW, p0.Y + 6 * _scale);
+        var bw = MathF.Max(20 * _scale, w - labelW - valueW);
+        var b1 = b0 + new float2(bw, 8 * _scale);
+        dl.AddRectFilled(b0, b1, new ImColor8(40, 43, 52, 255), 3 * _scale);
+        var a = Fill(now);
+        var changed = then is { } tv && MathF.Abs(tv - now) > MathF.Max(1e-3f, MathF.Abs(now) * 0.005f);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (changed)
+        {
+            var t = then!.Value;
+            var c = Fill(t);
+            var better = higherIsBetter ? t > now : t < now;
+            dl.AddRectFilled(b0, new float2(b0.X + bw * MathF.Min(a, c), b1.Y), new ImColor8(200, 202, 210, 255), 3 * _scale);
+            if (MathF.Abs(c - a) > 1e-4f)
+                dl.AddRectFilled(new float2(b0.X + bw * MathF.Min(a, c), b0.Y), new float2(b0.X + bw * MathF.Max(a, c), b1.Y), better ? Green8 : Red8, 0);
+            var txt = t.ToString(fmt, inv);
+            DlText(dl, new float2(b1.X + 8 * _scale, p0.Y + 2 * _scale), better ? Green8 : Red8, txt);
+            var ch = StatBars.Change(MathF.Max(now, 1e-3f), t);
+            if (ch.Length > 0)
+                DlText(dl, new float2(b1.X + 8 * _scale + ImGui.CalcTextSize(txt).X + 6 * _scale, p0.Y + 2 * _scale), better ? Green8 : Red8, ch);
+        }
+        else
+        {
+            dl.AddRectFilled(b0, new float2(b0.X + bw * a, b1.Y), new ImColor8(200, 202, 210, 255), 3 * _scale);
+            DlText(dl, new float2(b1.X + 8 * _scale, p0.Y + 2 * _scale), White8, now.ToString(fmt, inv));
+        }
     }
 
     private void WdStatBars(WeaponDesignCheck.Result r, WeaponDesignCheck.Result? t)
@@ -868,8 +902,11 @@ public sealed partial class Ui
         WdBar("Kick", MathF.Max(0.1f, g.Kick), h is { } hk ? MathF.Max(0.1f, hk.Kick) : null, 0.5f, 5000, "0 N s", false);
         WdBar("Gun mass", MathF.Max(0.1f, r.GunMass), t != null ? MathF.Max(0.1f, t.GunMass) : null, 1, 20000, "0 kg", false);
         // (brief 2's look check: a big gun's own load is a handful; with a ready magazine it fires its share of that first)
-        if (g.Ready && g.OwnMag > 0 && g.OwnMag != g.Mag)
-            ImGuiSafe.TextColoredWrapped(ThDim, $"Load: {g.Mag} a gun from the ready magazine ({g.OwnMag} in the gun's own load).");
+        if (g.Ready)
+            ImGuiSafe.TextColoredWrapped(ThDim, $"Load: {g.Mag} a gun from the ready magazine; the gun's own load is {g.OwnMag}.");
+        else if (_wd.Mount == WeaponMount.Turret)
+            ImGui.TextColored(ThDim, _wd.Trunk >= 1 ? "No ready magazine: tick Ready magazine for a burst past the gun's own load."u8
+                : "No ready magazine: a turret on a trunk M (two guns or a bigger gun) takes one."u8);
         if (g.Reload <= 0)
             ImGui.TextColored(ThDim, "Fed as it fires: no reload."u8);
         if (g.Problem.Length > 0)

@@ -22,6 +22,8 @@ public sealed partial class Ui
         public ushort Def = ConstructParts.None;
         public List<string> Patterns = []; // (the receiver patterns that take it)
         public string? WhyFor, Why; // (why it doesn't fit a receiver of pattern WhyFor: made once per pattern, not every frame)
+        public string SubShown = ""; // (Sub cut to the row's width with "...", made again only when the width changes)
+        public float SubFor = -1;
     }
 
     private static readonly string[] WdGroups = ["Receivers", "Barrels", "Splitters", "Actions", "Feeds", "Muzzle devices", "Optics", "Ammo", "Fittings", "Whole guns"];
@@ -94,7 +96,7 @@ public sealed partial class Ui
             }
         }
         foreach (var g in WeaponDesign.Guns)
-            rows.Add(new WdPieceRow { Slot = WeaponDesign.KitSlot.Receiver, Value = g, Group = 6, Name = g, Gun = true, Sub = "a catalogue ship gun, its numbers fixed", Def = WdDef(g), Patterns = [.. GunKit.Patterns] });
+            rows.Add(new WdPieceRow { Slot = WeaponDesign.KitSlot.Receiver, Value = g, Group = WdGroups.Length - 1, Name = g, Gun = true, Sub = "a catalogue ship gun, its numbers fixed", Def = WdDef(g), Patterns = [.. GunKit.Patterns] });
         return _wdRows = rows;
     }
 
@@ -205,7 +207,10 @@ public sealed partial class Ui
                 dl.AddRect(p0, p1, new ImColor8(96, 225, 120, 160), 4 * _scale, ImDrawFlags.None, 1.5f * _scale);
             WdPieceIcon(dl, p.Def, p0 + new float2(3 * _scale, 3 * _scale), new float2(p0.X + 60 * _scale, p1.Y - 3 * _scale), why != null);
             DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 4 * _scale), why != null ? new ImColor8(120, 122, 130, 255) : on ? Green8 : White8, p.Name);
-            DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 23 * _scale), why != null ? new ImColor8(105, 106, 114, 255) : Dim8, p.Sub);
+            var subW = rowW - 72 * _scale;
+            if (p.SubFor != subW)
+                (p.SubFor, p.SubShown) = (subW, WdCut(p.Sub, subW));
+            DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 23 * _scale), why != null ? new ImColor8(105, 106, 114, 255) : Dim8, p.SubShown);
             if (!hot || _wdDragging)
                 continue;
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -226,6 +231,17 @@ public sealed partial class Ui
             ImGuiSafe.TextColoredWrapped(ThDim, _wd.Mount == WeaponMount.Launcher ? "A launcher fires missiles: choose them on the right."
                 : hidden > 0 ? "None of these fit this gun. Tick \"Show pieces that don't fit\" to see them anyway." : "Nothing matches.");
         ImGui.EndChild();
+    }
+
+    /// <summary>A line cut to <paramref name="w"/> pixels, ending "..." when it was cut.</summary>
+    private static string WdCut(string text, float w)
+    {
+        if (ImGui.CalcTextSize(text).X <= w)
+            return text;
+        var n = text.Length;
+        while (n > 1 && ImGui.CalcTextSize(text.AsSpan(0, n).ToString() + "...").X > w)
+            n--;
+        return text[..n].TrimEnd() + "...";
     }
 
     private string WdChipLabel(int g, int n)
