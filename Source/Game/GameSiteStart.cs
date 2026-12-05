@@ -166,13 +166,18 @@ public sealed partial class Game
             }
             if (m.Dirty)
                 m.Rebuild();
-            var plug = 0; // (the module's plug: the part a socket takes, its face on the floor at the spot)
+            var plug = -1; // (the module's plug: the part a socket takes, posed at the spot)
             for (var i = 0; i < m.PartCount; i++)
                 if (m.DefOf(i).Name.Contains("Module Plug", StringComparison.Ordinal))
                 {
                     plug = i;
                     break;
                 }
+            if (plug < 0)
+            {
+                Log($"[opening] the shuttle's module {k + 1} (construct {m.Id}) has no Module Plug: it stays by the wreck");
+                continue;
+            }
             var (at, turn) = siteBp.Modules[k];
             ref var pp = ref m.Parts[plug];
             m.Rot = Quaternion.Normalize(site.Rot * Rot24.Quat((byte)turn) * Quaternion.Conjugate(Rot24.Quat(pp.Rot)));
@@ -216,6 +221,12 @@ public sealed partial class Game
         }
         if (!near)
             return;
+        if (World.Map.Sandbox?.Wilds is not { Zombies: > 0 })
+        {
+            Log($"[opening] the site's {_siteSleepers.Count} dormant zombie(s) not laid: this map's wilds raise no zombies");
+            _siteSleepers.Clear();
+            return;
+        }
         var laid = 0;
         foreach (var (at, type) in _siteSleepers)
             if (CheckSpawnLurker(at, type, ZombieLurk.Prone, now) != null)
