@@ -33,6 +33,8 @@ public static class ExcavatorCheck
         var text = VehicleRegistry.Make(gen, seed).Text();
         var haulerText = VehicleRegistry.Make(VehicleRegistry.Find("Militia Ore Hauler")!, 1).Text();
         map.RestoreProps();
+        if (map.Sandbox != null && !args.Any(a => a.Equals("--wilds", StringComparison.OrdinalIgnoreCase)))
+            map.Sandbox.Wilds = null; // (Tangle's wild zombies came for the digging, wrecked the arm and killed the seated host: the check is of the machine; --wilds keeps them)
         World.SetMap(map);
         const ushort port = 26411; // (outside the self-tests' 26123-26311: SelfTest.cs)
         using var server = new Game(NetPeer.Host(port, 4), new Audio(), "Host", Weapons.DefaultPrimary.Id, Weapons.DefaultSecondary.Id, bots: 0, mapId: map.Id) { MapVoteEnabled = false };
@@ -73,6 +75,7 @@ public static class ExcavatorCheck
             Console.WriteLine("excavator check: the host's player never spawned");
             return fails + 1;
         }
+        me.ImmuneUntil = now + 1e6; // (again once spawned: a spawn resets it, and on Tangle the wilds killed the host in the seat mid-check, so E slewed nothing)
         // Where to stand it: open ground; on a round world, over the nearest vein.
         var pl = map.Planetoid;
         var groundOnly = new QueryFilter(QueryLayers.StaticShapes | QueryLayers.Terrain); // (the ground and the map's solids, never a construct: the arm itself is over it)
@@ -118,8 +121,8 @@ public static class ExcavatorCheck
         int Part(string name, int nth = 0) => Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Name == name).Skip(nth).DefaultIfEmpty(-1).First();
         int Joint(int part) => Enumerable.Range(0, c.JointCount).FirstOrDefault(j => c.Joints[j].Hinge == part, -1);
         seatPart = Part("Seat");
-        var boom = Part("Motor Hinge 3x3 Medium");
-        var stick = Part("Motor Hinge 3x3 Medium", 1);
+        var boom = Part(Generators.Excavator.BigHinge);
+        var stick = Part("Motor Hinge 3x3 Medium");
         var bucketHinge = Part("Motor Hinge 2x2 Medium");
         var table = Part("Turntable 3x3 Medium");
         var scoop = Enumerable.Range(0, c.PartCount).First(i => c.DefOf(i).IsScoop);
@@ -140,7 +143,7 @@ public static class ExcavatorCheck
         }
         string V(Vector3 a) => $"({a.X:0.0} {a.Y:0.0} {a.Z:0.0})";
         Vector3 Dir(Vector3 own) => Vector3.Normalize(Local(ConstructCargo.FromPart(c, scoop, own)) - Local(ConstructCargo.FromPart(c, scoop, Vector3.Zero)));
-        string Pose() => $"[cuts {V(Dir(Vector3.UnitZ))} mouth {V(Dir(new Vector3(0, 1.25f, 1)))}] " + $"boom {Deg(boom):0} deg ({Load(boom)}), stick {Deg(stick):0} ({Load(stick)}), bucket {Deg(bucketHinge):0} ({Load(bucketHinge)}), house {Deg(table):0} ({Load(table)}); bucket edge {Height(Edge()):0.00} m over the ground, {-Local(Edge()).Z:0.0} m ahead";
+        string Pose() => $"[cuts {V(Dir(Vector3.UnitZ))} mouth {V(Dir(new Vector3(0, 1.25f, 1)))}] " + $"boom {Deg(boom):0} deg ({Load(boom)}), stick {Deg(stick):0} ({Load(stick)}), bucket {Deg(bucketHinge):0} ({Load(bucketHinge)}), house {Deg(table):0} ({Load(table)}); bucket edge {Height(Edge()):0.00} m over the ground, {-Local(Edge()).Z:0.0} m ahead, tilt {MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Transform(Vector3.UnitY, c.Rot), up), -1, 1)) * 180 / MathF.PI:0.0} deg";
         // The host's own player into the driver's seat, as the use key puts them there (ConstructEdits.Use): their held keys reach the seat each tick.
         {
             ref var hand = ref server.SandboxHands.Hand(me.Id);
@@ -158,7 +161,7 @@ public static class ExcavatorCheck
 
         // 1. The boom down: the stick hangs straight, the bucket's edge into the ground.
         Set(0, 1);
-        Tick(4);
+        Tick(6); // (the boom's pressed hinge turns slower than a 3x3's: terrain brief C)
         Console.WriteLine($"  boom lever down: {Pose()}");
         Say(Deg(boom) > 60, $"the boom lever lowered the boom ({Deg(boom):0} deg)");
         float? clientBoom = null;
@@ -249,7 +252,12 @@ public static class ExcavatorCheck
         Set(2, holdLever);
         Tick(2.5f);
         var ore = RecyclingTable.Current.IdOf("iron ore");
-        w.StoreOf(c, scoop)!.Amount = 0;
+        if (scoop >= c.PartCount || !c.DefOf(scoop).IsScoop || w.StoreOf(c, scoop) is not { } scoopStore)
+        {
+            Say(false, $"the bucket is still on the arm ({c.PartCount} parts left on the body)"); // (on Tangle the arm once broke off here: a failure, not a crash)
+            return fails;
+        }
+        scoopStore.Amount = 0;
         var fed = w.Deposit(c, scoop, 15, ore);
         Tick(6);
         Console.WriteLine($"  {fed} iron ore put in the bucket: {What(c, scoop)}");
@@ -309,7 +317,7 @@ public static class ExcavatorCheck
     }
 
     /// <summary>A round world's ground over a vein, searched outwards from the equator: null when none is found.</summary>
-    private static Vector3? VeinSpot(Map map, Planetoid pl)
+    internal static Vector3? VeinSpot(Map map, Planetoid pl)
     {
         if (map.Resources is not { } field)
             return null;

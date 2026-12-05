@@ -1,0 +1,38 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Militia Stacker 1",
+  "group": "Militia",
+  "description": "A stacker: drive it from the seat (A and D turn it on its tracks), Q and E slew the boom, the lever luffs it (back: up). Pour ore into the hopper beside its tail (a wheel excavator's chute reaches it); the belt carries it along the boom to the Stacker Head, which drops it onto a Stockpile Pad under its nose.",
+  "steps": [
+    {"part": "Medium Girder 3 m", "spin": 20, "paint": "#5c6644"},
+    {"part": "Medium Hub Motor", "on": 0, "socket": "-z", "by": "mount"},
+    {"part": "Medium Bogie", "on": 1, "socket": "axle", "by": "axle", "spin": 3},
+    {"part": "Medium Hub Motor", "on": 0, "socket": "+z", "by": "mount"},
+    {"part": "Medium Bogie", "on": 3, "socket": "axle", "by": "axle"},
+    {"part": "Adapter Medium to Small", "on": 0, "socket": "+y.0.1", "by": "back"},
+    {"part": "Pressed Part (actuator.turretring solid 320x320x200 steel)", "on": 5, "socket": "front2.2", "by": "base", "paint": "#26282a"},
+    {"part": "Adapter Medium to Small", "on": 6, "socket": "top", "by": "front2.2"},
+    {"part": "Medium Column 1 m", "on": 7, "socket": "back", "by": "-y", "paint": "#4f5a3a"},
+    {"part": "Medium Girder 3 m", "on": 8, "socket": "+y", "by": "-y.0.1", "paint": "#4f5a3a"},
+    {"part": "Motor Hinge Medium", "on": 9, "socket": "-z", "by": "base", "spin": 2, "config": {"min": -20, "max": 10}, "paint": "#26282a"},
+    {"part": "Adapter Medium to Small", "on": 10, "socket": "leaf", "by": "back", "paint": "#26282a"},
+    {"part": "Pressed Part (beam.boxboom hollow 120x150x800 steel)", "on": 11, "socket": "front2.2", "by": "-z", "paint": "#5c6644"},
+    {"part": "Medium Girder 4 m", "on": 9, "socket": "+z", "by": "-z", "paint": "#5c6644"},
+    {"part": "Medium Genset", "on": 13, "socket": "+y.0.0", "by": "-y", "paint": "#26282a"},
+    {"part": "Medium Fuel Bunker", "on": 14, "socket": "+y", "by": "-y", "paint": "#26282a"},
+    {"part": "Adapter Medium to Small", "on": 9, "socket": "+y.0.0", "by": "back"},
+    {"part": "Seat", "on": 16, "socket": "front2.2", "by": "bottom"},
+    {"part": "Driving Module", "on": 16, "socket": "front0.2", "by": "-y"},
+    {"part": "Battery", "on": 16, "socket": "front0.4", "by": "-y", "paint": "#26282a"},
+    {"part": "Analog Lever", "on": 16, "socket": "front4.1", "by": "-y", "config": {"low": -1, "high": 1, "value": 0}},
+    {"part": "Stacker Head", "on": 12, "socket": "-y.2", "by": "+y.2.2", "spin": 3, "paint": "#26282a"},
+    {"part": "Adapter Medium to Small", "on": 13, "socket": "+x.0.3", "by": "back", "paint": "#26282a"},
+    {"part": "Surge Hopper", "on": 22, "socket": "front2.2", "by": "+x.9.0", "paint": "#26282a"}
+  ],
+  "wires": [[17, 18], [18, 1], [18, 3], [20, 10]],
+  "links": [
+    {"type": "pipe", "from": 15, "to": 14, "toPort": "Fuel in", "laid": true},
+    {"type": "data", "from": 18, "to": 6, "fromPort": "roll"},
+    {"type": "belt", "from": 23, "to": 21, "fromPort": "Chute out", "toPort": "Chute in", "nodes": [[2.545, 0.555, 1.625], [2.545, 0.945, -1], [0.875, 0.945, -7.415]], "laid": true}
+  ]
+}

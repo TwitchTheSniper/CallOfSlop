@@ -3,8 +3,8 @@ using System.Text.Json;
 
 namespace CallOfSlop;
 
-/// <summary>Which trencher, bucket wheel or bucket ladder piece a part is (its file's <c>"trencher"</c> block; TrencherParts.cs, BucketWheelParts.cs).</summary>
-public enum TrenchPiece : byte { None, Chain, Sprocket, Idler, Boom, Auger, Crumber, Pick, Wheel, Hub, Tumbler, Chute, BoxBoom, Counterweight, LadderFrame }
+/// <summary>Which trencher, bucket wheel, bucket ladder, boring machine or road header piece a part is (its file's <c>"trencher"</c> block; TrencherParts.cs, BucketWheelParts.cs, BoringMachineParts.cs, RoadHeaderParts.cs).</summary>
+public enum TrenchPiece : byte { None, Chain, Sprocket, Idler, Boom, Auger, Crumber, Pick, Wheel, Hub, Tumbler, Chute, BoxBoom, Counterweight, LadderFrame, FaceWheel, Shield, Erector, Drum, Apron }
 
 /// <summary>A Cutter Chain's numbers (its file's <c>"trencher"</c> block, in the part's frame; a pressed chain's grown with it, Pressed.BuildLike).</summary>
 public sealed class CutterDef
@@ -13,17 +13,29 @@ public sealed class CutterDef
     public float Half; // the loop's half height, centre line to the picks' tips (m)
     public float Width; // the cut's width (m)
     public float Pitch; // a link's pitch (m): what the drawing scrolls by
+    public bool IsDrum; // a road header's Cutter Drum: Root to Nose its cutting head along Axis, Half its radius (ConstructCutters.Drum.cs)
     public bool IsWheel; // a bucket wheel (or a Rim Arc of one): Root is its centre, Half its radius to the lips, Axis its axle; no Nose
+    public bool IsFace; // a boring machine's Face Wheel: Root is its centre, Half the bore's radius, Axis the way it bores (its face's out), Width its depth (ConstructCutters.Bore.cs)
     public Vector3 Axis = Vector3.UnitX; // a wheel's axle (part frame)
     public float Share = 1; // a wheel's share of the whole: a Rim Arc 0.25 (four make one wheel)
     public Vector3 Mid = new(0, 0.70710677f, 0.70710677f); // a Rim Arc: the way from the centre to its middle (part frame); it covers Share x 360 degrees about it
     public float Rate; // a bucket digger's most (m3/s in dirt, harder ground slower): a wheel 0.000374 D^3 times its share, a ladder 0.105 b^2; 0: as the power cuts (a trencher)
 
     /// <summary>This chain stretched by <paramref name="s"/> per axis (a pressed one: its blank's size over its like's); a wheel's grown alike, so its radius by y.</summary>
-    public CutterDef Sized(Vector3 s) => new() { Root = Root * s, Nose = Nose * s, Half = Half * s.Y, Width = Width * s.X, Pitch = Pitch * s.Z, IsWheel = IsWheel, Axis = Axis, Share = Share, Mid = Share < 1 ? Vector3.Normalize(Mid * s) : Mid, Rate = Rate };
+    public CutterDef Sized(Vector3 s) => IsDrum
+        ? new() { Root = Root * s, Nose = Nose * s, Half = Half * s.X, Width = Width * s.Y, IsDrum = true, Axis = Axis, Rate = Rate } // (a drum's axis is its blank's length, y: its radius goes with the across)
+        : IsFace
+        ? new() { Root = Root * s, Half = Half * s.X, Width = Width * MathF.Abs(Vector3.Dot(Axis, s)), IsFace = true, Axis = Axis } // (a face wheel grows alike: its radius by its across, its depth along its axis)
+        : new() { Root = Root * s, Nose = Nose * s, Half = Half * s.Y, Width = Width * s.X, Pitch = Pitch * s.Z, IsWheel = IsWheel, Axis = Axis, Share = Share, Mid = Share < 1 ? Vector3.Normalize(Mid * s) : Mid, Rate = Rate };
 
     /// <summary>A bucket wheel's output (m3/s) at diameter <paramref name="d"/> (m): 0.000374 D^3 (design page, "Bucket excavators": 0.08 at 6 m, 5.2 at 24 m).</summary>
     public static float WheelRate(float d) => 0.000374f * d * d * d;
+
+    /// <summary>A road header's Cutter Drum's output (m3/s in dirt) at diameter <paramref name="d"/> (m): the bucket wheel's law, k D^3, its k in Digging.json ("tunnelling.drumRate", 0.25: 0.25 at 1 m, 2 at 2 m).</summary>
+    public static float DrumRate(float d) => DiggingTable.Current.DrumRate * d * d * d;
+
+    /// <summary>A Cutter Drum's power (W) at its rate: Digging.json's "tunnelling.drumWatts" a cubic metre a second (350 kW, as a bucket digger's).</summary>
+    public static float DrumWatts(float rate) => DiggingTable.Current.DrumWatts * rate;
 
     /// <summary>A bucket ladder's output (m3/s) for buckets <paramref name="b"/> m wide: 0.105 b^2.</summary>
     public static float LadderRate(float b) => 0.105f * b * b;
@@ -34,6 +46,9 @@ public sealed class CutterDef
     /// <summary>A wheel's buckets: max(6, 0.8 D).</summary>
     public static int WheelBuckets(float d) => Math.Max(6, (int)MathF.Round(0.8f * d));
 
+    /// <summary>A Face Wheel's power (W) at bore radius <paramref name="r"/> (m): a bucket digger's 350 kW a cubic metre a second, at a tenth of a metre a second of advance.</summary>
+    public static float FaceWatts(float r) => BucketWatts(MathF.PI * r * r * 0.1f);
+
     /// <summary>The chain's power (W) at width <paramref name="w"/> (m): 15 kW at 0.3 m, as the width to the power 1.8 (design page, "Trenching chains").</summary>
     public static float Watts(float w) => 15000f * MathF.Pow(MathF.Max(w, 0.01f) / 0.3f, 1.8f);
 }
@@ -43,6 +58,8 @@ public sealed partial class ConstructPartDef
     public TrenchPiece Trench; // a trencher piece (ConstructCutters.cs): None for every other part
     public CutterDef? Cutter; // a Cutter Chain's numbers (null: not a chain)
     public Vector3 TrenchThrow; // a Cutter Chain's or a Spoil Auger's spout (part frame): where what it throws leaves it
+    public float RamForce; // a boring machine's Shield: what its rams push with (N; ConstructCutters.Bore.cs)
+    public Vector3 RamAxis = Vector3.UnitZ; // ...which way they push it (part frame: the way it bores)
     public bool IsCutter => Cutter != null;
 }
 
@@ -51,6 +68,8 @@ public struct CCutter
 {
     public ushort Part;
     public bool Engaged; // its loop is in the ground: the trencher's pieces' boxes stay out of the ground's contacts, and one capped row stands for them
+    public bool Touched; // a Cutter Drum's boxes met the ground's contacts in the last step (ConstructPhysicsContacts: its picks bite what they touch)
+    public byte TouchHold; // ticks a touched drum stays engaged with no hold while it goes on into the face
     public bool HasLast;
     public Vector3 LastRoot, LastNose; // the loop's ends a tick ago (the real motion, whatever moved them)
     public Vector3 Row, Up; // where the ground's hold acts, and which way
@@ -64,6 +83,7 @@ public struct CCutter
     public float Hard; // it found nothing it could cut: its pieces meet the ground for this long
     public byte OwedMat; // what it cut that hasn't gone into its bin yet: one material
     public float Owed; // ...that many units
+    public float Bits0, Bits1, Bits2; // ground it cut short of a whole unit, by kind (a mixed load: each kind is kept, terrain brief C)
     public bool Running; // powered, its sprocket on its body, its Run let it (the last look)
     public float Share; // a wheel: the share of a whole wheel its Rim Arcs on this centre make (a whole Bucket Wheel 1; ConstructCutters.MergeWheels)
     public ushort Arcs; // a wheel of Rim Arcs short of a whole: which of the WheelSamples rim points an arc covers (0: all, a whole wheel)
@@ -71,6 +91,16 @@ public struct CCutter
     public Vector3 Moved; // a wheel: how far its centre has gone in the ground since its last bench cut (the slice's way)
     public float Reclaimed; // a wheel reclaiming a stockpile: units taken from the pile not yet whole (ConstructCutters.Reclaim.cs)
     public bool Reclaiming; // ...its rim is in a heap now
+
+    // A boring machine's Face Wheel (ConstructCutters.Bore.cs): its drive line, fixed when it starts (HasBench: one is set), so the tunnel
+    // stays straight however the machine sags in its bore. BenchA is the line's start, BenchB its way.
+    public float Front; // how far along the line the bore is cut (m): the face
+    public float RingAt; // where along the line the next lining ring starts (m; NaN: set from the shield's tail)
+    public float Chew; // ground the wheel has cut at its face towards the next step (m of advance)
+    public float Need; // ...what the next step holds (m of advance; 0: not measured yet)
+    public bool NeedHeld; // ...and whether it is laid held (lined)
+    public bool Ahead; // a Face Wheel: its next step has ground to cut (measured each slow tick)
+    public int Steps; // steps cut on this line
 }
 
 public sealed partial class Construct
@@ -98,7 +128,7 @@ public sealed partial class Construct
 /// </summary>
 public static partial class ConstructCutters
 {
-    public const float DirtEnergy = 50_000f, SandEnergy = 35_000f, StoneEnergy = 150_000f, OreEnergy = 100_000f; // J a cubic metre (design page)
+    public const float DirtEnergy = 50_000f; // J a cubic metre of dirt (design page); other ground is this times its hardness (GroundHardness.cs)
     public const float BenchEvery = 1f; // metres of advance between bench cuts
     public const float PlungeEvery = 0.5f; // metres of plunge between them
     public const float ChainSpeed = 1.2f; // m/s: how fast the drawn links go round (a look only)
@@ -109,12 +139,14 @@ public static partial class ConstructCutters
     private const float HardSeconds = 0.5f;
     private const float BusyLinger = 0.6f;
     private const float LightHold = 0.1f; // the ground's hold on a loop its chain keeps up with, a share of the cut's force
-    private const int ThrowLump = 40; // units: what is thrown goes in lumps (one fill op, one bundle)
+    private const int ThrowLump = 100; // units: what is thrown goes in lumps (one fill op, one bundle): a cubic metre of loose ground
     public static long CutOre, CutGround; // units every cutter has cut since start-up, ore and ground (for --trench-check; never saved)
     public const float WheelRimSpeed = 3f; // m/s at a bucket wheel's rim, any size (design page): its look turns at this
     private const int WheelSamples = 16; // points round a wheel's rim that feel the ground
     private const float WheelEdge = 0.6f; // where a wheel feels the ground either side of its plane, a share of its width (past the bench it last cut)
-    private static readonly string[] Kinds = ["chain", "sprocket", "idler", "boom", "auger", "crumber", "pick", "wheel", "hub", "tumbler", "chute", "boxboom", "counterweight", "ladderframe"];
+    private const float SlewShare = 0.8f; // a wheel moved this close to along its axle (the cosine) since its last cut was slewed: it cuts a round slice
+    public static long WheelCuts; // round slices (DigKind.WheelCut) laid since start-up (for --wheel-check; never saved)
+    private static readonly string[] Kinds = ["chain", "sprocket", "idler", "boom", "auger", "crumber", "pick", "wheel", "hub", "tumbler", "chute", "boxboom", "counterweight", "ladderframe", "facewheel", "shield", "erector", "drum", "apron"];
 
     // ---- The file ----------------------------------------------------------------------------------------------------
 
@@ -125,13 +157,48 @@ public static partial class ConstructCutters
             return;
         if (b.ValueKind != JsonValueKind.Object || !b.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || Array.IndexOf(Kinds, k.GetString()) is var at && at < 0)
             throw new ConstructPartException($"{file}: \"trencher\" is {{\"kind\": one of {string.Join(", ", Kinds)}, ...}}");
-        ConstructParts.Known(b, ["kind", "root", "nose", "half", "width", "throw", "pitch", "axis", "share", "mid", "rate"], file + ": trencher");
+        ConstructParts.Known(b, ["kind", "root", "nose", "half", "width", "throw", "pitch", "axis", "share", "mid", "rate", "force"], file + ": trencher");
         d.Trench = (TrenchPiece)(at + 1);
-        if (d.Trench is not (TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute))
+        if (d.Trench == TrenchPiece.Shield)
+        {
+            d.RamForce = ConstructParts.Num(ConstructParts.Need(b, "force", file + ": trencher"), file, "trencher.force");
+            ConstructParts.Range(d.RamForce, 1000, 1e9f, file, "trencher.force");
+            if (ConstructParts.Opt(b, "axis") is { } ra)
+                d.RamAxis = ConstructParts.Vec(ra, file, "trencher.axis");
+            if (MathF.Abs(d.RamAxis.Length() - 1) > 0.01f || MathF.Abs(MathF.Abs(d.RamAxis.X) + MathF.Abs(d.RamAxis.Y) + MathF.Abs(d.RamAxis.Z) - 1) > 0.01f)
+                throw new ConstructPartException($"{file}: a shield's axis is one of the part's axes");
+            return;
+        }
+        if (!HasBin(d.Trench))
             return;
         if (!d.IsBin || d.IsVolumeStore || d.IsScoop)
-            throw new ConstructPartException($"{file}: a trencher's chain or auger, a bucket wheel or a ring chute is a bin (\"storage\": {{\"bulk\": ...}})");
+            throw new ConstructPartException($"{file}: a trencher's chain or auger, a bucket wheel, a face wheel, a ring chute, a cutter drum or a gathering apron is a bin (\"storage\": {{\"bulk\": ...}})");
         d.TrenchThrow = ConstructParts.Vec(ConstructParts.Need(b, "throw", file + ": trencher"), file, "trencher.throw");
+        if (d.Trench == TrenchPiece.Drum)
+        {
+            ParseDrum(d, b, file);
+            return;
+        }
+        if (d.Trench == TrenchPiece.FaceWheel)
+        {
+            var fd = new CutterDef
+            {
+                IsFace = true,
+                Root = ConstructParts.Vec(ConstructParts.Need(b, "root", file + ": trencher"), file, "trencher.root"),
+                Axis = ConstructParts.Vec(ConstructParts.Need(b, "axis", file + ": trencher"), file, "trencher.axis"),
+                Half = ConstructParts.Num(ConstructParts.Need(b, "half", file + ": trencher"), file, "trencher.half"),
+                Width = ConstructParts.Num(ConstructParts.Need(b, "width", file + ": trencher"), file, "trencher.width"),
+            };
+            ConstructParts.Range(fd.Half, GroundBore.MinRadius, GroundBore.MaxRadius, file, "trencher.half");
+            ConstructParts.Range(fd.Width, 0.05f, 8, file, "trencher.width");
+            if (MathF.Abs(fd.Axis.Length() - 1) > 0.01f || MathF.Abs(MathF.Abs(fd.Axis.X) + MathF.Abs(fd.Axis.Y) + MathF.Abs(fd.Axis.Z) - 1) > 0.01f)
+                throw new ConstructPartException($"{file}: a face wheel's axis is one of the part's axes");
+            if (d.PowerDraw <= 0)
+                throw new ConstructPartException($"{file}: a face wheel draws power (\"power\": watts)");
+            d.Cutter = fd;
+            d.DataIn = [ConstructGatherer.RunPort];
+            return;
+        }
         if (d.Trench == TrenchPiece.Wheel)
         {
             var wd = new CutterDef
@@ -182,13 +249,37 @@ public static partial class ConstructCutters
         d.DataIn = [ConstructGatherer.RunPort];
     }
 
+    /// <summary>Is this piece a bin of the cutters' (its file's <c>"trencher"</c> block takes a <c>"throw"</c>)?</summary>
+    public static bool HasBin(TrenchPiece t) => t is TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute or TrenchPiece.FaceWheel or TrenchPiece.Drum or TrenchPiece.Apron;
+
+    /// <summary>Does this piece take what a cutter on its body cuts and hand it on (a Spoil Auger, a Ring Chute, a Gathering Apron)?</summary>
+    public static bool Takes(TrenchPiece t) => t is TrenchPiece.Auger or TrenchPiece.Chute or TrenchPiece.Apron;
+
     /// <summary>A pressed chain (Pressed.BuildLike): its loop, spout and width grown with it, its power by its new width.</summary>
     internal static void Size(ConstructPartDef d, ConstructPartDef like, Vector3 s)
     {
         d.TrenchThrow = like.TrenchThrow * s;
+        if (like.Trench == TrenchPiece.Shield)
+        {
+            var across = MathF.Sqrt(MathF.Max(1e-6f, (s.X * s.Y * s.Z) / MathF.Max(1e-3f, MathF.Abs(Vector3.Dot(like.RamAxis, s))))); // (its across: the two axes square to its rams)
+            d.RamForce = like.RamForce * across * across; // (the rams' area grows with the shield's)
+            d.RamAxis = like.RamAxis;
+        }
         if (like.Cutter is not { } cd)
             return;
         d.Cutter = cd.Sized(s);
+        if (cd.IsDrum)
+        {
+            d.Cutter.Rate = CutterDef.DrumRate(2 * d.Cutter.Half);
+            d.PowerDraw = Pressed.Sig3(CutterDef.DrumWatts(d.Cutter.Rate));
+            return;
+        }
+        if (cd.IsFace)
+        {
+            d.Cutter.Half = Math.Clamp(d.Cutter.Half, GroundBore.MinRadius, GroundBore.MaxRadius); // (a bore is at most 6 m round: a bigger wheel cuts the biggest bore)
+            d.PowerDraw = Pressed.Sig3(CutterDef.FaceWatts(d.Cutter.Half));
+            return;
+        }
         if (cd.IsWheel)
             d.Cutter.Rate = CutterDef.WheelRate(2 * d.Cutter.Half) * cd.Share;
         else if (cd.Rate > 0)
@@ -198,7 +289,7 @@ public static partial class ConstructCutters
 
     /// <summary>Does this piece go into the cut (its boxes leave the ground's contacts to its cutter's row while one on its body is in the ground)?</summary>
     public static bool Digs(TrenchPiece t) => t is TrenchPiece.Chain or TrenchPiece.Sprocket or TrenchPiece.Idler or TrenchPiece.Boom or TrenchPiece.Crumber
-        or TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler or TrenchPiece.LadderFrame;
+        or TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler or TrenchPiece.LadderFrame or TrenchPiece.FaceWheel or TrenchPiece.Drum;
 
     /// <summary>
     /// After the body's cutters are found (ConstructScoops.RebuildScoops): Rim Arcs on one centre and axle, on one segment, cut as one
@@ -302,11 +393,21 @@ public static partial class ConstructCutters
     /// <summary>Is this part a trencher piece that leaves the ground's contacts to its chain's row while a chain on its body is in the ground?</summary>
     public static bool InCut(Construct c, int part) => c.CutterInGround && Digs(c.Parts[part].D.Trench);
 
+    /// <summary>The ground's contacts met a cutter's box that wasn't engaged (physics step): a turning Cutter Drum takes it as in the face.</summary>
+    internal static void Touch(Construct c, int part)
+    {
+        for (var k = 0; k < c.CutterCount; k++)
+            if (c.Cutters![k].Part == part)
+                c.Cutters[k].Touched = true;
+    }
+
     /// <summary>Has the body what turns this cutter: a Trencher Sprocket or a Tumbler for a chain, a Bucket Wheel Hub for a wheel?</summary>
     private static bool HasSprocket(Construct c, CutterDef cd)
     {
+        if (cd.IsDrum)
+            return true; // (a Cutter Drum turns on its own gearbox)
         foreach (var i in c.Specials) // (a trencher piece is never plain: its Trench field makes it special)
-            if (cd.IsWheel ? c.Parts[i].D.Trench == TrenchPiece.Hub : c.Parts[i].D.Trench is TrenchPiece.Sprocket or TrenchPiece.Tumbler)
+            if (cd.IsFace ? c.Parts[i].D.Trench == TrenchPiece.Shield : cd.IsWheel ? c.Parts[i].D.Trench == TrenchPiece.Hub : c.Parts[i].D.Trench is TrenchPiece.Sprocket or TrenchPiece.Tumbler)
                 return true;
         return false;
     }
@@ -327,10 +428,18 @@ public static partial class ConstructCutters
 
     private static Vector3 At(in CPart p, Quaternion q, Vector3 t, Vector3 v) => t + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, v), q);
 
+    /// <summary>Where a part's lumps leave it (a chute's lip, a chain's or an auger's spout), in the world.</summary>
+    internal static Vector3 Spout(Construct c, int part)
+    {
+        ref var p = ref c.Parts[part];
+        c.WorldFrame(p.Seg, out var q, out var t);
+        return At(p, q, t, p.D.TrenchThrow);
+    }
+
     private static Vector3 Dir(in CPart p, Quaternion q, Vector3 v) => Vector3.Transform(Rot24.Apply(p.Rot, v), q);
 
     /// <summary>How far a point is under the ground (below 0: above it), through <see cref="TerrainData"/> or the planetoid.</summary>
-    private static float Depth(IWorldQuery query, Vector3 p)
+    internal static float Depth(IWorldQuery query, Vector3 p)
     {
         if (query.Terrain is { } t)
             return t.GroundBelow(p.X, p.Z, p.Y) - p.Y;
@@ -376,6 +485,11 @@ public static partial class ConstructCutters
             ConstructGatherer.SetBusy(world, st, s.Linger > 0 && s.Running);
             ArcMates(world, c, s.Part, s.Linger > 0 && s.Running);
         }
+        if (p.D.Cutter is { IsFace: true } fc)
+        {
+            Face(world, query, c, ref s, in p, fc, st, slow, dt); // (asleep too: a boring machine chewing at its face stands still, and wakes when its rams have room to push)
+            return;
+        }
         if (c.Asleep)
         {
             s.HasLast = false; // (Engaged stays as it was, as a scoop's does: a body woken with its boom in the slot keeps its pieces off the ground's contacts)
@@ -393,6 +507,11 @@ public static partial class ConstructCutters
         if (cd.IsWheel)
         {
             Wheel(world, query, c, ref s, in p, cd, st, slow, dt);
+            return;
+        }
+        if (cd.IsDrum)
+        {
+            Drum(world, query, c, ref s, in p, cd, st, slow, dt);
             return;
         }
         c.WorldFrame(p.Seg, out var q, out var t);
@@ -645,8 +764,30 @@ public static partial class ConstructCutters
         var mid = o + across * ((cmin + cmax) * 0.5f);
         var height = Math.Clamp(top + Headroom - floor, TerrainEdits.MinSpan + 0.05f, GroundShape.BenchMaxHeight);
         var len = MathF.Min(smax - smin, GroundShape.BenchMaxLength);
-        Cut(world, query, g, c, ref s, st, mid + line * (smax - len) + up * floor, mid + line * smax + up * floor, half, height, up, last);
+        Cut(world, query, g, c, ref s, st, mid + line * (smax - len) + up * floor, mid + line * smax + up * floor, half, height, up, last, Slice(in s, cd, centre, axis));
         s.Moved = Vector3.Zero;
+    }
+
+    /// <summary>
+    /// A whole wheel slewed (moved along its axle since its last cut, within <see cref="SlewShare"/>) cuts its disc swept that way
+    /// (<see cref="DigKind.WheelCut"/>, its buckets' width either side included), so the floor and the face's toe it leaves are its rim's arc;
+    /// crowded or lowered in its own plane, a wheel of Rim Arcs short of a whole or one past <see cref="GroundBore.WheelMaxRadius"/> cuts the
+    /// bench box (default: no slice).
+    /// </summary>
+    private static DigOp Slice(in CCutter s, CutterDef cd, Vector3 centre, Vector3 axis)
+    {
+        var moved = s.Moved.Length();
+        if (s.Arcs != 0 || cd.Half > GroundBore.WheelMaxRadius || cd.Half < GroundBore.MinRadius || moved < 0.01f)
+            return default;
+        var dir = s.Moved / moved;
+        if (MathF.Abs(Vector3.Dot(dir, axis)) < SlewShare)
+            return default;
+        var hw = WheelEdge * cd.Width + 0.05f; // (as far either side of its plane as its rim feels the ground)
+        var b = centre + dir * hw;
+        var a = centre - s.Moved - dir * hw;
+        if (Vector3.Distance(a, b) > GroundBore.MaxLength)
+            a = b - dir * GroundBore.MaxLength;
+        return new DigOp(DigKind.WheelCut, a, cd.Half, To: b);
     }
 
     /// <summary>Has the loop gone half a metre deeper than its last bench's floor (a boom lowered into the cut)?</summary>
@@ -726,14 +867,22 @@ public static partial class ConstructCutters
     /// A bench cut laid (both cutters): a level box from <paramref name="a"/> to <paramref name="b"/> (its floor's middle line),
     /// <paramref name="half"/> each side and <paramref name="height"/> up. What it measures, ore and ground, is owed to the cutter's bin.
     /// </summary>
-    private static void Cut(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CStore st, Vector3 a, Vector3 b, float half, float height, Vector3 up, bool last)
+    private static void Cut(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CStore st, Vector3 a, Vector3 b, float half, float height, Vector3 up, bool last, DigOp wheel = default)
     {
         var table = DiggingTable.Current;
         var op = new DigOp(DigKind.BenchCut, a, half, To: b + up * height).Quantised;
+        var asked = op;
+        var kept = world.PitPlans.KeepBench(ref op); // (a guarded pit plan's walls and floor: false, nothing of it may be cut; PitPlans.cs)
+        var round = wheel.Kind == DigKind.WheelCut && kept && op == asked && !world.PitPlans.Guarded(wheel); // (a wheel's slice clear of every guarded plan; near one, the box kept to it)
+        if (round)
+            op = wheel.Quantised;
+        var (oa, ob) = kept && op != asked && !round ? (op.At, PitPlan.AtHeight(op.To, PitPlan.HeightOf(op.At))) : (a, b); // (kept to the plan: the ore is looked for in what is cut)
         Span<float> vol = stackalloc float[(int)GroundKind.COUNT];
-        var total = g.Measure(in op, vol);
+        var total = kept ? g.Measure(in op, vol) : 0;
         world.ScoopOps++;
-        (s.HasBench, s.BenchA, s.BenchB) = (true, a, b);
+        (s.HasBench, s.BenchA, s.BenchB) = round ? (true, op.At - up * op.Radius, op.To - up * op.Radius) : (true, a, b); // (a slice's floor under its line)
+        if (round)
+            WheelCuts++;
         s.Swept = 0;
         if (total <= 0.001f)
         {
@@ -742,24 +891,28 @@ public static partial class ConstructCutters
             return;
         }
         var ore = default(OreTake);
-        var hasOre = world.Resources is { } field && field.OreCutBox(a, b, op.Radius, height, out ore);
+        var hasOre = world.Resources is { } field && (round ? field.OreCutBore(op.At, op.To, op.Radius, out ore)
+            : field.OreCutBox(oa, ob, op.Radius, kept && op != asked ? PitPlan.HeightOf(op.To) - PitPlan.HeightOf(op.At) : height, out ore));
         var share = hasOre ? ore.Share : 0f;
+        var hard = g.Hardness(in op, vol, share); // (the measure above, before the dig: hard rock, GroundHardness.cs)
         if (g.Dig(op) == 0)
             return;
-        // The ground's own material (the kind most of it is), and the ore of the body it passed through.
-        var best = 0;
-        for (var k = 1; k < vol.Length; k++)
-            if (vol[k] > vol[best])
-                best = k;
+        Yield(world, query, c, ref s, st, vol, total, hasOre, in ore, hard);
+    }
+
+    /// <summary>What a cut gave (its measure <paramref name="vol"/> of <paramref name="total"/>, the ore body's share of it), owed to the cutter's bin; its cutting energy is dirt's times <paramref name="hard"/>.</summary>
+    private static void Yield(ConstructWorld world, IWorldQuery query, Construct c, ref CCutter s, CStore st, ReadOnlySpan<float> vol, float total, bool hasOre, in OreTake ore, float hard)
+    {
+        var table = DiggingTable.Current;
+        var share = hasOre ? ore.Share : 0f;
+        // Each kind of ground it passed through, and the ore of the body: the bin holds them as a mixed load.
         var groundUnits = 0f;
         for (var k = 0; k < vol.Length; k++)
             groundUnits += vol[k] * (1 - share) * table.Units[k];
         var oreUnits = hasOre ? ore.UnitsIn(total) : 0;
-        // Cutting energy of what it met: the share of each.
-        var e2 = 0f;
-        for (var k = 0; k < vol.Length; k++)
-            e2 += vol[k] * (1 - share) * ((GroundKind)k switch { GroundKind.Stone => StoneEnergy, GroundKind.Sand => SandEnergy, _ => DirtEnergy });
-        s.Energy = (e2 + total * share * OreEnergy) / total;
+        // Cutting energy of what it met: dirt's times how hard it was (GroundHardness: each kind's share, stone by its rock layer, rubble and
+        // heaps as loose ground, ore at its own; the table's stone 3, sand 0.7 and ore 2 are the design page's 150, 35 and 100 kJ).
+        s.Energy = DirtEnergy * hard;
         CutOre += (long)oreUnits;
         CutGround += (long)groundUnits;
         if (oreUnits >= 1)
@@ -767,22 +920,38 @@ public static partial class ConstructCutters
             Owe(world, query, c, ref s, st, ore.Material, oreUnits);
             world.Resources?.TakeOre(ore.Deposit, (int)oreUnits);
         }
-        if (groundUnits >= 0.5f)
-            Owe(world, query, c, ref s, st, Game.MaterialOf((GroundKind)best), groundUnits);
+        OweKind(world, query, c, ref s, st, ref s.Bits0, GroundKind.Dirt, vol[(int)GroundKind.Dirt] * (1 - share) * table.Units[(int)GroundKind.Dirt]);
+        OweKind(world, query, c, ref s, st, ref s.Bits1, GroundKind.Stone, vol[(int)GroundKind.Stone] * (1 - share) * table.Units[(int)GroundKind.Stone]);
+        OweKind(world, query, c, ref s, st, ref s.Bits2, GroundKind.Sand, vol[(int)GroundKind.Sand] * (1 - share) * table.Units[(int)GroundKind.Sand]);
+    }
+
+    /// <summary>One kind of ground a cut gave: whole units owed to the bin, the fraction kept for the next cut.</summary>
+    private static void OweKind(ConstructWorld world, IWorldQuery query, Construct c, ref CCutter s, CStore st, ref float bits, GroundKind kind, float units)
+    {
+        if (units <= 0)
+            return;
+        bits += units;
+        var whole = (int)bits;
+        if (whole <= 0)
+            return;
+        bits -= whole;
+        Owe(world, query, c, ref s, st, Game.MaterialOf(kind), whole);
     }
 
     /// <summary>What a bench cut gave goes into the chain's bin, or waits as owed (one material) until the bin has passed on what it holds.</summary>
     private static void Owe(ConstructWorld world, IWorldQuery query, Construct c, ref CCutter s, CStore st, byte material, float units)
     {
-        if (s.Owed >= 0.5f && s.OwedMat != material)
+        if (s.Owed >= 1f && s.OwedMat != material)
             Pay(world, c, ref s, st);
-        if (s.Owed >= 0.5f && s.OwedMat != material)
+        if (s.Owed < 1f && s.OwedMat != material)
+            s.Owed = 0; // (less than a unit of the last kind: dust)
+        if (s.Owed >= 1f && s.OwedMat != material)
         {
             // (the bin is full of the other: the older is thrown at once, beside the trench, so nothing waits behind it)
             Throw(world, query, c, s.Part, st, ref s, force: true);
             Pay(world, c, ref s, st);
         }
-        if (s.Owed >= 0.5f && s.OwedMat != material)
+        if (s.Owed >= 1f && s.OwedMat != material)
         {
             Console.WriteLine($"[trench] body {c.Id}'s {c.DefOf(s.Part).Name} (part {s.Part}) dropped {units:0} {RecyclingTable.Current.NameOf(material)}: its bin still owes {s.Owed:0} {RecyclingTable.Current.NameOf(s.OwedMat)}");
             return;
@@ -797,9 +966,9 @@ public static partial class ConstructCutters
     private static void Pay(ConstructWorld world, Construct c, ref CCutter s, CStore st)
     {
         var whole = (int)s.Owed;
-        if (whole <= 0 || st.Amount > 0 && st.Material != s.OwedMat)
+        if (whole <= 0)
             return;
-        var put = world.Deposit(c, s.Part, whole, s.OwedMat);
+        var put = world.Deposit(c, s.Part, whole, s.OwedMat); // (a cutter's bin takes a mix: BulkLoads)
         s.Owed -= put;
     }
 
@@ -819,13 +988,13 @@ public static partial class ConstructCutters
         }
         Pay(world, c, ref s, st);
         var hasAuger = Auger(world, c, s.Part, 0) >= 0;
-        if (!hasAuger && !LinkedOut(c, s.Part) || s.Owed >= 0.5f && st.Amount > 0 && st.Material != s.OwedMat && !hasAuger)
+        if (!hasAuger && !LinkedOut(c, s.Part) || s.Owed >= 1f && !hasAuger) // (owed past a Pay: its bin is full)
             Throw(world, query, c, s.Part, st, ref s, force: false);
         // The augers: throw what no belt or chute takes.
         foreach (var i in c.Specials)
         {
             ref var ap = ref c.Parts[i];
-            if (ap.D.Trench is not (TrenchPiece.Auger or TrenchPiece.Chute) || ap.Broken || world.StoreOf(c, i) is not { Amount: > 0 } ast)
+            if (!Takes(ap.D.Trench) || ap.Broken || world.StoreOf(c, i) is not { Amount: > 0 } ast)
                 continue;
             if (LinkedOut(c, i))
                 continue;
@@ -835,7 +1004,7 @@ public static partial class ConstructCutters
         }
     }
 
-    /// <summary>The nearest whole Spoil Auger or Ring Chute on the body that takes <paramref name="material"/> (0: any at all), or -1.</summary>
+    /// <summary>The nearest whole Spoil Auger, Ring Chute or Gathering Apron on the body that takes <paramref name="material"/> (0: any at all), or -1.</summary>
     private static int Auger(ConstructWorld world, Construct c, int from, byte material)
     {
         var best = -1;
@@ -843,9 +1012,9 @@ public static partial class ConstructCutters
         foreach (var i in c.Specials)
         {
             ref var ap = ref c.Parts[i];
-            if (ap.D.Trench is not (TrenchPiece.Auger or TrenchPiece.Chute) || ap.Broken || world.StoreOf(c, i) is not { } ast)
+            if (!Takes(ap.D.Trench) || ap.Broken || world.StoreOf(c, i) is not { } ast)
                 continue;
-            if (material != 0 && (ast.Amount > 0 && ast.Material != material || ast.Amount >= ConstructStorage.Capacity(c, i)))
+            if (material != 0 && (ast.Amount > 0 && ast.Material != material || ast.Amount >= ConstructStorage.Capacity(c, i, ast) || ast.Amount == 0 && ConstructStorage.Capacity(c, i) * RecyclingTable.Current.BinShare(material) < 1))
                 continue;
             var dd = Vector3.DistanceSquared(ap.Pos, c.Parts[from].Pos);
             if (dd < bestD)
@@ -871,18 +1040,34 @@ public static partial class ConstructCutters
     {
         if (st.Amount <= 0 || world.ScoopGround is null)
             return;
-        var each = c.Parts[part].D.Trench is TrenchPiece.Wheel or TrenchPiece.Chute ? Math.Max(ThrowLump, ConstructStorage.Capacity(c, part) / 4) : ThrowLump; // (a bucket wheel's flow drops in bigger lumps: fewer fill ops and bundles)
+        var each = c.Parts[part].D.Trench is TrenchPiece.Wheel or TrenchPiece.Chute or TrenchPiece.Apron or TrenchPiece.Drum ? Math.Max(ThrowLump, ConstructStorage.Capacity(c, part, st) / 4) : ThrowLump; // (a bucket wheel's flow drops in bigger lumps: fewer fill ops and bundles)
         var lump = force ? st.Amount : Math.Min(st.Amount, each);
-        if (!force && st.Amount < each && st.Amount < ConstructStorage.Capacity(c, part) / 2)
+        if (!force && st.Amount < each && st.Amount < ConstructStorage.Capacity(c, part, st) / 2)
             return; // (it waits for a lump: one op or one bundle at a time)
         ref var p = ref c.Parts[part];
         c.WorldFrame(p.Seg, out var q, out var t);
-        var from = At(p, q, t, p.D.TrenchThrow);
+        var from = p.D.Cutter is { IsFace: true } && FaceSpout(c) is { } tail ? tail : At(p, q, t, p.D.TrenchThrow); // (a boring machine's spoil leaves behind its shield)
         var gravity = ConstructGravity.GravityFor(c, from);
         var pull = gravity.Length();
         var down = pull > 0.01f ? gravity / pull : -GravityFrames.UpAt(from);
         var pour = (float)lump;
         ConstructScoops.Into(world, query, c, part, ref pour, lump, lump, true, st, from, down, lump);
+        if (force && st.Amount > 0 && !ConstructFar.Unwatched(world, c))
+        {
+            // (what one lump didn't take is set down beside it as one bundle, not lost: a bucket ladder's mixed load with no belt or chute
+            // that takes its kind, terrain brief Q)
+            // (a mixed bin: each kind its own bundle, as Withdraw brings the next kind up)
+            var at = from + down * 0.2f;
+            for (var kind = 0; kind < 8 && st.Amount > 0; kind++)
+            {
+                var load = Math.Min(st.Amount, ushort.MaxValue);
+                if (!world.SpillBundle(st.Material, load, at, c.PointVel(at)))
+                    break;
+                if (world.LastSpilled is { } spilt)
+                    spilt.Origin = $"set down by body {c.Id}'s {c.DefOf(part).Name} (part {part}): another material waits behind it";
+                world.Withdraw(c, part, load);
+            }
+        }
         if (force && st.Amount > 0)
         {
             Console.WriteLine($"[trench] body {c.Id}'s {c.DefOf(part).Name} (part {part}) dropped {st.Amount} {RecyclingTable.Current.NameOf(st.Material)}: nowhere to throw it");
@@ -909,14 +1094,18 @@ public static partial class ConstructCutters
     }
 
     /// <summary>"Cutter Chain: 0.30 m wide, 15 kW - cutting, 12/60 dirt - Spoil out: a Spoil Auger takes it".</summary>
-    public static string Look(Construct c, int part, ConstructPartDef d, CStore st)
+    public static string Look(Construct c, int part, ConstructPartDef d, CStore st, ConstructWorld? world = null)
     {
         var tbl = RecyclingTable.Current;
-        var held = st.Amount > 0 ? $"{st.Amount}/{d.BulkCapacity} {tbl.NameOf(st.Material)}" : "empty";
+        var held = st.Amount > 0 ? BulkLoads.Line(c, part, d, st) : "empty";
         if (d.Cutter is not { } cd)
-            return $"{d.Name}: {held} - {(st.Busy ? "throwing" : "idle")}{(LinkedOut(c, part) ? $" - its {(d.Trench == TrenchPiece.Chute ? "Out" : "Spoil out")} link takes it" : d.Trench == TrenchPiece.Chute ? " - drops off its lip" : " - throws off its spout")}";
+            return $"{d.Name}: {held} - {(st.Busy ? "throwing" : "idle")}{(LinkedOut(c, part) ? $" - its {(d.Trench is TrenchPiece.Chute or TrenchPiece.Apron ? "Out" : "Spoil out")} link takes it" : d.Trench is TrenchPiece.Chute or TrenchPiece.Apron ? " - drops off its lip" : " - throws off its spout")}";
         var sprocket = HasSprocket(c, cd);
+        if (cd.IsFace)
+            return FaceLook(world, c, part, d, cd, st, sprocket, held);
         var rate = cd.Rate > 0 ? cd.Rate / cd.Share * MathF.Min(1, WheelShare(c, part, cd)) : 0;
+        if (cd.IsDrum)
+            return DrumLook(c, part, d, cd, st, held);
         if (cd.IsWheel)
         {
             var d2 = 2 * cd.Half;

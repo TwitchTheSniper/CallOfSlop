@@ -27,8 +27,8 @@ public sealed partial class ConstructEdits
             return "not a tracked socket";
         var s = c.ModSockets[si];
         ModuleSockets.PlateRest(c, s.Plate, out var plateRot, out var faceAt, out _); // (the body's rest frame: a plate welded on freeform is in its weld's)
-        var wface = c.ToWorld(faceAt);
-        var wdir = Vector3.Transform(Rot24.Apply(plateRot, Vector3.UnitY), c.Rot);
+        var wface = ModuleSockets.FrameToWorld(c, s.Plate, faceAt);
+        var wdir = ModuleSockets.FrameDirToWorld(c, s.Plate, Rot24.Apply(plateRot, Vector3.UnitY));
         Construct? best = null;
         var bestDist = 30f;
         foreach (var o in world.Bodies)
@@ -130,7 +130,7 @@ public sealed partial class ConstructEdits
             return null;
         }
         ModuleSockets.PlateRest(c, s.Plate, out var plateRot, out _, out _); // (a plate welded on freeform: its turn in the body's frame)
-        var normal = Vector3.Transform(Rot24.Apply(plateRot, Vector3.UnitY), c.Rot);
+        var normal = ModuleSockets.FrameDirToWorld(c, s.Plate, Rot24.Apply(plateRot, Vector3.UnitY));
         piece!.Pos += normal * ModuleLift;
         piece.PrevPos = piece.Pos;
         piece.Wake();
@@ -186,8 +186,6 @@ public sealed partial class ConstructEdits
         // on) is rigid with the body: the module merges into that weld's frame (ModuleSockets.PlanOnPlate). Only a moving joint's isn't.
         if (!c.Rigid(c.Parts[s.Plate].Seg))
             return "a socket on a moving joint takes its module by the attach tool's socket weld";
-        if (!ModuleSockets.PlateFrame(c, s.Plate, out _, out _))
-            return ModuleSockets.OffGrid;
         if (s.InTheWay >= 0)
             return $"in the way: the {c.DefOf(s.InTheWay).Name} (part {s.InTheWay}) is in the socket's room";
         var hand = ModuleSocketTable.Current.HandPull;
@@ -328,11 +326,11 @@ public sealed partial class ConstructEdits
         rel = pos = default;
         rot = Quaternion.Identity;
         var plateDef = c.DefOf(s.Plate);
-        if (!ModuleSockets.PlateRest(c, s.Plate, out var plateRot, out var faceAt, out var faceDir)) // (in the body's rest frame: a plate welded on freeform is in its weld's)
-            return ModuleSockets.OffGrid;
+        ModuleSockets.PlateRest(c, s.Plate, out var plateRot, out var faceAt, out var faceDir); // (in the body's rest frame: a plate welded on freeform is in its weld's; one off the grid in its own, TiltSeg)
+        ModuleSockets.FrameWorld(c, s.Plate, out var frameRot, out var framePos);
         var plugDef = body.DefOf(plug);
         var plugPartRot = body.Parts[plug].Rot;
-        var inv = Quaternion.Conjugate(c.Rot);
+        var inv = Quaternion.Conjugate(frameRot);
         var lies = inv * body.Rot * Rot24.Quat(plugPartRot); // (the plug's turn in the ship's frame now)
         var want = (byte)(faceDir ^ 1);
         byte plugRot = 255;
@@ -356,8 +354,8 @@ public sealed partial class ConstructEdits
         body.SocketAt(plug, plugDef.ModSocket, out var plugAt, out _);
         var seatAt = faceAt - ConstructParts.DirVector(faceDir) * s.Seat; // (flush and Well: the well's floor, behind the plate's face)
         rel = ConstructWorld.Quantise(seatAt - Rot24.Apply(bodyTurn, plugAt));
-        rot = Quaternion.Normalize(c.Rot * Rot24.Quat(bodyTurn));
-        pos = c.ToWorld(rel);
+        rot = Quaternion.Normalize(frameRot * Rot24.Quat(bodyTurn));
+        pos = framePos + Vector3.Transform(rel, frameRot);
         return null;
     }
 

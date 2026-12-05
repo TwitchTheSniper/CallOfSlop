@@ -261,6 +261,7 @@ public sealed partial class Construct
         HasPowertrain = false;
         ShaftFeedCount = 0;
         ShaftLoad = 0;
+        ShaftReactor = -1;
         BuildRollSense();
         // (board item cs03: no seat is needed. The drivetrain works from its inputs and links: a seat through a Driving
         // Module, or a signal wired into the engine, runs it, on a free construct or an anchored one.)
@@ -302,6 +303,8 @@ public sealed partial class Construct
                 break;
             }
         }
+        if (Engine < 0)
+            BuildReactorShaft(); // (a reactor's Shaft Take-off turns drills, pumps and rails on a body with no engine: ConstructDrillDrive.cs)
         if (Engine < 0 && LegCount > 0)
         {
             DriveProblem = ""; // (a walker walks on its legs' own power: ConstructWalkLegs.cs, the HUD's walker line)
@@ -730,7 +733,8 @@ public static class ConstructDrive
         c.EngineLoad = MathF.Max(0, c.EngineLoad - 2f * dt); // (what the smoke follows: it rises below, with the torque it makes)
         if (!c.HasPowertrain || c.Engine < 0 || c.Engine >= c.PartCount || c.Transmission >= c.PartCount)
         {
-            c.Rpm = 0;
+            if (c.ShaftReactor < 0)
+                c.Rpm = 0; // (a reactor's Shaft Take-off sets it: ConstructReactor.Step)
             return;
         }
         var e = c.EngineDef;

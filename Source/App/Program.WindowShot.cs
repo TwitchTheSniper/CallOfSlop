@@ -18,7 +18,7 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe partial class Program
 {
-    private static bool _windowShot, _wsCalm;
+    private static bool _windowShot, _wsCalm, _wsNoWilds;
     private static float _wsDusk; // --dusk F: 0 day to 1 dark, on any map (Program.Storm.cs)
     private static int _wsExit;
     private static string _wsOut = "", _wsMap = "Proving Ground", _wsBlueprint = "", _wsDesign = ""; // (--design: _wsBlueprint holds its name once picked)
@@ -85,6 +85,7 @@ public static unsafe partial class Program
             _wsBlueprint = _wsDesign; // (spawned and found as a blueprint is; its name is the design's once read)
         _wsAt = Val("--at") is { } at ? WsVec(at) : null;
         _wsCalm = args.Any(a => a.Equals("--calm", StringComparison.OrdinalIgnoreCase)); // (no cold storm: a site is seen whole)
+        _wsNoWilds = args.Any(a => a.Equals("--no-wilds", StringComparison.OrdinalIgnoreCase)); // (the host's map without its wild zombies)
         _wsNoHands = args.Any(a => a.Equals("--no-hands", StringComparison.OrdinalIgnoreCase));
         ConstructRender.NoAimGlow = _wsNoHands; // (and no HUD: Program.cs)
         _wsDusk = float.TryParse(Val("--dusk"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? Math.Clamp(dk, 0f, 1f) : 0f; // (a dusk on any map: its light dimmed, lamps throwing their dark light; Program.Storm.cs)
@@ -142,7 +143,7 @@ public static unsafe partial class Program
         s.Split(',') is [var x, var y, var z] && float.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out var a)
         && float.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out var b) && float.TryParse(z, System.Globalization.CultureInfo.InvariantCulture, out var c) ? new Vector3(a, b, c) : null;
 
-    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "rain" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" or "plannertab" or "ztype" or "zcrowd" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action);
+    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "rain" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" or "plannertab" or "ztype" or "zlurk" or "zcrowd" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action) || WsCoreKnown(action);
 
     private static void WsSay(string s)
     {
@@ -177,6 +178,8 @@ public static unsafe partial class Program
                     return;
                 }
                 _settings.MapName = map.Name;
+                if (_wsNoWilds && map.Sandbox != null)
+                    map.Sandbox.Wilds = null; // (--no-wilds: a machine tried without the wild zombies coming for it, as --excavator-check does)
                 if (_wsNet.StartsWith("host", StringComparison.OrdinalIgnoreCase))
                 {
                     if (_wsNet.Split(':') is [_, var hp] && ushort.TryParse(hp, out var hport))
@@ -652,6 +655,8 @@ public static unsafe partial class Program
             return; // (the physics gun's swing: Program.WindowShotPhysGun.cs)
         if (WsBoreVerb(g, verb, arg))
             return; // (railgun bores at a part: Program.WindowShotBores.cs)
+        if (WsCoreVerb(g, me, verb, arg))
+            return; // (core logs and the planner's Section view: Program.WindowShotCores.cs)
         if (WsPlayVerb(g, me, verb, arg))
             return; // (seats, the recycler, copy and paste, a part's numbers: Program.WindowShotPlay.cs)
         switch (verb)
@@ -1119,6 +1124,34 @@ public static unsafe partial class Program
                         return;
                     }
                     Console.WriteLine($"[window-shot] ztype {keys[i]} at {feet.X:0.0},{feet.Y:0.0},{feet.Z:0.0}");
+                }
+                _wsWait = 1;
+                return;
+            }
+            case "zlurk" when g.IsServer: // host: "zlurk KIND[,KIND...] [DIST] [hold]": one zombie lying in wait of each kind (snag: a barkback, prone: a walker, under: a mire, perch: a dropper) in a row DIST m (default 14) ahead (ZombiesAmbush.cs)
+            {
+                var zargs = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var dist = zargs.Length > 1 && float.TryParse(zargs[1], System.Globalization.CultureInfo.InvariantCulture, out var dd) ? dd : 14f;
+                var kinds = zargs.Length > 0 ? zargs[0].Split(',') : [];
+                var fwd = GravityFrames.FlatForward(me.Position, me.Yaw);
+                var side = Vector3.Normalize(Vector3.Cross(fwd, GravityFrames.UpAt(me.Position)));
+                for (var i = 0; i < kinds.Length; i++)
+                {
+                    if (!Enum.TryParse<ZombieLurk>(kinds[i], true, out var lk) || lk == ZombieLurk.None)
+                    {
+                        WsFail($"zlurk: \"{kinds[i]}\" is not snag, prone, under or perch");
+                        return;
+                    }
+                    var key = lk switch { ZombieLurk.Snag => "barkback", ZombieLurk.Under => "mire", ZombieLurk.Perch => "dropper", _ => "walker" };
+                    var feet = ConstructWorld.Ground(World.Query, me.Position + fwd * dist + side * ((i - (kinds.Length - 1) * 0.5f) * 2.5f));
+                    if (g.CheckSpawnLurker(feet, key, lk, now) is not { } z)
+                    {
+                        WsFail($"zlurk: no {lk} near {feet.X:0.0},{feet.Y:0.0},{feet.Z:0.0} (a trunk for a perch, shallows for under)");
+                        return;
+                    }
+                    if (zargs.Length > 2 && zargs[2].Equals("hold", StringComparison.OrdinalIgnoreCase))
+                        z.LurkCheckAt = double.MaxValue; // ("hold": it never looks for anyone, so a picture up close shows it waiting; a hit still wakes it)
+                    Console.WriteLine($"[window-shot] zlurk {lk} ({key}) at {z.Position.X:0.0},{z.Position.Y:0.0},{z.Position.Z:0.0}");
                 }
                 _wsWait = 1;
                 return;

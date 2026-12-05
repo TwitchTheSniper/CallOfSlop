@@ -4,62 +4,40 @@ namespace CallOfSlop;
 
 /// <summary>
 /// Ground ops at scale on flat ground (docs/sandbox/TERRAIN-DIGGING.md "Bench cuts" and "Pit blocks"): the bench cut
-/// (<see cref="DigKind.BenchCut"/>: a level floor cut in one op) and the pit blocks that fold a worked block's ops into one snapshot
+/// (<see cref="DigKind.BenchCut"/>: a level floor cut in one op) and the pit blocks that hold the dug ground as state by block
 /// (<see cref="PitBlocks"/>). PlanetEditsPits.cs does the same on a planetoid.
 /// </summary>
 public sealed partial class TerrainEdits
 {
-    /// <summary>The ops folded into pit blocks (and the blocks each logged op reaches).</summary>
+    /// <summary>The ground's state by block (<see cref="PitBlocks"/>): each dug block's blob, kept ready, and the bounded log.</summary>
     public readonly PitBlocks Pits = new();
 
-    private readonly List<int> _opKeys = new();
+    private Func<int, byte[]?>? _writeBlock;
+    private Func<int, Vector3>? _blockCentre;
 
-    /// <summary>Logs an op that changed <paramref name="changed"/> columns (none: nothing logged), notes its blocks and folds a block that is due.</summary>
+    /// <summary>Logs an op that changed <paramref name="changed"/> columns (none: nothing logged).</summary>
     private int Logged(int changed, in DigOp op)
     {
         if (changed <= 0)
             return 0;
-        Log.Add(op);
-        OpKeys(in op, _opKeys);
-        Pits.Note(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_opKeys), true);
-        if (Pits.TakeDue(out var key))
-            Fold(key);
+        Pits.Log(Log, in op);
         return changed;
     }
 
-    /// <summary>The drawing blocks an op can read or change: its footprint, padded by a cell (a dug border touches the cell beside it).</summary>
-    private void OpKeys(in DigOp op, List<int> into)
-    {
-        into.Clear();
-        var c = op.At;
-        var reach = op.Radius * (op.Kind == DigKind.BenchCut ? 1.42f : 1f) + (GroundShape.IsSmooth(op.Kind) ? 2 * GroundShape.Kernel : 0); // (a bench's square corners)
-        if (GroundShape.HasTo(op.Kind))
-        {
-            c = (op.At + op.To) * 0.5f;
-            reach += MathF.Sqrt((op.To.X - op.At.X) * (op.To.X - op.At.X) + (op.To.Z - op.At.Z) * (op.To.Z - op.At.Z)) * 0.5f;
-        }
-        var cell = _t.Cell;
-        var i0 = Math.Max((int)MathF.Floor((c.X - reach - _t.OriginX) / cell) - 1, 0) / DigBlocks.Cells;
-        var i1 = Math.Min((int)MathF.Floor((c.X + reach - _t.OriginX) / cell) + 1, _cellsX - 1) / DigBlocks.Cells;
-        var j0 = Math.Max((int)MathF.Floor((c.Z - reach - _t.OriginZ) / cell) - 1, 0) / DigBlocks.Cells;
-        var j1 = Math.Min((int)MathF.Floor((c.Z + reach - _t.OriginZ) / cell) + 1, _cellsZ - 1) / DigBlocks.Cells;
-        for (var b = j0; b <= j1; b++)
-        for (var a = i0; a <= i1; a++)
-            into.Add(b * BlocksX + a);
-    }
+    /// <inheritdoc cref="IDigGround.Applied"/>
+    public long Applied => Pits.Applied;
 
-    /// <summary>Folds block <paramref name="key"/> and the blocks of the small ops that share it into pit blocks, then drops what they make needless.</summary>
-    private void Fold(int key)
+    /// <inheritdoc cref="IDigGround.State"/>
+    public void State(List<DigOp> into, Vector3 near) => Pits.State(Blocks, _writeBlock ??= WriteBlock, _blockCentre ??= BlockCentre, near, into);
+
+    /// <inheritdoc cref="IDigGround.Upkeep"/>
+    public int Upkeep() => Pits.Upkeep(Blocks, _writeBlock ??= WriteBlock);
+
+    private Vector3 BlockCentre(int key)
     {
-        foreach (var k in Pits.FoldSet(Log, key))
-        {
-            var blob = WriteBlock(k);
-            Log.Add(new DigOp(DigKind.PitBlock, default, 1, Key: k, Blob: blob));
-            Pits.NotePit(k);
-            Pits.BlobBytes += blob.Length;
-        }
-        Pits.Folds++;
-        Pits.Compact(Log);
+        BlockCells(key, out var i0, out var j0, out var i1, out var j1);
+        float x = _t.OriginX + (i0 + i1 + 1) * 0.5f * _t.Cell, z = _t.OriginZ + (j0 + j1 + 1) * 0.5f * _t.Cell;
+        return new Vector3(x, _t.BaseGroundTop(x, z), z);
     }
 
     private void BlockCells(int key, out int i0, out int j0, out int i1, out int j1)
@@ -71,22 +49,45 @@ public sealed partial class TerrainEdits
         j1 = Math.Min(j0 + DigBlocks.Cells, _cellsZ) - 1;
     }
 
-    /// <summary>Block <paramref name="key"/>'s columns as they stand, as a pit block's blob.</summary>
-    private byte[] WriteBlock(int key)
+    /// <summary>Block <paramref name="key"/>'s columns as they stand, as a pit block's blob (null: no dug cell in it).</summary>
+    private byte[]? WriteBlock(int key)
     {
         BlockCells(key, out var i0, out var j0, out var i1, out var j1);
+        if (_slot == null)
+            return null;
+        var any = false;
+        for (var j = j0; j <= j1 && !any; j++)
+        for (var i = i0; i <= i1 && !any; i++)
+            any = SlotAt(i, j) != 0;
+        if (!any)
+            return null;
         var w = new PitBlocks.Writer(Sub, DigBlocks.Cells);
         for (var j = j0; j <= j1; j++)
         for (var i = i0; i <= i1; i++)
         {
-            var slot = _slot == null ? 0 : SlotAt(i, j);
+            var slot = SlotAt(i, j);
             w.Cell(slot != 0);
             if (slot == 0)
                 continue;
             for (var c = slot - 1; c < slot - 1 + Sub * Sub; c++)
-                w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), _fillKind[c], _fillLo[c]);
+                if (AsBuilt(c, i, j))
+                    w.AsBuilt();
+                else
+                    w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), Bands(c));
         }
         return w.Done();
+    }
+
+    /// <summary>
+    /// Is column <paramref name="c"/> of cell (<paramref name="i"/>, <paramref name="j"/>) still the map's own ground, as <see cref="Touch"/> made it:
+    /// one span from bedrock to its top as built, no fill, in a cell with no cave (whose ground is two spans)? Reads no terrain query: those
+    /// answer from the dug columns.
+    /// </summary>
+    private bool AsBuilt(int c, int i, int j)
+    {
+        if (_count[c] != 1 || _bandN[c] != 0 || _spans[c][0] != float.NegativeInfinity || _spans[c][1] != _orig[c])
+            return false;
+        return _t.Voids is not { } v || v.Kinds[j * _cellsX + i] != TerrainVoids.Cave;
     }
 
     /// <summary>Applies a pit block: its cells' columns set to the blob's (logged). Returns the columns set (0: a blob this ground can't read).</summary>
@@ -100,6 +101,7 @@ public sealed partial class TerrainEdits
         }
         BlockCells(op.Key, out var i0, out var j0, out var i1, out var j1);
         Span<float> s = stackalloc float[(MaxSpans + 1) * 2];
+        Span<float> bands = stackalloc float[FillBands.Max * FillBands.Stride];
         var set = 0;
         try
         {
@@ -111,15 +113,17 @@ public sealed partial class TerrainEdits
                 var first = Touch(i, j);
                 for (var c = first; c < first + Sub * Sub; c++)
                 {
-                    var n = r.Column(s, out var fk, out var flo);
+                    var n = r.Column(s, bands, out var nb);
                     if (n < 0)
                         throw new EndOfStreamException();
+                    if (n == 0)
+                        (n, s[0], s[1]) = (1, float.NegativeInfinity, _orig[c]); // (as built: AsBuilt)
                     if (_spans[c].Length < n * 2)
                         _spans[c] = new float[n * 2];
                     s[..(n * 2)].CopyTo(_spans[c]);
                     _count[c] = n;
-                    _fillKind[c] = fk;
-                    _fillLo[c] = flo;
+                    LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
+                    SetBands(c, bands[..nb]);
                     Highest = MathF.Max(Highest, s[n * 2 - 1]);
                     set++;
                 }
@@ -129,9 +133,23 @@ public sealed partial class TerrainEdits
         {
             Console.WriteLine($"[dig] REFUSED pit block {op.Key}: its blob is cut short (the cells read stay as read)");
         }
+        Span<int> was = stackalloc int[9];
+        var per = BlocksX;
+        int bx = op.Key % per, bz = op.Key / per, rows = (_cellsZ + DigBlocks.Cells - 1) / DigBlocks.Cells;
+        for (var q = 0; q < 9; q++)
+            was[q] = Near(q, out var k) ? Blocks.Version(k) : 0;
         Bump(i0 - 1, j0 - 1, i1 + 1, j1 + 1);
-        Log.Add(op);
-        Pits.NotePit(op.Key);
+        for (var q = 0; q < 9; q++)
+            if (q != 4 && Near(q, out var k))
+                Pits.Keep(k, was[q], Blocks.Version(k)); // (the blocks beside it are drawn again, their columns are as they were)
+        bool Near(int q, out int k)
+        {
+            int x = bx + q % 3 - 1, z = bz + q / 3 - 1;
+            k = z * per + x;
+            return x >= 0 && x < per && z >= 0 && z < rows;
+        }
+        Pits.Log(Log, in op);
+        Pits.Took(op.Key, Blocks.Version(op.Key), op.Blob);
         return Math.Max(set, 1);
     }
 
@@ -229,9 +247,7 @@ public sealed partial class TerrainEdits
             h = (h ^ (uint)k) * 1099511628211UL;
             for (var c = first; c < first + Sub * Sub; c++)
             {
-                h = (h ^ (uint)_count[c] ^ ((uint)_fillKind[c] << 8)) * 1099511628211UL;
-                if (_fillKind[c] != 0)
-                    h = (h ^ BitConverter.SingleToUInt32Bits(_fillLo[c])) * 1099511628211UL;
+                h = FillBands.Hash((h ^ (uint)_count[c]) * 1099511628211UL, Bands(c));
                 for (var q = 0; q < _count[c] * 2; q++)
                     h = (h ^ BitConverter.SingleToUInt32Bits(_spans[c][q])) * 1099511628211UL;
             }

@@ -17,6 +17,8 @@ public static partial class SelfTest
     private static void CheckPlanetDig()
     {
         var previous = World.Map;
+        var slump = DiggingTable.Current.SlumpOn;
+        DiggingTable.Current.SlumpOn = false; // (these count the ops a crater and the drill make: GameSandboxSlump.cs adds its own)
         try
         {
             var map = TestPlanet();
@@ -45,6 +47,7 @@ public static partial class SelfTest
         }
         finally
         {
+            DiggingTable.Current.SlumpOn = slump;
             World.Map.RestoreProps();
             World.SetMap(previous);
         }
@@ -297,7 +300,7 @@ public static partial class SelfTest
         return null;
     }
 
-    /// <summary>A second copy of the planetoid given the log over the wire, as a joiner gets it, has the same columns bit for bit.</summary>
+    /// <summary>A second copy of the planetoid given the ground's state over the wire (pit blocks), as a joiner gets it, has the same columns bit for bit.</summary>
     private static void PdCopy(Map map, Planetoid pl)
     {
         if (PdCopyOf(map) is not { } copy)
@@ -310,11 +313,11 @@ public static partial class SelfTest
             var r = new PacketReader(pw.Span[1..]);
             Game.ApplyTerrainDig(copy.Edits, ref r);
         });
-        var a = pl.Edits.Digest();
-        var b = copy.Edits.Digest();
-        Line($"planetoid dug copy: {pl.Edits.Log.Count} ops in {packets} packets ({bytes} bytes), {pl.Edits.TouchedCells} cells; digests {a:x16} and {b:x16}");
-        if (a != b || copy.Edits.Log.Count != pl.Edits.Log.Count)
-            Fail("planetoid digging: a copy given the same ops over the wire has different ground");
+        var a = pl.Edits.StateDigest(); // (by place, not the order cells were dug: the state comes block by block)
+        var b = copy.Edits.StateDigest();
+        Line($"planetoid dug copy: {pl.Edits.Log.Count} ops as {packets} pit blocks ({bytes} bytes), {pl.Edits.TouchedCells} cells; digests {a:x16} and {b:x16}");
+        if (a != b)
+            Fail("planetoid digging: a copy given the ground's state over the wire has different ground");
     }
 
     /// <summary>The headless drawing: level-0 pages over the craters get a mask, and the dug chunks get blocks.</summary>
@@ -376,19 +379,21 @@ public static partial class SelfTest
         server.Dig(new DigOp(DigKind.Scoop, pl.GroundUnder(spots[0].Ground), 0.8f)); // (on the crater's floor)
         Pump(server, [a], 1.0, ref now, clock);
         var ops = server.DigOps;
-        var host = pl.Edits.Digest(); // (now: peers in one process share the map, and a joiner's map load restores it)
+        var blocks = new List<DigOp>();
+        pl.Edits.State(blocks, Vector3.Zero); // (what the late joiner is sent: the ground by block)
+        var host = pl.Edits.StateDigest(); // (now: peers in one process share the map, and a joiner's map load restores it)
         using var b = new Game(NetPeer.Join("127.0.0.1", port), new Audio(), "Bravo", Weapons.DefaultPrimary.Id, Weapons.DefaultSecondary.Id);
         b.PlanetDigMirror = mirrorB;
         Pump(server, [a, b], 2.0, ref now, clock);
-        var da = a.PlanetDigMirror!.Edits.Digest();
-        var db = b.PlanetDigMirror!.Edits.Digest();
+        var da = a.PlanetDigMirror!.Edits.StateDigest();
+        var db = b.PlanetDigMirror!.Edits.StateDigest();
         var before = pl.Edits.Log.Count;
         server.DestructionEnabled = false;
         server.BlastCrater(spots[1].Ground, 6f);
         server.DestructionEnabled = true;
         var offOps = pl.Edits.Log.Count - before;
-        Line($"planetoid digging loopback ({clock.Elapsed.TotalSeconds:0.0} s): {ops} ops on the host, client read {a.DigOpsRead}, late joiner {b.DigOpsRead}; ground the same: client {da == host}, joiner {db == host}; {offOps} dug with Destruction off");
-        if (ops != 4 || a.DigOpsRead != ops || b.DigOpsRead != ops || da != host || db != host)
+        Line($"planetoid digging loopback ({clock.Elapsed.TotalSeconds:0.0} s): {ops} ops on the host, client read {a.DigOpsRead}, late joiner {b.DigOpsRead} ({blocks.Count} pit blocks); ground the same: client {da == host}, joiner {db == host}; {offOps} dug with Destruction off");
+        if (ops != 4 || a.DigOpsRead != ops || b.DigOpsRead != blocks.Count || da != host || db != host)
             Fail($"planetoid digging loopback: the peers' ground differs ({ops} ops, client read {a.DigOpsRead}, joiner {b.DigOpsRead}, digests equal {da == host}/{db == host})");
         if (offOps != 0)
             Fail("planetoid digging loopback: the ground was dug with Destruction off");

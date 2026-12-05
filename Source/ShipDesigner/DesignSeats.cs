@@ -55,7 +55,11 @@ public static class DesignSeats
     public static void Init(ShipDesign d, Piece p)
     {
         if (IsSeat(p.Kind))
+        {
             p.Role = d.Pieces.Any(q => q != p && IsSeat(q.Kind) && q.Role == "Helm") ? "Passenger" : DefRole;
+            if (d.Ground)
+                p.Part = DesignVehicles.DriverSeat; // (a ground vehicle's seats are the plain Seat: a cab is a seated person's height)
+        }
     }
 
     public static JsonObject Defaults() => new() { ["role"] = DefRole };
@@ -112,16 +116,18 @@ public static class DesignSeats
         var b = d.Box(r);
         // An interior piece (DesignFurnishings) keeps its own half sizes in from the walls; a wall one backs onto the nearest wall.
         var s = Math.Max(0.25, p.Size);
+        // (a piece built as a game part takes the part's own footprint and height, at its own size: DesignRealParts)
+        var (fHx, fHz, fH) = (DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh ? (rh.Hx, rh.Hz, rh.H) : fur is null ? (0, 0, 0) : (fur.Hx * s, fur.Hz * s, fur.H * s);
         // (and stands on its shell's floor, clear of its walls: DesignScene.FloorTop, ShellDepth)
         var wall = fur is null ? 0 : DesignScene.ShellDepth(r) + (r.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0); // (a worn room's panels stand further off its walls)
-        double inX = fur is null ? Inset : fur.Hx * s + 0.02 + wall, inZ = fur is null ? Inset : fur.Hz * s + 0.02 + wall;
+        double inX = fur is null ? Inset : fHx + 0.02 + wall, inZ = fur is null ? Inset : fHz + 0.02 + wall;
         double In(double v, double lo, double hi, double inset) => hi - lo <= 2 * inset ? (lo + hi) / 2 : Math.Clamp(v, lo + inset, hi - inset);
         // Plan axes a (across) and l (along), the floor's up axis; stacked decks have up as -z (a floor is the deck's aft face).
         int ax = 0, al = d.Stacked ? 1 : 2, upA = d.Stacked ? 2 : 1;
         // A room out to the hull reaches past its box to the skin on the sides that expand (Karl, 2026-11-30: furniture kept to the box
         // left a wide empty strip along a slanted hull): the across limits there are the skin's, at every height the piece stands to and
         // along its whole footprint, less the side's lining (SkinOff), so a piece goes against the outer wall where it fits under the skin.
-        var top = (fur is null ? SeatH : fur.H * s) + (fur is null ? 0 : DesignScene.FloorTop(r));
+        var top = (fur is null ? SeatH : fH) + (fur is null ? 0 : DesignScene.FloorTop(r));
         var (bl, br) = r.ToHull ? DesignScene.Expands(d, r) : (false, false);
         (double Lo, double Hi) Across(double v, double half)
         {
@@ -168,10 +174,12 @@ public static class DesignSeats
             var (a0, a1) = Across(o[al], reach);
             o[ax] = In(at[ax], a0, a1, reach);
         }
-        if (p.Turn != 0)
+        // (a piece built as a game part turns in square steps only, as its part does: DesignRealParts)
+        var turn = DesignRealParts.Is(p.Kind) || DesignReactors.Is(p.Kind) ? Math.Round(p.Turn / 90) * 90 : p.Turn;
+        if (turn != 0)
         {
             // Turned about the floor's normal (positive: to the right, seen from above).
-            var a = -p.Turn * Math.PI / 180;
+            var a = -turn * Math.PI / 180;
             var side = Cross(face, up);
             double c = Math.Cos(a), sn = Math.Sin(a);
             face = [face[0] * c + side[0] * sn, face[1] * c + side[1] * sn, face[2] * c + side[2] * sn];
@@ -180,22 +188,9 @@ public static class DesignSeats
         return new DesignScene.Place(o, x, up, face);
     }
 
-    /// <summary>The seat and its console, in its place's frame: X across, Y up, Z the way the sitter faces.</summary>
+    /// <summary>The seat is the game's Bridge Helm (the Helm) or Crew Station (every other role), drawn as its part (DesignRealParts): never a drawing of its own.</summary>
     private static void Draw(DesignMesh m)
     {
-        const string A = PieceKinds.Armour, G = PieceKinds.Gun, P = PieceKinds.Pale, Am = PieceKinds.Amber, Gl = PieceKinds.Glow;
-        // (Every box that meets another runs 4 mm into it, so no two faces share a plane; the feet stand 4 mm off the floor.)
-        m.Box(-0.2, 0.004, -0.2, 0.2, 0.384, 0.2, A);          // the pedestal
-        m.Box(-0.3, 0.38, -0.3, 0.3, 0.5, 0.3, G);             // the seat pan
-        m.Box(-0.3, 0.496, -0.34, 0.3, 1.25, -0.22, G);        // the back, behind the sitter
-        m.Box(-0.22, 1.1, -0.36, 0.22, 1.3, -0.336, P);        // its head rest, proud of the back's rear face
-        m.Box(-0.36, 0.46, -0.216, -0.296, 0.72, 0.22, A);     // arm rests on the pan's sides
-        m.Box(0.296, 0.46, -0.216, 0.36, 0.72, 0.22, A);
-        m.Box(-0.45, 0.004, 0.55, 0.45, 0.8, 0.75, A);         // the console in front of it
-        m.Box(-0.42, 0.796, 0.5, 0.42, 0.86, 0.78, G);         // its desk
-        m.Box(-0.38, 0.856, 0.68, 0.38, 1.25, 0.72, G);        // its screen's frame
-        m.Box(-0.34, 0.9, 0.66, 0.34, 1.21, 0.684, Gl);        // the screen, in front of its frame
-        m.Box(-0.45, 0.02, 0.53, 0.45, 0.06, 0.554, Am);       // a kick strip at the console's foot
     }
 
     /// <summary>The design's seat warnings: a ship that has drives needs a helm to fly it; more than one helm, the first flies it.</summary>

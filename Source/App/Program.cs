@@ -143,8 +143,14 @@ public static unsafe partial class Program
             return PlanetGen.Cli(args); // the planet generator (Source/Planets/PlanetGen.cs, Worlds/): writes Maps/Planetoids/NAME.json; --check compares only
         if (args.Any(a => a.Equals("--rig-check", StringComparison.OrdinalIgnoreCase)))
             return RigCheck.Run(args); // headless: a drum's rope over a sheave to a grab, and walking shoes (Source/Constructs/RigCheck.cs)
+        if (args.Any(a => a.Equals("--shaft-check", StringComparison.OrdinalIgnoreCase)))
+            return ShaftCheck.Run(args); // headless: a shaft sunk beside a levite pipe, a Skip wound up and tipped, a Cage down and up (Source/Constructs/ShaftCheck.cs)
         if (args.Any(a => a.Equals("--ore-check", StringComparison.OrdinalIgnoreCase)))
             return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
+        if (args.Any(a => a.Equals("--flood-check", StringComparison.OrdinalIgnoreCase)))
+            return FloodCheck.Run(args); // headless: a trench dug from a lake floods, a pit beside it stays dry, a dam dries the trench (Source/Planets/FloodCheck.cs)
+        if (args.Any(a => a.Equals("--bore-check", StringComparison.OrdinalIgnoreCase)))
+            return BoreCheck.Run(args); // headless: bores (a shaft, declines held and not, a tunnel over a seam) and bedrock against ore (Source/Planets/BoreCheck.cs)
         if (args.Any(a => a.Equals("--check-planetoid", StringComparison.OrdinalIgnoreCase)))
             return PlanetCli.Run(args); // for world makers: a planetoid map's heights, slopes, timing and a picture of its ground (docs/planets/PLANETS.md)
         if (args.Any(a => a.Equals("--map-ops", StringComparison.OrdinalIgnoreCase)))
@@ -254,12 +260,20 @@ public static unsafe partial class Program
             SavePaths.Init(args);
             return PlanCheck.Cli(planCheck, args); // a ship's build tree checked against a works headless (subassembly flow redesign, step 1)
         }
+        if (args.Any(a => a.Equals("--blast-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.BlastCheck.Cli(args); // hard rock and drill and blast headless: hardness down a line, a blast's rubble, Blast Charges, a joined client (GameSandboxBlasting.cs)
         if (args.Any(a => a.Equals("--trench-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.TrenchCheck.Cli(args); // a trencher rig dragged through the ground headless: bench cuts, ore, spoil, the hold, its cost (ConstructCutters.cs)
         if (args.Any(a => a.Equals("--wheel-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.WheelCheck.Cli(args); // a bucket wheel, Rim Arcs or a bucket ladder slewed or dragged through the ground headless (ConstructCutters.cs)
+        if (args.Any(a => a.Equals("--boring-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.BoringCheck.Cli(args); // a boring machine bored into the ground headless: held bores, its rams, lining rings (ConstructCutters.Bore.cs)
+        if (args.Any(a => a.Equals("--header-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.HeaderCheck.Cli(args); // a road header's drum driving a decline, a bay and a drift on Tangle, the shipped Road Header and an Ore Hauler, a joined client (ConstructCutters.Drum.cs)
         if (args.Any(a => a.Equals("--stockpile-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.StockpileCheck.Cli(args); // a Stockpile Pad stacked by a Stacker Head and reclaimed by a bucket wheel, and the Planner Console's Extraction line and ore gap (ConstructStockpiles.cs)
+        if (args.Any(a => a.Equals("--dig-rig-check", StringComparison.OrdinalIgnoreCase)))
+            return VehicleKit.DigRigCheck.Cli(args); // the shipped digging rigs (trencher, wheel excavator, dragline, stacker) driven and worked on a host with a joined client (terrain brief N)
         if (args.Any(a => a.Equals("--excavator-check", StringComparison.OrdinalIgnoreCase)))
             return VehicleKit.ExcavatorCheck.Cli(args); // the Militia Excavator on a host with terrain and a joined client: digs, slews, loads a hauler (docs/vehiclekit/EXCAVATOR-notes.md)
         if (args.Any(a => a.Equals("--economy-sim", StringComparison.OrdinalIgnoreCase)))
@@ -354,6 +368,10 @@ public static unsafe partial class Program
             return ArmKitMigrate.Find(args); // the nearest place each blocked fixed arm's kit preset fits and keeps its jobs (ArmKit.cs)
         if (args.Any(a => a.Equals("--arm-swap-check", StringComparison.OrdinalIgnoreCase)))
             return ArmKitMigrate.Cli(args); // does each fixed arm's kit preset fit where the fixed arm stands (ArmKit.cs)
+        if (args.Any(a => a.Equals("--reactor-design", StringComparison.OrdinalIgnoreCase)))
+            return ReactorDesignCli.Cli(args); // the Reactor Designer's stacks headless: each start's numbers against the stack built from its blueprint, a blueprint's and a body's round trip (ReactorDesign.cs)
+        if (args.Any(a => a.Equals("--reactor-check", StringComparison.OrdinalIgnoreCase)))
+            return ReactorCheck.Cli(args); // modular reactor stacks headless: each kind of stack built, fuelled and run against its rating (ConstructReactor.cs)
         if (args.Any(a => a.Equals("--belt-check", StringComparison.OrdinalIgnoreCase)))
             return BeltCheck.Cli(args); // bulk belts headless: a hopper, a climbing belt, a sorter and two bins; the step's cost and the wire (BulkBelts.cs)
         if (args.Any(a => a.Equals("--pack-check", StringComparison.OrdinalIgnoreCase)))
@@ -368,6 +386,9 @@ public static unsafe partial class Program
             return WeaponDesignCli.Cli(args); // weapon designs (the Weapon Designer) checked headless: the shipped turrets' blueprints, a save's round trip, numbers and checks (WeaponDesign.cs)
         if (args.Any(a => a.Equals("--weapon-check", StringComparison.OrdinalIgnoreCase)))
             return WeaponCheck.Cli(args); // (turret modules fitted, fed, fired, lifted out and refitted on a test stand: not --check-weapon)
+        if (args.Any(a => a.Equals("--engine-socket-check", StringComparison.OrdinalIgnoreCase)))
+            return EngineSocketCheck.Cli(args); // engine modules fitted on a round engine socket in each style, and their works found through plug and plate
+
         if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))
             return DesignCheck.Cli(args); // a ship design as a body, headless: its elements, the held spawn's build, a drop on the ground, its tick cost, wire and save (DesignParts.cs)
         if (args.Any(a => a.Equals("--bake-check", StringComparison.OrdinalIgnoreCase)))
@@ -554,8 +575,18 @@ public static unsafe partial class Program
             CloudVolume.ShadeForcedOff = true; // the volume clouds cast no shadow (a before picture, a cost check)
         if (args.Any(a => a.Equals("--no-aerial-fog", StringComparison.OrdinalIgnoreCase)))
             AerialFog.ForcedOff = true; // the haze as step 1's flat lit fog, not the volume (a before picture, a cost check)
+        if (args.Any(a => a.Equals("--no-far-dug", StringComparison.OrdinalIgnoreCase)))
+            PlanetRenderer.FarDugOff = true; // coarse planet pages as built over dug ground, as before (a before picture, a cost check)
+        if (args.Any(a => a.Equals("--no-dug-strata", StringComparison.OrdinalIgnoreCase)))
+            PlanetRenderer.DugStrataOff = true; // dug walls on a planet take no rock layers or bedding, as before (a before picture)
+        if (args.Any(a => a.Equals("--no-dug-dark", StringComparison.OrdinalIgnoreCase)))
+            PlanetRenderer.DugSkyOff = true; // dug ground on a planet takes the open sky everywhere, as before mining brief K2 (a before picture, a bench)
+        if (args.Any(a => a.Equals("--no-under-dark", StringComparison.OrdinalIgnoreCase)))
+            UnderSky.ForcedOff = true; // bodies, players, zombies, lamps and fog under dug ground as before lighting brief L2 (a before picture, a bench)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
+        if (args.Any(a => a.Equals("--no-eye-adjust", StringComparison.OrdinalIgnoreCase)))
+            PostFx.EyeForcedOff = true; // no eye adjustment whatever the Video setting (a before picture, a cost check: Fx/PostFx.Eye.cs)
         if (args.Any(a => a.Equals("--no-contact", StringComparison.OrdinalIgnoreCase)))
             PostFx.ContactForcedOff = true; // no contact shadows under bodies whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-light-clusters", StringComparison.OrdinalIgnoreCase)))
@@ -916,6 +947,8 @@ public static unsafe partial class Program
     private static void EndSession(string message)
     {
         CloseShipDock(); // (the Ship Designer over a docked ship goes with the session, its apply unsent: Program.SandboxDock.cs)
+        CloseWeaponDesigner(); // (a console's designers go with the session too: the main menu draws them now, from its Designer hub)
+        CloseReactorDesigner();
         if (message.Length > 0)
             _lobbyMessage = message;
         if (_session != null)
@@ -1043,7 +1076,7 @@ public static unsafe partial class Program
                 DesignThumbs.Pump(Gfx); // the Ship Designer palette's piece pictures: a few per frame once its Pieces panel wants them (Source/Render/DesignThumbs.cs)
                 StartThumbs.Pump(Gfx); // the Ship Designer's "New from..." pictures: one a frame while its drop-down is open (Source/Render/StartThumbs.cs)
             }
-            if (Ui.WeaponDesignerOpen)
+            if (Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen)
                 WeaponPreview.Pump(Gfx); // the Weapon Designer's 3D picture: drawn again only when the design or the view changes (Source/Render/WeaponPreview.cs)
             CrewPortraits.Pump(Gfx, now); // crew faces for the Crew panel, a few a frame while it asks (Source/Render/CrewPortraits.cs)
             SandboxTiles.Pump(Gfx); // the Sandbox inventory's tile atlas: made over a few frames once the window wants it, then kept (Source/Render/SandboxTiles.cs)
@@ -1069,6 +1102,7 @@ public static unsafe partial class Program
             if (_settings.ShowFps)
                 FpsCounter.Draw(now);
             var uiPart = Perf.Measure(PerfArea.UiMenus);
+            Ui.MainMenu = _session == null; // (the Designer hub and its switchers: UiDesigners.cs)
             if (_session is { } lobbyGame && InLobbyRoom)
             {
                 DrawLobbyRoomUi(lobbyGame, now); // Program.LobbyRoom.cs
@@ -1158,7 +1192,15 @@ public static unsafe partial class Program
                 }
                 else if (Ui.ShipDesignerOpen)
                 {
-                    Ui.DrawShipDesigner(now); // main menu > Ship Designer (UiShipDesigner.cs)
+                    Ui.DrawShipDesigner(now); // main menu > Designer > Ship Designer (UiShipDesigner.cs)
+                }
+                else if (Ui.WeaponDesignerOpen)
+                {
+                    Ui.DrawWeaponDesigner(); // main menu > Designer > Weapon Designer (UiWeaponDesigner.cs; Send to works only at a console)
+                }
+                else if (Ui.ReactorDesignerOpen)
+                {
+                    Ui.DrawReactorDesigner(); // main menu > Designer > Reactor Designer (UiReactorDesigner.cs)
                 }
                 else if (Ui.AppearanceOpen)
                 {
@@ -1180,6 +1222,7 @@ public static unsafe partial class Program
                     else if (action != LobbyAction.None)
                         StartSession(action);
                 }
+                Ui.ApplyDesignerSwitch(); // a hop the Designer hub or a designer's switcher asked for (UiDesigners.cs)
             }
             uiPart.Dispose();
             uiPart = Perf.Measure(PerfArea.UiDev);
@@ -1309,6 +1352,7 @@ public static unsafe partial class Program
             SunShadows.EndWorld();
             RoomShade.EndWorld();
             LampShadows.EndWorld();
+            UnderSky.Frame(World.Map, Gfx.CameraPosition);
             return;
         }
         using (Perf.Measure(PerfArea.ConstructDraw))
@@ -1319,9 +1363,12 @@ public static unsafe partial class Program
                 WorldShadows.Render(Gfx, World.Map, TerrainGfx, FoliageGfx, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33)); // a planet's ground and trees shade the sun too (Source/Render/WorldShadows.cs)
             }
             using (Perf.Measure(PerfArea.CDrawRooms))
-                RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer); // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)
+            {
+                RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer);
+                UnderSky.Frame(World.Map, Gfx.CameraPosition); // under dug ground bodies, players, zombies and the air lose the sky's light (Source/Render/UnderSky.cs)
+            } // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)
             using (Perf.Measure(PerfArea.CDrawLamps))
-                LampShadows.Render(Gfx, g.Constructs, g.TickAlpha, g.IsServer); // walls keep the frame's lamps' light in (Source/Render/LampShadows.cs)
+                LampShadows.Render(Gfx, g.Constructs, g.TickAlpha, g.IsServer, TerrainGfx.PlanetDrawing(World.Map.Planetoid)); // walls keep the frame's lamps' light in (Source/Render/LampShadows.cs)
         }
     }
 
@@ -1402,7 +1449,7 @@ public static unsafe partial class Program
     // Input
     // =====================================================================
 
-    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ServicesMapOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
+    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ServicesMapOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
 
     /// <summary>The menus that dim the scene behind them (Ui.SceneDim): a Zombies workbench too; the lobby room; the Audio mixer, weapon tweak, perf and prop editor windows.</summary>
     private static bool DimmingMenusOpen => Ui.MenuOpen || Ui.PauseOpen || Ui.BenchRun != null || Ui.InventoryOpen || InLobbyRoom || Ui.AudioMixerOpen || Ui.WeaponTweaksOpen || Ui.PerfWindowOpen || Ui.PropEditorOpen;
@@ -1489,6 +1536,11 @@ public static unsafe partial class Program
         if (key == GlfwKey.Escape && Ui.WeaponDesignerOpen)
         {
             CloseWeaponDesigner(); // Esc closes the Weapon Designer (Program.SandboxWeaponDesigner.cs)
+            return;
+        }
+        if (key == GlfwKey.Escape && Ui.ReactorDesignerOpen)
+        {
+            CloseReactorDesigner(); // Esc closes the Reactor Designer (Program.SandboxReactorDesigner.cs)
             return;
         }
         if (key == GlfwKey.Escape && Ui.PlannerOpen)
@@ -1989,7 +2041,7 @@ public static unsafe partial class Program
         if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.MagBoots))
             _game.MagBootsToggle(); // (magnet boots: GameSandboxMagBoots.cs)
         if (_game.FlashlightOn && (!_game.SandboxOn || _game.SandboxSeatedHere || !(_game.Players.TryGetValue(_game.LocalId, out var flashMe) && flashMe.Alive)))
-            _game.FlashlightToggle(); // (off, and told to the server, when you sit, die or leave Sandbox: others would still see the beam)
+            _game.FlashlightToggle(); // (off, and told to the server, when you sit, die or leave Sandbox: others would still see the beam; a Cap Lamp put away just stops lighting, Program.Lighting.cs and the snapshot gate it)
         if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.Flashlight))
             _game.FlashlightToggle(); // (the character's flashlight: GameSandboxFlashlight.cs)
         var tpOrbit = ThirdPersonInput(); // Sandbox third person: the toggle, and whether the mouse orbits the seat camera (Program.ThirdPerson.cs)
@@ -2574,6 +2626,8 @@ public static unsafe partial class Program
             GunModel.AdsCutaway = 0;
         }
         pass.Dispose();
+        using (Perf.Pass(PerfArea.PostFx, PerfGpuPass.Eye))
+            PostFx.ApplyEye(Gfx, fb.X, fb.Y, now); // (the eye's exposure over the world and the gun, not the HUD: Fx/PostFx.Eye.cs)
 
         // ---- HUD ------------------------------------------------------------
         Gfx.MarkGlow = false;

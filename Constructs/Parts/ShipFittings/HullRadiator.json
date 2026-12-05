@@ -1,0 +1,134 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Hull Radiator",
+  "description": "A heat radiator fin for a ship's skin, 4 m out: it sheds 7.75 MW of a Ship Designer ship's heat in space, twice that in air. A ship with too few cuts its reactors and big drive bells back once its heat store fills.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "frame",
+  "tool": "welder",
+  "radiator": {
+    "area": 31.0
+  },
+  "mass": 400.0,
+  "health": 600,
+  "armour": 20,
+  "material": "steel",
+  "color": "#2f3237",
+  "attachSeconds": 4.0,
+  "boxes": [
+    {
+      "min": [
+        -0.3,
+        0.0,
+        -2.2
+      ],
+      "max": [
+        0.3,
+        0.3,
+        2.2
+      ],
+      "color": "#2f3237",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.05,
+        0.28,
+        -2.0
+      ],
+      "max": [
+        0.05,
+        4.2,
+        2.0
+      ],
+      "color": "#b8bdc4",
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.09,
+        0.28,
+        -1.6
+      ],
+      "max": [
+        0.09,
+        4.17,
+        -1.52
+      ],
+      "color": "#4b5058",
+      "detail": true,
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.09,
+        0.28,
+        -0.8
+      ],
+      "max": [
+        0.09,
+        4.17,
+        -0.72
+      ],
+      "color": "#4b5058",
+      "detail": true,
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.09,
+        0.28,
+        0.0
+      ],
+      "max": [
+        0.09,
+        4.17,
+        0.08
+      ],
+      "color": "#4b5058",
+      "detail": true,
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.09,
+        0.28,
+        0.8
+      ],
+      "max": [
+        0.09,
+        4.17,
+        0.88
+      ],
+      "color": "#4b5058",
+      "detail": true,
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.09,
+        0.28,
+        1.6
+      ],
+      "max": [
+        0.09,
+        4.17,
+        1.68
+      ],
+      "color": "#4b5058",
+      "detail": true,
+      "finish": "dirty steel"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

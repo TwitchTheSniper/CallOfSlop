@@ -40,9 +40,10 @@ public static class ModulePullLook
     {
         if (Count >= Max || (uint)plate >= (uint)ship.PartCount || ship.DefOf(plate).ModSocket < 0)
             return;
-        if (!ModuleSockets.PlateRest(ship, plate, out var rot, out var face, out _))
-            return;
-        var n = Vector3.Normalize(Rot24.Apply(rot, Vector3.UnitY)); // (the socket's normal, the ship's frame)
+        ModuleSockets.PlateRest(ship, plate, out var rot, out var face, out _);
+        var tilt = ModuleSockets.TiltSeg(ship, plate);
+        var n = Vector3.Normalize(ship.DirToRest(tilt, Rot24.Apply(rot, Vector3.UnitY))); // (the socket's normal, the ship's frame: a tilted plate's turned out of its own, TiltSeg)
+        face = ship.ToRest(tilt, face);
         var s = shake / 255f;
         var level = body == null ? 0.15f + 0.85f * s : s; // (held but not yet pulled on: a faint tremble)
         ref var e = ref _e[Count];

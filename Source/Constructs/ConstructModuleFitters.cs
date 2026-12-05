@@ -312,7 +312,7 @@ public static class ModuleFitters
                     break;
                 foreach (var st in sb.ModSockets)
                 {
-                    if (!st.Stand || st.Module >= 0 || st.W != s.W || st.L != s.L || st.Round != s.Round || st.InTheWay >= 0 || Busy(world, sb, st.Plate))
+                    if (!st.Stand || st.Module >= 0 || st.W != s.W || st.L != s.L || st.Round != s.Round || st.Fine != s.Fine || st.Cells != s.Cells || st.InTheWay >= 0 || Busy(world, sb, st.Plate))
                         continue;
                     stands++;
                     var fitter = IdleFitter(world, wj, rig, face, FaceOf(sb, st.Plate), kg, out var no);
@@ -388,16 +388,20 @@ public static class ModuleFitters
     /// <summary>The module at its seat in the ship's frame (a ship in flight carries it).</summary>
     private static void Hold(Construct c, Construct m, Job j)
     {
-        m.Pos = m.PrevPos = m.NetPos = m.NetFromPos = c.ToWorld(j.Rel);
-        m.Rot = m.PrevRot = m.NetRot = m.NetFromRot = Quaternion.Normalize(c.Rot * Rot24.Quat(j.Turn));
+        ModuleSockets.FrameWorld(c, j.Plate.Part, out var fq, out var ft); // (the socket's frame: a plate welded off the grid is in its own, TiltSeg)
+        m.Pos = m.PrevPos = m.NetPos = m.NetFromPos = ft + Vector3.Transform(j.Rel, fq);
+        m.Rot = m.PrevRot = m.NetRot = m.NetFromRot = Quaternion.Normalize(fq * Rot24.Quat(j.Turn));
         m.Vel = c.Vel;
         m.AngVel = Vector3.Zero;
         m.Wake();
     }
 
     /// <summary>Someone or something (a player, a loose body) where the module goes: it waits for them (the hand's own check, SocketWeld.Overlap).</summary>
-    private static string? Blocked(ConstructWorld world, Construct c, Construct m, Job j) =>
-        SocketWeld.Overlap(world, null, m, c, c.ToWorld(j.Rel), Quaternion.Normalize(c.Rot * Rot24.Quat(j.Turn)), world.PlayerSpots.AsSpan(0, world.PlayerSpotCount));
+    private static string? Blocked(ConstructWorld world, Construct c, Construct m, Job j)
+    {
+        ModuleSockets.FrameWorld(c, j.Plate.Part, out var fq, out var ft);
+        return SocketWeld.Overlap(world, null, m, c, ft + Vector3.Transform(j.Rel, fq), Quaternion.Normalize(fq * Rot24.Quat(j.Turn)), world.PlayerSpots.AsSpan(0, world.PlayerSpotCount));
+    }
 
     /// <summary>One look at a job: true when it is over.</summary>
     private static bool Look(ConstructWorld world, Job j)

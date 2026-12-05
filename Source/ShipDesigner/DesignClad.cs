@@ -1584,8 +1584,9 @@ public static partial class DesignScene
             return true;
         }
         var shell = t >= 0.005;
+        // (a glazed window's panes: the lining ends at the glass's own outline, cut once the shell is clipped to the skin: GlazeCut)
         if (shell && r.ToHull)
-            HullShell(d, r, t, colour, (p, flat) => Keep(p, p, false, flat), m, doors, strips);
+            HullShell(d, r, t, colour, (p, flat) => Keep(p, p, false, flat), m, doors, strips, [.. voids.Where(v => v.Bore)]);
         double[] V(double a, double b2, double u) { var v = new double[3]; v[ax] = a; v[al] = b2; v[up] = u; return v; }
         // A slab: its extent on each world axis, cut along two of them (i, j), the third (n) its thickness; out is the side its outer face is on.
         // A door's opening edges on one world axis (Karl, 2026-11-25: both rooms cut the very same opening, so the cells split at its
@@ -1612,6 +1613,13 @@ public static partial class DesignScene
                 if (x.Side != "up" && (k == ax) == (x.Side is "z0" or "z1"))
                 {
                     var (s0, s1, _, _) = ExtSpan(r, x);
+                    e.Add(s0);
+                    e.Add(s1);
+                }
+            foreach (var v in voids)
+                if (v.Bore) // (a module's bore: the cells split at its edges, so the hole is its own square, which its rim then lines: BoreFrames)
+                {
+                    var (s0, s1) = Span(v, k);
                     e.Add(s0);
                     e.Add(s1);
                 }
@@ -2006,10 +2014,14 @@ public static partial class DesignScene
             }
         }
 
+        // ---- the modules' bores through its lining, lined as a hand-placed socket's cut (Sean, 2026-12-04), and kept clear of the floor's dressing.
+        var boreHoles = new List<(double S0, double S1, double H0, double H1)>();
+        if (shell)
+            BoreFrames(d, r, m, voids, lo, hi, t, colour, boreHoles);
         // ---- floor dressing (the interior's plate layer does Plates and Hex), on what lies on the floor, inside the walls.
         if (r.Floor is not ("Plates" or "Hex"))
             FloorDress(d, r, m, V, Up, ia0 + 0.004, ia1 - 0.004, il0 + 0.004, il1 - 0.004, fTop, ax, al, rnd, ref budget,
-                [.. doors.Where(q => IsHole(q) && Math.Abs(q[up] - fl) < DoorLevel).Select(q => (q[al] - DoorHalf(q), q[al] + DoorHalf(q), q[ax] - DoorHalf(q), q[ax] + DoorHalf(q)))]);
+                [.. doors.Where(q => IsHole(q) && Math.Abs(q[up] - fl) < DoorLevel).Select(q => (q[al] - DoorHalf(q), q[al] + DoorHalf(q), q[ax] - DoorHalf(q), q[ax] + DoorHalf(q))), .. boreHoles]);
         return m;
     }
 
@@ -2435,8 +2447,9 @@ public static partial class DesignScene
     /// <summary>How far a slice boundary inside a merged run of a hull shell's strips may lie off the straight line between the run's ends (m).</summary>
     public const double LaneTol = 0.02;
 
-    private static void HullShell(ShipDesign d, Room r, double t, (byte, byte, byte) col, Func<double[], bool, bool> keep, DesignMesh m, List<double[]> doors, List<double[]>? strips)
+    private static void HullShell(ShipDesign d, Room r, double t, (byte, byte, byte) col, Func<double[], bool, bool> keep, DesignMesh m, List<double[]> doors, List<double[]>? strips, List<Void>? bores = null)
     {
+        bores ??= [];
         const double g = ShellGap;
         var dk = d.DeckOf(r);
         var (s0, s1) = Span(d, r);
@@ -2502,6 +2515,18 @@ public static partial class DesignScene
                 foreach (var e in new[] { fu + DoorSill(q), fu + DoorTop(q) })
                     if (e > 0.002 && e < hgt - 0.002)
                         us.Add(e);
+        }
+        // A module's bore (Bores): slices and rows split at its edges too, so its cells are kept or cut by their own middles (Sean, 2026-12-03).
+        foreach (var v in bores)
+        {
+            var (b0, b1) = Span(v, va_);
+            foreach (var e in new[] { b0, b1 })
+                if (e > s0 + 0.002 && e < s1 - 0.002)
+                    vs.Add(e);
+            var (h0, h1) = Span(v, up_);
+            foreach (var e in d.Stacked ? new[] { dk.Floor - h1, dk.Floor - h0 } : [h0 - dk.Floor, h1 - dk.Floor])
+                if (e > 0.002 && e < hgt - 0.002)
+                    us.Add(e);
         }
         vs.Sort();
         us.Sort();
@@ -2616,6 +2641,12 @@ public static partial class DesignScene
                     cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q)]); // (a window over the room: its ceiling opening, DesignWindows.CeilingWindow)
                 else if (IsWindow(q) && (int)q[6] == va_ && q[va_] - q[7] < vb - 0.002 && q[va_] + q[7] > va + 0.002)
                     cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q), q[0] - DoorHalf(q) + 0.04, q[0] + DoorHalf(q) - 0.04]); // (a window in an end wall opens a ceiling bent down onto the skin over it)
+            foreach (var bv in bores)
+                if (Span(bv, va_) is var (bv0, bv1) && bv0 < vb - 0.002 && bv1 > va + 0.002)
+                {
+                    var (x0, x1) = Span(bv, 0);
+                    cuts.AddRange([x0, x1]); // (a module's bore along or through the floor: its pieces either side kept, the bore's own cut)
+                }
             cuts.Sort();
             // A floor's or a ceiling's strip: both its faces reach out to the wall line (3 mm in), closed along its long edges there. Its faces once
             // stopped where each of the walls' faces did, the room-side one a wall's thickness in, so where a wall was cut away (a doorway
@@ -2679,6 +2710,12 @@ public static partial class DesignScene
             foreach (var q in doors)
                 if (!IsHole(q) && Math.Abs(q[va_] - v) < 0.3)
                     xs.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q)]);
+            foreach (var bv in bores)
+                if (Span(bv, va_) is var (bv0, bv1) && bv0 < v + 0.3 && bv1 > v - 0.3)
+                {
+                    var (x0, x1) = Span(bv, 0);
+                    xs.AddRange([x0, x1]); // (a module's bore through the end wall)
+                }
             xs.Add(double.MaxValue);
             xs.Sort();
             for (var k = 0; k < nu; k++)

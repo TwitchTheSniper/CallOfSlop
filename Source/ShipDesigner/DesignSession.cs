@@ -118,13 +118,15 @@ public sealed class DesignSession
         }
         var err = _ed.Apply(o.ToJsonString());
         _ctx.Holes = !((bool?)o["preview"] ?? false);
+        if (!_ctx.Holes && (string?)o["op"] == "movePiece" && (int?)o["id"] is { } moved)
+            (_ctx.Holes, _ctx.HoleSkip) = (true, moved); // (a piece dragged: its own hole waits for the release, the others stay cut)
         _ctx.Light = (bool?)o["light"] ?? false;
         // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
         var id = err.Length == 0 && op is "connect" or "placeWindow" or "placeInteriorWindow" or "addDoor" or "addPassage" or "addRiser"
             or "addPiece" or "placeInside" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" or "addCut" or "fillHull" ? _ed.LastId : 0;
         try { return Answer(err, id); }
-        finally { _ctx.Holes = true; _ctx.Light = false; }
+        finally { _ctx.Holes = true; _ctx.HoleSkip = 0; _ctx.Light = false; }
     }
 
     public string Undo()
@@ -145,16 +147,16 @@ public sealed class DesignSession
     public string Save() => _ed.Design.ToJson();
 
     /// <summary>What can be placed: pieces, room kinds, section shapes, bodies and starts.</summary>
-    public static string Catalogue()
+    /// <param name="ground">The Vehicle Designer's (Sean, 2026-12-04): its palette (DesignVehicles.Offered) and its starts.</param>
+    public static string Catalogue(bool ground = false)
     {
         // The catalogue plus each kind's defaults, read off fresh objects, so the page's reset buttons follow the model's initialisers.
-        var c = JsonNode.Parse(Basic())!.AsObject();
+        var c = JsonNode.Parse(Basic(ground))!.AsObject();
         var j = new HullJoin();
         var h = new HullBody();
         var r = new Room();
-        // Weapon mounts' fittings and the pieces that feed them (Karl, 2026-11-26; DesignWeaponMounts.cs).
+        // The pieces that feed a weapon's socket (Karl, 2026-11-26; DesignWeaponMounts.cs).
         c["roles"] = new JsonArray([.. DesignSeats.Roles.Select(r => (JsonNode)r)]); // a seat's roles (DesignSeats)
-        c["weapons"] = new JsonArray([.. PieceWeapons.Weapons.Select(w => (JsonNode)new JsonObject { ["name"] = w.Name, ["class"] = w.Class, ["desc"] = w.Desc, ["reserve"] = w.Reserve, ["socket"] = PieceWeapons.SocketOf(w.Name) })]);
         c["feeders"] = new JsonArray([.. PieceWeapons.Feeders.Select(f => (JsonNode)f)]);
         c["legacy"] = new JsonArray([.. PieceWeapons.Legacy.Select(f => (JsonNode)f)]);
         c["engineAddOns"] = DesignEngines.CatalogueJson(); // an engine's add-ons (DesignEngines, Karl 2026-12-01)
@@ -175,7 +177,7 @@ public sealed class DesignSession
                 ["material"] = h.Material, ["cladMaterial"] = h.CladMaterial, ["damage"] = h.Damage, ["damageSeed"] = h.DamageSeed, ["cladFrom"] = null,
             },
             ["room"] = new JsonObject { ["wallThick"] = r.WallThick, ["ribSpacing"] = r.RibSpacing, ["wallStyle"] = r.WallStyle, ["wallColour"] = r.WallColour, ["seed"] = r.Seed, ["floor"] = r.Floor },
-            ["piece"] = new JsonObject { ["gap"] = -1, ["hole"] = 1.0, ["depth"] = 0.2, ["double"] = true, ["fit"] = "" },
+            ["piece"] = new JsonObject { ["gap"] = -1, ["hole"] = 1.0, ["depth"] = 0.2, ["double"] = true },
             // A corridor's own defaults (Room.KindDefaults), over the room's.
             ["corridor"] = new JsonObject { ["wallStyle"] = "Corridor", ["floor"] = "Grating" },
             // Each hangar piece's sizes (DesignHangar.Init), by kind.
@@ -194,18 +196,20 @@ public sealed class DesignSession
         return c.ToJsonString();
     }
 
-    private static string Basic()
+    private static string Basic(bool ground)
     {
         var sb = new StringBuilder("{\"pieces\":[");
-        sb.AppendJoin(',', PieceKinds.All.Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
+        var starts = ground ? DesignVehicles.Starts : DesignTemplates.Starts;
+        sb.AppendJoin(',', PieceKinds.All.Where(k => (!DesignNetwork.Shelved || k.Group != DesignService.Group) && (ground ? DesignVehicles.Offered(k.Name, k.Group) : !DesignVehicles.GroundOnly(k.Group))).Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
         sb.Append("],\"rooms\":[");
         sb.AppendJoin(',', RoomKinds.All.Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"colour\":{DesignScene.Q(k.Colour)},\"desc\":{DesignScene.Q(k.Desc)}}}"));
         sb.Append("],\"sections\":[");
         sb.AppendJoin(',', DesignTemplates.Sections.Select(s => $"{{\"name\":{DesignScene.Q(s.Name)},\"p\":[{string.Join(',', s.P.Select(q => $"[{ShipDesign.S(q.H)},{ShipDesign.S(q.Y)}]"))}]}}"));
         sb.Append("],\"bodies\":[").AppendJoin(',', DesignTemplates.Bodies.Select(DesignScene.Q));
-        sb.Append("],\"starts\":[").AppendJoin(',', DesignTemplates.Starts.Select(DesignScene.Q));
-        sb.Append("],\"startRoles\":[").AppendJoin(',', DesignTemplates.Starts.Select(n => DesignScene.Q(DesignTemplates.StartRole(n))));
+        sb.Append("],\"starts\":[").AppendJoin(',', starts.Select(DesignScene.Q));
+        sb.Append("],\"startRoles\":[").AppendJoin(',', starts.Select(n => DesignScene.Q(ground ? DesignVehicles.StartRole(n) : DesignTemplates.StartRole(n))));
         sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H).Append(']');
+        sb.Append(",\"serviceNetwork\":").Append(DesignNetwork.Shelved ? "false" : "true"); // (the Service layer offered: DesignNetwork.Shelved)
         DesignHelp.Json(sb); // (the key sheet and the colours: usability step 8)
         return sb.Append('}').ToString();
     }

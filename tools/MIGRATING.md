@@ -24,6 +24,8 @@ Once your saves are there, every future update keeps them automatically. You onl
 | `appearance.txt` | Your soldier's look (newer builds) |
 | `shipdesign.json` | The design open in the Ship Designer (newer builds) |
 | `shipdesign.unread.json` | A saved design this build could not read, kept aside (newer builds) |
+| `vehicledesign.json` | The design open in the Vehicle Designer (newer builds) |
+| `vehicledesign.unread.json` | A saved vehicle design this build could not read, kept aside (newer builds) |
 | The `ShipDesigns` folder | Ship designs you kept from the Ship Designer, which Creative can spawn (newer builds) |
 | The `Slices` folder | How each works slices your designs, set at its Planner Console (newer builds) |
 | The `WeaponDesigns` folder | Turrets you designed at a Weapon Designer Console (newer builds) |
@@ -60,6 +62,7 @@ Use this if the automatic copy didn't find your old build, for example because i
    - `audio_mix.json`
    - `appearance.txt` (if you have it)
    - `shipdesign.json` and `shipdesign.unread.json` (if you have them)
+   - `vehicledesign.json` and `vehicledesign.unread.json` (if you have them)
    - the `AudioMixes` folder
    - the `Worlds` folder (if you have it)
    - the `ShipDesigns` folder (if you have it)
@@ -80,6 +83,14 @@ Each update unzips into its own folder (`CallOfSlop-<version>`) with a small `.c
 ### The new default audio mix
 
 The game's built-in sound levels are now the **SeabMix2** mix: your own gun, other players' guns, explosions, bullet whizz and the hit sounds are louder, footsteps a little quieter (README, "Audio mixer", lists every level). If you never saved a mix, you get it straight away. If you have an `audio_mix.json` (or presets in `AudioMixes`), every level you changed in the F8 mixer stays as you set it, and every level you left at its old default moves to the new one the first time the file loads; press **Save** in the mixer to keep the result. To start over from the new defaults, use **Revert to defaults** and Save, or delete `audio_mix.json`.
+
+### Dirt, stone, sand and ore weigh what they should (2026-12-02)
+
+Dug ground and ore are counted at 100 units a cubic metre now (10 before for dirt, stone and sand), and weigh their real weight: a cubic metre of dirt is 1,600 kg, of iron ore 2,500. Bins hold them by volume, so a bin takes a quarter as many units of ore or dirt as of steel. What a world saved before this holds is loaded as it was saved and is not changed: a bin or a truck bed may hold more ore than it now has room for, and weigh far more than it did (a saved Ore Hauler with a full old bed could carry 15 t). Tip or empty such a load before you drive off with it; what you dig from now on is counted the new way.
+
+### Ship Designer reactors are Reactor Designer designs (2026-12-03)
+
+The Ship Designer's **Reactor S**, **Reactor M** and **Reactor L** are one **Ship reactor** piece now, which takes any Reactor Designer design, ready or your own. A saved design reads each old one as a Ship reactor taking the ready **Turbine Stack S**, **M** or **L**. A ship already spawned in a saved world from such a design loads without its reactor: spawn the design again.
 
 ### Drills are built from the drill kit (2026-12-01)
 

@@ -42,8 +42,25 @@ public static partial class DesignParts
             return;
         }
         var (_, ya, za) = DesignCatalogue.Axes(a.W);
-        var up = V(ya);
-        e.Rot = Facing(V(za), up);
+        if (!AsReal(e, t, key, V(ya), V(za), a.O, a.P.Kind))
+            return;
+        if (a.P.Size is < 0.99 or > 1.01)
+            Console.WriteLine($"[design] the {a.P.Kind} {e.Id} is set to size {a.P.Size:0.##}: \"{key}\" is built at its own size");
+    }
+
+    /// <summary>
+    /// Makes element <paramref name="e"/> the game's part <paramref name="t"/> (key <paramref name="key"/>): turned so its +Y is nearest
+    /// <paramref name="up"/> and its +Z nearest <paramref name="ahead"/> (a square turn), its footprint's middle and lowest face on
+    /// <paramref name="foot"/>, welded by its plain structure socket that faces down most (into the skin or the floor), its one box its
+    /// bounds. False (logged; the element stays as it was) when the part has no socket to weld it by. The catalogue part piece's and every
+    /// table kind's (DesignParts.Real.cs) way to a real part. A skin kind that stands another way up names the socket's way in
+    /// (<paramref name="into"/>: the socket facing most along it welds; default <c>-up</c>) and its point on the skin (<paramref name="footAt"/>,
+    /// part frame; default the footprint's middle and lowest face).
+    /// </summary>
+    private static bool AsReal(Element e, ConstructPartDef t, string key, Vector3 up, Vector3 ahead, Vector3 foot, string kind, Vector3? into = null, Vector3? footAt = null)
+    {
+        var inward = into ?? -up;
+        e.Rot = Facing(ahead, up);
         var q = Rot24.Quat(e.Rot);
         // Welded by its plain structure socket that faces into the skin most (never a joint's leaf, a die, bay, tier or module socket,
         // whose links machines read as what is fitted there; merge review 2026-12-01), else by any socket.
@@ -54,32 +71,31 @@ public static partial class DesignParts
             {
                 if (pass == 0 && (t.Sockets[s].Kind != SocketKind.Struct || s == t.LeafIndex))
                     continue;
-                var d = Vector3.Dot(Vector3.Transform(ConstructParts.DirVector(t.Sockets[s].Dir), q), up);
+                var d = -Vector3.Dot(Vector3.Transform(ConstructParts.DirVector(t.Sockets[s].Dir), q), inward);
                 if (d < best)
                     (sock, best) = (s, d);
             }
         if (sock >= 0 && (t.Sockets[sock].Kind != SocketKind.Struct || sock == t.LeafIndex))
-            Console.WriteLine($"[design] the {a.P.Kind} {e.Id}: \"{key}\" has no plain socket; it is welded by its \"{t.Sockets[sock].Name}\" socket");
+            Console.WriteLine($"[design] the {kind} {e.Id}: \"{key}\" has no plain socket; it is welded by its \"{t.Sockets[sock].Name}\" socket");
         if (sock < 0)
         {
-            Console.WriteLine($"[design] REFUSED the {a.P.Kind} {e.Id}: \"{key}\" has no socket to weld it to the hull by; it is made as structure");
-            return;
+            Console.WriteLine($"[design] REFUSED the {kind} {e.Id}: \"{key}\" has no socket to weld it to the hull by; it is made as structure");
+            return false;
         }
-        var foot = new Vector3((t.BoundsMin.X + t.BoundsMax.X) * 0.5f, t.BoundsMin.Y, (t.BoundsMin.Z + t.BoundsMax.Z) * 0.5f);
-        var at = a.O - Vector3.Transform(foot, q);
+        var at = foot - Vector3.Transform(footAt ?? new Vector3((t.BoundsMin.X + t.BoundsMax.X) * 0.5f, t.BoundsMin.Y, (t.BoundsMin.Z + t.BoundsMax.Z) * 0.5f), q);
         // One box, its bounds: its place among the elements and the welds only (each element box counts against MaxHulls, and the
         // real part collides as itself; merge review 2026-12-01: a big machine's hundreds of boxes would push rooms' floors past the cap).
         var bmid = at + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, q);
         var bhalf = Rot24.ApplyHalf(e.Rot, (t.BoundsMax - t.BoundsMin) * 0.5f);
         e.Boxes = [new ElementBox(bmid - bhalf, bmid + bhalf)];
+        (e.BoxMin, e.BoxMax) = (bmid - bhalf, bmid + bhalf);
         e.Hulls = []; // (the real part collides as itself)
         e.Points = null;
         e.Runs = null;
         e.Mesh = null; // (and draws as itself)
         e.Kg = t.Mass;
         (e.Real, e.RealSocket, e.StoreAt) = (key, sock, at);
-        if (a.P.Size is < 0.99 or > 1.01)
-            Console.WriteLine($"[design] the {a.P.Kind} {e.Id} is set to size {a.P.Size:0.##}: \"{key}\" is built at its own size");
+        return true;
     }
 
     /// <summary>
@@ -88,6 +104,8 @@ public static partial class DesignParts
     /// </summary>
     public static void InstallCatalogue()
     {
+        DesignEngines.GameMesh ??= GameMeshOf;
+        DesignReactors.Shapes ??= ReactorShape; // (a Ship reactor's design, built: DesignParts.Reactor.cs) // (the game's own shapes for every real part the designer draws: DesignParts.Engines.cs)
         if (DesignCatalogue.Shapes != null)
             return;
         DesignCatalogue.Shapes = CatalogueShape;
@@ -134,5 +152,8 @@ public static partial class DesignParts
 
         /// <summary>The real part's socket its welds name.</summary>
         public int RealSocket;
+
+        /// <summary>The real part's setting as built (a seat's Station: DesignParts.Real.cs), or -1 for its part's default.</summary>
+        public int RealSetting = -1;
     }
 }

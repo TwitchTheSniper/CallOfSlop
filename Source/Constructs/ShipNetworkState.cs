@@ -108,7 +108,7 @@ public sealed partial class ShipNetworkState
     public static byte[]? SaveBytes(Construct c) =>
         c.NetState is { Cuts: > 0 } S ? S.EdgeCut.AsSpan(0, S.N.Edges.Count).ToArray() : c.NetCutLoad;
 
-    private static bool NeedsData(string kind) => kind is "PDC socket" or "Torpedo sponson" or "Sensor mast" or "Smart terminal" || kind.StartsWith("Turret ring", StringComparison.Ordinal)
+    private static bool NeedsData(string kind) => kind is "Sensor mast" or "Smart terminal" || kind.StartsWith("Turret ring", StringComparison.Ordinal)
         || PieceWeapons.MountOf(kind) != null;
 
     private static short PortOf(ShipNetwork net, int roomId)

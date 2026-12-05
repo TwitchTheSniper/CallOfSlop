@@ -53,6 +53,10 @@ public static partial class DesignScene
         {
             if (!DesignWindowPieces.Is(p) || p.Surface != "skin" || d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is not { } kind)
                 continue;
+            // A wrapped window keeps to itself (Sean, 2026-12-04: one touching another, or its own mirror at the middle, was drawn as its
+            // share of a flat merged window over the wrapped hole): its glass follows the skin, which a merged window's plane can't.
+            if (p.Wrap)
+                continue;
             var w = Where(h, p);
             var r = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size).Max(q => Math.Sqrt(q.U * q.U + q.V * q.V)) * p.Size;
             // The room it opens into: windows into different rooms never merge (each room's wall is cut only for its own glass).
@@ -210,7 +214,7 @@ public static partial class DesignScene
         for (var i = 0; i < hull.Count; i++)
             hull[i] = (hull[i].U - cu, hull[i].V - cv);
         var rim = RimEvery(hull, 0.1);
-        var outer = Offset(rim, DesignWindowPieces.FrameBand);
+        var outer = Offset(rim, g.Max(m => m.P.FrameW)); // (its members' widest frame, Sean 2026-12-04)
         var w = new Place(o, x, y, z);
         // The way out: the members' own when they share one (straight out of one room's wall), else the mean facing.
         double[]? ray = null, along = null, upv = null;
@@ -252,6 +256,7 @@ public static partial class DesignScene
             Rim = rim, Outer = outer, U0 = u0, U1 = u1, V0 = v0, V1 = v1, Ext = ext,
             Corners = Box(0), Opens = PieceWindow(d, Box(0), [-y[0], -y[1], -y[2]], true),
             Inner = Box(-(Math.Max(lead.Depth / Math.Max(0.05, lead.Size), 0.05) + 0.06)),
+            Own = [.. g.Select(m => m.P).Distinct()],
         };
         lay.Mids = [.. g.Select(m =>
         {

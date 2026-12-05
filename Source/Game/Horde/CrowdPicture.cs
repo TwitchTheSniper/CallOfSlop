@@ -89,12 +89,37 @@ public sealed class CrowdPicture
             return;
         Frame = CrowdFrame.At(origin);
         Ground = World.Map.Planetoid is { } planet ? new CrowdWindowGround(planet, Frame) : null;
+        DugSeq = -1; // (the notes from the first draw on are patched in once it is laid)
         FrameGen++;
     }
 
     /// <summary>The picture's ground for drawing: a round world's window ground once laid (a slice a call until then; null meanwhile), else the map's terrain.</summary>
-    public TerrainData? GroundForDrawing(out bool waiting)
+    public TerrainData? GroundForDrawing(out bool waiting) => GroundForDrawing(out waiting, null);
+
+    /// <summary>The dug notes (DugNotes) the window ground has caught up to (-1: none taken yet).</summary>
+    public long DugSeq = -1;
+
+    /// <summary>
+    /// <see cref="GroundForDrawing(out bool)"/>, with the digs and fills since the window was begun probed into its heights
+    /// (terrain brief J: the crowd is drawn on a pit's floor or a bank's top), a few a call.
+    /// </summary>
+    public TerrainData? GroundForDrawing(out bool waiting, DugNotes? dug)
     {
+        if (dug != null && DugSeq < 0)
+            DugSeq = dug.Seq;
+        if (dug != null && Ground is { Ground: not null } laid && DugSeq < dug.Seq)
+        {
+            if (dug.Seq - DugSeq > DugNotes.Size)
+                DugSeq = dug.Seq - DugNotes.Size;
+            var budget = 1500;
+            while (DugSeq < dug.Seq && budget > 0)
+                if (dug.TryGet(DugSeq++, out var at, out var reach))
+                {
+                    var l = Frame.ToLocal(at);
+                    if (MathF.Abs(l.X) < CrowdWindowGround.Half + reach && MathF.Abs(l.Z) < CrowdWindowGround.Half + reach)
+                        budget -= 1 + laid.Reprobe(l.X - reach, l.Z - reach, l.X + reach, l.Z + reach);
+                }
+        }
         waiting = false;
         if (!Frame.On)
             return World.Map.Terrain;

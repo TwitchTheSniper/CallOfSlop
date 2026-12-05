@@ -90,7 +90,14 @@ public static class PlannerConsoleRows
         internal readonly bool[] OreAsked = new bool[8]; // ...a smelter's set recipe names it
         internal int GapKeyN = -1;
         internal int OreNow; // ores in the table this read
+        public readonly string[] PlanText = new string[MaxPlansListed]; // pit plans near the console, on a network with an Extraction line (PitPlans.cs)
+        public int PlanN;
+        internal readonly long[] PlanKey = new long[MaxPlansListed];
     }
+
+    /// <summary>The most pit plans a console's view lists, and how far from the console they count as its pit's.</summary>
+    public const int MaxPlansListed = 8;
+    public const float PlanReach = 400f;
 
     private const double Every = 0.25; // seconds between state reads
     private static readonly View[] Views = [new(), new(), new(), new(), new(), new(), new(), new()];
@@ -383,6 +390,37 @@ public static class PlannerConsoleRows
             (j.Made, j.Count) = WorkOrders.HeadOf(c.Parts[j.Part], out var head) ? (head.Made, head.Count) : (0, 0);
         }
         OreGaps(c, v);
+        Plans(world, c, v);
+    }
+
+    /// <summary>
+    /// The pit plans the console's Lines tab lists (pit plans brief, Sean 2026-12-02): on a network with an Extraction line, each plan within
+    /// <see cref="PlanReach"/> of the console, "Pit 3: stepped pit 40 x 30 m, ...: 40% dug, 2,300 m3 left, 1,200 iron ore left". Every peer
+    /// holds the plans and the server's measure (Msg.PitPlans), so the text is the same on each; it is made again only when its numbers move.
+    /// </summary>
+    private static void Plans(ConstructWorld world, Construct c, View v)
+    {
+        v.PlanN = 0;
+        var pit = false;
+        for (var i = 0; i < v.LineN; i++)
+            pit |= v.Lines[i].Kind == PlannerRowKind.Line && (v.Lines[i].Rigs > 0 || v.Lines[i].Role == LineRole.Extraction);
+        var set = world.PitPlans;
+        if (!pit || set.Count == 0 || v.Console >= c.PartCount)
+            return;
+        var at = ConstructRender.PartCentre(c, v.Console);
+        for (var k = 0; k < set.Count && v.PlanN < MaxPlansListed; k++)
+        {
+            ref readonly var p = ref set.Plans[k];
+            if (Vector3.DistanceSquared(p.Middle, at) > (PlanReach + p.Reach) * (PlanReach + p.Reach))
+                continue;
+            var key = HashCode.Combine(p.Id, p.Guard, (int)MathF.Round(p.Left), (int)MathF.Round(p.Total), (int)MathF.Round(p.OreLeft), p.OreMaterial);
+            var n = v.PlanN++;
+            if (key != v.PlanKey[n] || v.PlanText[n] == null)
+            {
+                v.PlanKey[n] = key;
+                v.PlanText[n] = $"{p.Name}: {p.Describe()}: {p.Progress()}{(p.Guard ? "" : " (guard off)")}";
+            }
+        }
     }
 
     /// <summary>
@@ -392,7 +430,7 @@ public static class PlannerConsoleRows
     private static int Pit(ConstructWorld world, Construct c, View v, int row, ref PlannerLineRow r, ref int running, ref int waiting, ref int stuck, Span<int> line)
     {
         var n = PlannerExtraction.Pieces(c, r.Part, line);
-        int rigs = 0, stalled = 0, oreN = 0;
+        int rigs = 0, stalled = 0, oreN = 0, plan = -1;
         float ore = 0;
         byte mat = 0;
         for (var k = 0; k < n; k++)
@@ -408,6 +446,8 @@ public static class PlannerConsoleRows
                 (stuck, stalled) = (stuck + 1, stalled + 1);
             else
                 waiting++;
+            if (plan < 0 && world.PitPlans.Count > 0)
+                plan = world.PitPlans.Near(ConstructRender.PartCentre(c, m), 20f); // (the pit plan the rig works: PitPlans.cs)
             var rate = PlannerExtraction.RigRate(world, c, m, out var what, out var m3);
             if (rate <= 0 || what == 0)
                 continue;
@@ -424,13 +464,15 @@ public static class PlannerConsoleRows
         r.Rigs = rigs;
         r.Ore = ore;
         r.OreMaterial = mat;
-        var key = HashCode.Combine(rigs, stalled, (int)MathF.Round(ore), mat, oreN);
+        ref readonly var pp = ref world.PitPlans.Plans[Math.Max(plan, 0)];
+        var key = HashCode.Combine(rigs, stalled, (int)MathF.Round(ore), mat, oreN, plan < 0 ? 0 : HashCode.Combine(pp.Id, (int)MathF.Round(pp.Left), (int)MathF.Round(pp.OreLeft)));
         if (key != v.TextKey[row])
         {
             v.TextKey[row] = key;
             var tbl = RecyclingTable.Current;
             r.Text = rigs == 0 ? "no rigs on its Run wires"
-                : (rigs == 1 ? "1 rig: " : $"{rigs} rigs: ") + (mat == 0 ? "no ore body under them" : $"{ore:0} {tbl.NameOf(mat)}/s") + (stalled > 0 ? $", {stalled} stalled" : "");
+                : (rigs == 1 ? "1 rig: " : $"{rigs} rigs: ") + (mat == 0 ? "no ore body under them" : $"{ore:0} {tbl.NameOf(mat)}/s") + (stalled > 0 ? $", {stalled} stalled" : "")
+                + (plan >= 0 ? $"; {pp.Name}: {pp.Progress()}" : "");
         }
         return n;
     }

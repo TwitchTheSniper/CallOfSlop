@@ -459,6 +459,8 @@ public sealed partial class ConstructWorld
         GantryLockCount = 0; // (and their clamps: a stale held one would hold a shell of the next world)
         PodJobCount = 0; // (and the shell pods' folds: ConstructShellPod.cs)
         PodReleaseCount = 0;
+        HoleCount = 0; // (and the drill holes and fired charges: ConstructBlastCharges.cs)
+        ChargesFired.Clear();
         PodAuthority = false; // (the pods' first tick in the next world gives any untagged docked shell its tag)
         Designs.Clear(); // (a world's shared panel designs go with it: PanelDesigns.cs)
         ClearShipDesigns(); // (the ship designs' list too: DesignParts.cs)
@@ -468,6 +470,8 @@ public sealed partial class ConstructWorld
         DrillBores.Clear(); // (the drill kit's bores in the cone: the next world's bodies reuse the ids, ConstructDrillRig)
         DrillPieces.Clear();
         PlannerOn.Clear(); // (the Works Planner's caches: WorksPlanner)
+        PitPlans.Clear(); // (the world's pit plans go with it: PitPlans.cs)
+        CoreLogs.Clear(); // (and its core logs: CoreLogs.cs)
         PlannerKitStations.Clear();
         PlannerKitWork.Clear();
         OvenSplit.Clear(); // (and which ovens build their kits split: ConstructBakeOven.PrintFor)
@@ -1085,6 +1089,8 @@ public sealed partial class ConstructWorld
         if (d.Logic == CLogic.BombRack && d.OnBreak != PartBreak.Disable && RackGoes(c, part))
             return true; // (a rack blown off with damaged ordnance on it: they go with it)
         Disable(c); // (disabled: anyone may salvage it now; ConstructEdits.BeginRemove)
+        if (d.ReactorKind == ReactorPiece.Core)
+            ConstructReactor.CoreBroke(c, part); // (a lit reactor core destroyed outright bursts: ConstructReactor.cs)
         if (MayCookOff(d))
             CookOff(c, part, ConstructRender.PartCentre(c, part)); // (a holed box, a tank with fuel in it: a beat later)
         if (d.Explosive is { } bomb)
@@ -2433,6 +2439,7 @@ public sealed partial class ConstructWorld
         AllocProfile.Mark("c: doors");
         ConstructBoost.Separate(this); // (decouplers that fired: bodies change only out here)
         ConstructOrdnance.Release(this, query); // (bomb racks that let go: the same)
+        ConstructBlastCharges.Fire(this); // (Blast Charges whose input rose: the same; down their drill holes)
         ConstructHoists.Step(this); // (reload hoists move a weapon from their magazines onto their launchers, a few times a second)
         ConstructLauncher.Step(this, dt); // (catapults and arrestor gear, on the logic's signals: ConstructLauncher.cs)
         ConstructDoors.Step(this); // (event doors: the wired ones' edges and the moving ones, nothing for an idle door)
@@ -2473,6 +2480,7 @@ public sealed partial class ConstructWorld
         ConstructGatherer.Step(this); // (Saw and Drill Modules gather into their bins)
         AllocProfile.Mark("machines: ConstructScoops");
         ConstructScoops.Step(this, query, dt); // (scoops dig where they are really pushed in, and pour when tipped)
+        StepFells(query); // (trees heavy bodies drove into this tick: ConstructFelling.cs)
         AllocProfile.Mark("machines: ConstructRefining");
         ConstructRefining.Step(this); // (Smelters and Sawmills turn their inputs into their outputs)
         AllocProfile.Mark("machines: ConstructGrowing");

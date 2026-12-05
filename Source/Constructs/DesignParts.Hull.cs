@@ -14,6 +14,7 @@ public static partial class DesignParts
     {
         var (d, els) = (st.D, st.Els);
         _hc = default;
+        var bores = DesignScene.Bores(d); // (the colliders keep the modules' ways out open: Facet)
         for (var hi = 0; hi < d.Hulls.Count; hi++)
         {
             var h = d.Hulls[hi];
@@ -29,7 +30,7 @@ public static partial class DesignParts
                 var first = els.Count;
                 for (var i = 0; i + 1 < rings.Count; i++)
                     els.Add(new Element { Id = $"h{hi}.{copy}.b{i}", Kind = "band", Name = $"{h.Name}{(h.Copies > 1 ? copy == 0 ? " (right)" : " (left)" : "")}, band {i + 1}", Mesh = new LookBuilder() });
-                Bands(h, copy, els, first);
+                Bands(h, copy, els, first, DesignStats.SkinKgOf(d));
                 yield return els.Count;
                 var (skin, fore, aft, sc, fc, ac) = DesignScene.HullMeshes(d, h, copy);
                 yield return els.Count;
@@ -55,7 +56,7 @@ public static partial class DesignParts
                 Slice(sc, cladTint, 1);
                 Slice(fc, cladTint, 2);
                 Slice(ac, cladTint, 3);
-                foreach (var _ in Plates(h, copy, els, first, zs, skin, fore, aft)) // (the colliders: thin plates where the skin is, its openings left open)
+                foreach (var _ in Plates(h, copy, els, first, zs, skin, fore, aft, bores)) // (the colliders: thin plates where the skin is, its openings left open)
                     yield return els.Count;
                 for (var k = first; k < els.Count; k++)
                     if (k > first)
@@ -169,7 +170,7 @@ public static partial class DesignParts
                 if (pts.Count == 0)
                     continue;
                 e.Area = e.Mesh.Area;
-                e.Kg = e.Area * SkinKgPerM2;
+                e.Kg = e.Area * DesignStats.SkinKgOf(d);
                 HullOf(e, pts);
                 var at = els.Count;
                 els.Add(e);
@@ -205,7 +206,7 @@ public static partial class DesignParts
     }
 
     /// <summary>A body copy's bands from element <paramref name="first"/> on: each one's skin area, mass and bounds (its plates are <see cref="Plates"/>'s).</summary>
-    private static void Bands(HullBody h, int copy, List<Element> els, int first)
+    private static void Bands(HullBody h, int copy, List<Element> els, int first, float skinKg)
     {
         var rings = h.Ring;
         var cx = h.CopyX(copy);
@@ -225,7 +226,7 @@ public static partial class DesignParts
             Vector3 B(int k, int s) => new((float)(cx + s * th[k]), (float)(h.Y + ty[k]), zb);
             var area = DesignStats.BandArea(h, i, ah, ay, bh, by); // (the designer's stats weigh the skin the same: DesignStats.cs)
             e.Area = area;
-            e.Kg = area * SkinKgPerM2;
+            e.Kg = area * skinKg;
             Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
             for (var k = 0; k < n; k++)
                 foreach (var v in new[] { A(k, 1), A(k, -1), B(k, 1), B(k, -1) })
@@ -241,7 +242,7 @@ public static partial class DesignParts
     /// for every opening) into each band's plates: every facet of the loft between its two rings, and the end caps on the end bands. A step a band
     /// (the held spawn's ticks).
     /// </summary>
-    private static IEnumerable<int> Plates(HullBody h, int copy, List<Element> els, int first, double[] zs, DesignMesh skin, DesignMesh fore, DesignMesh aft)
+    private static IEnumerable<int> Plates(HullBody h, int copy, List<Element> els, int first, double[] zs, DesignMesh skin, DesignMesh fore, DesignMesh aft, List<DesignScene.Void> bores)
     {
         var rings = h.Ring;
         var bands = rings.Count - 1;
@@ -302,17 +303,17 @@ public static partial class DesignParts
             {
                 foreach (var s in new[] { -1, 1 })
                     for (var k = 0; k + 1 < n; k++)
-                        Facet(A(k, s), A(k + 1, s), B(k, s), B(k + 1, s), centre, band, near, hulls);
-                Facet(A(0, -1), A(0, 1), B(0, -1), B(0, 1), centre, band, near, hulls); // the keel
-                Facet(A(n - 1, 1), A(n - 1, -1), B(n - 1, 1), B(n - 1, -1), centre, band, near, hulls); // the spine
+                        Facet(A(k, s), A(k + 1, s), B(k, s), B(k + 1, s), centre, band, near, hulls, bores);
+                Facet(A(0, -1), A(0, 1), B(0, -1), B(0, 1), centre, band, near, hulls, bores); // the keel
+                Facet(A(n - 1, 1), A(n - 1, -1), B(n - 1, 1), B(n - 1, -1), centre, band, near, hulls, bores); // the spine
             }
             // The true end caps only (the rings between bands are open): in strips across the profile.
             if (i == 0)
                 for (var k = 0; k + 1 < n; k++)
-                    Facet(A(k, -1), A(k, 1), A(k + 1, -1), A(k + 1, 1), centre with { Z = za + 1 }, band, near, hulls);
+                    Facet(A(k, -1), A(k, 1), A(k + 1, -1), A(k + 1, 1), centre with { Z = za + 1 }, band, near, hulls, bores);
             if (i == bands - 1)
                 for (var k = 0; k + 1 < n; k++)
-                    Facet(B(k, -1), B(k, 1), B(k + 1, -1), B(k + 1, 1), centre with { Z = zb - 1 }, band, near, hulls);
+                    Facet(B(k, -1), B(k, 1), B(k + 1, -1), B(k + 1, 1), centre with { Z = zb - 1 }, band, near, hulls, bores);
             e.Hulls = [.. hulls];
         }
         _hc.PlateMs = Math.Max(_hc.PlateMs, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
@@ -322,7 +323,32 @@ public static partial class DesignParts
     /// One facet of the loft (corners p00 p10 along the profile, p01 p11 a ring on), plated where the skin's triangles cover it, each plate
     /// <see cref="PlateM"/> thick towards <paramref name="inside"/>.
     /// </summary>
-    private static void Facet(Vector3 p00, Vector3 p10, Vector3 p01, Vector3 p11, Vector3 inside, List<Tri> band, List<Tri> near, List<ConvexHull> hulls)
+    /// <summary>Does bore <paramref name="v"/>'s box (its eight corners' world box) meet the box <paramref name="lo"/>..<paramref name="hi"/>?</summary>
+    private static bool BoreMeets(in DesignScene.Void v, Vector3 lo, Vector3 hi)
+    {
+        for (var k = 0; k < 3; k++)
+        {
+            var (a, b) = DesignScene.Span(v, k);
+            if (a > hi[k] || b < lo[k])
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>Is <paramref name="p"/> within a bore's sides, <paramref name="pad"/> wider each way across it (a cell's half diagonal: no plate reaches in)?</summary>
+    private static bool InBore(List<DesignScene.Void> bores, Vector3 p, float pad)
+    {
+        foreach (var v in bores)
+        {
+            double dx = p.X - v.O[0], dy = p.Y - v.O[1], dz = p.Z - v.O[2];
+            double a = dx * v.X[0] + dy * v.X[1] + dz * v.X[2], b = dx * v.Y[0] + dy * v.Y[1] + dz * v.Y[2], c = dx * v.Z[0] + dy * v.Z[1] + dz * v.Z[2];
+            if (a > v.Lo[0] - pad && a < v.Hi[0] + pad && b > v.Lo[1] && b < v.Hi[1] && c > v.Lo[2] - pad && c < v.Hi[2] + pad)
+                return true;
+        }
+        return false;
+    }
+
+    private static void Facet(Vector3 p00, Vector3 p10, Vector3 p01, Vector3 p11, Vector3 inside, List<Tri> band, List<Tri> near, List<ConvexHull> hulls, List<DesignScene.Void> bores)
     {
         var area = Quad(p00, p10, p11, p01);
         if (area < 1e-4f)
@@ -346,7 +372,13 @@ public static partial class DesignParts
             if (OnTri(mid, p00, p10, p11) || OnTri(mid, p00, p11, p01))
                 covered += t.Area;
         }
-        if (covered >= 0.995f * area)
+        // A module's way out through the skin (DesignScene.Bores: an engine's bell and train, an opening socket's module) is kept open in
+        // the colliders past the cut drawn (Sean, 2026-12-04: thrusters caught pulled out of their holes). The drawn hole is the plate's size,
+        // inscribed in a polygon, and a cell is plated when its middle is on the skin: the plates stood up to half a cell into the module's way.
+        var bored = false;
+        foreach (var v in bores)
+            bored |= BoreMeets(v, lo, hi);
+        if (covered >= 0.995f * area && !bored)
         {
             _hc.Whole++;
             Plate(0, 1, 0, 1);
@@ -368,6 +400,8 @@ public static partial class DesignParts
                     var tr = near[(last + k) % near.Count]; // (the one that held the last cell first: neighbours mostly share one)
                     if (p.X < tr.Lo.X - OnSkin || p.X > tr.Hi.X + OnSkin || p.Y < tr.Lo.Y - OnSkin || p.Y > tr.Hi.Y + OnSkin || p.Z < tr.Lo.Z - OnSkin || p.Z > tr.Hi.Z + OnSkin || !OnTri(p, tr.A, tr.B, tr.C))
                         continue;
+                    if (bored && InBore(bores, p, 0.5f * MathF.Sqrt(PlateCell * PlateCell * 2)))
+                        break;
                     cov[t * nu + u] = true;
                     count++;
                     last = (last + k) % near.Count;

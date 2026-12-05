@@ -606,20 +606,34 @@ public sealed partial class Ui
             // Live while dragging: only the plane moves.
             ImGui.Text("Cutaway"u8);
             ImGui.SameLine();
-            ImGui.SetNextItemWidth(-30 * _scale);
+            ImGui.SetNextItemWidth(-1);
             var cut = (float)_roomCut;
-            if (ImGui.SliderFloat("##sdrvcut"u8, ref cut, 0, 100, "%.0f%%"u8, ImGuiSliderFlags.AlwaysClamp))
+            if (ImGui.SliderFloat("##sdrvcut"u8, ref cut, 0, 100, "%.0f%%"u8, ImGuiSliderFlags.AlwaysClamp | ImGuiSliderFlags.NoInput) && !_roomCutReset)
             {
                 _roomCut = Math.Round(cut);
                 ApplyCut();
             }
-            ImGui.SameLine();
-            if (ImGui.SmallButton("R##sdrvcutr"u8))
+            if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             {
-                _roomCut = 100;
+                _roomCut = 100; // (a double-click resets it, as the inspector's sliders do; the rest of that press drags nothing)
+                _roomCutReset = true;
                 ApplyCut();
             }
+            else if (!ImGui.IsItemActive())
+                _roomCutReset = false;
             Hint("Only this room, with its walls and interior. Click a room beside it to show that one; Solo again or Esc goes back.");
+            return;
+        }
+        // Two tabs (Sean, 2026-12-04, UI review step 2 H): Rooms (decks, rooms, drawing, ladders) and Fit out (the interior pieces).
+        if (PanelTab("ROOMS", !_fitOutTab, "", default, false, "lt0"))
+            _fitOutTab = false;
+        ImGui.SameLine(0, 16 * _scale);
+        if (PanelTab("FIT OUT", _fitOutTab, "", default, false, "lt1"))
+            _fitOutTab = true;
+        PanelTabsRule();
+        if (_fitOutTab)
+        {
+            FitOutPanel();
             return;
         }
         var decks = Arr(S, "decks").ToList();
@@ -724,7 +738,8 @@ public sealed partial class Ui
             Checkbox("Room names and sizes##sdplab", _planLabels, v => _planLabels = v);
             Checkbox("Hull##sdphull", _planHull, v => { _planHull = v; Rebuild(); });
             Checkbox("Person for scale##sdppers", _vPerson, v => { _vPerson = v; Rebuild(); });
-            Checkbox("Service network##sdpsvc", _planService, SetPlanService);
+            if (!CallOfSlop.ShipDesigner.DesignNetwork.Shelved) // (the in-wall service network is shelved: DesignNetwork.Shelved)
+                Checkbox("Service network##sdpsvc", _planService, SetPlanService);
         }
         if (Plan)
             ServicePanel(); // (the Service layer's stats, tools and findings: UiShipDesignerService.cs)
@@ -756,9 +771,20 @@ public sealed partial class Ui
         var shown = Plan && Has(S, "plan") ? Arr(Get(S, "plan"), "rooms").Select(x => x.GetInt32()).ToHashSet() : null;
         var mine = rooms.Where(r => shown?.Contains(I(r, "id")) ?? I(r, "deck") == _sdDeck).ToList();
         H2("Rooms on this deck", $"{mine.Count}");
+        // As wrapping chips (UI review step 2 H: one a line made a long column).
+        EndRow();
         foreach (var r in mine)
-            if (OnButton($"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (from deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}", _selKind == "room" && _selId == I(r, "id")))
+        {
+            var label = $"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}";
+            var w = ImGui.CalcTextSize(label.Split("##")[0]).X + ImGui.GetStyle().FramePadding.X * 2;
+            var right = ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X;
+            if (_wrapInRow && ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + w < right)
+                ImGui.SameLine();
+            _wrapInRow = true;
+            if (PickButton(label, _selKind == "room" && _selId == I(r, "id")))
                 Select("room", I(r, "id"));
+        }
+        EndRow();
         ImGui.Separator();
         H2("Draw a room");
         // A kind picked is armed: the next drag on the deck draws one (Karl, 2026-11-30: a draw switch left on by default took every
@@ -797,12 +823,17 @@ public sealed partial class Ui
             ImGui.NewLine();
             Hint("Runs through the arm that joins the two rooms' bodies, along its curve, with a door in each room's wall. The arm needs 1.2 m clear inside.");
         }
-        // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
-        ImGui.Separator();
+    }
+
+    /// <summary>The Fit out tab: the interior pieces (Karl, 2026-11-28), dragged onto a room's floor; a wall piece backs onto the wall
+    /// nearest where it is let go.</summary>
+    private void FitOutPanel()
+    {
         H2("Fit out");
         if (!Plan)
         {
             Hint("Interior pieces go on the floors: Cutaway or Top, over the yard, shows them.");
+            Note("Pick Cutaway or Top over the yard to place them.");
             return;
         }
         Hint("Drag one onto a room's floor. Drag a placed one to move it, R turns it (Shift+R by 15 degrees), Delete takes it out, Ctrl+D copies it.");
@@ -811,6 +842,9 @@ public sealed partial class Ui
         DesignThumbs.Want();
         PieceGallery(insideOnly: true);
     }
+
+    /// <summary>The Interior left panel's tab: Fit out (else Rooms).</summary>
+    private bool _fitOutTab, _roomCutReset;
 
     /// <summary>The Interior tab's views (over the yard): the deck in Cutaway or from the Top, the Whole ship in 3D, or the picked room Solo.</summary>
     private void InsideViews()

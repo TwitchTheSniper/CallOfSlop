@@ -21,7 +21,10 @@ public sealed partial class ConstructPartDef
     public float ModStandAbove; // "moduleSocket": {"stand": true, "above": m}: a stand's room height when its own part roofs it (a container's cradle); 0: the table's default
     public int ModSocket = -1; // its Module socket's index (the plate's face, +y; the plug's, -y)
     public bool ModCells; // "cells": true: a cell-class plate or plug (a Console Bay or Console Plug, cockpits.md): W and L count 10 cm cells, not metres
-    public float ModUnit => ModCells ? ModuleSockets.Cell : 1f; // metres a W or L step is
+    public bool ModFine; // "fine": true: a sized plate or plug pressed from plate stock (Sean 2026-12-02): W and L count 10 cm steps, its origin still the middle of its first metre cell (a side that isn't a whole metre; whole-metre sizes are never fine)
+    public float ModUnit => ModCells || ModFine ? ModuleSockets.Cell : 1f; // metres a W or L step is
+    public float ModWm => ModW * ModUnit; // the footprint across, m
+    public float ModLm => ModL * ModUnit; // and along, m
     public byte ModData; // its data pass-through ports, "Data 1".."Data n" both ways (2 at 1x1 and 1xN, 4 from 2x2; a stand none): ModuleSockets.PassWires
 }
 
@@ -32,7 +35,8 @@ public struct CModSocket
     public byte W, L;
     public bool Round; // a round plate: takes only a round plug of its diameter W
     public bool Cells; // a cell-class plate (a Console Bay): W and L count 10 cm cells (ModuleSockets.Cell)
-    public readonly float U => Cells ? ModuleSockets.Cell : 1f; // metres a W or L step is
+    public bool Fine; // a sized plate (ConstructPartDef.ModFine): W and L count 10 cm steps
+    public readonly float U => Cells || Fine ? ModuleSockets.Cell : 1f; // metres a W or L step is
     public readonly float Wm => W * U; // the footprint across, m
     public readonly float Lm => L * U; // and along, m
     public ModKind Kind;
@@ -45,7 +49,8 @@ public struct CModSocket
     public float Seat; // flush and Well: how far behind the plate's face the module's plug seats (the well's floor, Depth); else 0
     public int Module; // the module fitted to it (an index into Construct.Modules), or -1
     public int InTheWay; // the first part of the ship whose solid is in its room (-1: clear)
-    public Vector3 RoomMin, RoomMax; // its room in the plate's segment rest frame
+    public Vector3 RoomMin, RoomMax; // its room in the socket's frame: the body's rest frame, or its plate's own when Tilt (ModuleSockets.TiltSeg)
+    public int Tilt; // the plate's segment when the plate is welded freeform off the 90-degree grid (a Ship Designer plate turned onto the skin): every number of the socket is in that segment's frame; else 0
     public bool WrongKind; // a restricted socket whose module's primary tag no longer matches it ("not an engine any more")
 }
 
@@ -104,11 +109,16 @@ public static class ModuleSockets
             throw new ConstructPartException($"{file}: a part is a Module Socket or a Module Plug, not both");
         var e = (plate ?? plug)!.Value;
         var key = plate != null ? "moduleSocket" : "modulePlug";
-        ConstructParts.Known(e, plate != null ? ["w", "l", "stand", "above", "hide", "round", "cells"] : ["w", "l", "round", "cells"], $"{file}, {key}");
+        ConstructParts.Known(e, plate != null ? ["w", "l", "stand", "above", "hide", "round", "cells", "fine"] : ["w", "l", "round", "cells", "fine"], $"{file}, {key}");
         var w = (int)ConstructParts.Num(ConstructParts.Need(e, "w", $"{file}, {key}"), file, key + ".w");
         var l = (int)ConstructParts.Num(ConstructParts.Need(e, "l", $"{file}, {key}"), file, key + ".l");
         var cells = ConstructParts.Opt(e, "cells") is { ValueKind: JsonValueKind.True };
-        if (cells ? !ModuleSocketTable.ValidCells(w, l) : !ModuleSocketTable.ValidSize(w, l))
+        var fine = ConstructParts.Opt(e, "fine") is { ValueKind: JsonValueKind.True };
+        if (cells && fine)
+            throw new ConstructPartException($"{file}: \"{key}\" is cell-class or fine, not both");
+        if (fine && !ModuleSocketTable.ValidFine(w, l))
+            throw new ConstructPartException($"{file}: \"{key}\" is {w} x {l} tenths: {ModuleSocketTable.FineLeast} <= w <= l <= {ModuleSocketTable.FineMost}, a side not a whole metre (a whole-metre size is a plain one)");
+        if (!fine && (cells ? !ModuleSocketTable.ValidCells(w, l) : !ModuleSocketTable.ValidSize(w, l)))
             throw new ConstructPartException(cells
                 ? $"{file}: \"{key}\" is {w} x {l} cells: 1 <= w <= l <= {MostCells}"
                 : $"{file}: \"{key}\" is {w} x {l}: whole metres, 1 <= w <= l <= {ModuleSocketTable.MostSide}");
@@ -116,8 +126,11 @@ public static class ModuleSockets
         d.ModW = (byte)w;
         d.ModL = (byte)l;
         d.ModCells = cells;
+        d.ModFine = fine;
         d.ModRound = ConstructParts.Opt(e, "round") is { ValueKind: JsonValueKind.True };
-        if (cells && (d.ModRound || ConstructParts.Opt(e, "stand") != null))
+        if ((cells || fine) && d.ModRound)
+            throw new ConstructPartException($"{file}: a cell-class or fine \"{key}\" is square-cornered");
+        if (cells && ConstructParts.Opt(e, "stand") != null)
             throw new ConstructPartException($"{file}: a cell-class \"{key}\" is square-cornered and no stand");
         if (d.ModRound && w != l)
             throw new ConstructPartException($"{file}: a round \"{key}\" is as wide as it is long (its diameter): {w} x {l}");
@@ -128,8 +141,8 @@ public static class ModuleSockets
             if (!d.ModStand)
                 throw new ConstructPartException($"{file}: \"moduleSocket.above\" is a stand's (a plate's room comes from its settings)");
             d.ModStandAbove = (float)ConstructParts.Num(ab, file, key + ".above");
-            if (d.ModStandAbove < 0.5f * w || d.ModStandAbove > ModuleSocketTable.DefaultAbove(w, false))
-                throw new ConstructPartException($"{file}: \"moduleSocket.above\" is {d.ModStandAbove} m: from half the stand's width to the default {ModuleSocketTable.DefaultAbove(w, false)} m");
+            if (d.ModStandAbove < 0.5f * d.ModWm || d.ModStandAbove > ModuleSocketTable.DefaultAbove(d.ModWm))
+                throw new ConstructPartException($"{file}: \"moduleSocket.above\" is {d.ModStandAbove} m: from half the stand's width to the default {ModuleSocketTable.DefaultAbove(d.ModWm)} m");
         }
         var faces = plate != null ? ConstructParts.DirOf("+y", file, key) : ConstructParts.DirOf("-y", file, key);
         for (var s = 0; s < d.Sockets.Length; s++)
@@ -139,15 +152,15 @@ public static class ModuleSockets
                     throw new ConstructPartException($"{file}: a {(plate != null ? "plate" : "plug")} has one \"module\" socket");
                 if (d.Sockets[s].Dir != faces)
                     throw new ConstructPartException($"{file}: the \"module\" socket faces {(plate != null ? "+y (out of the plate)" : "-y (out of the plug)")}");
-                if (MathF.Abs(d.Sockets[s].At.X - Centre(w, d.ModUnit)) > 0.006f || MathF.Abs(d.Sockets[s].At.Z - Centre(l, d.ModUnit)) > 0.006f)
-                    throw new ConstructPartException($"{file}: the \"module\" socket stands in the footprint's middle ({Centre(w, d.ModUnit):0.###}, {Centre(l, d.ModUnit):0.###})");
+                if (MathF.Abs(d.Sockets[s].At.X - Middle(d, w)) > 0.006f || MathF.Abs(d.Sockets[s].At.Z - Middle(d, l)) > 0.006f)
+                    throw new ConstructPartException($"{file}: the \"module\" socket stands in the footprint's middle ({Middle(d, w):0.###}, {Middle(d, l):0.###})");
                 d.ModSocket = s;
             }
         if (d.ModSocket < 0)
             throw new ConstructPartException($"{file}: a {(plate != null ? "plate" : "plug")} has a \"module\" socket (kind \"module\")");
         if (!d.ModStand)
         {
-            d.ModData = (byte)DataPorts(w, l);
+            d.ModData = (byte)DataPorts(d.ModWm, d.ModLm);
             d.DataIn = d.DataOut = DataNames[..d.ModData];
             if (plate != null) // (a plate's own controls after its pass-throughs, Sean 2026-11-21: ModuleGuide.WireStep, PortValue)
             {
@@ -158,7 +171,7 @@ public static class ModuleSockets
     }
 
     /// <summary>A size's data pass-through ports (2.5): Data 1-2, and 3-4 from 2x2.</summary>
-    public static int DataPorts(int w, int l) => w * l >= 4 ? 4 : 2;
+    public static int DataPorts(float w, float l) => w * l >= 4 - 1e-4f ? 4 : 2;
 
     private static readonly string[] DataNames = ["Data 1", "Data 2", "Data 3", "Data 4"];
 
@@ -205,10 +218,31 @@ public static class ModuleSockets
     {
         var z = -0.5f + fromEdge;
         if (!d.ModRound)
-            return new Vector3(d.ModW - 0.5f, CtlY, z);
+            return new Vector3(d.ModWm - 0.5f, CtlY, z);
         float c = (d.ModW - 1) * 0.5f, r = d.ModW * 0.5f;
         var dz = z - c;
         return new Vector3(c + MathF.Sqrt(MathF.Max(0, r * r - dz * dz)), CtlY, z);
+    }
+
+    // The status lamp (socket look kit, brief S1): on the frame's face at the +x end, the -z side, by the side controls; the part kit
+    // draws its bezel and unlit lens (SocketLook.Lamp), ConstructRender.Sockets lights it by the socket's state. In the plate's own frame.
+    public const float LampFace = -0.383f; // the plate's drawn face (its "module" socket's height less the 3 mm it stands over it)
+    public const double LampIn = 0.06, LampFrom = 0.17, LampRound = 0.077; // a square plate's: in from the +x edge, along from the -z one; a round one's: in from the rim
+
+    /// <summary>Where a plate's lamp stands across its face (x, z in its own frame): a square plate's or a round one's (at -45 degrees, on its bolt circle).</summary>
+    public static (double X, double Z) LampAt(bool round, double w, double l)
+    {
+        if (!round)
+            return (w - 0.5 - LampIn, -0.5 + LampFrom);
+        double c = (w - 1) * 0.5, r = w * 0.5 - LampRound;
+        return (c + r * Math.Sqrt(0.5), c - r * Math.Sqrt(0.5));
+    }
+
+    /// <summary>A Module Socket's lamp in its own frame, on its face (<see cref="LampAt(bool, double, double)"/>).</summary>
+    public static Vector3 LampAt(ConstructPartDef d)
+    {
+        var (x, z) = LampAt(d.ModRound, d.ModRound ? d.ModW : d.ModWm, d.ModRound ? d.ModW : d.ModLm);
+        return new Vector3((float)x, LampFace, (float)z);
     }
 
     /// <summary>Which of a plate's side controls a point on it (its own frame) is at: 1 eject, 2 the lock slider, 0 neither.</summary>
@@ -231,6 +265,9 @@ public static class ModuleSockets
     /// <summary>The footprint's middle along a side of n steps of <paramref name="unit"/> m (a cell-class part's origin is the middle of its first cell).</summary>
     public static float Centre(int n, float unit) => (n - 1) * 0.5f * unit;
 
+    /// <summary>A plate's or plug's footprint middle along a side of n steps: a fine one's origin is still the middle of its first metre cell.</summary>
+    public static float Middle(ConstructPartDef d, int n) => d.ModFine ? (n * Cell - 1) * 0.5f : Centre(n, d.ModUnit);
+
     /// <summary>A plate's settings (kind, style, depth, above, keyed) and a plug's primary tag (ConstructConfig.Parse).</summary>
     public static void AddSettings(ConstructPartDef d, List<CConfigDef> list)
     {
@@ -246,9 +283,9 @@ public static class ModuleSockets
                 Tooltip = "Any module of its size, or engines, reactors or turrets only (by the module's primary tag)." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModStyle), Id = CfgKey.ModStyle, Type = CfgType.Choice, Options = ModuleSocketTable.StyleLabels, Label = "Style", Group = "Module socket",
                 Tooltip = "Proud: the module stands on the plate. Flush and Well: the plate is a frame on the hull and digs a well Depth deep into what it is on; the module sits in it, level with the frame (Flush) or standing up out of it (Well). Opening: the plate is a frame with a hole, and punches through whatever it is on, Depth on behind it, so the module can retract into it." });
-            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostDepth(d.ModW, d.ModCells)), Step = t.StepOf(d.ModCells), Fine = ModuleSocketTable.FineStep, Default = t.StepOf(d.ModCells), Unit = "m",
-                Label = "Depth", Group = "Module socket", Tooltip = "Flush and Well: how deep the well goes, from the frame's face to its floor (a flush module is this tall). Opening: how far the hole goes on behind the plate." });
-            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModAbove), Id = CfgKey.ModAbove, Type = CfgType.Number, Min = 0, Max = t.MostAbove(d.ModL, d.ModCells), Step = d.ModCells ? ModuleSocketTable.CellStep : t.AboveStep, Fine = ModuleSocketTable.FineStep, Default = 0, Unit = "m",
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostThrough(d)), Step = t.StepOf(d.ModCells), Fine = ModuleSocketTable.FineStep, Default = t.StepOf(d.ModCells), Unit = "m",
+                Label = "Depth", Group = "Module socket", Tooltip = "Flush and Well: how deep the well goes, from the frame's face to its floor (a flush module is this tall; at most twice the socket's width). Opening: how far the hole goes on behind the plate (deeper: a long engine train passes back through it)." });
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModAbove), Id = CfgKey.ModAbove, Type = CfgType.Number, Min = 0, Max = t.MostAbove(d), Step = d.ModCells ? ModuleSocketTable.CellStep : t.AboveStep, Fine = ModuleSocketTable.FineStep, Default = 0, Unit = "m",
                 Label = "Room above", Group = "Module socket", Tooltip = "How tall a module may stand over the plate (0: twice its short side). Nothing of the ship may be in this room." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModCut), Id = CfgKey.ModCut, Type = CfgType.Number, Hidden = true, Min = 0, Max = 100000, Default = 0, Unit = "s",
                 Label = "Cut", Group = "Module socket", Tooltip = "Not on the panel." });
@@ -435,15 +472,15 @@ public static class ModuleSockets
             ref var p = ref c.Parts[i];
             var s = new CModSocket
             {
-                Plate = (ushort)i, W = d.ModW, L = d.ModL, Round = d.ModRound, Cells = d.ModCells, Stand = d.ModStand, Module = -1, InTheWay = -1,
+                Plate = (ushort)i, W = d.ModW, L = d.ModL, Round = d.ModRound, Cells = d.ModCells, Fine = d.ModFine, Stand = d.ModStand, Module = -1, InTheWay = -1,
                 Kind = d.ModStand ? ModKind.Generic : (ModKind)Math.Clamp((int)ConstructConfig.Get(p, d, CfgKey.ModKind, 0), 0, ModuleSocketTable.KindNames.Length - 1),
                 Style = d.ModStand ? ModStyle.Proud : (ModStyle)Math.Clamp((int)ConstructConfig.Get(p, d, CfgKey.ModStyle, 0), 0, ModuleSocketTable.StyleNames.Length - 1),
                 Keyed = !d.ModStand && ConstructConfig.Get(p, d, CfgKey.ModKeyed, 0) > 0.5f,
             };
             var above = d.ModStand ? d.ModStandAbove : ConstructConfig.Get(p, d, CfgKey.ModAbove, 0); // (a stand: its file's room, if it gives one)
-            s.Above = above > 0 ? above : ModuleSocketTable.DefaultAbove(d.ModW, d.ModCells);
+            s.Above = above > 0 ? above : ModuleSocketTable.DefaultAbove(d);
             var depthStep = ModuleSocketTable.Current.StepOf(d.ModCells);
-            s.Depth = s.Style == ModStyle.Proud ? 0 : MathF.Max(depthStep, ConstructConfig.Get(p, d, CfgKey.ModDepth, depthStep));
+            s.Depth = s.Style == ModStyle.Proud ? 0 : MathF.Max(depthStep, MathF.Min(ConstructConfig.Get(p, d, CfgKey.ModDepth, depthStep), ModuleSocketTable.Current.MostDepth(d, s.Style)));
             // Every style but Proud digs into what the plate is welded to (module-sockets.md 2.3, Sean 2026-11-21): the plate stays on the
             // surface as a frame, and the room goes back through it and the well it cut. Flush and Well seat the module at the well's floor,
             // Depth behind the plate's face (the frame's thickness is part of it); an Opening punches Depth on behind the plate's back.
@@ -459,6 +496,7 @@ public static class ModuleSockets
                 s.Behind = s.Seat = 0;
                 s.Height = s.Style == ModStyle.Flush ? s.Depth + FlushStand : s.Depth + s.Above;
             }
+            s.Tilt = TiltSeg(c, i);
             Room(c, i, s.Height, out s.RoomMin, out s.RoomMax, s.Style == ModStyle.Proud ? ModuleSocketTable.Current.Side : ModuleCut.WellSide, s.Behind);
             sockets.Add(s);
         }
@@ -778,8 +816,67 @@ public static class ModuleSockets
         return -1;
     }
 
-    /// <summary>Why a module can't go on a plate welded on freeform off the 90-degree grid.</summary>
-    public const string OffGrid = "this socket is welded on turned off the craft's grid: weld it on square (a multiple of 90 degrees) to fit a module";
+    /// <summary>
+    /// The segment whose frame plate <paramref name="plate"/>'s socket numbers are in (its room, face, turn and a module's plan):
+    /// the plate's own segment when it is welded freeform off the 90-degree grid (a Ship Designer plate turned onto a sloped skin,
+    /// Sean 2026-12-04), where no Rot24 turn is square to both the plate and the body; else 0, the body's rest frame.
+    /// </summary>
+    public static int TiltSeg(Construct c, int plate)
+    {
+        var seg = c.Parts[plate].Seg;
+        return seg != 0 && c.FrameOf(seg) != 0 && !PlateFrame(c, plate, out _, out _) ? seg : 0;
+    }
+
+    /// <summary>The socket frame of plate <paramref name="plate"/> (<see cref="TiltSeg"/>) in the world: a point there is <c>t + q * v</c>.</summary>
+    public static void FrameWorld(Construct c, int plate, out Quaternion q, out Vector3 t)
+    {
+        var ts = TiltSeg(c, plate);
+        if (ts == 0)
+        {
+            q = c.Rot;
+            t = c.Pos;
+            return;
+        }
+        c.WorldFrame(ts, out q, out t);
+    }
+
+    /// <summary>A point of plate <paramref name="plate"/>'s socket frame (<see cref="TiltSeg"/>) in the world.</summary>
+    public static Vector3 FrameToWorld(Construct c, int plate, Vector3 v)
+    {
+        FrameWorld(c, plate, out var q, out var t);
+        return t + Vector3.Transform(v, q);
+    }
+
+    /// <summary>A direction of plate <paramref name="plate"/>'s socket frame (<see cref="TiltSeg"/>) in the world.</summary>
+    public static Vector3 FrameDirToWorld(Construct c, int plate, Vector3 v)
+    {
+        FrameWorld(c, plate, out var q, out _);
+        return Vector3.Transform(v, q);
+    }
+
+    /// <summary>A point of plate <paramref name="plate"/>'s socket frame in the body's rest frame.</summary>
+    public static Vector3 FrameToRest(Construct c, int plate, Vector3 v) => TiltSeg(c, plate) is var ts and > 0 ? c.ToRest(ts, v) : v;
+
+    /// <summary>
+    /// A box of segment <paramref name="seg"/>'s frame (a part's numbers) as an axis-aligned box of socket frame <paramref name="tilt"/>
+    /// (<see cref="CModSocket.Tilt"/>): the rest frame's box when that is 0; unturned when the part is in the tilted plate's own frame.
+    /// </summary>
+    public static void SegToFrame(Construct c, int tilt, int seg, ref Vector3 centre, ref Vector3 half)
+    {
+        if (tilt != 0 && c.FrameOf(seg) == c.FrameOf(tilt))
+            return;
+        RestAabb(c, seg, ref centre, ref half);
+        if (tilt == 0)
+            return;
+        c.RestPose(tilt, out var q, out var t);
+        var iq = Quaternion.Conjugate(q);
+        var m = Matrix4x4.CreateFromQuaternion(iq);
+        centre = Vector3.Transform(centre - t, iq);
+        half = new Vector3(
+            MathF.Abs(m.M11) * half.X + MathF.Abs(m.M21) * half.Y + MathF.Abs(m.M31) * half.Z,
+            MathF.Abs(m.M12) * half.X + MathF.Abs(m.M22) * half.Y + MathF.Abs(m.M32) * half.Z,
+            MathF.Abs(m.M13) * half.X + MathF.Abs(m.M23) * half.Y + MathF.Abs(m.M33) * half.Z);
+    }
 
     /// <summary>
     /// The frame plate <paramref name="plate"/>'s numbers are in, as a turn and an origin of the body's rest frame: none for a plate
@@ -796,17 +893,17 @@ public static class ModuleSockets
             return true;
         c.RestPose(seg, out var q, out origin);
         turn = Rot24.Nearest(q, out var match);
-        return match >= 0.999f;
+        return match >= 0.99999f; // (a hair off: a Ship Designer plate turned a degree onto its skin is off the grid, TiltSeg; a weld made square is exact)
     }
 
-    /// <summary>Plate <paramref name="plate"/>'s turn and its Module socket's face (place and facing) in the body's rest frame; false off the grid (<see cref="PlateFrame"/>).</summary>
+    /// <summary>Plate <paramref name="plate"/>'s turn and its Module socket's face (place and facing) in its socket frame: the body's rest frame, or the plate's own off the grid (<see cref="TiltSeg"/>). Always true.</summary>
     public static bool PlateRest(Construct c, int plate, out byte rot, out Vector3 faceAt, out byte faceDir)
     {
         var d = c.DefOf(plate);
         c.SocketAt(plate, d.ModSocket, out faceAt, out faceDir);
         rot = c.Parts[plate].Rot;
         if (!PlateFrame(c, plate, out var turn, out var origin))
-            return false;
+            return true; // (off the grid: the plate's own frame, TiltSeg)
         if (turn != 0 || origin != Vector3.Zero)
         {
             faceAt = origin + Rot24.Apply(turn, faceAt);
@@ -823,8 +920,13 @@ public static class ModuleSockets
     public static void PlanOnPlate(Construct c, int plate, ref JoinPlan plan)
     {
         var seg = c.Parts[plate].Seg;
-        if (seg == 0 || c.FrameOf(seg) == 0 || !PlateFrame(c, plate, out var turn, out var origin))
+        if (seg == 0 || c.FrameOf(seg) == 0)
             return;
+        if (!PlateFrame(c, plate, out var turn, out var origin))
+        {
+            plan.Seg = seg; // (off the grid: the plan was made in the plate's own frame already, TiltSeg)
+            return;
+        }
         var back = SubBlueprints.Inverse(turn);
         plan.Turn = Rot24.Compose(back, plan.Turn);
         plan.Offset = ConstructWorld.Quantise(Rot24.Apply(back, plan.Offset - origin));
@@ -939,7 +1041,8 @@ public static class ModuleSockets
         var hi = new Vector3(face.X + hw + side, face.Y + above, face.Z + hl + side);
         var mid = p.Pos + Rot24.Apply(p.Rot, (lo + hi) * 0.5f);
         var half = Rot24.ApplyHalf(p.Rot, (hi - lo) * 0.5f);
-        RestAabb(c, p.Seg, ref mid, ref half); // (the body's rest frame, as every part's bounds are compared)
+        if (TiltSeg(c, plate) == 0)
+            RestAabb(c, p.Seg, ref mid, ref half); // (the body's rest frame, as every part's bounds are compared; a tilted plate's room stays in its own frame)
         min = mid - half;
         max = mid + half;
     }
@@ -951,14 +1054,27 @@ public static class ModuleSockets
         Vector3 lo = s.RoomMin + shrink, hi = s.RoomMax - shrink;
         var of = c.ModuleOf;
         var hits = Construct.PartScratch; // (the parts near the room only: the part tree, as the build's overlap test asks)
-        var near = c.PartsInBox(lo, hi, hits);
+        int near;
+        if (s.Tilt == 0)
+            near = c.PartsInBox(lo, hi, hits);
+        else
+        {
+            var qc = (lo + hi) * 0.5f; // (the part tree is in the rest frame: the tilted room's box there)
+            var qh = (hi - lo) * 0.5f;
+            RestAabb(c, s.Tilt, ref qc, ref qh);
+            near = c.PartsInBox(qc - qh, qc + qh, hits);
+        }
         var designPlate = DesignParts.IsDesign(c.DefOf(s.Plate)); // (a Ship Designer module socket: DesignParts.Turrets.cs)
         for (var h = 0; h < near; h++)
         {
             var j = hits[h];
             if (j == s.Plate || !c.Rigid(c.Parts[j].Seg) || module >= 0 && of != null && of[j] == module)
                 continue; // (a joint's moving parts move out of the way; a freeform weld's are rigid: in the rest frame)
-            RestBounds(c, j, out var mn, out var mx);
+            c.PartBounds(j, out var mn, out var mx);
+            var bc = (mn + mx) * 0.5f;
+            var bh = (mx - mn) * 0.5f;
+            SegToFrame(c, s.Tilt, c.Parts[j].Seg, ref bc, ref bh);
+            (mn, mx) = (bc - bh, bc + bh);
             if (mn.X >= hi.X || mx.X <= lo.X || mn.Y >= hi.Y || mx.Y <= lo.Y || mn.Z >= hi.Z || mx.Z <= lo.Z)
                 continue;
             var d = c.DefOf(j);
@@ -977,7 +1093,15 @@ public static class ModuleSockets
             for (var k = 0; k < d.SolidBoxes; k++)
             {
                 c.BoxOf(j, k, out var oc, out var oh);
-                RestAabb(c, c.Parts[j].Seg, ref oc, ref oh);
+                if (s.Tilt != 0 && c.FrameOf(c.Parts[j].Seg) != c.FrameOf(s.Tilt))
+                {
+                    // (a box on another frame against a tilted plate's room: turned into the plate's frame and tested as it lies, since
+                    // its axis-aligned box there is far bigger than a long thin slab)
+                    if (TiltedBoxInBox(c, c.Parts[j].Seg, oc, oh, lo, hi, s.Tilt))
+                        return j;
+                    continue;
+                }
+                SegToFrame(c, s.Tilt, c.Parts[j].Seg, ref oc, ref oh);
                 if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z)
                     return j;
             }
@@ -992,22 +1116,85 @@ public static class ModuleSockets
         // A round socket's room is the cylinder in its box (Sean, 2026-12-01: round wells are cut round): a hull whose bounds reach the box's
         // corners only (the wedges a round cut leaves at its square's corners) is tested by its corners across the axis.
         byte pr = 0;
-        var round = s.Round && c.FrameOf(p.Seg) == 0 && PlateRest(c, s.Plate, out pr, out _, out _);
+        var round = s.Round && PlateRest(c, s.Plate, out pr, out _, out _);
         foreach (var hl in d.Hulls)
         {
             hl.Bounds(out var mn, out var mx);
             var oc = p.Pos + Rot24.Apply(p.Rot, (mn + mx) * 0.5f);
             var oh = Rot24.ApplyHalf(p.Rot, (mx - mn) * 0.5f);
-            RestAabb(c, p.Seg, ref oc, ref oh);
+            if (s.Tilt != 0 && c.FrameOf(p.Seg) != c.FrameOf(s.Tilt))
+            {
+                // A tilted plate's room against a hull on another frame: a big slab's box turned into the plate's frame is far bigger
+                // than the slab, so the hull itself is turned there and tested (its corners' box, then its own faces).
+                if (TiltedHullInBox(c, s.Tilt, in p, hl, lo, hi) && (!round || HullInCylinder(c, j, hl, lo, hi, Rot24.Apply(pr, Vector3.UnitY), s.Tilt)))
+                    return true;
+                continue;
+            }
+            SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh);
             if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z
-                && (!round || HullInCylinder(c, j, hl, lo, hi, Rot24.Apply(pr, Vector3.UnitY))))
+                && (!round || HullInCylinder(c, j, hl, lo, hi, Rot24.Apply(pr, Vector3.UnitY), s.Tilt)))
                 return true;
         }
         return false;
     }
 
-    /// <summary>Does hull <paramref name="hl"/> of part <paramref name="j"/> (on the body's own frame) meet the cylinder in room <paramref name="lo"/>..<paramref name="hi"/> along <paramref name="normal"/>, seen down that axis?</summary>
-    private static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal)
+    /// <summary>Does box <paramref name="centre"/> / <paramref name="half"/> of segment <paramref name="seg"/>'s frame meet the box <paramref name="lo"/>..<paramref name="hi"/> of tilted segment <paramref name="tilt"/>'s frame? Separating axes.</summary>
+    private static bool TiltedBoxInBox(Construct c, int seg, Vector3 centre, Vector3 half, Vector3 lo, Vector3 hi, int tilt)
+    {
+        c.RestPose(seg, out var pq, out var pt);
+        c.RestPose(tilt, out var tq, out var tt);
+        var iq = Quaternion.Conjugate(tq);
+        var q = iq * pq;
+        var mid = Vector3.Transform(pt + Vector3.Transform(centre, pq) - tt, iq);
+        var m = Matrix4x4.CreateFromQuaternion(q);
+        var box = (lo + hi) * 0.5f;
+        return ModuleSweep.ObbAabb(mid - box, new(m.M11, m.M12, m.M13), new(m.M21, m.M22, m.M23), new(m.M31, m.M32, m.M33), half, (hi - lo) * 0.5f);
+    }
+
+    /// <summary>Does hull <paramref name="hl"/> of part <paramref name="p"/> meet the box <paramref name="lo"/>..<paramref name="hi"/> of tilted segment <paramref name="tilt"/>'s frame? Separating axes: the box's and the hull's faces.</summary>
+    private static bool TiltedHullInBox(Construct c, int tilt, in CPart p, ConvexHull hl, Vector3 lo, Vector3 hi)
+    {
+        c.RestPose(p.Seg, out var pq, out var pt);
+        c.RestPose(tilt, out var tq, out var tt);
+        var iq = Quaternion.Conjugate(tq);
+        var q = iq * pq; // (the part's frame into the plate's)
+        var t = Vector3.Transform(pt - tt, iq);
+        var n = Math.Min(hl.V.Length, ConvexHull.MaxCorners * 4);
+        Span<Vector3> v = stackalloc Vector3[n];
+        for (var i = 0; i < n; i++)
+            v[i] = t + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, hl.V[i]), q);
+        var mid = (lo + hi) * 0.5f;
+        var half = (hi - lo) * 0.5f;
+        var faces = Math.Min(hl.N.Length, ConvexHull.MaxFaces);
+        for (var k = -3; k < faces; k++)
+        {
+            var ax = k switch { -3 => Vector3.UnitX, -2 => Vector3.UnitY, -1 => Vector3.UnitZ, _ => Vector3.Transform(Rot24.Apply(p.Rot, hl.N[k]), q) };
+            float a = float.MaxValue, b = float.MinValue;
+            for (var i = 0; i < n; i++)
+            {
+                var x = Vector3.Dot(v[i], ax);
+                (a, b) = (MathF.Min(a, x), MathF.Max(b, x));
+            }
+            var m = Vector3.Dot(mid, ax);
+            var r = MathF.Abs(ax.X) * half.X + MathF.Abs(ax.Y) * half.Y + MathF.Abs(ax.Z) * half.Z;
+            if (b <= m - r || a >= m + r)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>A point of segment <paramref name="seg"/>'s frame in socket frame <paramref name="tilt"/> (<see cref="CModSocket.Tilt"/>; 0 the rest frame).</summary>
+    private static Vector3 ToFrame(Construct c, int tilt, int seg, Vector3 v)
+    {
+        if (tilt == 0)
+            return c.FrameOf(seg) == 0 ? v : c.ToRest(seg, v);
+        c.RestPose(seg, out var pq, out var pt);
+        c.RestPose(tilt, out var q, out var t);
+        return Vector3.Transform(pt + Vector3.Transform(v, pq) - t, Quaternion.Conjugate(q));
+    }
+
+    /// <summary>Does hull <paramref name="hl"/> of part <paramref name="j"/> (in socket frame <paramref name="tilt"/> as it lies) meet the cylinder in room <paramref name="lo"/>..<paramref name="hi"/> along <paramref name="normal"/>, seen down that axis?</summary>
+    private static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal, int tilt)
     {
         var ax = MathF.Abs(normal.X) > 0.5f ? 0 : MathF.Abs(normal.Y) > 0.5f ? 1 : 2;
         int ux = (ax + 1) % 3, vx = (ax + 2) % 3;
@@ -1017,7 +1204,7 @@ public static class ModuleSockets
         var pts = new List<Vector2>(hl.V.Length);
         foreach (var v in hl.V)
         {
-            var q = p.Pos + Rot24.Apply(p.Rot, v);
+            var q = ToFrame(c, tilt, p.Seg, p.Pos + Rot24.Apply(p.Rot, v));
             pts.Add(new Vector2(q[ux] - mid[ux], q[vx] - mid[vx]));
         }
         var poly = HullHoles.Hull2(pts);
@@ -1036,6 +1223,22 @@ public static class ModuleSockets
         }
         return inside;
     }
+
+    /// <summary>How far module <paramref name="m"/>'s bounds reach on past its plug's face, the way the face looks (into a socket), in metres.</summary>
+    public static float BehindPlug(Construct c, in CModule m)
+    {
+        var d = c.DefOf(m.Plug);
+        if (d.ModSocket < 0 || m.Min.X > m.Max.X)
+            return 0;
+        ref var p = ref c.Parts[m.Plug];
+        var face = p.Pos + Rot24.Apply(p.Rot, d.Sockets[d.ModSocket].At);
+        var dir = ConstructParts.DirVector(Rot24.ApplyDir(p.Rot, d.Sockets[d.ModSocket].Dir));
+        var mid = (m.Min + m.Max) * 0.5f;
+        var half = (m.Max - m.Min) * 0.5f;
+        return Vector3.Dot(mid - face, dir) + Vector3.Dot(half, Vector3.Abs(dir));
+    }
+
+    private const float BehindPlugSlack = 0.02f; // m: a module may reach this far past its plug's face (its plug's own lip) and still seat on a well's floor
 
     /// <summary>A plate's thickness: its module socket's face over the bottom of its boxes (its back).</summary>
     public static float Thickness(ConstructPartDef d) => d.ModSocket >= 0 ? MathF.Max(0.01f, d.Sockets[d.ModSocket].At.Y - d.BoundsMin.Y) : 0.1f;
@@ -1093,14 +1296,14 @@ public static class ModuleSockets
     }
 
     /// <summary>Does plug def <paramref name="plug"/> match socket <paramref name="s"/>'s size and shape (round or square)?</summary>
-    public static bool Matches(in CModSocket s, ConstructPartDef plug) => plug.ModW == s.W && plug.ModL == s.L && plug.ModRound == s.Round && plug.ModCells == s.Cells;
+    public static bool Matches(in CModSocket s, ConstructPartDef plug) => plug.ModW == s.W && plug.ModL == s.L && plug.ModRound == s.Round && plug.ModCells == s.Cells && plug.ModFine == s.Fine;
 
     /// <summary>A plug of this size and the plate's: null when they match, else why not.</summary>
     public static string? SizeRefusal(ConstructPartDef plate, ConstructPartDef plug)
     {
         if (plate.ModPart != ModPart.Socket || plug.ModPart != ModPart.Plug)
             return "a Module Plug goes on a Module Socket's face";
-        if (plate.ModW != plug.ModW || plate.ModL != plug.ModL || plate.ModRound != plug.ModRound || plate.ModCells != plug.ModCells)
+        if (plate.ModW != plug.ModW || plate.ModL != plug.ModL || plate.ModRound != plug.ModRound || plate.ModCells != plug.ModCells || plate.ModFine != plug.ModFine)
             return $"that's a {ModuleSocketTable.SizeText(plate)} socket and a {ModuleSocketTable.SizeText(plug)} module: sizes and shapes match exactly (an adapter module takes a smaller one)";
         return null;
     }
@@ -1177,18 +1380,22 @@ public static class ModuleSockets
             if (m.Mass > lift)
                 return $"the module weighs {m.Mass / 1000f:0.#} t: by hand up to {lift / 1000f:0.#} t (a Module Fitter lifts more)";
         }
-        // The turn: the plug's turn in the ship's frame.
-        var inv = Quaternion.Conjugate(ship.Rot);
+        // The turn: the plug's turn in the ship's frame (a tilted plate's own: TiltSeg).
+        FrameWorld(ship, s.Plate, out var frameRot, out var framePos);
+        var inv = Quaternion.Conjugate(frameRot);
         var bodyTurn = Rot24.Nearest(inv * moverRot, out var match);
         if (match < 0.999f)
             return "it isn't square to the socket";
         var plugRot = Rot24.Compose(bodyTurn, mover.Parts[m.Plug].Rot);
-        if (!PlateRest(ship, s.Plate, out var plateRot, out var faceAt, out var plateDir))
-            return OffGrid;
+        PlateRest(ship, s.Plate, out var plateRot, out var faceAt, out var plateDir);
         if (!TurnFits(plateDef, plateRot, plugDef, plugRot, s.Keyed))
             return s.Keyed ? "a keyed socket takes its module one way round only: turn it (the notched corners together)" : "turn it: the module's long side goes along the socket's";
+        // A Flush or Well seats the plug on its well's floor, so a module that hangs on behind its plug (an engine's train through the plug's
+        // hole) can't go in one: said plainly, since the room's "past the floor" read as a Depth to raise (Sean, 2026-12-03).
+        if (s.Seat > 0 && s.Style is ModStyle.Flush or ModStyle.Opening && BehindPlug(mover, m) is var back and > BehindPlugSlack)
+            return $"this module reaches {back:0.00} m back behind its plug, and a {(s.Style == ModStyle.Flush ? "Flush" : "Well")} socket seats the plug on its well's floor: set the socket to Opening, whose hole runs on behind the plate";
         // Inside the room: every part of the module, in the ship's frame.
-        var rel = Vector3.Transform(moverPos - ship.Pos, inv);
+        var rel = Vector3.Transform(moverPos - framePos, inv);
         Vector3 lo = s.RoomMin - new Vector3(0.006f), hi = s.RoomMax + new Vector3(0.006f);
         int axis = plateDir >> 1;
         var sign = (plateDir & 1) == 0 ? 1f : -1f;

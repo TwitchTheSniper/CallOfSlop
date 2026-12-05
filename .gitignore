@@ -16,6 +16,8 @@ blueprints.txt
 appearance.txt
 shipdesign.json
 shipdesign.unread.json
+vehicledesign.json
+vehicledesign.unread.json
 audio_mix.json
 AudioMixes/
 /Worlds/

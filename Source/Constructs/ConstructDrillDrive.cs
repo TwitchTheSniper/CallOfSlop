@@ -31,6 +31,45 @@ public sealed partial class Construct
     public float ShaftLoad; // N m at the crank that working drills take (server, set at 10 Hz by the gather step)
     public float RailLoad; // N m at the crank that shaft rails take (server, set each tick: ConstructLinear.cs)
     public float ShaftShare = 1; // the share of that load the engine can carry this tick (server)
+    public int ShaftReactor = -1; // with no engine: the reactor Shaft Take-off the drive line starts from (ConstructReactor's Step turns it), else -1
+    public bool ReactorShaftLive; // that take-off's plant turns it this tick (the server's; a client's while the pose says its plants give)
+
+    /// <summary>
+    /// A body with no engine: its drive line from a reactor's Shaft Take-off (the first working one with something on its Drive out),
+    /// to the drills, pumps and shaft rails on it, as an engine's straight from its Drive out (no gearbox).
+    /// </summary>
+    private void BuildReactorShaft()
+    {
+        var any = false;
+        foreach (var i in Specials)
+            any |= Parts[i].D.ShaftIn;
+        if (!any)
+            return;
+        using var scratch = Scratch.Begin();
+        Span<CLink> edges = scratch.Take<CLink>(LinkCount + SeamCount + ShaftEdgeCount);
+        Span<float> edgeEff = scratch.Take<float>(LinkCount + SeamCount + ShaftEdgeCount);
+        var n = 0;
+        for (var k = 0; k < LinkCount; k++)
+            (edges[n], edgeEff[n++]) = (Links[k], 1f);
+        for (var k = 0; k < SeamCount; k++)
+            (edges[n], edgeEff[n++]) = (SeamLinks[k], 1f);
+        for (var k = 0; k < ShaftEdgeCount; k++)
+            if (ShaftEdges[k].A < PartCount && ShaftEdges[k].B < PartCount)
+                (edges[n], edgeEff[n++]) = (ShaftEdges[k], ShaftEff[k]);
+        for (var i = 0; i < PartCount && ShaftReactor < 0; i++)
+        {
+            if (Parts[i].D.ReactorKind != ReactorPiece.TakeOff || !Parts[i].Working || !Rigid(Parts[i].Seg))
+                continue;
+            FeedShafts(i, false, edges[..n], edgeEff[..n]);
+            var kept = 0;
+            for (var k = 0; k < ShaftFeedCount; k++) // (drills, pumps and shaft rails only: a rotor, a leg or a Generator Head takes an engine's throttle, which a reactor has none of)
+                if (Parts[ShaftFeeds![k].Part].D is var fd && (fd.GatherRpm > 0 || fd.Hyd == HydKind.Pump || fd.RailDrive == RailDriveKind.Shaft))
+                    ShaftFeeds[kept++] = ShaftFeeds[k];
+            ShaftFeedCount = kept;
+            if (ShaftFeedCount > 0)
+                ShaftReactor = i;
+        }
+    }
 
     /// <summary>The drills the engine reaches, through the transmission and straight from its own Drive out.</summary>
     private void BuildShaftFeeds(Span<CLink> edges, Span<float> edgeEff)
@@ -163,7 +202,7 @@ public static class ConstructDrillDrive
         {
             ref var l = ref k < c.LinkCount ? ref c.Links[k] : ref c.SeamLinks[k - c.LinkCount];
             var other = l.A == part && l.SA == s ? l.B : l.B == part && l.SB == s ? l.A : -1;
-            if (other >= 0 && other < c.PartCount && c.Parts[other].D.Role is PartRole.Engine or PartRole.Transmission or PartRole.Transfer or PartRole.Differential)
+            if (other >= 0 && other < c.PartCount && (c.Parts[other].D.Role is PartRole.Engine or PartRole.Transmission or PartRole.Transfer or PartRole.Differential || c.Parts[other].D.ReactorKind == ReactorPiece.TakeOff))
                 return true;
         }
         return false;
@@ -301,7 +340,7 @@ public static class ConstructDrillDrive
     {
         if (d.GatherSaw)
             return "";
-        if (st.Amount >= d.BulkCapacity)
+        if (st.Amount >= (c != null ? ConstructStorage.Capacity(c, part, st) : d.BulkCapacity))
         {
             if (c == null || !ChuteOut(c, part, out var cut))
                 return " - buffer full: connect its Chute out";

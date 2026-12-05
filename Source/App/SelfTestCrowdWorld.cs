@@ -4,7 +4,7 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--at LAT,LON]</c>: headless, the crowd tier on a
+/// <c>--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--at LAT,LON] [--cap N] [--fill]</c>: headless, the crowd tier on a
 /// round world (HordeCrowd.Window.cs, docs/sandbox/MASS-HORDE.md "On round worlds"). Per size: a host (immune) stands on
 /// the planet, a group of that size is asked for through the Spawn tab 90 m off, and the check reports the window's
 /// build (ticks, ms, worst slice, the put-in), how long the group waited, then S game seconds (20 unless named) of the
@@ -23,6 +23,9 @@ public static partial class SelfTest
         var mapName = After("--map") ?? "Tangle";
         _cwCap = int.TryParse(After("--cap"), out var cap) ? cap : 0;
         _cwMix = args.Any(a => a.Equals("--mix", StringComparison.OrdinalIgnoreCase));
+        _cwFill = args.Any(a => a.Equals("--fill", StringComparison.OrdinalIgnoreCase));
+        _cwEarth = args.Any(a => a.Equals("--earthworks", StringComparison.OrdinalIgnoreCase));
+        _cwDitch = float.TryParse(After("--ditch"), inv, out var dr) ? Math.Clamp(dr, 8f, 60f) : 18f;
         var sizes = (After("--crowd") ?? "5000,20000").Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 64).ToArray();
         float lat = 30, lon = 60;
         if (After("--at") is { } at && at.Split(',') is [var la, var lo])
@@ -76,6 +79,13 @@ public static partial class SelfTest
         g.SandboxZombieCap = Game.SpawnZombieMax;
         if (_cwCap > 0)
             g.ZRules.Crowd.IndividualCap = _cwCap; // (--cap: the individual tier's cap, measured)
+        if (_cwFill)
+        {
+            // (--fill: a wider promote range, so the cap fills before the measure. At 22 m only about 100 fit round one
+            // person, and the cap was never reached: 2026-12-02.)
+            g.ZRules.Crowd.PromoteRange = 70f;
+            g.ZRules.Crowd.DemoteRange = 90f;
+        }
         GravityFrames.Frame(me.Position, out var right, out _, out var north);
         var spot = ConstructWorld.Ground(World.Query, me.Position + north * 90f);
         me.Yaw = me.RenderYaw = GravityFrames.YawOf(me.Position, spot - me.Position); // (looking at the group: what is seen wakes first)
@@ -122,6 +132,57 @@ public static partial class SelfTest
                     walls++;
         Line($"  walls: {walls} of {98 * 98} sampled cells (trunks, rocks, deep water)");
 
+        // --earthworks: the ring ditch and bank, dug now the window is in (it is patched, the fields laid again).
+        if (_cwEarth)
+        {
+            var patches0 = g.Crowd.WindowDugPatches;
+            var t0 = Stopwatch.GetTimestamp();
+            var dug = CrowdDigRing(g, pl, me.Position, out var banks);
+            var digMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            double worst = 0, worstJit = 0;
+            for (var k = 0; k < 30; k++)
+            {
+                // (this thread's CPU less the JIT's: the first tick on dug ground compiles the code that reads it, 50 ms on the 2-core box, once a run)
+                var j0 = System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds;
+                var c0 = SelfTest.ThreadCpu.NowMs();
+                g.Update(now += 1 / 60.0, 1 / 60f);
+                var jit = System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds - j0;
+                worst = Math.Max(worst, SelfTest.ThreadCpu.NowMs() - c0 - jit);
+                worstJit += jit;
+            }
+            Line($"  earthworks: a ditch {_cwDitch:F0} m round the host ({dug} scoops) and a bank inside ({banks} fills) in {digMs:F0} ms; the window patched {g.Crowd.WindowDugPatches - patches0} digs ({g.Crowd.WindowDugCells} cells), worst tick after {worst:F1} ms of CPU less JIT ({worstJit:F0} ms of JIT in those ticks)");
+            if (g.Crowd.WindowDugPatches == patches0)
+                Bad("the crowd window wasn't patched for the ditch");
+            var cutOff = 0;
+            for (var k = 0; k < 64; k++)
+            {
+                var a = MathF.PI * 2 * k / 64;
+                GravityFrames.Frame(me.Position, out var rr, out _, out var nn);
+                var wr = me.Position + rr * (MathF.Cos(a) * _cwDitch) + nn * (MathF.Sin(a) * _cwDitch);
+                var lw = g.Crowd.Frame.ToLocal(wr);
+                if (!g.Crowd.Walkable(lw.X, lw.Z) || g.Crowd.Frame.ToLocal(pl.GroundUnder(wr)).Y < g.Crowd.Frame.ToLocal(me.Position).Y - 3f)
+                    cutOff++;
+            }
+            Line($"  the ditch's floor under {cutOff} of 64 points round the ring is 3 m or more under the host's feet (or a wall)");
+        }
+
+        // --fill: the individuals reach the cap (or a minute of real time goes by) before the measure.
+        if (_cwFill)
+        {
+            var want = g.CrowdIndividualCap * 9 / 10;
+            var fill0 = Stopwatch.GetTimestamp();
+            var fillTicks = 0;
+            while (Stopwatch.GetElapsedTime(fill0).TotalSeconds < 60 && g.Horde.Count(z => z.State != ZState.Dead) < want)
+            {
+                g.Update(now += 1 / 60.0, 1 / 60f);
+                fillTicks++;
+            }
+            var got = g.Horde.Count(z => z.State != ZState.Dead);
+            Line($"  fill: {got} of {g.CrowdIndividualCap} individuals awake after {fillTicks} ticks ({Stopwatch.GetElapsedTime(fill0).TotalSeconds:F1} s real)");
+            if (got < want)
+                Bad($"the individuals didn't fill the cap ({got} of {want})");
+        }
+
         // The crowd hunts the host.
         var ticks = (int)(seconds * World.TickRate);
         var tickMs = new double[ticks];
@@ -131,13 +192,16 @@ public static partial class SelfTest
         var promoted0 = g.Crowd.Promoted;
         var nearest0 = CrowdNearest(g, me.Position);
         var slowN = 0;
+        long awakeSum = 0;
+        var samples = 0;
+        var awakeMin = int.MaxValue;
         for (var k = 0; k < ticks; k++)
         {
             if (k == warm)
             {
+                g.ZAiMs = 0;
+                g.ZAiTicks = 0;
                 alloc0 = GC.GetAllocatedBytesForCurrentThread();
-                AllocProfile.Reset();
-                AllocProfile.On = true;
                 crowdMs = 0;
             }
             var ms0 = g.Crowd.TickMs;
@@ -149,22 +213,64 @@ public static partial class SelfTest
             if (k >= warm)
             {
                 crowdMs += g.Crowd.TickMs - ms0;
+                if ((k & 15) == 0)
+                {
+                    var a = 0;
+                    foreach (var z in g.Horde)
+                        if (z.State != ZState.Dead)
+                            a++;
+                    awakeSum += a;
+                    samples++;
+                    awakeMin = Math.Min(awakeMin, a);
+                }
             }
         }
         var alloc = (GC.GetAllocatedBytesForCurrentThread() - alloc0) / Math.Max(1, ticks - warm);
+        // Where it allocates, by mark: a second of ticks after the measure (the marks' own clocks cost the movers a share of a
+        // tick, terrain brief P: they were on while the ticks above were timed).
+        AllocProfile.Reset();
+        AllocProfile.On = true;
+        for (var k = 0; k < World.TickRate; k++)
+            g.Update(now += 1 / 60.0, 1 / 60f);
         AllocProfile.Stop();
         AllocProfile.On = false;
-        Line($"  B a tick by mark: {AllocProfile.Top(6, ticks - warm)}");
+        Line($"  B a tick by mark: {AllocProfile.Top(6, World.TickRate)}");
         var sorted = tickMs.Skip(warm).OrderBy(x => x).ToArray();
         var nearest = CrowdNearest(g, me.Position);
         var alive = g.Horde.Count(z => z.State != ZState.Dead);
         Line($"  {seconds} s: tick mean {sorted.Average():F2} ms, p95 {sorted[(int)(sorted.Length * 0.95)]:F2} ms, worst {sorted[^1]:F2} ms; the crowd's own {crowdMs / Math.Max(1, ticks - warm):F2} ms a tick,; {g.CrowdIndividualCap} individuals at most; {alloc} B a tick after warm-up");
+        Line($"  awake while measured: mean {awakeSum / (double)Math.Max(1, samples):F0}, least {(awakeMin == int.MaxValue ? 0 : awakeMin)} individuals");
+        if (_cwEarth)
+        {
+            var (ia, ip, im) = CrowdInside(g, me.Position, _cwDitch - 4f);
+            int inDitch = 0, still = 0;
+            var hu = GravityFrames.UpAt(me.Position);
+            foreach (var z in g.Horde)
+            {
+                if (z.State == ZState.Dead)
+                    continue;
+                if (Vector3.Dot(z.Position - me.Position, hu) < -2.5f)
+                    inDitch++;
+                if (z.Sim.Velocity.LengthSquared() < 0.04f)
+                    still++;
+            }
+            Line($"  awake at the end: {inDitch} down in the ditch (2.5 m or more under the host's feet), {still} standing still");
+            if (ia > 0 || ip > 0 || im > 0)
+                Bad("zombies got inside the ditch");
+            Line($"  inside the ditch at the end: {ia} awake, {ip} particles, {im} in the mass; held at an edge {g.ZEdgeHolds} times, {g.ZGapLeaps} leaps over it, {g.ZHoldSkips} mover steps skipped standing, {g.ZFieldClimbs} climbs asked, {g.ZFreeClimbs} climbs; fields laid again for digs {g.ZFlow.DugRelays}");
+        }
+        Line($"  fields: {g.ZFlow.LaidCount} laid, {g.ZFlow.Solves} solves; worst tick {g.ZFlow.WorstMs:F2} ms (lay {g.ZFlow.WorstLay:F2}, tile {g.ZFlow.WorstTile:F2}, solve {g.ZFlow.WorstSolve:F2}); {g.ZFlow.DugPatches} patches; solving {g.ZFlow.SolveMs:F0} ms, laying {g.ZFlow.LayMs:F0} ms in all; dig notes {g.DugNotes.Seq}; the zombies' tick {g.ZAiMs / Math.Max(1, g.ZAiTicks):F2} ms on average while measured");
         Line($"  types: {CrowdKindsLine(g)}");
         if (KindsOutOfStep(g) is { } bad0)
             Bad(bad0);
         Line($"  woken {g.Crowd.Promoted - promoted0}, put back {g.Crowd.Demoted}; {alive} individuals, {g.Crowd.Count} particles, {g.Crowd.MassTotal} in the mass; nearest particle {nearest0:F0} m at the start, {nearest:F0} m at the end");
         if (g.Crowd.Promoted == promoted0 && alive == 0)
             Bad("no crowd zombie woke near the host");
+        // The roar (thread F of the wilds: the Sandbox's crowds are heard): its voices in the window's frame, put back on the world.
+        var roarAt = g.Roar.Sounding > 0 ? g.Crowd.Frame.ToWorld(g.Roar.At[0]) : default;
+        Line($"  roar: {g.Roar.Picks} picks, {g.Roar.Sounding} voices sounding; the first {(g.Roar.Sounding > 0 ? $"{Vector3.Distance(roarAt, me.Position):F0} m from the host, {pl.Altitude(roarAt):F1} m over the ground" : "none")}");
+        if (g.Roar.Sounding > 0 && MathF.Abs(pl.Altitude(roarAt)) > 15)
+            Bad("the crowd's roar sounds far off the ground (its frame not applied)");
         if (nearest > nearest0 && alive == 0)
             Bad("the crowd didn't close in");
 
@@ -223,6 +329,75 @@ public static partial class SelfTest
     }
 
     private static int _cwCap;
+    private static bool _cwFill, _cwEarth;
+    private static float _cwDitch;
+
+    /// <summary>
+    /// --earthworks (terrain brief J): a ring ditch <see cref="_cwDitch"/> m round the host, about 6 m wide and 6 m deep
+    /// (through the 3 m of dirt into stone, which holds a face), and a dirt bank 2 m high 6 m inside it, dug through
+    /// <c>Game.Dig</c> once the crowd's window is in, so the window is patched and the fields laid again as in play.
+    /// </summary>
+    private static int CrowdDigRing(Game g, Planetoid pl, Vector3 host, out int fills)
+    {
+        GravityFrames.Frame(host, out var right, out var up, out var north);
+        var ops = 0;
+        fills = 0;
+        var r = _cwDitch;
+        var n = (int)MathF.Ceiling(MathF.PI * 2 * r / 1.5f);
+        for (var k = 0; k < n; k++)
+        {
+            var a = MathF.PI * 2 * k / n;
+            var p = host + right * (MathF.Cos(a) * r) + north * (MathF.Sin(a) * r);
+            var gr = pl.GroundUnder(p + up * 20f);
+            var u = GravityFrames.UpAt(gr);
+            if (g.Dig(new DigOp(DigKind.Scoop, gr - u * 1f, 3f)) > 0)
+                ops++;
+            if (g.Dig(new DigOp(DigKind.Scoop, gr - u * 4.2f, 2.6f)) > 0)
+                ops++;
+        }
+        var rb = r - 6f;
+        var nb = (int)MathF.Ceiling(MathF.PI * 2 * rb / 1.2f);
+        for (var k = 0; k < nb; k++)
+        {
+            var a = MathF.PI * 2 * k / nb;
+            var p = host + right * (MathF.Cos(a) * rb) + north * (MathF.Sin(a) * rb);
+            var gr = pl.GroundUnder(p + up * 20f);
+            if (g.Dig(new DigOp(DigKind.FillDirt, gr + GravityFrames.UpAt(gr) * 0.4f, 1.5f)) > 0)
+                fills++;
+        }
+        return ops;
+    }
+
+    /// <summary>Zombies inside a flat radius of the host: individuals awake, the crowd's particles, and the mass (by its cells' middles).</summary>
+    private static (int Awake, int Particles, int Mass) CrowdInside(Game g, Vector3 host, float radius)
+    {
+        int a = 0, p = 0, m = 0;
+        GravityFrames.Frame(host, out var right, out _, out var north);
+        foreach (var z in g.Horde)
+            if (z.State != ZState.Dead)
+            {
+                var d = z.Position - host;
+                var x = Vector3.Dot(d, right);
+                var y = Vector3.Dot(d, north);
+                if (x * x + y * y < radius * radius)
+                {
+                    a++;
+                    Line($"    inside: {z.Kind.Label} at {MathF.Sqrt(x * x + y * y):F1} m, {Vector3.Dot(d, GravityFrames.UpAt(host)):F1} up, state {z.State}, climb {z.Kind.ClimbHeight}, pounce {z.Kind.PounceRange}");
+                }
+            }
+        var l = g.Crowd.Frame.ToLocal(host);
+        for (var i = 0; i < g.Crowd.Count; i++)
+            if ((g.Crowd.X[i] - l.X) * (g.Crowd.X[i] - l.X) + (g.Crowd.Z[i] - l.Z) * (g.Crowd.Z[i] - l.Z) < radius * radius)
+                p++;
+        for (var c = 0; c < g.Crowd.MassCount.Length; c++)
+            if (g.Crowd.MassCount[c] > 0)
+            {
+                var w = g.Crowd.Frame.ToLocal(g.Crowd.Frame.ToWorld(g.Crowd.MassCentre(c)));
+                if ((w.X - l.X) * (w.X - l.X) + (w.Z - l.Z) * (w.Z - l.Z) < radius * radius)
+                    m += g.Crowd.MassCount[c];
+            }
+        return (a, p, m);
+    }
     private static bool _cwMix;
 
     /// <summary>The crowd's types: each slot's count (particles and mass), and the individuals' types.</summary>

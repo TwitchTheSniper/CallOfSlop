@@ -130,7 +130,7 @@ public static class Pressed
             return false;
         var aspect = k.L / (float)across;
         return aspect >= die.AspectMin - 1e-4f && aspect <= die.AspectMax + 1e-4f && PressClass(across) >= 0 && (!die.AspectPreset || p.Preset.W == 0 || Proportioned(p, k) == (k.W, k.H, k.L))
-            && (!p.PresetsOnly || IsPresetBlank(die, p, k));
+            && (!p.PresetsOnly || IsPresetBlank(die, p, k)) && (!p.ModuleBody || ModuleFits(k));
     }
 
     /// <summary>Is <paramref name="k"/> one of this pattern's presets' blanks (a <see cref="PressPattern.PresetsOnly"/> pattern takes only those).</summary>
@@ -181,6 +181,8 @@ public static class Pressed
             return $"the blank is {aspect:0.##} times as long as it is across: a {die.Family} die takes {die.AspectMin:0.##} to {die.AspectMax:0.##}";
         if (die.AspectPreset && p.Preset.W > 0 && Proportioned(p, k) is var want && want != (k.W, k.H, k.L))
             return $"a {p.Like.Name} blank keeps its shape ({p.Preset.W}x{p.Preset.H}x{p.Preset.L}): {want.W / 100f:0.00} x {want.H / 100f:0.00} x {want.L / 100f:0.00} m";
+        if (p.ModuleBody && ModuleRefusal(k) is { } sized)
+            return sized;
         if (PressClass(across) < 0)
             return "too large for any press";
         if (p.PresetsOnly && !IsPresetBlank(die, p, k))
@@ -452,7 +454,7 @@ public static class Pressed
             case "thrustBurn": d.ThrustBurn = v; break;
             case "worksServes": d.WorksServes = v; break;
             case "winchRating": d.WinchRating = v; break; // (a Hoist Drum's pull: its across squared, ConstructRigs)
-            case "hitchChain": d.HitchChain = Math.Clamp(v, 0.3f, ConstructParts.MaxHitchReach); break; // (a Wire Rope's length, a Hoist Drum's rope)
+            case "hitchChain": d.HitchChain = Math.Clamp(v, 0.3f, ConstructParts.MaxRopeLength); break; // (a Wire Rope's length, a Hoist Drum's rope: by its drum's volume, up to a mine shaft's 200 m)
             case "gatherRate": d.GatherRate = v; break; // (a drill kit's Rotary Head: its rate at its rated bit, ConstructDrillRig.cs)
             case "gatherTorque": d.GatherTorque = v; break;
             case "power": d.PowerDraw = v; break;
@@ -619,6 +621,8 @@ public static class Pressed
         var materialName = names.NameOf(k.Material);
         float w = k.W / 100f, h = k.H / 100f, len = k.L / 100f, cw = w / Extrusion.Grid, ch = h / Extrusion.Grid;
         var section = SectionOf(k);
+        if (p.ModuleBody)
+            return BuildModule(p, k, name);
         if (p.LikeBody)
             return BuildLike(die, p, k, name, section);
         // The blank's boxes: a section's rects as the Extruder meshes them, or a round bar's or a pipe's own (its hidden solid boxes and its
@@ -837,6 +841,61 @@ public static class Pressed
     /// sides, its pivot and leaf socket, a suspension its axle socket, a shaft its end ports; the die's features drawn on it; numbers from
     /// the blank as a blank body's. A piston's travel and a suspension's travel stretch with it.
     /// </summary>
+    /// <summary>
+    /// Why a blank makes no sized Module Socket, Plug or Stand (Sean 2026-12-02), or null: its across by its length is the footprint, each in
+    /// 10 cm steps, from <see cref="ModuleSocketTable.FineLeast"/> tenths; up to <see cref="ModuleSocketTable.FineMost"/> tenths when a side
+    /// isn't a whole metre, else whole metres up to <see cref="ModuleSocketTable.MostSide"/>.
+    /// </summary>
+    public static string? ModuleRefusal(in ExtrusionKey k) => ModuleFits(k) ? null : ModuleWhy(k);
+
+    /// <summary><see cref="ModuleRefusal"/> without its text (a press's bay asks it every step through <see cref="Fits"/>: nothing allocates).</summary>
+    public static bool ModuleFits(in ExtrusionKey k)
+    {
+        if (RecyclingTable.Current.NameOf(k.Material) is not ("steel" or "metal" or "bronze") || k.W % 10 != 0 || k.L % 10 != 0)
+            return false;
+        int w = k.W / 10, l = k.L / 10;
+        if (w < ModuleSocketTable.FineLeast)
+            return false;
+        return w % 10 == 0 && l % 10 == 0 ? ModuleSocketTable.ValidSize(w / 10, l / 10) : l <= ModuleSocketTable.FineMost;
+    }
+
+    private static string ModuleWhy(in ExtrusionKey k)
+    {
+        if (RecyclingTable.Current.NameOf(k.Material) is not ("steel" or "metal" or "bronze"))
+            return "a module socket is pressed from steel, metal or bronze plate";
+        if (k.W % 10 != 0 || k.L % 10 != 0)
+            return "a module socket's sides go in 10 cm steps: the blank's across and length";
+        int w = k.W / 10, l = k.L / 10;
+        if (w < ModuleSocketTable.FineLeast)
+            return $"a module socket is at least {ModuleSocketTable.FineLeast / 10f:0.0} m across";
+        if (w % 10 == 0 && l % 10 == 0)
+            return $"a module socket of whole metres is at most {ModuleSocketTable.MostSide} m long";
+        return $"a module socket with a side off the whole metre is at most {ModuleSocketTable.FineMost / 10f:0.0} m long (a whole-metre one up to {ModuleSocketTable.MostSide} m)";
+    }
+
+    /// <summary>
+    /// A sized Module Socket, Plug or Stand (Sean 2026-12-02: sockets pressed from sized plate stock, no Assembler): the part kit's own socket
+    /// generator at the blank's across by its length, read as a part file, its mass never more than its blank.
+    /// </summary>
+    private static ConstructPartDef BuildModule(PressPattern p, in ExtrusionKey k, string name)
+    {
+        var text = PartKit.Generators.ModuleSocketParts.SizedText(p.Like.ModPart, p.Like.ModStand, k.W / 100.0, k.L / 100.0);
+        var d = ConstructParts.Parse(text, name);
+        var size = ModuleSocketTable.SizeText(d);
+        d.Name = name;
+        d.File = "";
+        d.Description = $"Pressed on a Plate die from {RecyclingTable.Current.NameOf(k.Material)} plate: a {size} m {(d.ModPart == ModPart.Plug ? "Module Plug" : d.ModStand ? "Module Stand" : "Module Socket")}. " + d.Description;
+        d.Mass = Math.Clamp(MathF.Min(d.Mass, CostMass(p, k)), 0.1f, ConstructParts.MaxPartMass);
+        d.PhysicsOnly = true;
+        d.PhysicsWhy = "pressed to size";
+        d.Stage = true;
+        d.Legacy = d.Retired = false;
+        d.CentreOptOut = true;
+        d.IsNamedRuntime = true;
+        d.ExHash = Fnv(name);
+        return d;
+    }
+
     private static ConstructPartDef BuildLike(PressDie die, PressPattern p, in ExtrusionKey k, string name, int section)
     {
         var like = p.Like;
@@ -981,6 +1040,11 @@ public static class Pressed
             d.HitchAt = Map(like.HitchAt); // (a hitch's coupling point goes with its body: a Hoist Drum's, a Grab Head's eye)
         if (like.Rig != null) // (a rig piece's points and rope radius go with its body: ConstructRigs.cs)
             d.Rig = like.Rig.Sized(Map, MathF.Cbrt(MathF.Max(1e-6f, s.X * s.Y * s.Z)));
+        if (like.LadderTop > 0) // (a ladder's landing and foot go with its body: a Shaft Guide's rungs, ConstructShaft.cs)
+        {
+            d.LadderTop = Map(new Vector3(0, like.LadderTop, 0)).Y;
+            d.LadderFoot = Map(new Vector3(0, like.LadderFoot, 0)).Y;
+        }
         if (like.IsWinch && d.WinchMin > d.HitchChain)
             d.WinchMin = MathF.Max(0.3f, d.HitchChain * 0.5f); // (its shortest within its rope)
         if (like.Stockpile != StockpilePiece.None)

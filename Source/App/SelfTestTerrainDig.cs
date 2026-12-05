@@ -39,6 +39,8 @@ public static partial class SelfTest
     {
         var previous = World.Map;
         var previousMover = World.Mover;
+        var slump = DiggingTable.Current.SlumpOn;
+        DiggingTable.Current.SlumpOn = false; // (these count the ops craters and drills make: GameSandboxSlump.cs adds its own)
         try
         {
             World.Mover = ClassicMover.Instance;
@@ -55,6 +57,7 @@ public static partial class SelfTest
         }
         finally
         {
+            DiggingTable.Current.SlumpOn = slump;
             World.Mover = previousMover;
             World.SetMap(previous);
         }
@@ -146,17 +149,17 @@ public static partial class SelfTest
         if (check.Faces < 500 || check.Wrong > 0)
             Fail($"dig lab: {check.Wrong} of {check.Faces} dug faces don't match the collision (first: {check.First})");
 
-        // Drawn with smoothed rims: every face against the shape it draws (cut and filled corners), and the rims really cut.
-        // A round well 6 m deep (straight walls: steps taller than TerrainEdits.MinSmoothStep) in the bottom of a wide
-        // crater (so the cells all round it are dug: rims touching untouched ground keep their corners) gives rims to smooth.
+        // Rounded walls (GroundSkin.Node): every face against the shape it draws, and the walls really bent. A round well
+        // 6 m deep (straight walls: steps taller than TerrainEdits.MinSmoothStep) in the bottom of a wide crater (so the
+        // cells all round it are dug: nodes touching untouched ground stay put) gives walls to round.
         e.Apply(new DigOp(DigKind.Crater, new Vector3(10, h0, 10), 4.5f).Quantised);
         for (var y = h0 - 2; y > h0 - 8; y -= 0.5f)
             e.Apply(new DigOp(DigKind.Scoop, new Vector3(10, y, 10), 1.6f).Quantised);
         var drawn = new DrawnFaceCheck { E = e };
         for (var j = 0; j < t.CountZ - 1; j++)
         for (var i = 0; i < t.CountX - 1; i++)
-            e.CellFaces(i, j, ref drawn, smooth: true);
-        DigLine($"smoothed rims: {drawn.Faces} faces ({drawn.Slants} slanted corners); {drawn.Wrong} disagree with the drawn shape");
+            e.CellFaces(i, j, ref drawn);
+        DigLine($"rounded walls: {drawn.Faces} faces ({drawn.Slants} slanted); {drawn.Wrong} disagree with the drawn shape");
         if (drawn.Slants < 8 || drawn.Wrong > 0)
             Fail($"dig lab: {drawn.Wrong} of {drawn.Faces} smoothed faces don't match the drawn shape, {drawn.Slants} slanted corners (first: {drawn.First})");
 
@@ -241,7 +244,7 @@ public static partial class SelfTest
         return area2 < 0.05f * longest;
     }
 
-    /// <summary>Smoothed dug faces (CellFaces with smooth) against <see cref="TerrainEdits.DrawnSolid"/>: drawn ground just behind, air in front.</summary>
+    /// <summary>Dug faces (rounded walls) against <see cref="TerrainEdits.DrawnSolid"/>: drawn ground just behind, air in front.</summary>
     internal struct DrawnFaceCheck : IDigFaceSink
     {
         public TerrainEdits E;
@@ -314,9 +317,10 @@ public static partial class SelfTest
         for (var y = h0 - 6; y <= h0 + 4; y += 0.5f)
             if (a.Terrain.SolidAt(x, z, y) != b.Terrain!.SolidAt(x, z, y))
                 differ++;
-        DigLine($"{a.Terrain.Edits.Log.Count} ops in {packets} packets ({bytes} bytes) rebuilt another copy: {differ} points differ");
-        if (differ > 0 || b.Terrain!.Edits.Log.Count != a.Terrain.Edits.Log.Count)
-            Fail("dig lab: a copy given the same ops over the wire has different ground");
+        var same = a.Terrain.Edits.StateDigest() == b.Terrain!.Edits.StateDigest();
+        DigLine($"{a.Terrain.Edits.Log.Count} ops sent as {packets} pit blocks ({bytes} bytes) rebuilt another copy: {differ} points differ, state {(same ? "the same" : "DIFFERS")}");
+        if (differ > 0 || !same)
+            Fail("dig lab: a copy given the ground's state over the wire has different ground");
     }
 
     private static void DigSpeed()
@@ -591,11 +595,15 @@ public static partial class SelfTest
         Pump(server, [a], 1.5, ref now, clock);
         var sank = car == null ? 0 : carY0 - car.WorldCom.Y;
         var ops = server.DigOps;
+        var opsLive = ops;
         var gotA = a.DigOpsRead;
-        // A late joiner gets the whole log.
+        // A late joiner gets the ground's state, a pit block for each dug block (PitBlocks.cs).
+        var blocks = new List<DigOp>();
+        t.Edits.State(blocks, Vector3.Zero);
         using var b = new Game(NetPeer.Join("127.0.0.1", port), new Audio(), "Bravo", Weapons.DefaultPrimary.Id, Weapons.DefaultSecondary.Id);
         Pump(server, [a, b], 2.0, ref now, clock);
         var gotB = b.DigOpsRead;
+        ops = server.DigOps; // (b's map load and its pit blocks went into the ground these peers share in one process)
         // Off: Destruction off, then another mode.
         server.DestructionEnabled = false;
         server.BlastCrater(open + new Vector3(0, 0, 8), 5f);
@@ -603,13 +611,13 @@ public static partial class SelfTest
         server.Mode = GameMode.TeamDeathmatch;
         server.BlastCrater(open + new Vector3(0, 0, -8), 5f);
         var offOps = server.DigOps - ops;
-        DigLine($"loopback ({clock.Elapsed.TotalSeconds:0.0} s): crater {g0 - g1:0.00} m deep, buggy sank {sank:0.00} m, {ops} ops on the server, client read {gotA}, late joiner {gotB}, {offOps} dug with digging off");
+        DigLine($"loopback ({clock.Elapsed.TotalSeconds:0.0} s): crater {g0 - g1:0.00} m deep, buggy sank {sank:0.00} m, {opsLive} ops on the server, client read {gotA}, late joiner {gotB} ({blocks.Count} pit blocks), {offOps} dug with digging off");
         if (g0 - g1 < 0.8f)
             Fail("terrain digging loopback: a construct gun's explosive round left no crater");
         if (car != null && sank < 0.5f)
             Fail($"terrain digging loopback: the buggy over a fresh crater only sank {sank:0.00} m");
-        if (gotA != ops || gotB != ops || ops < 2)
-            Fail($"terrain digging loopback: the client read {gotA} and the late joiner {gotB} of the server's {ops} ops");
+        if (gotA != opsLive || gotB != blocks.Count || opsLive < 2)
+            Fail($"terrain digging loopback: the client read {gotA} of the server's {opsLive} ops and the late joiner {gotB} of {blocks.Count} pit blocks");
         if (offOps != 0)
             Fail("terrain digging loopback: the ground was dug with Destruction off or outside Sandbox");
         yard.RestoreProps();

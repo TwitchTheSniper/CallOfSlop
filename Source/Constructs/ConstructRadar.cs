@@ -60,10 +60,15 @@ public static class ConstructRadar
     /// <summary>
     /// Can this craft's radar lock: is a working radar part wired into a working Fire Director (the fire control that hands
     /// the lock to the missiles)? Without one the radar is a scope only (the rust bucket), and destroying either part loses
-    /// the lock (Karl, 2026-11-16). A walk of the wires: at a press, a launch, or once a frame for the local seat's HUD.
+    /// the lock (Karl, 2026-11-16). A Sensor Console (a seat with a radar of its own) locks by itself. A walk of the wires: at a press, a launch, or once a frame for the local seat's HUD.
     /// </summary>
     public static bool CanLock(Construct c)
     {
+        if (c.RadarStamp != c.StructStamp || c.RadarPartCount != c.PartCount)
+            Scan(c);
+        foreach (var i in c.RadarParts)
+            if (i < c.PartCount && c.Parts[i].Working && c.DefOf(i).Role == PartRole.Seat)
+                return true; // (a Sensor Console: its operator's seat and its own radar, a lock with no Fire Director)
         for (var w = 0; w < c.WireCount; w++)
         {
             int from = c.Wires[w].From, to = c.Wires[w].To;
@@ -74,10 +79,13 @@ public static class ConstructRadar
         return false;
     }
 
-    /// <summary>Is <paramref name="b"/> something <paramref name="c"/>'s radar shows, <paramref name="range"/> metres out at most: a craft of its own, free, not a wreck, not in a cargo bay.</summary>
+    /// <summary>
+    /// Is <paramref name="b"/> something <paramref name="c"/>'s radar shows, <paramref name="range"/> metres out at most: a craft of its own, free,
+    /// not a wreck, not in a cargo bay. A ship running quiet (Baffles on every reactor plant: <see cref="Construct.Mark"/>) shows only nearer.
+    /// </summary>
     public static bool IsContact(Construct c, Construct b, float range) =>
         b != c && !b.Wreck && !b.Anchored && b.CarriedBy == 0 && b.Mass >= MinMass && b.PartCount > 0
-        && Vector3.DistanceSquared(b.WorldCom, c.WorldCom) <= range * range;
+        && Vector3.DistanceSquared(b.WorldCom, c.WorldCom) <= range * range * b.Mark * b.Mark;
 
     /// <summary>The contacts of <paramref name="c"/>'s radar out to <paramref name="range"/>, nearest first, into <paramref name="into"/> (at most its length); how many.</summary>
     public static int Contacts(ConstructWorld world, Construct c, float range, Span<ushort> into)

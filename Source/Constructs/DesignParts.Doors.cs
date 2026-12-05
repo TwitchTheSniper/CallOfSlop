@@ -196,7 +196,7 @@ public static partial class DesignParts
     /// <summary>The leaves a piece's copy draws (<paramref name="m"/>, its mesh in the ship's frame), each made a door element welded to it.</summary>
     private static void PieceDoors(in PieceAt a, DesignMesh m)
     {
-        if (PieceKinds.Find(a.P.Kind) is { Socket: "gangway" or "ladder" } side)
+        if (PieceKinds.Find(a.P.Kind) is { Socket: "gangway" or "ladder" or DesignVehicles.CabDoorSocket } side)
         {
             SideDoor(a, side); // (pressurised rooms: a side door's opening gets a door; the designer draws it with none)
             return;
@@ -228,6 +228,7 @@ public static partial class DesignParts
                 }
                 if (els.Count == first + 2)
                     Weld(els, first, first + 1); // (F on either opens both)
+                CargoPortIn(a);
                 break;
             }
             case "dock" or "hatch":
@@ -253,6 +254,21 @@ public static partial class DesignParts
                 break;
         }
     }
+
+    /// <summary>
+    /// A cargo hatch's Cargo Port (Ship Designer brief C, 2026-12-02): held by a Docking Clamp near a Cargo Dock, the dock loads and unloads
+    /// the ship's stores through it (LinkDocks: the port within its reach of the dock's hatch) and it keeps the ship's manifest. The game's
+    /// Cargo Port's rules on a small hidden box in the hatch's frame, a little inside the skin at its middle, as the helm's directors are:
+    /// the hatch is the port, and nothing stands in its opening.
+    /// </summary>
+    private static void CargoPortIn(in PieceAt a)
+    {
+        var at = a.O - Vector3.Normalize(a.Y) * 0.1f + Vector3.Normalize(a.X) * (float)(0.9 * a.P.Size);
+        a.Els.Add(new Element { Id = $"{a.E.Id}.port", Kind = "logic", Name = "cargo port", Fn = CargoPortFn, Kg = LogicKg, BoxMin = at - new Vector3(0.05f), BoxMax = at + new Vector3(0.05f), NoCollider = true });
+        Weld(a.Els, a.At, a.Els.Count - 1);
+    }
+
+    private const string CargoPortFn = "cargoport";
 
     /// <summary>
     /// A side door's leaf (a gangway's, a boarding ladder's: Karl, 2026-11-29, pressurised rooms): the designer draws their openings with no

@@ -179,7 +179,7 @@ public static partial class RailTotes
         if (el.Length < 2 || el[0] != 'p' || k == 1 || v >= S.D.Pieces.Count)
             return "a gun";
         var p = S.D.Pieces[v];
-        var fit = p.Fit.Length > 0 ? p.Fit : p.Module.Length > 0 ? p.Module : p.Kind;
+        var fit = p.Module.Length > 0 ? p.Module : p.Kind;
         foreach (var (at, _) in DesignScene.Spots(S.D, p))
             return $"{fit} FR {(S.D.Stacked ? at[1] : at[2]):0}";
         return fit;

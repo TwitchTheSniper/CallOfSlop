@@ -148,6 +148,10 @@ public sealed unsafe partial class PlanetRenderer
         in vec3 vNormal;
         in vec3 vUp;
         in vec4 vColor;
+        #ifdef DUG_FACES
+        in float vLoose; // dug ground: 1 on a fill or an ore face, which takes no rock layers (PlanetRendererDug, PlanetEdits.LooseShade)
+        in float vSky;   // dug ground: the share of the sky that reaches it (PlanetEdits.SkyAt; mines are dark, brief K2)
+        #endif
         uniform sampler2DArray uTex;
         #ifdef DUG_MASK
         in vec2 vGrid;
@@ -165,6 +169,7 @@ public sealed unsafe partial class PlanetRenderer
         uniform vec4 uStrataP;    // band (m), tilt (m), wobble (m), mix
         uniform vec4 uStrataM;    // the shades' mean (rgb), how many shades (0: no strata)
         uniform float uStrataR;   // the radius heights are measured from
+        uniform float uDugWalls;  // 1: dug ground (PlanetRendererDug), whose walls show their bedding
         out vec4 FragColor;
 
         // Rock strata per pixel (TerrainData.StrataRock, StrataBand and StrataWarp work the same out on the CPU for the
@@ -361,15 +366,35 @@ public sealed unsafe partial class PlanetRenderer
             float wet = smoothstep(mix(0.45, 0.97, wall), mix(0.65, 1.02, wall), -vColor.a);
             vec3 lit = vec3(0.0);
             vec3 base = vColor.rgb;
+            #ifdef DUG_FACES
+            float loose = clamp(vLoose, 0.0, 1.0);
+            #else
+            float loose = 0.0;
+            #endif
+            float ra = clamp(vColor.a, 0.0, 1.0);
             if (uStrataM.w > 0.5)
             {
                 // (in uniform control flow: fwidth needs the neighbouring pixels' values)
                 vec3 strata = StrataRock(base, StrataU(vWorld - uCenter));
-                base = mix(base, strata, clamp(vColor.a, 0.0, 1.0));
+                base = mix(base, strata, ra * (1.0 - loose));
             }
+            if (uDugWalls > 0.5)
+            {
+                // A dug wall in the world's own ground shows its bedding: thin layers by height, laid along the wall's own plane
+                // (by height over the middle, so they line up with the strata and never move with the texture origin), faded
+                // out where they would be under a pixel apart and on floors. Fills and ore faces keep their grain.
+                vec3 rel = vWorld - uCenter;
+                float hb = length(rel) * 2.3 + 0.9 * sin(rel.x / 5.3 + rel.z / 7.1) + 0.6 * sin(rel.y / 4.1 - rel.x / 6.7);
+                float lam = sin(hb) * sin(hb * 0.43 + 1.7) * 0.6 + sin(hb * 3.1 + 0.4) * 0.4;
+                float steep = 1.0 - abs(dot(n, up));
+                float show = smoothstep(0.35, 0.75, steep) * (1.0 - smoothstep(0.6, 1.6, fwidth(hb))) * ra * (1.0 - loose);
+                base *= 1.0 + 0.16 * lam * show;
+            }
+            #ifdef DUG_FACES
+            gUnderSky = vSky; // (sky and sun fall to the floor where little sky reaches: Lighting.cs; the water's too)
+            #endif
             if (wet < 1.0)
             {
-                float ra = clamp(vColor.a, 0.0, 1.0);
                 float ground = Tri(vTex * 0.5, w, uGroundLayer);
                 float rock = ra > 0.01 ? Tri(vTex * 0.13 + 0.37, w, uRockLayer) : 0.0;
                 vec3 col = base * mix(ground, rock, ra) * 1.25;
@@ -383,6 +408,9 @@ public sealed unsafe partial class PlanetRenderer
                 vec3 v = vWorld - uCam;
                 float dist = length(v);
                 vec3 wl = WaterAt(up, n, max(-vColor.a - 1.0, 0.0), dist, v / max(dist, 1e-4));
+                #ifdef DUG_FACES
+                wl *= mix(UNDER_FLOOR, 1.0, clamp(vSky, 0.0, 1.0)); // (a flooded mine: no sky in its reflection, no sun glint)
+                #endif
                 lit = wet < 1.0 ? mix(lit, wl, wet) : wl;
             }
             if (uFogRange.y > uFogRange.x)
@@ -390,6 +418,7 @@ public sealed unsafe partial class PlanetRenderer
                 vec3 v = vWorld - uCam;
                 float dist = length(v);
                 vec3 d = v / max(dist, 1e-4);
+                vec3 unfogged = lit; // (under ground the air holds no sky light: the haze fades with the sky's share, lighting brief L2)
                 float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax * FogHeight(d, dist);
                 if (uSkyFog > 0.5 && AerialApply(lit, v, dist)) // (the haze volume: AerialFog.cs)
                     f = 0.0;
@@ -398,6 +427,8 @@ public sealed unsafe partial class PlanetRenderer
                     vec3 fogCol = uSkyFog > 0.5 ? GradientLocal(uToLocal * d, d) : uFog;
                     lit = mix(lit, fogCol, f);
                 }
+                if (gUnderSky >= 0.0)
+                    lit = mix(unfogged, lit, clamp(gUnderSky, 0.0, 1.0));
             }
             FragColor = vec4(lit, 1.0);
         }
@@ -410,6 +441,7 @@ public sealed unsafe partial class PlanetRenderer
         public readonly Planetoid Planet = p;
         public readonly int Gen = gen;
         public readonly ResourceField? Ore = ore; // the world's deposits: their ground colours (ResourceSphere.cs TintGround)
+        public readonly FarDug Far = new(); // dug ground for the coarse pages (PlanetRendererFar.cs)
     }
 
     private Source? _src;
@@ -425,6 +457,7 @@ public sealed unsafe partial class PlanetRenderer
     private readonly Dictionary<long, int> _pageOf = new(MaxPages * 2);
     private readonly long[] _pageKey = new long[MaxPages];
     private readonly int[] _pageUsed = new int[MaxPages];
+    private readonly int[] _pageDrawn = new int[MaxPages]; // the frame a level-0 page's quarters were last picked (its dug blocks draw then)
     private readonly Vector3[] _pageOrigin = new Vector3[MaxPages];
     private readonly Vector3[] _pageMin = new Vector3[MaxPages * 5], _pageMax = new Vector3[MaxPages * 5]; // the page, then its four quarters
     private readonly float[] _pageTop = new float[MaxPages * 5]; // the same five: the farthest vertex from the centre
@@ -437,6 +470,7 @@ public sealed unsafe partial class PlanetRenderer
     {
         public int Gen;
         public long Key;
+        public int FarSerial; // the far dug tops' serial when it was made (PlanetRendererFar.cs)
         public readonly float[] Pos = new float[PageVerts * PageVerts * 4];
         public readonly float[] Nrm = new float[PageVerts * PageVerts * 4];
         public Vector3 Origin;
@@ -535,6 +569,8 @@ public sealed unsafe partial class PlanetRenderer
             _pageDug[k] = false;
         }
         ResetDug();
+        ResetFar();
+        ResetFlood();
         ResetCavity();
         _src = p == null ? null : new Source(p, _gen, ore);
         if (_src == null)
@@ -605,17 +641,25 @@ public sealed unsafe partial class PlanetRenderer
         var pl = r.Src.Planet;
         var s = 1 << r.Level;
         int i0 = r.Nx * PageCells * s, j0 = r.Nz * PageCells * s;
+        dst.FarSerial = Volatile.Read(ref r.Src.Far.Serial); // (before the tops are read: PlanetRendererFar.cs)
         for (var jj = 0; jj < Apron; jj++)
         for (var ii = 0; ii < Apron; ii++)
         {
             pl.DirOf(r.Face, i0 + (ii - 1) * s, j0 + (jj - 1) * s, out var x, out var y, out var z);
-            var h = pl.HeightAt(x, y, z);
-            var rad = pl.Radius + h;
             var k = jj * Apron + ii;
-            wh[k] = h;
-            wp[k * 3] = x * rad;
-            wp[k * 3 + 1] = y * rad;
-            wp[k * 3 + 2] = z * rad;
+            wh[k] = pl.HeightAt(x, y, z);
+            wp[k * 3] = x;
+            wp[k * 3 + 1] = y;
+            wp[k * 3 + 2] = z;
+        }
+        // A coarse page over dug ground takes the dug tops' heights (the near pages cut it out and draw its blocks).
+        var dugShare = FarHeights(r, wh, i0, j0, s);
+        for (var k = 0; k < Apron * Apron; k++)
+        {
+            var rad = pl.Radius + wh[k];
+            wp[k * 3] *= rad;
+            wp[k * 3 + 1] *= rad;
+            wp[k * 3 + 2] *= rad;
         }
         pl.DirOf(r.Face, i0 + Quarter * s, j0 + Quarter * s, out var ox, out var oy, out var oz);
         double orx = ox * pl.Radius, ory = oy * pl.Radius, orz = oz * pl.Radius; // the origin, from the centre
@@ -653,6 +697,13 @@ public sealed unsafe partial class PlanetRenderer
             var here = pl.Biomes is { } bio ? bio.SurfaceAt(surf, up.X, up.Y, up.Z, pl.Radius, h, slope, pl) : surf; // (the biomes' ground: PlanetBiomes.cs)
             pl.GroundMarks(px / len, py / len, pz / len, h, out var wet, out var scree); // (wet ground and scree: PlanetoidMarks.cs)
             var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree, float.PositiveInfinity); // (strata: per pixel, StrataRock)
+            if (dugShare != null && dugShare[k] > 0 && rule != TerrainMaterial.Rock && rule != TerrainMaterial.Dirt)
+            {
+                // Dug or heaped ground is bare earth from afar, as its blocks are near (PlanetRendererFar.cs).
+                var (dirt, dirtRock) = TerrainData.ColourOf(here, local, h, (byte)TerrainMaterial.Dirt, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree, float.PositiveInfinity);
+                col = Vector3.Lerp(col, dirt, dugShare[k]);
+                rock = rock + (dirtRock - rock) * dugShare[k];
+            }
             if (r.Src.Ore is { } ore)
                 col = ore.TintGround(px, py, pz, col, rock); // (each resource's own earth over its deposits)
             var water = -1f;
@@ -722,6 +773,8 @@ public sealed unsafe partial class PlanetRenderer
         planes.CopyTo(_planes);
         TakeResults(src, UploadsPerFrame);
         UpdateDug(src.Planet);
+        UpdateFar(src);
+        UpdateFlood(src.Planet); // (water over flooded dug ground: PlanetRendererFlood.cs)
         // Near ground first (the faces here, the quarters in Select): one draw shades in this order, so what the ground
         // nearer the camera hides never gets as far as the fragment shader.
         Span<float> near = stackalloc float[6];
@@ -748,6 +801,7 @@ public sealed unsafe partial class PlanetRenderer
             Array.Copy(_inst, top * FloatsPerInstance, _inst, _plainCount * FloatsPerInstance, _maskCount * FloatsPerInstance);
         }
         _instances = _plainCount + _maskCount;
+        AskFarRemakes(src);
         if (_requests.Count > 0 && _wake.CurrentCount == 0) // (one wake is enough: the worker drains the whole queue)
             _wake.Release();
     }
@@ -782,6 +836,8 @@ public sealed unsafe partial class PlanetRenderer
         _pageUsed[page] = _frame;
         if (level == 0 || !SphereTouchesBox(_cam, _range[level - 1], min, max))
         {
+            if (level == 0)
+                _pageDrawn[page] = _frame;
             for (var q = 0; q < 4; q++)
                 AddQuarter(page, level, q);
             return true;
@@ -924,6 +980,16 @@ public sealed unsafe partial class PlanetRenderer
                 _free.Enqueue(r);
                 continue;
             }
+            TookFar(r);
+            // A page made again over changed dug ground (PlanetRendererFar.cs): the old layer is let go (FreeLayer leaves it
+            // alone for two frames, as the GPU may still be drawing it).
+            if (_pageOf.TryGetValue(r.Key, out var old) && old != layer)
+            {
+                _pageKey[old] = -1;
+                _pageDug[old] = false;
+                _pageDugStamp[old] = -1;
+                _pagesHeld--;
+            }
             if (_pageKey[layer] >= 0)
                 _pageOf.Remove(_pageKey[layer]);
             else
@@ -966,7 +1032,11 @@ public sealed unsafe partial class PlanetRenderer
         for (var p = 0; p < MaxPages; p++)
         {
             if (_pageKey[p] < 0)
-                return p;
+            {
+                if (_pageUsed[p] < _frame - 2) // (a page let go when made again may still be read by the GPU)
+                    return p;
+                continue;
+            }
             // (not one drawn in the last two frames: the GPU may still be reading it, and writing it there makes the driver
             // wait for that frame or copy the layer aside)
             if (_pageUsed[p] < oldest && _pageUsed[p] < _frame - 2)
@@ -1026,6 +1096,7 @@ public sealed unsafe partial class PlanetRenderer
             }
         }
         DrawDug(gfx, src.Planet, planes, to, toLocal); // (PlanetEdits.Emit winds every quad to its normal)
+        DrawFlood(gfx, src.Planet, planes, to, toLocal); // (water over flooded dug ground, over the blocks it covers)
         Native.glDisable(GlCapability.CullFace);
         DrawCavity(gfx, src.Planet); // a hollow planetoid's cavity (PlanetRendererCavity.cs), after the ground that hides most of it
     }
@@ -1056,7 +1127,13 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform2f(g.FogRange, gfx.FogRange.X, gfx.FogRange.Y);
         Native.glUniform1f(g.WaterTime, (float)(WaterClock.Elapsed.TotalSeconds % 3600.0));
         // The rock's strata (the world's own: each biome's rock brightness comes in with the vertex colour).
-        var surf = src.Planet.Surface;
+        SetStrata(src.Planet, g.Strata, g.StrataP, g.StrataM, g.StrataR);
+    }
+
+    /// <summary>Sets the program in use's strata uniforms from the world's surface (none: off). The ground's and the dug ground's.</summary>
+    private static void SetStrata(Planetoid planet, int strata, int strataP, int strataM, int strataR)
+    {
+        var surf = planet.Surface;
         if (surf.Strata is { Length: > 0 } shades)
         {
             var sv = stackalloc float[6 * 4];
@@ -1068,14 +1145,14 @@ public sealed unsafe partial class PlanetRenderer
                 sv[k * 4 + 2] = c6.Z;
                 sv[k * 4 + 3] = 0;
             }
-            Native.glUniform4fv(g.Strata, 6, sv);
-            Native.glUniform4f(g.StrataP, (float)surf.StrataBand, (float)surf.StrataTilt, (float)surf.StrataWobble, (float)surf.StrataMix);
+            Native.glUniform4fv(strata, 6, sv);
+            Native.glUniform4f(strataP, (float)surf.StrataBand, (float)surf.StrataTilt, (float)surf.StrataWobble, (float)surf.StrataMix);
             var mean = TerrainData.StrataMean(shades);
-            Native.glUniform4f(g.StrataM, mean.X, mean.Y, mean.Z, Math.Min(shades.Length, 6));
-            Native.glUniform1f(g.StrataR, (float)src.Planet.Radius);
+            Native.glUniform4f(strataM, mean.X, mean.Y, mean.Z, Math.Min(shades.Length, 6));
+            Native.glUniform1f(strataR, (float)planet.Radius);
         }
         else
-            Native.glUniform4f(g.StrataM, 0, 0, 0, 0);
+            Native.glUniform4f(strataM, 0, 0, 0, 0);
     }
 
     /// <summary>The waves' clock (the seas' motion is only drawn, so wall time serves).</summary>

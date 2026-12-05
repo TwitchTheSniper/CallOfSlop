@@ -128,8 +128,14 @@ public static class DesignTemplates
         _ => Array.Find(DesignHulls.All, h => h.Name == name)?.Role ?? "",
     };
 
+    /// <summary>New Horizon's lift engines on its belly (brief E): the game's bell that holds it up, two mirrored pairs either side of its centre of mass.</summary>
+    private const string LiftDrive = "Drive Nozzle M";
+
+
     public static ShipDesign Start(string name)
     {
+        if (DesignVehicles.Start(name) is { } vehicle)
+            return vehicle; // (the Vehicle Designer's starts, Sean 2026-12-04)
         if (DesignHulls.Start(name) is { } blank)
             return blank;
         var d = new ShipDesign();
@@ -164,8 +170,8 @@ public static class DesignTemplates
         R(0, 1, 3.5, 9, 13, "Armoury");
         R(0, -1, 1, 13, 15, "Shaft", "Ladder");
         R(0, -1, 1, 15, 33, "Corridor");
-        R(0, -4.5, -1, 15, 27, "Hold", "Port hold");
-        R(0, 1, 4.5, 15, 27, "Armoury", "Torpedo room");
+        R(0, -3.5, -1, 15, 27, "Hold", "Port hold"); // (both 1 m short of the side: the missile boxes' works behind it, brief F)
+        R(0, 1, 3.5, 15, 27, "Armoury", "Missile room");
         R(0, -4.5, -1, 27, 33, "Workshop");
         R(0, 1, 4.5, 27, 33, "Med bay");
         R(0, -4.5, 4.5, 33, 42, "Engineering");
@@ -179,43 +185,72 @@ public static class DesignTemplates
         R(1, 1, 3.5, 30, 36, "Workshop", "Spares");
         R(1, -3.5, 3.5, 36, 42, "Reactor");
 
-        void Aft(string kind, double u, double v) =>
+        void Aft(string kind, double u, double v)
+        {
             d.Pieces.Add(new Piece { Id = d.NewId(), Kind = kind, Hull = hull.Id, Surface = "aft", U = u, V = v });
+            DesignEngines.Init(d.Pieces[^1]); // (an engine's working train)
+        }
         void At(string kind, double z, int side, double y, bool mirror = false, double turn = 0) =>
             d.Pieces.Add(new Piece { Id = d.NewId(), Kind = kind, Hull = hull.Id, Z = z, Side = side, T = hull.NearestT(side * Math.Max(0.01, hull.SkinHalf(z, y)), y, z), Mirror = mirror, Turn = turn });
         void Top(string kind, double z) => d.Pieces.Add(new Piece { Id = d.NewId(), Kind = kind, Hull = hull.Id, Z = z, T = 1 });
-        void Keel(string kind, double z, double t = 0, bool mirror = false) =>
+        void Keel(string kind, double z, double t = 0, bool mirror = false)
+        {
             d.Pieces.Add(new Piece { Id = d.NewId(), Kind = kind, Hull = hull.Id, Z = z, T = t, Mirror = mirror });
+            DesignEngines.Init(d.Pieces[^1]);
+        }
 
-        Aft("Main drive", -3.6, 3.3); Aft("Main drive", 0, 3.3); Aft("Main drive", 3.6, 3.3);
-        Aft("Small drive", -2.0, 0.6); Aft("Small drive", 2.0, 0.6);
-        Top("Railgun socket", 22);
+        // Its drives are the game's engines (brief E, Sean 2026-12-02: the stand-in drives retired): three Drive Nozzle M (5 MN each) and two
+        // Drive Nozzle S on the stern, their trains in the void aft of Engineering.
+        Aft("Drive Nozzle M", -3.6, 3.3); Aft("Drive Nozzle M", 0, 3.3); Aft("Drive Nozzle M", 3.6, 3.3);
+        Aft("Drive Nozzle S", -2.0, 0.6); Aft("Drive Nozzle S", 2.0, 0.6);
+        Top("Hardpoint socket M", 22); // (its weapons the Weapon Designer's modules, Sean 2026-12-02: the old railgun, torpedo and PDC sockets retired)
         Top("Sensor mast", 37);
-        At("Torpedo sponson", 24, 1, 3.3, mirror: true);
-        At("PDC socket", 11, 1, 6.0, mirror: true);
-        At("PDC socket", 39, 1, -0.6, mirror: true);
+        At("Missile box socket", 25.2, 1, 3.3, mirror: true); // (aft of the cargo hatch's well)
+        At("Module socket S", 11, 1, 6.0, mirror: true);
+        At("Module socket S", 41, 1, -0.6, mirror: true); // (aft of the lift bells at 38: at 39 its plate stood in their bores)
         At("Radiator", 40, 1, 5.0, mirror: true);
-        At("RCS quad", 4, 1, 4.5, mirror: true);
-        At("RCS quad", 44.5, 1, 6.0, mirror: true);
+        // Its RCS (brief E: each quad four of the game's Heavy RCS Thrusters, 250 kN): a pair high and a pair low at each end, so D turns it 37 deg
+        // in the sortie's 5 s (one pair at each end turned it 30).
+        At("Heavy RCS", 4, 1, 4.5, mirror: true);
+        At("Heavy RCS", 44.5, 1, 6.0, mirror: true);
+        At("Heavy RCS", 6, 1, 1.5, mirror: true);
+        At("Heavy RCS", 44.5, 1, 1.0, mirror: true);
         // Its legs well out on the belly (Karl, 2026-11-29: at t 0.08 its pads stood 2.1 m either side of a centre of mass 7.6 m up and it tipped
-        // past 16 deg; at 0.2 they stand 5.9 m out, 40 deg).
-        Keel("Landing leg", 18.2, 0.2, mirror: true);
-        Keel("Landing leg", 35.4, 0.2, mirror: true);
-        // Its lift drives (Karl, 2026-11-29): two mirrored pairs on the belly, under the airlock and the armoury and under Engineering, either side of
-        // its centre of mass, so their throttles alone hold it level (on the keel line alone it had no roll but the RCS's, and rolled over).
-        Keel("Lift drive", 10, 0.12, mirror: true);
-        Keel("Lift drive", 38, 0.12, mirror: true);
-        At("Retro drive", 10.5, 1, 0.9, mirror: true); // (low on each flank beside the airlock and the armoury, its bell ahead: what it brakes on)
+        // past 16 deg). Brief E's leg pods hang straight down from a pad, so on the belly's flat (t 0.13) they stood only 2 m out (15 deg); at 0.25,
+        // on the slope (a deep pad), 3.8 m (28 deg). Further up (0.3) the pads end above the lift bells, and it stood on those with its legs up.
+        Keel("Landing leg", 18.2, 0.25, mirror: true);
+        Keel("Landing leg", 31.0, 0.25, mirror: true);
+        // Its lift drives (Karl, 2026-11-29): two mirrored pairs on the belly, forward of the airlock and the armoury and under Engineering, either
+        // side of its centre of mass, so their throttles alone hold it level (on the keel line alone it had no roll but the RCS's, and rolled over).
+        // The forward pair stands in the void before the rooms (z 6.5): at 10 a Drive Nozzle M's train stood in the airlock's and armoury's doorways.
+        Keel(LiftDrive, 6.5, 0.12, mirror: true);
+        Keel(LiftDrive, 38, 0.12, mirror: true);
+        // Its retros (brief E): eight Retro Pods, each a Drive Nozzle XS (240 kN) with its train and an Igniter, on the flanks at its centre of
+        // mass's height (2.2 m), their bells ahead: what it brakes on. The third pair stands at 29: at 27.5 its bells (two metres ahead) stood in the
+        // missile box sockets' rooms (z 23.7 to 26.7) and their boxes were refused.
+        At(DesignEngines.RetroPod, 10.5, 1, 2.2, mirror: true);
+        DesignEngines.Init(d.Pieces[^1]);
+        foreach (var z in (ReadOnlySpan<double>)[15.5, 29, 32.5])
+        {
+            At(DesignEngines.RetroPod, z, 1, 2.2, mirror: true);
+            DesignEngines.Init(d.Pieces[^1]);
+        }
         At("Cargo hatch", 21, -1, 1.5);
         Keel("Docking collar", 29);
         Keel("Boarding hatch", 14);
-        PieceWeapons.Migrate(d); // its guns on mounts and in their sockets (Karl, 2026-11-26, 2026-11-27)
+        d.Pieces[^1].Segments = 2; // (its drop in two sections: on its leg pods' full reach its belly stands 4 m up, past one section's 1.95 m well)
+        foreach (var p in d.Pieces)
+            p.Module = p.Kind switch { "Hardpoint socket M" => PieceWeapons.HardpointM, "Missile box socket" => PieceWeapons.Box, _ => p.Module }; // its modules (brief F)
         // The bridge's seats (Karl, 2026-11-26: step 3, a design flies from its helm): the helm forward, the captain behind it and to starboard
         // (2026-12-02: on the middle line it stood in the bridge's door aft, and nobody could get past it).
         var bridge = d.Rooms.First(r => r.Kind == "Bridge").Id;
         void Seat(double z, string role, double[]? at = null) => d.Pieces.Add(new Piece { Id = d.NewId(), Kind = DesignSeats.Kind, Hull = hull.Id, Z = z, T = 1, Room = bridge, Role = role, At = at });
         Seat(10, "Helm");
         Seat(12, "Captain", [1.5, 3.6, 11.6]);
+        // Its fuel (brief E: the game's engines and RCS burn it): two Ship Fuel Tank L in Engineering's after corners, as the Horizon Freighter's.
+        var eng = d.Rooms.First(r => r.Kind == "Engineering").Id;
+        foreach (var (x, z) in (ReadOnlySpan<(double, double)>)[(-3.6, 35.5), (3.6, 35.5), (-3.6, 40.9), (3.6, 40.9)])
+            d.Pieces.Add(new Piece { Id = d.NewId(), Kind = "Fuel tank S", Hull = hull.Id, Z = z, T = 0.24, Side = x < 0 ? -1 : 1, Room = eng, At = [x, 0.25, z], Pair = false });
         return d;
     }
 }

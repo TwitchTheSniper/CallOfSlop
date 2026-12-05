@@ -8,7 +8,7 @@ namespace CallOfSlop;
 /// <c>--design-check [NAME|FILE] [--seconds S] [--write-shipped]</c>: a ship design as a body, headless (DesignParts.cs). The design (a shipped
 /// one by name, a file, or the New Horizon template) is made into its elements and built as the held spawn builds it, set down on the ground and
 /// stepped for S seconds (default 6): what it came to, how long each stage took, where it settled and what a world step of it costs; then its
-/// design through the wire and a save. <c>--write-shipped</c> writes the designer's templates into Constructs/Designs (the shipped designs).
+/// design through the wire and a save. <c>--eject</c>: every fitted module ejected after the drop (the checks after it see the body without them). <c>--write-shipped</c> writes the designer's templates into Constructs/Designs (the shipped designs).
 /// Exit code: the failures.
 /// <para>
 /// One partial class, a file a part of the check: this one reads the design, builds, drops and round-trips it; DesignCheck.Walk.cs
@@ -40,6 +40,163 @@ public static partial class DesignCheck
         public bool Has(string flag) => Args.Any(a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Where a module socket's room is and what is in it (its bounds, in the body's rest frame), for moving the one or the other.</summary>
+    /// <summary>
+    /// Each fitted module drawn straight out of its socket (Sean, 2026-12-04: thrusters caught on the inner skin): its bounds swept out along
+    /// the socket's face from where it sits to a metre past its length, a little in from its sides, against every other part's boxes and a
+    /// design element's hulls. Logs what it would catch on.
+    /// </summary>
+    private static void PullOut(Construct c)
+    {
+        var of = c.ModuleOf;
+        if (of == null)
+            return;
+        foreach (var s in c.ModSockets)
+        {
+            if (s.Module < 0)
+                continue;
+            ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _);
+            var m = c.Modules[s.Module];
+            var n = Rot24.Apply(pr, Vector3.UnitY);
+            var len = Vector3.Dot(m.Max - m.Min, Vector3.Abs(n)) + 1f;
+            var shrink = new Vector3(0.03f);
+            Vector3 lo = m.Min + shrink, hi = m.Max - shrink;
+            var go = n * len;
+            lo = Vector3.Min(lo, lo + go);
+            hi = Vector3.Max(hi, hi + go);
+            var hits = new List<string>();
+            for (var j = 0; j < c.PartCount && hits.Count < 6; j++)
+            {
+                if (j == s.Plate || of[j] == s.Module)
+                    continue;
+                var d = c.DefOf(j);
+                if (d.IsNamedRuntime && d.MassOnly && DesignParts.IsDesign(d))
+                    continue;
+                ref var p = ref c.Parts[j];
+                if (d.IsNamedRuntime && d.Hulls is { Length: > 0 } && d.HullCovers is { Length: > 0 } && DesignParts.IsDesign(d))
+                {
+                    foreach (var hl in d.Hulls)
+                    {
+                        hl.Bounds(out var mn, out var mx);
+                        var oc = p.Pos + Rot24.Apply(p.Rot, (mn + mx) * 0.5f);
+                        var oh = Rot24.ApplyHalf(p.Rot, (mx - mn) * 0.5f);
+                        ModuleSockets.SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh); // (the socket's frame: a plate turned onto the skin is in its own)
+                        if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z
+                            && (c.Parts[j].Seg != 0 || HullMeetsBox(hl, p.Pos, p.Rot, lo, hi)))
+                        {
+                            hits.Add($"{d.Name} hull {oc - oh:0.00} .. {oc + oh:0.00}");
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                for (var k = 0; k < d.SolidBoxes; k++)
+                {
+                    c.BoxOf(j, k, out var oc, out var oh);
+                    ModuleSockets.SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh); // (the socket's frame: a plate turned onto the skin is in its own)
+                    if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z)
+                    {
+                        hits.Add($"{d.Name} box {oc - oh:0.00} .. {oc + oh:0.00}");
+                        break;
+                    }
+                }
+            }
+            Console.WriteLine($"[design] pull-out: module {s.Module} ({m.Min:0.00} .. {m.Max:0.00}) out along {n:0}: " + (hits.Count == 0 ? "clear" : "catches on " + string.Join("; ", hits)));
+        }
+    }
+
+    /// <summary>
+    /// <c>--eject</c>: every fitted module ejected by its socket at once (as its eject button does: ModuleGuide), the world stepped until
+    /// their guides hold them out, and how far each came out along its face against how far it had to (ModuleGuide.ClearOut).
+    /// </summary>
+    private static void Eject(ConstructWorld world, Construct c)
+    {
+        var edits = new ConstructEdits();
+        var outs = new List<(Construct Body, Vector3 From, Vector3 N, float Need, string Name)>();
+        for (var si = 0; si < c.ModSockets.Length; si++)
+        {
+            if (c.Dirty)
+                c.Rebuild();
+            var s = c.ModSockets[si];
+            if (s.Module < 0)
+                continue;
+            ModuleSockets.PlateRest(c, s.Plate, out var pr, out _, out _);
+            var nl = c.DirToRest(s.Tilt, Rot24.Apply(pr, Vector3.UnitY)); // (the ship's frame: a tilted plate's normal turned out of its own)
+            var n = Vector3.Normalize(Vector3.Transform(nl, c.Rot));
+            var name = c.DefOf(s.Plate).Name;
+            if (edits.ModuleEject(world, 255, c, si) is { } why)
+            {
+                Console.WriteLine($"[design] eject: {name}: {why}");
+                continue;
+            }
+            var body = world.Get(ushort.Parse(edits.Done[^1][(edits.Done[^1].LastIndexOf("-> ") + 3)..]))!;
+            var plug = ConstructEdits.RootPlug(body);
+            var need = 0f;
+            if (ConstructEdits.SeatPose(c, s, body, plug, out _, out _, out var rot, out var pos) == null)
+                need = ModuleGuide.ClearOut(c, s, body, rot, pos, n);
+            outs.Add((body, c.ToLocal(body.ToWorld(body.Com)), nl, need, name));
+        }
+        var most = outs.Count == 0 ? 0 : outs.Max(o => o.Need);
+        for (var t = 0; t < (int)((most + ModuleGuide.EjectClear) / ModuleGuide.EjectSpeed * World.TickRate) + World.TickRate; t++)
+        {
+            ModuleGuide.Step(world, edits);
+            world.Step(World.Query, World.TickDt);
+        }
+        foreach (var (body, from, n, need, name) in outs)
+        {
+            var moved = Vector3.Dot(c.ToLocal(body.ToWorld(body.Com)) - from, n); // (in the ship's frame: it may move while it steps)
+            Console.WriteLine($"[design] eject: {name}: out {moved:0.00} m along its face, {need:0.00} m to clear it: {(moved >= need ? "clear" : "STILL IN")}");
+        }
+    }
+
+    /// <summary>Does hull <paramref name="hl"/>, placed at <paramref name="at"/> turned <paramref name="rot"/>, meet the box (separating axes: the box's and the hull's faces)?</summary>
+    private static bool HullMeetsBox(ConvexHull hl, Vector3 at, byte rot, Vector3 lo, Vector3 hi)
+    {
+        Span<Vector3> axes = stackalloc Vector3[3 + Math.Min(hl.N.Length, ConvexHull.MaxFaces)];
+        (axes[0], axes[1], axes[2]) = (Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
+        for (var k = 3; k < axes.Length; k++)
+            axes[k] = Rot24.Apply(rot, hl.N[k - 3]);
+        var mid = (lo + hi) * 0.5f;
+        var half = (hi - lo) * 0.5f;
+        foreach (var ax in axes)
+        {
+            float a = float.MaxValue, b = float.MinValue;
+            foreach (var v in hl.V)
+            {
+                var x = Vector3.Dot(at + Rot24.Apply(rot, v), ax);
+                (a, b) = (MathF.Min(a, x), MathF.Max(b, x));
+            }
+            var m = Vector3.Dot(mid, ax);
+            var r = MathF.Abs(ax.X) * half.X + MathF.Abs(ax.Y) * half.Y + MathF.Abs(ax.Z) * half.Z;
+            if (b <= m - r + 0.005f || a >= m + r - 0.005f)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>How far a fitted module's parts' middles stand out of its plate's face and in behind it (m, along the face's normal).</summary>
+    private static string ModuleReach(Construct c, in CModSocket ms)
+    {
+        ModuleSockets.PlateRest(c, ms.Plate, out var pr, out var at, out _);
+        var face = ModuleSockets.FrameToWorld(c, ms.Plate, at);
+        var n = Vector3.Normalize(ModuleSockets.FrameDirToWorld(c, ms.Plate, Rot24.Apply(pr, Vector3.UnitY)));
+        float lo = float.MaxValue, hi = float.MinValue;
+        for (var i = 0; i < c.PartCount; i++)
+            if (ModuleSockets.ModuleOfPart(c, i) == ms.Module)
+            {
+                var d = Vector3.Dot(c.SegToWorld(c.Parts[i].Seg, c.Parts[i].Pos) - face, n);
+                (lo, hi) = (MathF.Min(lo, d), MathF.Max(hi, d));
+            }
+        return lo > hi ? "no parts" : $"parts {hi:0.00} m out to {-lo:0.00} m in";
+    }
+
+    private static string InTheWayText(Construct c, in CModSocket s)
+    {
+        ModuleSockets.RestBounds(c, s.InTheWay, out var mn, out var mx);
+        static string F(Vector3 v) => $"{v.X:0.00}, {v.Y:0.00}, {v.Z:0.00}";
+        return $"room {F(s.RoomMin)} .. {F(s.RoomMax)}, it {F(mn)} .. {F(mx)}";
+    }
+
     public static int Cli(string[] args)
     {
         if (args.Any(a => a.Equals("--write-shipped", StringComparison.OrdinalIgnoreCase)))
@@ -50,6 +207,19 @@ public static partial class DesignCheck
             d.Name = "New Horizon";
             File.WriteAllText(Path.Combine(dir, "New Horizon.json"), d.ToJson() + "\n");
             Console.WriteLine($"[design] wrote {Path.Combine(dir, "New Horizon.json")}");
+            // The other shipped designs read and written again, so a piece kind retired since (brief E's drives) is saved as what it loads as.
+            foreach (var file in Directory.GetFiles(dir, "*.json").Order(StringComparer.Ordinal))
+            {
+                if (Path.GetFileName(file) == "New Horizon.json")
+                    continue;
+                var was = File.ReadAllText(file);
+                var now = ShipDesign.FromJson(was).ToJson() + "\n";
+                if (now.TrimEnd() != was.TrimEnd()) // (a file saved without its last line break is left as it is)
+                {
+                    File.WriteAllText(file, now);
+                    Console.WriteLine($"[design] wrote {file} (read and saved again)");
+                }
+            }
             return 0;
         }
         var run = new Run(args);
@@ -59,7 +229,7 @@ public static partial class DesignCheck
         var si = Array.FindIndex(args, a => a.Equals("--seconds", StringComparison.OrdinalIgnoreCase));
         var seconds = si >= 0 && si + 1 < args.Length && float.TryParse(args[si + 1], System.Globalization.CultureInfo.InvariantCulture, out var sv) ? sv : 6f;
         string? json = File.Exists(what) ? File.ReadAllText(what) : ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(what, StringComparison.OrdinalIgnoreCase)).Json;
-        json ??= DesignTemplates.Start(DesignTemplates.Starts.FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "New Horizon").ToJson(); // (a designer template by name: "Blank hull")
+        json ??= DesignTemplates.Start(DesignTemplates.Starts.Concat(DesignVehicles.Starts).FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "New Horizon").ToJson(); // (a designer template by name: "Blank hull")
         // --ops FILE: designer commands (one JSON object a line, as the page sends them) run on it first, a variant to check.
         var oi = Array.FindIndex(args, a => a.Equals("--ops", StringComparison.OrdinalIgnoreCase));
         if (oi >= 0 && oi + 1 < args.Length && File.Exists(args[oi + 1]))
@@ -74,6 +244,12 @@ public static partial class DesignCheck
             // (--ops-save FILE: the variant written out, to open in the designer or spawn with --window-shot --design FILE)
             if (Array.FindIndex(args, x => x.Equals("--ops-save", StringComparison.OrdinalIgnoreCase)) is var os and >= 0 && os + 1 < args.Length)
                 File.WriteAllText(args[os + 1], json);
+        }
+        // The in-wall service network is shelved (DesignNetwork.Shelved, Sean 2026-12-02): its checks say so and pass, with nothing run.
+        if (DesignNetwork.Shelved && Array.Find(["--network", "--cuts", "--tubes", "--totes", "--shells"], run.Has) is { } shelvedFlag)
+        {
+            Console.WriteLine($"[design] {shelvedFlag}: the service network is shelved (DesignNetwork.Shelved): nothing to check");
+            return run.Fails;
         }
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
@@ -132,20 +308,29 @@ public static partial class DesignCheck
         }
         foreach (var ms in scratch.ModSockets)
             Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ms.W} m{(ms.Round ? " round" : "")}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
-                (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name}, " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]})" : "empty"));
+                (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name} ({InTheWayText(scratch, ms)}), " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]}, {ModuleReach(scratch, ms)})" : "empty"));
+        PullOut(scratch);
         if (scratch.ModSockets.Length > 0)
             Console.WriteLine($"[design] {scratch.ModSockets.Length} module socket(s), {scratch.Modules.Length} module(s), {scratch.GunCount} gun(s) on the body");
         // The game's own engines on it (engine pieces, DesignParts.Engines.cs): each bell's works as its look line says them (its cap, its fuel, a piece left out).
         for (var k = 0; k < scratch.WorksHeadCount; k++)
             if (scratch.DefOf(scratch.WorksHeads[k].Part) is { Role: PartRole.Thruster } hd && !DesignParts.IsDesign(hd))
                 Console.WriteLine($"[design] engine: {ConstructWorks.Look(scratch, scratch.WorksHeads[k].Part)}, {(scratch.ReachesFuel(scratch.WorksHeads[k].Part) ? "fuel reaches it" : "no fuel reaches it")}, train fed {scratch.WorksHeads[k].Fed}");
+        // The pieces built as the game's own parts (DesignRealParts, DesignParts.Real.cs): each with its power, on the ship's one circuit by its welds.
+        foreach (var g in Enumerable.Range(0, scratch.PartCount).Where(i => !DesignParts.IsDesign(scratch.DefOf(i)) && DesignRealParts.Table.Any(r => r.Sizes.Any(z => z.Part == scratch.DefOf(i).Name))).GroupBy(i => scratch.DefOf(i).Name))
+            Console.WriteLine($"[design] real part: {g.Count()} x {g.Key}, {(scratch.DefOf(g.First()).Electric ? $"electric, {g.Count(i => scratch.Parts[i].Powered)} on the circuit (the ship {(scratch.Electrical ? "is" : "isn't")} electrical)" : "needs no power")}");
+        // Its Ship reactors' stacks (DesignParts.Reactor.cs): each as its look line says it, and whether the ship's fuel reaches it.
+        for (var k = 0; k < scratch.StackCount; k++)
+            Console.WriteLine($"[design] reactor stack {k}: {scratch.Stacks[k].Pieces} pieces, head {scratch.Stacks[k].Head}, fed {scratch.Stacks[k].Fed}, rated {scratch.Stacks[k].Rated:0.##} MW, why {scratch.Stacks[k].Why}; {ConstructReactor.Look(scratch, scratch.Stacks[k].First)}");
+        if (LinkDocks.PortOf(scratch) is var port and >= 0)
+            Console.WriteLine($"[design] cargo port: part {port} at its cargo hatch (a Cargo Dock within {LinkDocks.PortReach:0} m of it loads the ship while a clamp holds it)");
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");
         {
             // The designer's stats view weighs and pushes as these parts do (DesignStats.cs): its numbers beside the parts' sums, so a drift shows.
             var fig = DesignScene.Flight(ShipDesign.FromJson(text));
             var kg = els.Sum(e => (double)e.Kg);
-            var up = els.Where(e => e.Fn == "thrust" || e.RealThrust).Select(e => (e.Force, X: System.Numerics.Vector3.Transform(e.Exhaust, Rot24.Quat(e.Rot)))).Sum(e => e.Force * Math.Max(0.0, -(e.X.Y / Math.Max(1e-6, e.X.Length())))); // (an engine's bell is turned: its exhaust back into the ship's frame)
-            Console.WriteLine($"[design] stats view: {fig.Kg / 1000:0.0} t (the parts {kg / 1000:0.0} t, {(kg > 0 ? 100 * (fig.Kg - kg) / kg : 0):+0.0;-0.0}%), lift {fig.Up / 1e6:0.00} MN (the parts' up {up / 1e6:0.00} MN), ahead {fig.Ahead / 1e6:0.00} MN; {DesignStats.Takeoff(fig).Text}");
+            var up = els.Where(e => e.RealThrust).Select(e => (e.Force, X: System.Numerics.Vector3.Transform(e.Exhaust, Rot24.Quat(e.Rot)))).Sum(e => e.Force * Math.Max(0.0, -(e.X.Y / Math.Max(1e-6, e.X.Length())))); // (an engine's bell is turned: its exhaust back into the ship's frame)
+            Console.WriteLine($"[design] stats view: {fig.Kg / 1000:0.0} t (the parts {kg / 1000:0.0} t, {(kg > 0 ? 100 * (fig.Kg - kg) / kg : 0):+0.0;-0.0}%), lift {fig.Up / 1e6:0.00} MN (the parts' up {up / 1e6:0.00} MN), ahead {fig.Ahead / 1e6:0.00} MN, astern {fig.Astern / 1e6:0.00} MN; {DesignStats.Takeoff(fig).Text}");
         }
         foreach (var g in els.GroupBy(e => e.Kind))
             Console.WriteLine($"[design]   {g.Key}: {g.Count()}, {g.Sum(e => e.Kg) / 1000:0.0} t, hulls {g.Sum(e => e.Hulls.Length)} (most corners {g.SelectMany(e => e.Hulls).Select(h => h.V.Length).DefaultIfEmpty(0).Max()}), triangles {g.Sum(e => e.Look.Vertices) / 3}");
@@ -155,7 +340,7 @@ public static partial class DesignCheck
         // with no hull was listed as "no collider" until 2026-11-29, the switches among them, though they collide as their boxes.
         var hulless = els.Where(e => e.Kind is not ("floor" or "nozzle" or "flight") && e.Hulls.Length == 0).ToList();
         bool Nothing(DesignParts.Element e) => e.Boxes is not { Count: > 0 } && (e.NoCollider || e.Kind == "band");
-        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" || e.Kind is "lift" or "turret" or "armour" or "service" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
+        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" or "cargoport" || e.Kind is "lift" or "turret" or "armour" or "service" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
         Console.WriteLine($"[design] with no hull: {hulless.Count(e => e.Boxes is { Count: > 0 })} collide as their own boxes, {hulless.Count(e => e.Boxes is not { Count: > 0 } && !Nothing(e))} as their bounds' box, "
             + $"{hulless.Count(e => Nothing(e) && Hidden(e))} hidden ones meet nothing (relays, rams, lamps)");
         foreach (var e in hulless.Where(e => Nothing(e) && !Hidden(e)))
@@ -194,6 +379,8 @@ public static partial class DesignCheck
             Fail($"{world.Bodies.Count} bodies after the drop (it came apart)");
         if (c.WorldCom.Y < ground.Y)
             Fail("it fell through the ground");
+        if (run.Has("--eject"))
+            Eject(world, c); // (it changes the body: the checks after it see it without its modules)
         // The design through the wire and a save.
         var e0 = DesignParts.Find(hash)!;
         var pw = new PacketWriter(text.Length + 64);
@@ -224,7 +411,13 @@ public static partial class DesignCheck
             if (again?.PartCount != c.PartCount)
                 Fail($"the player blueprint built {again?.PartCount ?? 0} parts, not {c.PartCount}: {bw}");
             else
+            {
                 Console.WriteLine($"[design] a player blueprint of it: {bpText.Length} bytes, its design in it, built again with {again.PartCount} parts");
+                // --blueprint-out FILE: that blueprint written out, to drive it (--speed-test FILE: a Vehicle Designer design, Sean 2026-12-04).
+                var bo = Array.FindIndex(args, x => x.Equals("--blueprint-out", StringComparison.OrdinalIgnoreCase));
+                if (bo >= 0 && bo + 1 < args.Length)
+                    File.WriteAllText(args[bo + 1], bpText);
+            }
         }
         (run.Hash, run.Text, run.World, run.Body, run.Els, run.Blueprint, run.Ground) = (hash, text, world, c, els, bpText, ground);
         if (run.Has("--hollow"))
@@ -302,7 +495,7 @@ public static partial class DesignCheck
         foreach (var e in els)
         {
             h.S(e.Id).S(e.Kind).S(e.Name).S(e.Fn).S(e.Role).V(e.Origin).F(e.Area).F(e.Kg).V(e.BoxMin).V(e.BoxMax).U(e.Rot)
-                .V(e.Exhaust).V(e.ThrustAt).V(e.SeatAt).F(e.SeatTurn).F(e.Force).F(e.Mouth).U((uint)e.Links.Count);
+                .V(e.Exhaust).V(e.ThrustAt).S(e.Real).U((uint)(e.RealSetting + 1)).F(e.Force).F(e.Mouth).U((uint)e.Links.Count);
             foreach (var l in e.Links)
                 h.U((uint)l);
             foreach (var hl in e.Hulls)

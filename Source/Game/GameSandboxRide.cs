@@ -552,20 +552,20 @@ public sealed partial class Game
         return shown;
     }
 
-    /// <summary>What this player wears from the backpack (PilotGear.cs). In a creative world, all of it: its backpack holds nothing.</summary>
+    /// <summary>What this player wears from the backpack (PilotGear.cs; a Cap Lamp too, mining brief K2). In a creative world, all of it: its backpack holds nothing.</summary>
     private byte SandboxWorn(Player p)
     {
         if (p.Bot != null)
             return 0;
-        if ((p.Eva & Eva.Mmu) != 0)
-            return PilotGear.Mmu; // (a spacewalker's pack: it stands in for the rest, GameSandboxEva.cs)
         if (SandboxInfiniteParts)
-            return PilotGear.Chute | PilotGear.Glider | PilotGear.Jet;
+            return (p.Eva & Eva.Mmu) != 0 ? (byte)(PilotGear.Mmu | PilotGear.CapLamp) : (byte)(PilotGear.Chute | PilotGear.Glider | PilotGear.Jet | PilotGear.CapLamp);
         var pack = SandboxHands.Pack(p.Id);
         byte gear = 0;
         for (var k = 0; k < pack.SlotCount; k++)
             if (pack.Count[k] > 0 && ConstructParts.Def(pack.Def[k]) is { } d)
                 gear |= d.Wear;
+        if ((p.Eva & Eva.Mmu) != 0)
+            return (byte)(PilotGear.Mmu | gear & PilotGear.CapLamp); // (a spacewalker's pack: it stands in for the rest, GameSandboxEva.cs; a Cap Lamp still lights)
         return gear;
     }
 

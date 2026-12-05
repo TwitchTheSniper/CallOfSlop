@@ -118,11 +118,14 @@ public sealed partial class ConstructEdits
     /// wrecked). Someone else's working construct can't be taken apart; your own can (its parts go back into the hand, or
     /// with <see cref="InfiniteParts"/> off back into the inventory).
     /// </summary>
-    public static bool Salvageable(Construct c, byte player) => c.Wreck || c.Loose || c.Owner == 255 || !Factions.Shares(c.Owner, player) && c.Damaged;
+    public static bool Salvageable(Construct c, byte player) => !c.WildNest && (c.Wreck || c.Loose || c.Owner == 255 || !Factions.Shares(c.Owner, player) && c.Damaged);
+
+    /// <summary>A wild nest's structure (GameSandboxNests.cs) is fought, never taken apart, built on or moved by a tool: a nest taken off whole would leave a loose copy, and parts on it would go with it when it is put away.</summary>
+    public const string NestRefusal = "a nest can't be taken apart or built on: destroy it";
 
     /// <summary>Why a player may not take parts off this construct, or null.</summary>
     public static string? SalvageRefusal(Construct c, byte player) =>
-        Factions.Shares(c.Owner, player) || Salvageable(c, player) ? null : "that construct is someone else's: disable it first (shoot a part off)";
+        c.WildNest ? NestRefusal : Factions.Shares(c.Owner, player) || Salvageable(c, player) ? null : "that construct is someone else's: disable it first (shoot a part off)";
 
     /// <summary>
     /// Server: the part in the player's hands goes back: to the network of a beacon in range of <paramref name="at"/> if it
@@ -265,6 +268,8 @@ public sealed partial class ConstructEdits
             return $"the {def.Name} needs the {def.Tool.Label()}";
         if (world.Get(body) is not { } c)
             return "that construct is gone";
+        if (c.WildNest)
+            return NestRefusal;
         if (Contested(c, player) is { } defended)
             return defended;
         if (c.Driver != 255 && c.Driver != player)
@@ -527,6 +532,8 @@ public sealed partial class ConstructEdits
             {
                 if (ConstructParts.Get(h.Held) is not { } def || !ConstructBuild.ToolFits(h.Tool, def) || world.Get(h.Body) is not { } c)
                     return "failed: nothing to attach";
+                if (c.WildNest)
+                    return $"failed: {NestRefusal}";
                 if (ConstructBuild.Place(c, h.Part, h.Socket, def, h.Variant / 4, h.Variant % 4, out var g) is { } why)
                     return $"failed: {why}";
                 var claim = Claims(c, player);
@@ -830,7 +837,7 @@ public sealed partial class ConstructEdits
         if (ConstructParts.Get(part) is not { } def)
             return "no such part";
         if (def.CreativeOnly && !InfiniteParts)
-            return $"the {def.Name} is creative-only (a Zombies-economy part)";
+            return def.Generated ? $"the {def.Name} is creative-only (a Zombies-economy part)" : $"the {def.Name} is creative-only";
         if (def.PhysicsOnly || def.RuntimeMade)
         {
             // Decision 21: the creative inventory spawns a physics-only part as a body in front of you (never into the hands). A made part
@@ -1032,8 +1039,8 @@ public sealed partial class ConstructEdits
         var tip = d.IsRefiner ? (byte)0 : TipMaterial(inv, d, st); // (a production machine's output only ever comes out)
         if (tip != 0)
         {
-            var cap = ConstructStorage.Capacity(c, part);
-            var room = cap - st.Amount;
+            var cap = ConstructStorage.Capacity(c, part, st);
+            var room = st.Amount == 0 ? (int)(cap * RecyclingTable.Current.BinShare(tip)) : cap - st.Amount; // (loose ground by volume: a quarter of the units)
             if (room <= 0)
                 return $"the {d.Name} is full";
             var n = world.Deposit(c, part, Math.Min(room, inv.Materials[tip]), tip);

@@ -71,6 +71,12 @@ public static class VehicleRegistry
         s => new Generators.Concept(s),
         s => new Generators.OreHauler(s), // (the factory kit's ore loop: docs/sandbox/design/factory-generator.md)
         s => new Generators.Excavator(s), // (extraction follows the ore: docs/vehiclekit/EXCAVATOR-notes.md)
+        s => new Generators.RoadHeader(s), // (underground mining's tunnelling head, terrain brief K3: gathering-and-salvage.md "Road headers")
+        s => new Generators.Trencher(s), // (the digging rigs, terrain brief N: gathering-and-salvage.md)
+        s => new Generators.WheelExcavator(s),
+        s => new Generators.Stacker(s),
+        s => new Generators.Dragline(s),
+        s => new Generators.DraglineBucket(s),
     ];
 
     /// <summary>Things every shipped style ships that are not vehicles a role or a convoy draws: the standalone turret (docs/sandbox/VEHICLE-WEAPONS.md, "Turrets").</summary>

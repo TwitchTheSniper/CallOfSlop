@@ -31,7 +31,7 @@ public static unsafe partial class Program
                 _sdSteps.Enqueue(step);
     }
 
-    // --sd-do "wait N; mode NAME; deck N; mv X Y; dn; up; rdn; rup; mdn; mup; m4dn; m4up; wheel N; key NAME; ctrl NAME; cam X Y Z X Y Z; cutaway [YAW PITCH|off]; design FILE|NAME; service [off]; shot NAME; quit": the headless mouse and keys, a step a frame.
+    // --sd-do "wait N; mode NAME; deck N; pick KIND ID; handles; mv X Y; dn; up; rdn; rup; mdn; mup; m4dn; m4up; wheel N; key NAME; ctrl NAME; cam X Y Z X Y Z; cutaway [YAW PITCH|off]; design FILE|NAME; service [off]; shot NAME; quit": the headless mouse and keys, a step a frame.
     private static readonly Queue<string> _sdSteps = new();
 
     /// <summary>A scripted Ship Designer run (--sd-shot or --sd-do): a tool run, no crash box (CrashLog.ShowDialog).</summary>
@@ -57,7 +57,10 @@ public static unsafe partial class Program
         switch (w[0])
         {
             case "wait": _sdWait = (int)F(1); break;
-            case "mv": io.AddMousePosEvent(F(1), F(2)); break;
+            case "mv":
+                Ui.ToolMouse = true; // (the run owns the mouse from its first move: a real cursor outside a focused window undid them, as --window-shot found)
+                io.AddMousePosEvent(F(1), F(2));
+                break;
             case "dn": io.AddMouseButtonEvent(0, true); break;
             case "up": io.AddMouseButtonEvent(0, false); break;
             case "rdn": io.AddMouseButtonEvent(1, true); break;
@@ -97,6 +100,8 @@ public static unsafe partial class Program
             case "cutaway": Ui.ShipDesignerTestCutaway(w.Length < 2 || w[1] != "off", w.Length > 2 ? F(1) : null, w.Length > 2 ? F(2) : null); break; // Plan's cutaway view (turned and tilted, degrees), or Top
             case "room": Ui.ShipDesignerTestRoom(w.Length > 1 ? (int)F(1) : 0); break; // Room view on that room id (0: out)
             case "cam": Ui.ShipDesignerTestCam(new(F(1), F(2), F(3)), new(F(4), F(5), F(6))); break; // the view from X Y Z at X Y Z
+            case "pick": Ui.ShipDesignerTestPick(w[1], (int)F(2)); break; // pick a piece, room, ... by id, as a click does
+            case "handles": Ui.ShipDesignerTestHandles(); break; // print the picked piece's tool handles' screen points (UiShipDesignerPieceTools.cs)
             case "quit": QuitBecause("the Ship Designer tool run's quit step"); break;
         }
     }

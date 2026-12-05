@@ -32,8 +32,14 @@ public sealed partial class Zombie
     public float ClimbTopY;
     public double ClimbRetryAt;
 
-    /// <summary>The type state byte on the wire (clients): plates (bits 0-1), grabbing (bit 2).</summary>
-    public byte TypeState => (byte)((Plates & 3) | (Grabbing ? 4 : 0));
+    /// <summary>A wall climber whose field leads it up a wall (server, terrain brief J): it looks for that wall's top until then, whatever height its prey is at.</summary>
+    public double FieldClimbUntil;
+
+    /// <summary>Server: a zombie standing at an edge its field can't cross stands until then (each tick of the stand moves it on: the count of stands).</summary>
+    public double EdgeHoldUntil;
+
+    /// <summary>The type state byte on the wire (clients): plates (bits 0-1), grabbing (bit 2), lying in wait (bits 3-5, protocol 552: ZombiesAmbush.cs).</summary>
+    public byte TypeState => (byte)((Plates & 3) | (Grabbing ? 4 : 0) | (((byte)Lurk & 7) << 3));
 }
 
 /// <summary>
@@ -319,6 +325,7 @@ public sealed partial class Game
         var g = GravityFrames.Curved ? GravityFrames.GravityAt(z.Position).Length() : World.Gravity; // (the pull it will fall by: a planet's own; flat maps as before)
         var vy = Math.Clamp((rise + 0.5f * g * t * t) / t, 2.5f, 9f);
         z.Sim.Velocity = dir * k.PounceSpeed + up * vy;
+        z.PounceSpeedNow = k.PounceSpeed;
         z.Sim.Grounded = false;
         z.Sim.Position += up * 0.05f;
         z.PounceYaw = z.Yaw = HordeFrame.Yaw(dir);
@@ -333,11 +340,12 @@ public sealed partial class Game
     /// <summary>Server, each tick in the air: flies on (the forward input holds its speed against the air's drag); landed, it swipes at once if anyone is in reach.</summary>
     private void PounceTick(Zombie z, double now)
     {
+        var speed = z.PounceSpeedNow; // (a pounce: its type's; a drop from a perch: what lands it on its prey, ZombiesAmbush.cs)
         var cmd = new InputCmd
         {
-            Buttons = Buttons.Forward,
+            Buttons = speed > 0.3f ? Buttons.Forward : Buttons.None,
             Yaw = z.PounceYaw,
-            SpeedPct = (byte)Math.Clamp((int)MathF.Round(z.Kind.PounceSpeed / World.WalkSpeed * 100f), 1, 200),
+            SpeedPct = (byte)Math.Clamp((int)MathF.Round(speed / World.WalkSpeed * 100f), 1, 200),
         };
         World.Simulate(ref z.Sim, cmd);
         if (!float.IsFinite(z.Sim.Position.X + z.Sim.Position.Y + z.Sim.Position.Z))
@@ -369,7 +377,7 @@ public sealed partial class Game
         HordeFrame.At = z.Position;
         var up = HordeFrame.Up;
         var rise = HordeFrame.Vert(target.Position - z.Position);
-        var stuck = now < z.UnstickUntil;
+        var stuck = now < z.UnstickUntil || now < z.FieldClimbUntil; // (its field leads up a wall: a pit's side, a bank: GameZombieEarthworks.cs)
         if (rise < 1.5f && !stuck)
             return false;
         var dir = HordeFrame.Level(target.Position - z.Position);

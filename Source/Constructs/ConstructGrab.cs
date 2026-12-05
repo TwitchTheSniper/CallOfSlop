@@ -102,6 +102,23 @@ public static class ConstructGrab
     /// <summary>Beside another construct the held thing moves at most this far a tick (m) and turns this fast (rad/s): overlap contacts can't be jumped.</summary>
     public const float NearStep = 0.2f, NearTurn = 12f;
 
+    /// <summary>
+    /// The least the beam must still give the held piece and what it shoves together (m/s2) for the shove to be the contacts'
+    /// (<see cref="Pushes"/>): heavier than that, the other body stops the held piece as a wall does.
+    /// </summary>
+    public const float PushAccel = 4f;
+
+    /// <summary>
+    /// Does the held body <paramref name="c"/> shove <paramref name="b"/> rather than stop at it (Sean, 2026-12-02: "the physgun
+    /// move pieces push existing pieces")? Only a loose body the solver moves (not anchored, frozen, carried, posed by a ship,
+    /// nudged or settling into a frame) that the beam's pull, as the spring gives it with gravity's share (<see cref="Follow"/>),
+    /// could still move with the held one at <see cref="PushAccel"/>. Such a body is left out of the held step's overlap test,
+    /// so the contacts push, lift and drag it; the near-step cap (<see cref="NearStep"/>) still bounds the step so they aren't jumped.
+    /// </summary>
+    public static bool Pushes(Construct c, Construct b) =>
+        !b.Anchored && b.CarriedBy == 0 && b.SpaceShip == 0 && b.NudgeBy == 255 && !b.FramePending && !b.Cruise && b.PartCount > 0
+        && b.Mass <= c.Mass * ((c.GrabAccel + ConstructPhysics.GravityAccel) / PushAccel - 1f);
+
     /// <summary>The acceleration the beam can give a construct of this mass.</summary>
     public static float AccelFor(float mass, bool creative) => AccelFor(mass, creative, SurvivalStrength);
 

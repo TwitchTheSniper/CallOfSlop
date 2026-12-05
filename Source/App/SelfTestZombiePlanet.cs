@@ -3,12 +3,13 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--zombie-planet-check [--map Tangle] [--seconds S] [--probe LAT,LON]</c>: headless, single zombies on a planetoid's round ground against a
+/// <c>--zombie-planet-check [--map Tangle] [--seconds S] [--probe LAT,LON] [--ambush] [--earthworks]</c>: headless, single zombies on a planetoid's round ground against a
 /// still host (immune), with the map's wilds off (brief B of the Tangle wilds: Sean 2026-12-02). Five scenes, each its own
 /// game: a walker on a lake's shore with the host out on deep water (it must stop at the edge); a walker raised on deep
 /// water with the host ashore (it must walk out); a walker across a river from the host (wades, or stops if deep); a
 /// pouncer on the equator's side of the world (its leap must arc over the local ground, not along the world's +Y); a wall
 /// climber at a rock's foot with the host on top. Writes <c>zombieplanet.log</c> next to the self-test log; touches nothing else.
+/// Then the ambushes (SelfTestZombieAmbush.cs; <c>--ambush</c> runs only those).
 /// <c>--probe LAT,LON</c> instead prints a 60 m square of the water round that spot (. dry, ~ shallows, # deep).
 /// Not a self-test section: run by hand.
 /// </summary>
@@ -56,10 +57,17 @@ public static partial class SelfTest
             map.Sandbox.Wilds = null; // (only the zombies each scene raises)
             try
             {
-                problems += LakeScenes(map, pl, seconds);
-                problems += RiverScene(map, pl, seconds);
-                problems += PounceScene(map, pl, seconds);
-                problems += ClimbScene(map, pl, seconds);
+                if (args.Any(x => x.Equals("--earthworks", StringComparison.OrdinalIgnoreCase)))
+                    problems += EarthworksScenes(map, pl, seconds); // (SelfTestZombieEarthworks.cs: only these)
+                else if (!args.Any(x => x.Equals("--ambush", StringComparison.OrdinalIgnoreCase)))
+                {
+                    problems += LakeScenes(map, pl, seconds);
+                    problems += RiverScene(map, pl, seconds);
+                    problems += PounceScene(map, pl, seconds);
+                    problems += ClimbScene(map, pl, seconds);
+                }
+                if (!args.Any(x => x.Equals("--earthworks", StringComparison.OrdinalIgnoreCase)))
+                    problems += AmbushScenes(map, pl, seconds); // (SelfTestZombieAmbush.cs; --ambush: only these)
             }
             finally
             {

@@ -39,14 +39,15 @@ public static class ConstructPower
             ref var p = ref c.Parts[i];
             p.Powered = false;
             caps |= p.D.CapacitorKJ > 0;
-            if (p.D.Role is not (PartRole.Battery or PartRole.Generator))
+            var turner = p.D.ReactorKind is ReactorPiece.Alternator or ReactorPiece.Converter; // (a reactor stack's power side: a plant on the circuit, as a generator is, so a ship whose only source is a reactor is electrical: DesignParts.Reactor.cs)
+            if (p.D.Role is not (PartRole.Battery or PartRole.Generator) && !turner)
                 continue;
             c.HasBattery = true;
             if (p.D.Role == PartRole.Battery && c.RoutesInto(i, RouteType.Data) > 0)
                 c.MainsWired = true;
             if (p.Broken)
                 continue;
-            c.ChargeCapacity += p.D.Role == PartRole.Generator ? p.D.PlantBuffer : p.D.BatteryCapacity; // (a plant holds a little: it feeds the circuit with no battery fitted)
+            c.ChargeCapacity += turner ? p.D.ReactorRating * 2_000f : p.D.Role == PartRole.Generator ? p.D.PlantBuffer : p.D.BatteryCapacity; // (a turner holds 2 s of its MW, as a plant's buffer) // (a plant holds a little: it feeds the circuit with no battery fitted)
             p.Powered = true;
             queue[tail++] = (ushort)i;
         }
@@ -192,6 +193,7 @@ public static class ConstructPower
         if (c.Dirty)
             c.Rebuild();
         Mains(c);
+        ConstructShipHeat.Step(c, dt); // (a design's heat loop: what the last steps made, its store and the share its sources may give)
         var electrical = c.HasBattery || world.PowerRequired;
         var wants = c.Engine >= 0 && (c.Driven || c.EngineWired || c.SteerRuns || c.RotorRuns || c.GenRuns) && c.HasFuel; // (an engine with nothing to drive still runs: a power take-off)
         if (electrical != c.Electrical)
@@ -210,6 +212,8 @@ public static class ConstructPower
             c.PowerUse = 0;
             c.MotorWork = 0;
             ConstructPlant.Step(c, 0, dt); // (a stack shows a running engine with no battery too)
+            if (c.ReactorNews)
+                ConstructReactor.After(world, c);
             return;
         }
         if (engineDef is { FuelKind: EngineFuel.Electric })
@@ -299,6 +303,8 @@ public static class ConstructPower
         c.MotorWork = 0;
         c.PowerUse = watts;
         ConstructPlant.Step(c, watts / 1000f, dt); // (the power plants, and what the construct's stacks show)
+        if (c.ReactorNews)
+            ConstructReactor.After(world, c); // (a reactor stack scrammed, relit, went critical or bursts: ConstructReactor.cs)
         var kw = (c.EngineRunning ? c.AlternatorRate : 0f) + c.PlantOut - watts / 1000f;
         c.UseCharge(-kw * dt);
         var on = c.PowerOn ? c.Charge > 0 : c.Charge >= BackOnKJ;

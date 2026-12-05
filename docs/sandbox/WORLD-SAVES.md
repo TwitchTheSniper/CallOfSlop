@@ -27,7 +27,7 @@ is copied aside as `.corrupt` and the backup is used. If neither reads, the worl
 `Worlds/<name>/planets/<map>/world.sav` (the same format, written whole when the ship leaves; docs/space/SPACE.md
 "Landing on another planetoid"). The meta's map is the planetoid the group is on now, so the world loads there.
 
-The file (`WorldFile.cs`): magic `COSWORLD`, format (int, now 1), the meta in the clear (name, map, mode, times, counts: the
+The file (`WorldFile.cs`): magic `COSWORLD`, format (int, now 2), the meta in the clear (name, map, mode, times, counts: the
 lobby reads only this), raw and packed lengths, a hash, then the body packed with Brotli. A file with a higher format is
 refused with a clear line in the list and is never written over.
 
@@ -126,7 +126,10 @@ was `(0, -radius, 0)`, so those worlds come back where they were.
 - Other modes never run any of this: every hook checks `WorldSession` or runs under `ServerTickSandbox`.
 - When a new per-part or per-construct state matters across a restart, add it to `WriteBody` / `ReadBody`
   (`WorldSaveBodies.cs`), and to `BodySnap` / `CaptureInto` if it isn't in `CPart`. Changing a section's layout bumps
-  `WorldFile.Format` and keeps reading the old layout (no such branch exists yet: format 1 is the first).
+  `WorldFile.Format` and keeps reading the old layout. Format 2 (2026-12-02): the ground section is the dug ground as pit blocks,
+  their blobs layout 2 (TERRAIN-DIGGING.md "Pit blocks"); a format 1 ground section (ops, layout 1 blobs) reads as before. Since
+  protocol 558 the blobs are layout 3 (fills by kind: TERRAIN-DIGGING.md "Material per span"); the section's own layout and the
+  format are unchanged, and layout 1 and 2 blobs still read.
 
 ## Choices made (the developer may change them)
 

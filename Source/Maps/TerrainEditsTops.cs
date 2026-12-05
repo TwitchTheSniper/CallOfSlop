@@ -1,12 +1,14 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
 /// <summary>
 /// Smooth tops on a flat map's dug ground (<see cref="GroundTops"/>): each dug cell's corner heights, worked out when first
 /// asked for and kept until something next to the cell changes (<see cref="Bump"/>), and the queries that read them.
-/// <para>Two kinds of column keep a level top: a floating island's (its own ground, not the map's surface), and the ones
-/// along a smoothed rim (TerrainEditsSmooth.cs: a tall step's corners are cut and filled there, on level tops).</para>
+/// <para>A floating island's column keeps a level top (its own ground, not the map's surface). Each cell also keeps where
+/// its column corners (nodes) move in plan, so walls round off (<see cref="GroundSkin.Node"/>): every face and every query
+/// goes through that move.</para>
 /// </summary>
 public sealed partial class TerrainEdits
 {
@@ -20,6 +22,12 @@ public sealed partial class TerrainEdits
     private bool[] _coloursMade = [];
     // Per column: the ground's own colour there as built (made with the top colours), which dug faces start from.
     private Vector3[] _ownColour = [];
+    // Per column with more than one span: its lower ends' corners and middles (GroundSkin), GroundTops.Stride floats an
+    // end from its second (the lowest span's bottom is bedrock, never a surface) to the one under its highest top.
+    private float[]?[] _lower = [];
+    // Per dug cell: where its (Sub + 1)^2 nodes move in plan (GroundSkin.Node), x and z in columns; and does any move?
+    private float[] _nodes = [];
+    private bool[] _cellMoves = [];
 
     private int CellOrdinal(int first) => first / (Sub * Sub);
 
@@ -31,8 +39,11 @@ public sealed partial class TerrainEdits
         Array.Resize(ref _tops, _spans.Length * GroundTops.Stride);
         Array.Resize(ref _topsMade, cells);
         Array.Resize(ref _cornerBase, cells * vs * vs);
+        Array.Resize(ref _nodes, cells * vs * vs * 2);
+        Array.Resize(ref _cellMoves, cells);
         Array.Resize(ref _topColour, _spans.Length);
         Array.Resize(ref _ownColour, _spans.Length);
+        Array.Resize(ref _lower, _spans.Length);
         Array.Resize(ref _coloursMade, cells);
     }
 
@@ -77,31 +88,30 @@ public sealed partial class TerrainEdits
         return first;
     }
 
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private void MakeTops(int i, int j, int first, int ord)
     {
         var vs = Sub + 1;
-        // Rim vertices of the cell and a ring round it: every corner of a column with one is level (the rim's own drawing).
-        var ws = Sub + 3;
-        Span<bool> rim = stackalloc bool[ws * ws];
-        var anyRim = false;
-        for (var b = 0; b < ws; b++)
-        for (var a = 0; a < ws; a++)
-            anyRim |= rim[b * ws + a] = RimVertex(i * Sub + a - 1, j * Sub + b - 1);
+        var moves = false;
         Span<byte> kind = stackalloc byte[4];
         Span<float> lo = stackalloc float[4];
         Span<float> top = stackalloc float[4];
         Span<float> delta = stackalloc float[4];
         Span<float> h = stackalloc float[4];
+        // The four columns' span ends at a corner, and their corner heights (GroundSkin), where any has more than one span.
+        Span<float> all = stackalloc float[4 * GroundSkin.MaxEnds];
+        Span<float> ends = stackalloc float[4 * GroundSkin.MaxEnds];
+        Span<int> off = stackalloc int[4];
+        Span<int> len = stackalloc int[4];
+        Span<bool> use = stackalloc bool[4];
+        for (var c = first; c < first + Sub * Sub; c++)
+            LowerRoom(c);
         for (var b = 0; b < vs; b++)
         for (var a = 0; a < vs; a++)
         {
             int vi = i * Sub + a, vj = j * Sub + b;
             var at = _t.BaseGroundTop(_t.OriginX + vi * Size, _t.OriginZ + vj * Size);
             _cornerBase[ord * vs * vs + b * vs + a] = at;
-            var level = false;
-            if (anyRim)
-                for (var q = 0; q < 9 && !level; q++)
-                    level = rim[(b + q / 3) * ws + a + q % 3];
             for (var k = 0; k < 4; k++)
             {
                 int ci = vi - 1 + (k & 1), cj = vj - 1 + (k >> 1);
@@ -122,9 +132,47 @@ public sealed partial class TerrainEdits
                 lo[k] = s[n - 2];
                 top[k] = s[n - 1];
                 delta[k] = top[k] - _orig[c];
-                kind[k] = level || (_islands.Length > 0 && IslandColumn(c, ci, cj)) ? GroundTops.None : GroundTops.Dug;
+                kind[k] = (_islands.Length > 0 && IslandColumn(c, ci, cj)) ? GroundTops.None : GroundTops.Dug;
             }
             GroundTops.Corner(kind, lo, top, delta, at, Size, h);
+            // Every lower end too (GroundSkin), where any column at the corner has one.
+            var multi = false;
+            for (var k = 0; k < 4; k++)
+            {
+                int ci = vi - 1 + (k & 1), cj = vj - 1 + (k >> 1);
+                var c = kind[k] == GroundTops.None && ((uint)ci >= (uint)ColsX || (uint)cj >= (uint)ColsZ) ? -1 : kind[k] == GroundTops.Untouched ? -1 : Col(ci, cj);
+                off[k] = k * GroundSkin.MaxEnds;
+                len[k] = c < 0 ? 0 : _count[c] * 2;
+                use[k] = kind[k] == GroundTops.Dug;
+                if (c < 0)
+                    continue;
+                multi |= len[k] > 2;
+                _spans[c].AsSpan(0, len[k]).CopyTo(all.Slice(off[k]));
+            }
+            if (multi)
+            {
+                GroundSkin.Corner(all, off, len, use, h, ends);
+                for (var k = 0; k < 4; k++)
+                    if (len[k] > 0 && use[k])
+                        h[k] = ends[off[k] + len[k] - 1];
+            }
+            // Where the node moves (GroundSkin.Node): only where all four columns are dug (untouched ground and the
+            // terrain's edge keep their nodes, so the seam with the heightfield stays exact).
+            float ndx = 0, ndz = 0;
+            if (len[0] > 0 && len[1] > 0 && len[2] > 0 && len[3] > 0)
+            {
+                if (!multi)
+                    for (var k = 0; k < 4; k++)
+                    {
+                        ends[off[k]] = all[off[k]];
+                        ends[off[k] + 1] = use[k] ? h[k] : all[off[k] + 1];
+                    }
+                GroundSkin.Node(ends, off, len, out ndx, out ndz);
+            }
+            var nk = (ord * vs * vs + b * vs + a) * 2;
+            _nodes[nk] = ndx;
+            _nodes[nk + 1] = ndz;
+            moves |= ndx != 0 || ndz != 0;
             // The corner is (1,1) of the column before it both ways, (0,1) of the one before it in z, and so on.
             for (var k = 0; k < 4; k++)
             {
@@ -134,6 +182,25 @@ public sealed partial class TerrainEdits
                 var c = first + cb * Sub + ca;
                 _tops[c * GroundTops.Stride + 3 - k] = kind[k] == GroundTops.Dug ? h[k] : _spans[c][_count[c] * 2 - 1];
                 _tops[c * GroundTops.Stride + 4] = _spans[c][_count[c] * 2 - 1];
+                if (multi && len[k] > 2)
+                {
+                    var low = _lower[c]!;
+                    for (var e = 1; e < len[k] - 1; e++)
+                        low[(e - 1) * GroundTops.Stride + 3 - k] = ends[off[k] + e];
+                }
+            }
+        }
+        for (var c = first; c < first + Sub * Sub; c++)
+        {
+            var n = _count[c] * 2;
+            if (n > 2)
+            {
+                var low = _lower[c]!;
+                for (var e = 1; e < n - 1; e++)
+                {
+                    var t = new Span<float>(low, (e - 1) * GroundTops.Stride, GroundTops.Stride);
+                    t[4] = GroundSkin.Middle(t, _spans[c][e]);
+                }
             }
         }
         for (var c = first; c < first + Sub * Sub; c++)
@@ -144,6 +211,7 @@ public sealed partial class TerrainEdits
             if (own > floor)
                 t[4] = GroundTops.Middle(t, own, MathF.Min(floor + TerrainEdits.MinSpan, own));
         }
+        _cellMoves[ord] = moves;
         _topsMade[ord] = true;
     }
 
@@ -165,6 +233,16 @@ public sealed partial class TerrainEdits
         _coloursMade[ord] = true;
     }
 
+    /// <summary>
+    /// A step shorter than this (metres) at a node barely bends its walls (<see cref="GroundSkin.Node"/> moves it in
+    /// proportion): the 0.5 m terraces of an island's underside and its hole's floor stay square.
+    /// </summary>
+    public const float MinSmoothStep = 1f;
+
+    /// <summary>Is the column a floating island's (its own top far above the base ground)?</summary>
+    private bool IslandColumn(int c, int ci, int cj) =>
+        _islands.Length > 0 && _orig[c] > _t.BaseGroundTop(_t.OriginX + (ci + 0.5f) * Size, _t.OriginZ + (cj + 0.5f) * Size) + 0.5f;
+
     /// <summary>The four corner heights of dug column <paramref name="c"/>'s top (its cell's tops are made).</summary>
     private ReadOnlySpan<float> Tops(int c) => new(_tops, c * GroundTops.Stride, GroundTops.Stride);
 
@@ -183,7 +261,11 @@ public sealed partial class TerrainEdits
         return true;
     }
 
-    /// <summary>The dug column at (x, z), where across it (0..1 each way) and its storage index, its tops made; false where the ground is untouched.</summary>
+    /// <summary>
+    /// The dug column at (x, z), where across it (0..1 each way) and its storage index, its tops made; false where the
+    /// ground is untouched. Walls round off (<see cref="GroundSkin.Node"/>), so the column is the one whose stretched
+    /// square holds the point, and (u, v) is where in it before the stretch: queries read the ground as it is drawn.
+    /// </summary>
     private bool ColumnAt(float x, float z, out int ci, out int cj, out float u, out float v, out int c)
     {
         float gx = (x - _t.OriginX) / Size, gz = (z - _t.OriginZ) / Size;
@@ -193,12 +275,69 @@ public sealed partial class TerrainEdits
         v = Math.Clamp(gz - cj, 0f, 1f);
         c = Col(ci, cj);
         if (c < 0)
-            return false;
+            return false; // (an untouched column's nodes never move, so nothing dug reaches into it)
+        MadeTops(c, ci, cj);
+        if (!Moves(c, ci, cj, out var d00, out var d10, out var d01, out var d11))
+            return true;
+        GroundSkin.Unstretch(gx - ci, gz - cj, d00, d10, d01, d11, out var su, out var sv);
+        if (su is < 0 or > 1 || sv is < 0 or > 1)
+        {
+            // Past this column's stretched square: in the one beside it (a node moves a quarter column at most).
+            int ni = ci + (su < 0 ? -1 : su > 1 ? 1 : 0), nj = cj + (sv < 0 ? -1 : sv > 1 ? 1 : 0);
+            var nc = Col(ni, nj);
+            if (nc >= 0)
+            {
+                MadeTops(nc, ni, nj);
+                Moves(nc, ni, nj, out d00, out d10, out d01, out d11);
+                GroundSkin.Unstretch(gx - ni, gz - nj, d00, d10, d01, d11, out su, out sv);
+                (ci, cj, c) = (ni, nj, nc);
+            }
+        }
+        u = Math.Clamp(su, 0f, 1f);
+        v = Math.Clamp(sv, 0f, 1f);
+        return true;
+    }
+
+    /// <summary>Makes the tops of dug column c's cell if they are stale.</summary>
+    private void MadeTops(int c, int ci, int cj)
+    {
         // (a cell's columns are stored together, Sub x Sub of them: its ordinal and first column straight from c)
         var per = Sub * Sub;
         if (!_topsMade[c / per])
             MakeTops(ci / Sub, cj / Sub, c - c % per, c / per);
-        return true;
+    }
+
+    /// <summary>
+    /// How dug column c's four nodes move in plan (<see cref="GroundSkin.Node"/>; columns each way), its cell's tops made:
+    /// false when none does.
+    /// </summary>
+    private bool Moves(int c, int ci, int cj, out Vector2 d00, out Vector2 d10, out Vector2 d01, out Vector2 d11)
+    {
+        var ord = c / (Sub * Sub);
+        if (!_cellMoves[ord])
+        {
+            d00 = d10 = d01 = d11 = default;
+            return false;
+        }
+        var vs = Sub + 1;
+        var k = (ord * vs * vs + cj % Sub * vs + ci % Sub) * 2;
+        d00 = new Vector2(_nodes[k], _nodes[k + 1]);
+        d10 = new Vector2(_nodes[k + 2], _nodes[k + 3]);
+        d01 = new Vector2(_nodes[k + vs * 2], _nodes[k + vs * 2 + 1]);
+        d11 = new Vector2(_nodes[k + vs * 2 + 2], _nodes[k + vs * 2 + 3]);
+        return d00 != default || d10 != default || d01 != default || d11 != default;
+    }
+
+    /// <summary>
+    /// Is (x, y, z) inside the ground as it is drawn (every end sloping, walls rounded)? The same answer the queries give:
+    /// for the self-tests, every drawn face has it solid just behind and air in front.
+    /// </summary>
+    internal bool DrawnSolid(float x, float z, float y)
+    {
+        if (!ColumnAt(x, z, out _, out _, out var u, out var v, out var c))
+            return _t.SolidAt(x, z, y);
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        return Solid(Skin(c, u, v, skin), y);
     }
 
     /// <summary>The normal of dug column <paramref name="c"/>'s top at (u, v) across it: of the triangle there.</summary>
@@ -208,11 +347,75 @@ public sealed partial class TerrainEdits
         return Vector3.Normalize(new Vector3(-dx, Size, -dz));
     }
 
-    /// <summary>The ground's normal at a point of the dug column at (x, z): its top's slope when the point is on or over the highest span, else up.</summary>
+    /// <summary>The ground's normal at a point of the dug column at (x, z): of the surface <see cref="TerrainData.GroundBelow"/> picks there (a top's slope), else up.</summary>
     public Vector3 NormalAt(float x, float z, float y)
     {
         if (_slot == null || !ColumnAt(x, z, out _, out _, out var u, out var v, out var c))
             return Vector3.UnitY;
-        return y >= _spans[c][_count[c] * 2 - 2] ? TopNormal(c, u, v) : Vector3.UnitY;
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        var s = Skin(c, u, v, skin);
+        if (y >= s[^2])
+            return TopNormal(c, u, v);
+        for (var e = s.Length - 3; e > 0; e -= 2)
+            if (y >= s[e - 1])
+                return EndNormal(c, e, u, v);
+        return Vector3.UnitY;
+    }
+
+    /// <summary>Room for column <paramref name="c"/>'s lower ends' corners (<see cref="_lower"/>), when it has more than one span.</summary>
+    private void LowerRoom(int c)
+    {
+        var need = (_count[c] * 2 - 2) * GroundTops.Stride;
+        if (need > 0 && (_lower[c] is not { } l || l.Length < need))
+            _lower[c] = new float[Math.Max(need, 4 * GroundTops.Stride)];
+    }
+
+    /// <summary>End <paramref name="e"/> of column <paramref name="c"/> at its corner <paramref name="q"/> (0..3), its cell's tops made: the lowest end is level.</summary>
+    private float EndCorner(int c, int e, int q)
+    {
+        var n = _count[c] * 2;
+        if (e == n - 1)
+            return _tops[c * GroundTops.Stride + q];
+        return e == 0 ? _spans[c][0] : _lower[c]![(e - 1) * GroundTops.Stride + q];
+    }
+
+    /// <summary>End <paramref name="e"/> (not the lowest) of column <paramref name="c"/>: its corners and middle (<see cref="GroundTops.Stride"/> floats).</summary>
+    private ReadOnlySpan<float> End(int c, int e) =>
+        e == _count[c] * 2 - 1 ? Tops(c) : new ReadOnlySpan<float>(_lower[c]!, (e - 1) * GroundTops.Stride, GroundTops.Stride);
+
+    /// <summary>
+    /// Column <paramref name="c"/>'s span ends at (u, v) across it, as the joined skin has them (<see cref="GroundSkin"/>):
+    /// every top and underside sloping between its corners, in order.
+    /// </summary>
+    private ReadOnlySpan<float> Skin(int c, float u, float v, Span<float> into)
+    {
+        var n = _count[c] * 2;
+        var s = _spans[c];
+        into[0] = s[0];
+        for (var e = 1; e < n; e++)
+            into[e] = MathF.Max(GroundTops.At(End(c, e), u, v), into[e - 1]);
+        return into[..n];
+    }
+
+    /// <summary>
+    /// The joined skin of the dug column at (x, z) (<see cref="GroundSkin"/>): its spans as they stand right there, every
+    /// end sloping, written to <paramref name="into"/> (at least <see cref="GroundSkin.MaxEnds"/> floats); false where the
+    /// ground is untouched. The queries (ground under, ceiling, solid) read this.
+    /// </summary>
+    public bool TrySkin(float x, float z, Span<float> into, out ReadOnlySpan<float> spans)
+    {
+        spans = default;
+        if (_slot == null || !ColumnAt(x, z, out _, out _, out var u, out var v, out var c))
+            return false;
+        spans = Skin(c, u, v, into);
+        return true;
+    }
+
+    /// <summary>The normal of end <paramref name="e"/> of column <paramref name="c"/> at (u, v): up the slope of a top, down from an underside.</summary>
+    private Vector3 EndNormal(int c, int e, float u, float v)
+    {
+        GroundTops.Slope(End(c, e), u, v, out var dx, out var dz);
+        var n = Vector3.Normalize(new Vector3(-dx, Size, -dz));
+        return (e & 1) == 1 ? n : -n;
     }
 }

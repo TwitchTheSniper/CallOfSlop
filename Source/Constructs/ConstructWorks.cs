@@ -67,6 +67,7 @@ public struct CWorksHead
     public byte Collars; // ...how many working Armour Collars are in it
     public int Stray; // such a head: the first piece welded into its train in the wrong zone or past the piece limit, left out of it (-1: none)
     public bool StrayBore; // ...left out because its bore doesn't meet the piece's in front of it (Bores)
+    public int Tap; // a working Hot Tap piped into a working chamber of its engine (a reactor stack's piece, ConstructReactor.TapBurn; -1: none)
 }
 
 /// <summary>
@@ -463,7 +464,7 @@ public static class ConstructWorks
             if (IsHead(c.Parts[i].D))
             {
                 var mount = FindMount(c, i, queue);
-                c.WorksHeads[c.WorksHeadCount++] = new CWorksHead { Part = (ushort)i, Asm = -1, Mount = mount, Outside = c.Parts[i].D.WorksOutside || mount >= 0 && c.Parts[mount].D.WorksOutside, Cap = 1, Burn = 1, Stray = -1, Valve = -1, Mixer = -1, Reheat = -1, Gimbal = -1 };
+                c.WorksHeads[c.WorksHeadCount++] = new CWorksHead { Part = (ushort)i, Asm = -1, Mount = mount, Outside = c.Parts[i].D.WorksOutside || mount >= 0 && c.Parts[mount].D.WorksOutside, Cap = 1, Burn = 1, Stray = -1, Valve = -1, Mixer = -1, Reheat = -1, Gimbal = -1, Tap = -1 };
             }
         // The thrusters first, each taking the engine in line behind its bell; then the rest share what is left on their mounts.
         for (var h = 0; h < c.WorksHeadCount; h++)
@@ -774,7 +775,7 @@ public static class ConstructWorks
     /// Flat damage an engine train's Armour Collars take off a hit on part <paramref name="part"/>: each working one in its train gives
     /// ShipWorks.CollarArmour to its bell and every piece of its hot zone (0 for anything else). A hit's path: cheap for a part outside the works.
     /// </summary>
-    public static float ArmourOf(Construct c, int part) => c.Parts[part].D.Armour + TrainArmour(c, part); // (what every hit, blast and round reads)
+    public static float ArmourOf(Construct c, int part) => c.Parts[part].D.Armour + TrainArmour(c, part) + ConstructReactor.CoreArmour(c, part); // (what every hit, blast and round reads; a reactor's Core Armour bands too)
 
     public static float TrainArmour(Construct c, int part)
     {
@@ -829,6 +830,7 @@ public static class ConstructWorks
         }
         if (jacket)
             wh.Burn *= 1 - t.JacketSaving;
+        wh.Tap = ConstructReactor.TapInto(c, wh.Asm); // (a reactor's Hot Tap piped into its chamber: less fuel above half load while the reactor runs)
     }
 
     /// <summary>Does a pipe from a working tank reach the Fuel in of a working Fuel Injector in assembly <paramref name="asm"/> (Sean, 2026-11-24: a pipe only; a tank touching the train feeds nothing)?</summary>
@@ -932,9 +934,9 @@ public static class ConstructWorks
     {
         taken = false;
         var (at, dir) = ThrustLine(c, head);
-        // A bell welded straight to its train (an engine module on a Round Module Plug, Sean 2026-11-24): the piece welded to its back.
-        // Only a bell fed through an injector looks there, so older bells find their pieces as they always did.
-        for (var e = InjectorFedHead(c.Parts[head].D) ? c.FirstLink(head) : -1; e >= 0; e = c.NextLink(e))
+        // A bell welded straight to its train (an engine module on a Round Module Plug, Sean 2026-11-24; every bell size on a ship design's
+        // engine socket, 2026-12-03): the piece welded to its back. A bell on a Hull Mount has none there, and finds its pieces on the mount.
+        for (var e = c.FirstLink(head); e >= 0; e = c.NextLink(e))
         {
             var o = c.OtherEnd(e);
             if (!IsDrivePiece(c.Parts[o].D) || !OnLine(c, o, at, dir))

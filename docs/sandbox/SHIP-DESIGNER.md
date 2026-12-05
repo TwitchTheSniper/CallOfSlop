@@ -5,6 +5,8 @@ pieces), put external pieces on it, set docking points, lay out the interior (de
 as docks and cargo hatches to the rooms inside, look round it in 3D, drag parts on and off, and cut open where two
 hull bodies meet (an option a body). First as an Artifact in C#, then in the game.
 
+The Vehicle Designer (ground vehicles, Sean 2026-12-04) is this engine in ground mode: docs/sandbox/VEHICLE-DESIGNER.md.
+
 **State.** Phase 1: the designer's model in C# (`Source/ShipDesigner`, built into the game and, unchanged, into the web page)
 and the web page (`tools/ship-designer`, published as the Ship Designer Artifact, https://claude.ai/artifact/3EGCrZFDUpEqUAEvFVYHni).
 Nothing in the game uses the model yet. Phase 2 is the designer in the game: the same model behind a screen of its own, and a
@@ -165,7 +167,7 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
 
 ## The Service layer (phase B1, 2026-11-30)
 
-Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
+**Shelved since 2026-12-02 (Sean): the tick and the Service pieces are hidden and no network is routed (`DesignNetwork.Shelved`, SERVICE-NETWORK.md).** Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
 
 ## Hull cabinets (phase B3, 2026-11-30)
 
@@ -209,6 +211,55 @@ The numbers are the game's: the mass densities and the drives' and RCS's thrusts
 - **First-run steps.** These head the Checks dock while any is left: shape a hull, draw rooms, put in a bridge, add a way aboard, make a seat the helm, clear the errors. The model ticks them from the design as it is (`DesignHelp.FirstRun`, sent as the scene's `firstRun`), so nothing is stored. A click goes where the step is done (the same jumps as the checks, plus `tab:T`). Hide puts them away for the session.
 - **One set of colours.** `DesignHelp.Theme` holds the designer's colours. The game's editor draws with them (SdOn, SdOff, SdBad and the rest), and the page builds its dark theme from the catalogue's `theme`. The page's light theme is its own.
 
+## Piece tools: Move, Rotate and a window's Corners (Sean, 2026-12-02)
+
+A picked piece in the Exterior tab has a Tool row at the top of its panel: Free (drag it anywhere on the skin, as before), Move (W:
+two arrows on the skin, one up the hull and one along it, 10 cm steps through `movePiece`), Rotate (E: a ring about the skin's normal,
+5 degree steps through `setPiece`'s turn) and, for a Hull window, Corners (T). Esc goes back to Free. The game draws and drags them
+(`UI/UiShipDesignerPieceTools.cs`); the page has no handles for pieces yet.
+
+Corners turns the window's shape to `Custom` (`DesignWindowCorners`): a rectangle's four corners, a hexagon's six, a round or oval
+window as four bent edges. A yellow block per corner moves it (5 cm snap), a blue dot per edge bends it out into a curve (a quadratic
+whose middle stands up to half the edge's length out); a double-click on a dot, or Add corner, splits that edge; Remove corner,
+Straighten and Square are on the panel. The corners are kept as shares of the glass's half height and width (`pts`, with `bends`
+per edge), so the Width and Height sliders still scale the shape, and its box is always round the farthest corner. Every cut, glass
+fan and frame rim takes a convex outline round the window's middle, so `setWindowShape` refuses an outline that folds in or leaves
+the middle, and the tool says why instead of sending it. Up to 12 corners.
+
+**Glazed into the skin (Sean, 2026-12-04: option C of the window wrap review).** A Hull window's "Wrap round the hull's bends" tick
+(`wrap` on the piece, off by default; not on a fore or aft cap yet) glazes the window into the skin (`DesignWindowGlaze.cs`), as a
+helicopter's canopy is: flat panes joined by frame strips on the skin's creases. Its outline is a polygon in skin coordinates, metres
+along the skin's line through its middle and round the hull at its middle (running on over the spine or keel; a share of the girth, so on
+a taper a rectangle narrows with the hull), turned with the piece. Each hull face (one band, one profile segment) is clipped once by it
+(`Glaze`): inside is a pane, flat on its face; the same clip, as a `Cutout` whose `Map` is the chart, is the hole in the skin and the
+cladding's trim, and the band between the glass's outline and the frame's is the frame strip. Every point laid off the skin (panes in,
+frame proud) is carried out mitred (`SkinChart.Offset`): on a crease it lands on both faces' offset planes, so the panes meet on the crease
+and the strip turns it as one piece. A crease inside the outline (turning over 2 deg) carries a mullion, half the outer strip's width and
+mitred the same way, clipped to the glass (`mullions`, on by default; the toggle is step 3).
+
+Each pane is its own opening into the room behind (`GlazeLayOf`, `GlazePane`): a doorway-form opening of its box on its own plane, so a
+window across two rooms or round a corner of one opens each where its pane is, and the room's walls, ceiling and panels are cut by the same
+rule as a flat window's. A box room gets a sleeve per pane, out to the lining's box. A room out to the hull is not opened by the pane's
+box: its shell and interior panels are cut along the pane's own outline once they are clipped to the skin (`GlazeCut`, `LiningCuts`,
+`CutGlazed`: the outline carried in along the pane's normal only as deep as the lining lies, its rim's edges 3 mm in, against an
+embrasure in the lining's colour that closes the cut edges round the glass, its creases cut right to the line), the glass stands no further in than the lining's face and its reveal ends just
+past it, and nothing closes the reveal (Sean's Grafter S on his PC, 2026-12-04: the box round a long slanting pane opened the lining far past the glass,
+and the plate that closed it stood in the cockpit as a grey slab). The first wrap (PR 1140, then a
+projection, Sean 2026-12-03) cast the flat outline down onto the skin and opened rooms by near-flat patches; its creases came out jagged,
+its frame fanned at edge-on skin and its patches left saw-teeth, so it went in step 2 (the projection code with it).
+Step 3 (2026-12-04): the piece's panel sets the frame strip's width (`frameW`, 2-40 cm, default 15; any hull window's bezel, flat or
+glazed, Sean 2026-12-04) and the mullions' (`mullionW`, default half the default frame) and turns mullions off. A face narrower than twice a mullion's width inside the outline (a long sliver between two creases)
+gets no glass: one solid post covers it crease to crease, a few mm under the mullions' tops. A mirrored window that reaches its own twin is
+clipped on the spine or keel (`SkinChart.Middles`): no frame strips there, one mullion where the middle is a crease, none where it is flat. A
+flat hull window inside a glazed one is laid as it is and the glazed one gives way to it (`GlazeKeeps`: the panes run on to the middle of
+its frame, the frame band and mullions stop clear of it); one lying across a crease (its outline bends in the skin's chart) can't be cut
+cleanly, so both are drawn and the Checks warn. A mirrored or paired glazed window only gives way to flat windows its twin meets too.
+A flat (unwrapped) hull window whose skin falls more than 8 cm off the plane under its middle lies across a bend (`FlatAcrossBend`): it is
+glazed as a wrapped one is (`Glazed(p, h)`), since laid flat its glass stood off the hull with its plate showing and its opening ran along
+the ship as a slot in the lining (Sean's Grafter S side window, 2026-12-04). The Corners tool's handles stand on the skin where each corner lies (`PtSkin`), and a drag is read back through the skin's
+chart, so a corner round a bend moves on the skin; the white selection outline still shows the flat place. Not yet: the bow or stern cap as a
+face a window runs onto (a wrapped window on a cap is laid flat), extra pane lines the player adds.
+
 ## The right-click menu (Karl, 2026-11-30)
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
@@ -245,20 +296,126 @@ and so on): a part that works loose works on a design with nothing more.
   catalogue parts: a ship spawned from a design carries them in Creative and Survival alike. There is no vehicle designer in the repo;
   when one comes it can take the same key and `Element.Real` path.
 
+## Pieces built as real parts (Sean, 2026-12-02)
+
+"Where possible, use existing parts with function." One table, `DesignRealParts.Table` (`Source/ShipDesigner/DesignRealParts.cs`), maps a
+piece kind to the game parts it may be, each with its file under `Constructs/Parts` (built into the web page,
+`tools/ship-designer/ShipDesigner.Web.csproj`). A kind in the table keeps its name, palette group and placing; only its route changes: the
+game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
+the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
+Brief C's skin systems (2026-12-02): Floodlight S, M, L (Floodlight, Medium, Large), Tow eye and Tow hitch, Docking clamp S, M, L and
+Capital, Magnetic lock (Lock or Lock Medium), Hull grapple, Breaching cutter, Ammo socket, Shell magazine (Large or Medium) and Ammo hoist
+(Medium or Large 8 m). Brief B adds the rooms' furniture (below).
+Brief D made new parts where the game had none
+(`ShipFittingParts` in the part kit, `Constructs/Parts/ShipFittings`): Fuel tank S and L are the Ship Fuel Tank S and L (2,000 and
+12,000 L; a pick between the two; a design's drives and the game's own engines on it burn from them with no pipes, as before:
+`Construct.DesignTankWorking`, `DesignParts.IsShipTank`), Air scrubber the Air Scrubber (a Life Support Unit with a quarter of its
+reserve, 1 kW), Sensor mast the Sensor Mast (on the skin; a 20 km radar with the Long Range Sensor's proximity output), Crew console the
+Crew Console (F opens the Crew panel: `DesignParts.IsCrewConsole` reads the part) and Crew hiring bench the Crew Hiring Bench (a part
+file's `"creativeOnly": true`: offered only with infinite parts). The Retro Pod (a skin housing whose front plate is a mount for a Drive
+Nozzle XS, its train inside) is the Engines group's **Retro pod** (brief E): a works mount, its bell ahead, its train (Reaction Chamber XS,
+Fuel Injector XS and an Igniter XS, so it lights at once) run back inside it.
+Brief D's consoles: Sensor console is the Sensor Console (a seat at a radar desk with its own 10 km set; its operator locks a contact
+for the missiles with no Fire Director: `ConstructRadar.CanLock`), Comms console the Comms Console (a radio sender out to 50 km on its
+channel, `radiotx`), and Utilities console the Utilities Console (logic kind `utilities`: eight keyed buttons, each flipping its own Data
+out, 1 to 8, kept in its Value setting; a press also works the design's armour plates set to that number, `DesignParts.ArmourPlates`).
+Ship heat (Sean, 2026-12-02: designer ships first; `ConstructShipHeat.cs`): Radiator is the Hull Radiator (a skin part, `"radiator":
+{"area": 31}`). A design's body is one heat loop: each reactor makes 1 MW of heat per MW it gives, each drive of 1 MN or more 0.5 MW per
+MN it pushes (smaller bells and nozzles none). Radiators shed 0.25 MW a square metre, twice that in full air; with none, the sources shed
+a tenth of the reactors' rated heat and a quarter of the drives'. The rest fills a store of 2 MJ a piece on the loop; past 90% full
+every source is cut towards what is shed (all the way at full): the seat line says "HOT: output 86%", the vitals a SHIP HEAT row. The
+pose carries the fill and the share (protocol 562). Bodies with no design element (the Zero Day frigate, hand-built ships) have no
+heat, except a modular reactor stack with a Reactor Exchanger, which heats the loop on any body (power-and-links.md "Modular
+reactor stacks"). Cooling Jackets and separate loops come later with the kit.
+
+- **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
+  own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
+  nearest square turn. Welded to the hull band it stands over, as every piece is (the band and the room's shell are one body).
+- **On the skin.** The part stands square to the ship on a designer-drawn pad (`DesignRealParts.Pad`) from the curved skin up to a flat
+  top; the pad is the piece's element, the part an element of its own welded to it. Past 15 degrees between the skin and the square turn
+  the checks warn and the build logs the pad's depth. A row's `Out` names the part's own axis that points out of the skin: `+y` stands on
+  the pad, `-y` hangs from it (the grapple and the cutter grip out of their -y), `-x` lies along the ship's up (a hoist's trunk). An
+  `Inside` row has no pad: the part goes under the skin, its face towards the skin 3 cm under the skin's lowest point over its footprint,
+  and the piece's element is the part, as in a room (the magazines, hoists and the ammo socket). `DesignRealParts.Stand` is the one place
+  that works this out, for the page's drawing and the game's build alike.
+- **Systems.** A floodlight is on the helm's lights switch and takes the piece's beam colour and aim as its own settings: the Floodlight
+  parts are spots out of their lens (S 30 m in a 30 degree half cone, M 60 m in 24, L 160 m in 18) with Aim up and Aim round settings
+  (`ConstructLamps.Aimed`; the settings use `CfgKey.Pitch` and `TargetHeading`, the enum being full). A grapple or cutter is on the helm's
+  hook key. A Shell magazine that feeds a module socket still holds that socket's hidden store (`SocketMagazines`); the magazine part
+  itself comes empty.
+- **Cargo hatch.** Each cargo hatch carries the game's Cargo Port's rules on a small hidden box in its frame (`DesignParts.CargoPortIn`):
+  held by a Docking Clamp with the hatch within 8 m of a Cargo Dock, the dock loads and unloads the ship's stores (`LinkDocks`), and the
+  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs are the game's parts since brief E (below), mounts and rings go to F; the light
+  switch and the docking hatch lids stay designer-built (Sean, 2026-12-02).
+- **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
+  always 1, and an old design's Size is put back to 1 on load.
+- **Mirror and Pair.** A copy is the part turned. A part that isn't the same across its own x (details aside: `DesignRealParts.Symmetric`)
+  refuses mirror and pair with a reason, and the checks warn on an old design that has them. None of brief A's parts is one-sided.
+- **Power and light.** A part that draws power is on the ship's circuit by its welds (ConstructPower walks links), with nothing wired by
+  hand. Real parts are not in the design's merged mesh, so they cast no shadow in the rooms' baked light (`ShipLightBake`).
+- **Checking.** `--design-check` lists each real part on the body (`real part: N x NAME`, and whether it is on the circuit).
+
+### Brief B: the rooms' furniture (2026-12-02)
+
+Every room piece with a game part is that part: the seat, Battery bank (Ship Battery Bank, 24 MJ in place of the drawn bank's 60), Power
+board, Life support unit, Oxygen tanks, Gravity generator, Water tank (Fluid Tank), Container cradle, Crate stack, the Shelf bays and Store
+racks (each a pick of its family's three sizes), Smart terminal, Bunk, Suit locker, MMU dock, Chart table, Engineer's panel, Gunnery console,
+the galley, hygiene and medical pieces, Repair bench, Tool rack, Gun rack, Ammo crates and Jump drive. Their drawings are gone: the designer
+draws the part.
+
+- **Seat.** Its part follows its role, not a pick: the Helm is the Bridge Helm, every other role a Crew Station set to the role's Station
+  (`DesignSeats.StationOf`, `Element.RealSetting`). The part faces its -z (`DesignRealParts.Real.Back`), so it is turned half round. It stays
+  the systems' seat (`Fn` "seat" and its role on the real element): the hidden flight computer and Fire Directors hang on it as before. It
+  turns in square steps, as every real part does; the drawn seat's free yaw is gone.
+- **Stores.** A real Shelf bay, Store rack or Smart terminal keeps `Fn` "store:PART", so `StoreChutes` still chutes every terminal to every
+  store aboard; the chutes stay hidden on a design body (`Construct.HasDesign`; a player's own Network chute there is hidden too), and a terminal with no battery or reactor aboard still works unpowered (`ConstructBeacons`). The Storage bin stays
+  the designer's walled Storage Volume (its box is set from the piece; a real part has its file's defaults).
+- **Bunk.** A real Bunk on a design body is a berth (`DesignParts.IsBerth`, read by `GameCrewMuster`); a Bunk on any other body isn't.
+- **Boarding.** F on the hull sits you in the helm (`BoardSeat` takes any seat on a design body); a real seat or store in reach takes F instead.
+- **Old saves.** A body saved before keeps its other parts and loses these pieces (logged as REFUSED with the part they are now): spawn the design again.
+- **Engineer's panel.** The real part reads the circuit's charge. The Services map the drawn one opened is shelved with the service network.
+- **Retired.** Cargo racks: a design that has them loads them as Store rack 2 (`DesignRealParts.Retired`).
+- Left for brief D: Air scrubber, Sensor and Comms consoles, the Crew console and bench, the Utilities console, the reactors and fuel tanks.
+
 ## Engines: thrusters and their add-ons (Karl, 2026-12-01)
 
-`DesignEngines.cs`. The Engines group holds the game's four thrusters as skin pieces: Drive Nozzle XS, S, M and L, each on its Hull Mount
-(S, S, M, L). A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind the mount: the drive cores,
+`DesignEngines.cs`. The Engines group holds the game's four thrusters as skin pieces: Drive Nozzle XS, S, M and L, each an engine module
+in a round engine socket (Sean, 2026-12-03: "the sockets on the ship still aren't functional sockets"): a Round Module Socket of 1, 2, 3 or
+4 m, set to take engines in the Opening style, its plate's back on the skin and on it a Round Module Plug of that size (stacked, as a
+fitted module is) with the bell on its top's middle (a Retro pod keeps its pod). Every module's way in (a socketed engine's bell and
+train, a module socket's module) is a bore (`DesignScene.Bores`, Sean 2026-12-03): the room linings it goes through leave out their
+cells in it, cut at its edges, so their colliders open too, and a box room's wall, floor or ceiling square to it gets a dark frame
+round the hole (`BoreFrames`), with thin dark walls lining its sides from that lining out to the skin, so the space between the skins isn't seen (Sean 2026-12-04); `--gaps` doesn't count the skin seen down a bore. The hull's collider plates leave the bore open past the drawn cut (the drawn hole is the plate's size), and a socket's guide (eject, the physics gun's pull) slides a module out until none of it is left behind the face (`ModuleGuide.ClearOut`: a through socket's train) before it lets go. `--design-check` logs each fitted module drawn straight out (`pull-out`: what it would catch on); `--eject` ejects them all and says how far each came out. A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind it, back through plug and plate: the drive cores,
 fuel pumps and coolant exchanger, and every XS train piece (Reaction Chamber, Fuel Injector, Turbopump Drive, Cooling Jacket and the rest,
 the Train Spacer and the Bore Adapter). A new engine starts with the works its bell needs. The panel (game and page alike) lists the train
-with Up, Down and Remove, and adds an add-on at the back. Parts are drawn from their own part files (`DesignEngines.PartText`: the game
-reads `Constructs/Parts`, the page has the files built in), and the push shown and warned about follows `ConstructWorks`' rules: the works
+with Up, Down and Remove, and adds an add-on at the back. Parts are drawn as the game draws them (Sean, 2026-12-02): in the game from its
+own box shapes (`DesignEngines.GameMesh`, `DesignParts.Engines.cs`), on the page from the part files built into it (`DesignEngines.PartText`,
+a round box along its "front"), and the push shown and warned about follows `ConstructWorks`' rules: the works
 a bell needs (a quarter push without them), an XS train's zones (hot, then feed, then supply), one bore and its length.
 
-In the game (`DesignParts.Engines.cs`) each part is a real part welded as a built engine's is (mount to the hull band, nozzle on the mount's
-out socket, the train front to back from its in socket), so `ConstructWorks` finds the train and decides the push. A design's fuel tanks
+In the game (`DesignParts.Engines.cs`) the socket is a design module socket (`ModSockFn`, kind Engine, Opening, as deep as the train
+reaches), the plug sits on its face, the nozzle on the plug's top middle socket of its own class and the train front to back from the
+bell's "train" socket, each a real part, so the engine is a module: it ejects, locks and swaps as any module does, a player's own welded
+engine on a plug of that size fits the socket, and `ConstructWorks` finds the train (through the plug and plate) and decides the push. A design's fuel tanks
 feed its engines and their injectors with no pipes. `--design-check` prints a line per engine with what the game made of it. Not yet: a Bore
 Adapter always faces bell-forward, so a train can step its bore one way only.
+
+### Socket plates follow the skin (Sean, 2026-12-04)
+
+`DesignSocketPads.cs`. A socketed engine's plate (with its plug, bell and train) and a module socket's plate are laid out square on the
+ship's grid as before, about the piece's foot, then turned as one onto the skin's own slope, across the ring and fore and aft (`Where`
+gives these pieces the skin's run, as windows have it). In game they ride one freeform weld on their band (`DesignParts.Pieces.cs`
+`TiltPlate`, `Element.Free`, a `JointType.Fixed` element in `BuildSteps`), every part on that segment's own grid; a thruster on such a
+segment reads its push and place in the body's frame (`ConstructThrust`). A socket on a plate off the 90-degree grid keeps its room,
+face and a module's fit in its plate's own frame (`ModuleSockets.TiltSeg`, `FrameWorld`; other frames' boxes and hulls are tested
+against its room as they lie), so it takes modules by hand, by a fitter and at a design's build as any socket does. A module socket's
+plate lies on the plane fitted through the skin under it (not one facet's normal at its foot); an engine keeps the normal at its foot,
+its thrust's line. A flat plate on a curved skin still stands off it towards its rim, so it is lifted `Clear` (2 cm) over the highest
+skin under it and a skirt in the skin's colour (the `.pad` element, no collider) closes the gap down to the skin, from an engine's
+ring face (its layout's first step out) or a plate's face. A socket's rounds' store sinks in until it is under a curved skin
+(`StoreUnder`). The skin is never cut. A recessed piece keeps its well, square; past
+the body's joints or freeform welds a plate stands square, logged. The designer draws the same turn, lift and skirt (`PieceMesh`; the
+game's piece look is drawn `square` and turned with its segment).
 
 ## The Ship Designer Console (Sean, 2026-11-28)
 
@@ -314,15 +471,32 @@ is in `DesignParts.cs` (the bill of materials):
   facing the bow (turned by Turn). Its role is Helm, Captain, Gunner, Engineer, Navigation, Sensors, Comms or Passenger; in the
   game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one
   matches. The design checks warn when a ship with drives has no Helm. F on the hull sits you at the free helm.
-- **Module sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; `DesignWeaponMounts.cs`,
-  `DesignParts.Turrets.cs`): Module socket S and M (Weapons) are the game's Round Module Socket 2 m and 3 m, set to take a turret in
-  Opening style, their plate's face on the skin, square to the ship's nearest way (logged past 15 degrees), drawn as a low collar
-  round the plug. The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
+- **Weapon sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; brief F, Sean 2026-12-02: the old
+  fitted guns, the PDC socket, the gun sponson, the railgun sockets and the torpedo sponson are retired; `DesignWeaponMounts.cs`,
+  `DesignParts.Turrets.cs`): every weapon piece is a game part. Module socket S and M are the game's Round Module Socket 2 m and
+  3 m, taking a turret in Opening style; Hardpoint socket S and M the square Module Socket 1x3 and 2x3, taking a fixed gun in Proud
+  style (its guns fire along the socket's -z, laid towards the piece's +Z); Missile box socket the Module Socket 2x3 and Missile
+  cells socket the 3x3, taking a launcher (Box or Cells) in Opening style; Spinal socket a Round Module Socket 2 m on the bow face
+  taking the Spinal Cradle module. Each plate's face lies on the skin, square to the ship's nearest way (logged past 15 degrees),
+  drawn as that part, its face just proud of the skin (`PieceWeapons.GamePartOf`). Hull mount S, M and L and Turret ring S, M and L
+  are the game's Hull Mount and Turret Ring parts themselves (`Element.Real`), with no gun and no designer trunk: a turret is a
+  module on a socket now. Old designs convert on load (`PieceWeapons.Migrate`, logged per piece): a PDC socket becomes an empty
+  Module socket S; a gun sponson, or a mount with a fitted gun, a Module socket S or M with the Module Turret of its size; a railgun
+  socket a Hardpoint socket M with the Module Hardpoint M Cannons; the spinal railgun socket a Spinal socket with the Spinal Cradle;
+  a torpedo sponson (or a fitted torpedo) a Missile box socket with the Missile Box. The text keeps `"fit": ""` so a design's hash
+  doesn't move. The shipped New Horizon and Horizon Freighter carry the converted pieces (their torpedo rooms shrank by 1 m to
+  take the box's 2.25 m; the 4.5 m Cells would need a room moved). The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
   size and the player's own Weapon Designer designs of its size (`WeaponDesignStore`); a player's design also carries its JSON
   (`Piece.ModuleDesign`, written only when set), so it travels with the ship's text to the host, which makes the turret's blueprint
   again from it (never a client's text). The designer reserves its trunk and works as a hologram (the shipped turret's depth for its
   size) and warns when a room or the skin clips it; in the game the socket's Opening takes the depth `WeaponDesignCheck` asks for,
-  and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut). When
+  and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut).
+  Socket visuals brief S2 (2026-12-03): an empty Opening socket, a Turret ring and a Hull mount show the part's blanking cover
+  (`PieceWeapons.Covered`, module-sockets.md 2.1 "The blanking cover"), a Hardpoint socket's Proud plate is drawn whole as the game
+  draws it, and the cladding round a round mount keeps clear on a circle just past its flange (`PieceWeapons.RoundClear` plus the
+  plates' own clearance, cut on a fine outline) with a trim ring of the flange metal over the plates' cut edge, laid on the skin's
+  curve (`PieceWeapons.TrimRing`). The old 16-sided designer trunk of a Turret ring went with brief F: the ring is the game's part,
+  its bore under the cover. When
   the body is built in Creative, each named turret is built and fitted by the socket's rules (`ConstructEdits.FitBody`), a step a
   turret (`--design-check FILE --creative` shows the sockets and what each holds); in Survival the socket stays empty for a works to
   supply (logged). Fed and wired (2026-12-01): the plate joins the systems pass as a gun, wired from its nearest Gunner seat's
@@ -371,6 +545,27 @@ is in `DesignParts.cs` (the bill of materials):
   the CPU's tracer runs, and it stays the reference: `--light-bake --gpu` bakes in a hidden window and compares the GPU's whole
   bake with the CPU's cell by cell (Light Test, a Zero Day copy: the same rays, 0.2% of lit cells a rounding apart, 1 by more than
   2%); `--bake-budget MS` and `--frame-ms MS` (0: straight on) set the pace.
+- **Baked sky** (dark-first lighting L1, Sean 2026-12-02: option B, dark where unknown, a 3% floor; `ShipLightBake.Sky.cs`): the
+  same bake stores how open the sky is at every cell, so a design's own pixels no longer ask the dark interiors' camera-centred maps
+  (`RoomShade`, which gave the dark bubble, the hull X and black hull sides). The grid now spans the whole mesh and 40 cm round it
+  (a design with no lamp gets one too). A traced cell casts 48 rays over the sphere against the design's mesh (windows and open
+  doors let them by); twice the share that leaves, capped at 1 and eased as `RoomShade` eased its share, is the share of the half a
+  surface a cell and a half away faces, so a flat hull side reads 1. The 20 cm voxels are flooded from the grid's edge through air
+  (the outside) and through air and glass (where the sky gets to): a cell no sky can reach is 0 with no ray, a cell of the outside
+  more than a voxel from any surface is 1 with no ray, other far air takes one trace a voxel, and every cell near a surface is traced.
+  The value is the w of the light atlas's direction texel; a brick with no light and a mixed sky goes into a byte-a-cell atlas of its
+  own (index top bit), one all open is marked open in the index (`ShipLightBake.Open`) and one all shut is left out: the shader reads
+  that as the floor. `Lighting.Glsl` `ShipRead` reads the grid once a pixel, the sky 4 cells off the surface (the share steps from
+  open to none at the skin, and a cell and a half out a sloped side's filter reached back into it: dark patches on the Grafter's
+  nose); sky ambient is `mix(Floor, 1, share)`, 1 past the grid,
+  and `gLitAmb` follows it. The sun stays on its shadow maps. A door's bake traces the sky again within 6 m of the door's old and new
+  places (`SkyReach`); a part shot off still bakes the whole body, the next whole bake waiting as long as the last took and a
+  second at least (`ConstructRender.FullBakeGap`). The first-person gun reads the share at the eye, a ray to the sun through the
+  still parts and the baked lamps' light there (they are no live lamps), from the smallest design's grid holding the eye, so a
+  craft in a ship's bay lights the gun as its own walls (`ConstructRender.EyeSky`, `ShipLightBake.SampleLight`). Other
+  bodies' pixels inside a design (a docked craft, loose parts, people) keep `RoomShade`. On the cloud's 4 cores the Horizon Freighter's
+  sky takes 64 million rays, about 7 s, and its grid 38.7 MB (32.5 MB lamps alone); `--design-check NAME --light-bake` compares the
+  door bakes' sky with a whole bake's too.
 - **Room light switches** (Karl, 2026-11-28; `DesignParts.Switches.cs`, `DesignLightSwitches.cs`): each lit room (its ceiling
   strips, its room light bars) gets a light switch on the wall inside its first door, on the latch side 1.25 m up (a room with no
   door: its first wall), and a button by each other door wired into it. The switch is a Toggle, on at the spawn: F flips it, a
@@ -410,25 +605,43 @@ is in `DesignParts.cs` (the bill of materials):
   (the mode `pieces`; usability step 5, 2026-11-30) is a gallery of what goes outside only: per-category filters, a search, picture cards
   under category headings. Furniture and windows between rooms are the Interior tab's Fit out; a floor piece's link to its room isn't
   drawn in Exterior, and R (Shift+R by 15 degrees) turns a picked piece there as in the plan views.
-- **Thrusters:** a drive pushes along its face's normal (`ThrustExhaust`, any direction, not only an axis), 3 MN for a Main
-  drive and 0.8 MN for a Small one at size 1, by size squared. A **Lift drive** (skin, the belly: a short 3 m bell, 3 MN) is what a
-  ship hovers and lands on, and a **Retro drive** (skin: a pod whose 1 m bell faces ahead, 1.5 MN) what it brakes on; both have a
-  drive's service socket, so each wants a room within 3 m behind it (Karl, 2026-11-29). An RCS quad is four nozzle elements (two
-  across, two along), 0.15 MN each at size 1, 5% of a main drive (Heavy RCS 1.6 times its size): it turns the ship and nudges it,
-  and no longer holds it up or stops it (it was 5 MN, more than a main drive). New Horizon has four lift drives (two mirrored pairs
-  under the airlock and Engineering, either side of its centre of mass, so their throttles hold it level) and two retros low on its
-  bow flanks. A design with no lift drives can't hover under gravity now. **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
-  Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every drive, lift drive, retro and RCS nozzle burns
-  `BurnPerMn` (2 L/s) per MN of its force at full, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
-  dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Reactor S, M or L
-  (1.5, 5, 20 MW, burning 0.04 to 0.4 L/s at full load) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
+- **Thrusters** (brief E, Sean 2026-12-02: the four stand-in drives retired): a design's drives are the Engines group's game engines
+  (below), and a saved Main, Small, Lift or Retro drive loads as one: Main as a Drive Nozzle M with its train, Small as a Drive Nozzle
+  S, Lift as a Drive Nozzle S on the belly, Retro as a Retro pod (`DesignEngines.Retired`, `DesignRealParts.Retired`). An **RCS quad**
+  or **Heavy RCS** is a block on the skin with four of the game's RCS Thrusters (80 kN) or Heavy RCS Thrusters (250 kN) on its sides,
+  their bells out across the skin (`DesignRealParts.Kits.cs`); their part files say `"rcs"`, so the flight computer turns on them
+  first, and the stats count their push. A **Landing leg** is the game's leg pod kit, S, M, L or XL (a pick; an old leg takes the
+  size nearest its old reach): the housing on a pad under the skin, its six moving parts hung on it, built shut and settled open as
+  the ship is made, worked by the helm's gear key as any leg pod. A pod hangs straight down, so it stands as far out as its pad: on
+  a sloping belly its pad is deep. New Horizon flies on three Drive Nozzle M and two S astern, four Drive Nozzle M lifts on its
+  belly (two mirrored pairs, before the rooms and under Engineering), eight Retro pods on its flanks at its centre of mass's height,
+  four Heavy RCS quads at each end, and four XL leg pods well out on the belly's slope (tipping past 28 degrees). **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
+  Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every engine, Retro pod and RCS jet burns as its
+  part file says, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
+  dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Ship reactor
+  (below) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
   draws 4 kW and stops with the charge (the vitals panel says NO POWER). Creative keeps a design's tanks full. Moored at a station that
   sells hydrogen, the station card's REFUEL fills the tanks off your tab (`Game/GameStationRefuel.cs`, 80 L a unit). `--design-check`'s
   sortie lines print the fuel, charge and plant output.
+- **Ship reactor** (Sean, 2026-12-03; `DesignReactors.cs`, game side `DesignParts.Reactor.cs`): one room piece (group Power) that takes
+  any Reactor Designer design, a ready one by name or the player's own (its blueprint's text carried in the piece, `Piece.ModuleDesign`,
+  as a module socket carries a weapon design). The game builds the design once in a world of its own and keeps its plan; the piece's
+  footprint, height, mass and drawing are the design's, square to the ship (quarter turns only). In a spawned ship it is the design's own
+  parts, welded as the design welds them, every part that stood on the design's deck welded to the room floor's band (the deck is left
+  out), its steam pipes laid along the design's nodes and its wing radiators on. Its injectors take the ship's fuel (a design's tanks are
+  plumbed to them, `Construct.FuelReaches`). The retired Reactor S, M and L are read as a Ship reactor taking Turbine Stack S, M or L.
+  The panel lists the ready designs and the kept ones with the design's MW, size and mass. `--design-check` prints a "reactor stack" line
+  per stack (fed, rated, its look line). The web page has no reactor kit and draws the old Reactor S in its place. A mirrored or
+  paired copy mirrors its layout as the designer draws it: each part's place mirrored across the design's x and its turn mirrored about
+  its own x (the kit's pieces are alike across their own x), its welds by the socket at the mirrored place (an Exchanger's left mount
+  for its right). The first ship that takes a design builds its plan in that step (about 30 ms for a three-stack design),
+  once a process. A ship spawned before 2026-12-03 with a Reactor S, M or L loads without it (spawn the design again).
 - **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
-  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its nozzles are RCS by name
+  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its RCS Thrusters are RCS by name
   (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong
-  one and on the RCS the way it hasn't (`ConstructFlight.Mix`). Spin is lost only to the air (none in vacuum), and the speed the
+  one, and the way it hasn't on every jet that pushes that way by its force (`ConstructFlight.Mix`, `LeanPush`: by name the
+  retros, as strong as an RCS jet, took 2% of a stop). Let go on the way up, it holds the height where it stops (`CStab.Rising`):
+  the real bells take a second or more to spool down, and pulled back to the stop it was set for, it sank as W was pressed. Spin is lost only to the air (none in vacuum), and the speed the
   keys ask for rises as the air thins, to 2,000 m/s (2026-11-29). **Flip and burn** (Karl, 2026-11-29: retros near the ground
   and for docking, flip and burn at speed): dampened, S held above 60 m/s, 400 m or more over the ground or out in space, where
   turning its stern into the way it goes and stopping on the main drive is quicker than the retros, it turns (the nose on the way

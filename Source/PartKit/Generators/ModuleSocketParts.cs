@@ -20,7 +20,7 @@ public sealed partial class ModuleSocketParts : IPartGenerator
 
     private const string Out = "Constructs/Parts/Modules";
     private const string Group = "Ship Modules";
-    private const string PlateC = "#3d444c", RimC = "#d8a320", BoltC = "#8c939b", PlugC = "#c9a21c", PlugTopC = "#5a6168", LugC = "#2b2f34", LampC = "#39465a", FrameC = "#4a525b";
+    private const string PlateC = "#3d444c", RimC = SocketLook.Flange, BoltC = SocketLook.Bolt, PlugC = SocketLook.Hazard, PlugTopC = "#5a6168", LugC = "#2b2f34", FrameC = "#4a525b";
 
     private static readonly (int W, int L)[] Sizes = [(1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)];
 
@@ -32,6 +32,9 @@ public sealed partial class ModuleSocketParts : IPartGenerator
 
     private static string Size(int w, int l) => $"{w}x{l}";
 
+    private static string Size(double w, double l) => $"{Fmt(w)}x{Fmt(l)}";
+
+    private const double BlankTop = -0.003, BlankDepth = 0.012, BlankLap = 0.01; // an empty Opening socket's blanking cover: its top 3 mm under the drawn face, its edge 1 cm in under the rim, so no gap shows round it (SocketLook.Blank)
     private const double FrameW = 0.12; // a plate's or plug's frame round the hole it shows in an Opening socket (the hazard rim's width)
 
     /// <summary>A box inside the frame (<c>"middle"</c>): left undrawn while the plate is an Opening socket, or the plug is on one (ModuleSockets.FrameLook).</summary>
@@ -60,7 +63,7 @@ public sealed partial class ModuleSocketParts : IPartGenerator
     private static readonly (string Name, string Fluid, double U, double V, int Area)[] Pipes =
         [("Fuel A", "fuel", 0.85, 0.15, 1), ("Fuel B", "fuel", 0.15, 0.85, 4), ("Coolant A", "coolant", 0.85, 0.5, 4), ("Coolant B", "coolant", 0.15, 0.5, 9)];
 
-    private static List<object?> PipePorts(int w, int l, double y, string dir, string face)
+    private static List<object?> PipePorts(double w, double l, double y, string dir, string face)
     {
         var list = Py.L();
         foreach (var c in Pipes)
@@ -87,70 +90,154 @@ public sealed partial class ModuleSocketParts : IPartGenerator
     private static readonly (string Name, string Type, double U, double V, int Area)[] Others =
         [("Ammo A", "feed", 0.5, 0.15, 1), ("Chute A", "chute", 0.5, 0.85, 4), ("Chute B", "chute", 0.85, 0.85, 9)];
 
-    /// <summary>The back's sockets: Medium at each metre cell, Small on the 0.5 m grid inside each.</summary>
-    private static void BackSockets(Part p, int w, int l, double y, string dir)
+    /// <summary>
+    /// Where a footprint's grid of sockets goes (a plate's back, a plug's top): Medium ones at whole metre cells <see cref="Pitch"/> metres
+    /// apart (the cells that fit wholly inside it), and with <see cref="Smalls"/> Small ones on the 0.5 m grid inside it. A part file has at
+    /// most 64 sockets, so a big footprint drops the Small grid, then widens the Medium pitch (sized sockets, 2026-12-02); the six file
+    /// sizes keep every socket at a 1 m pitch, as before.
+    /// </summary>
+    private readonly record struct Grid(double W, double L, int Pitch, bool Smalls)
     {
-        for (var i = 0; i < w; i++)
-            for (var j = 0; j < l; j++)
+        public int Mediums => Along(W) * Along(L);
+        public int SmallCount => Smalls ? Halves(W) * Halves(L) : 0;
+        private int Along(double n) => n < 1 - 1e-9 ? 0 : (int)Math.Floor((n - 1) / Pitch + 1e-9) + 1;
+        public static int Halves(double n) => (int)Math.Floor(n * 2 + 1e-9);
+        public int Cells(double n) => (int)Math.Ceiling(n - 1e-9);
+        public bool Medium(int i, int j) => i % Pitch == 0 && j % Pitch == 0 && i <= W - 1 + 1e-9 && j <= L - 1 + 1e-9;
+        public bool Small(int k, int m) => Smalls && k < Halves(W) && m < Halves(L);
+    }
+
+    /// <summary>The grid for a footprint whose part has <paramref name="total"/>(Mediums, Smalls) sockets in all.</summary>
+    private static Grid GridOf(double w, double l, Func<Grid, int> total)
+    {
+        for (var pitch = 1; ; pitch *= 2)
+        {
+            var g = new Grid(w, l, pitch, true);
+            if (total(g) <= MaxPartSockets)
+                return g;
+            g = g with { Smalls = false };
+            if (g.Mediums > 0 && total(g) <= MaxPartSockets)
+                return g;
+        }
+    }
+
+    private const double MostSeconds = 60; // (a part's attach seconds, at most: a big sized plate)
+    private const int MaxPartSockets = 64; // (a part kit part's sockets: Part.Json)
+
+    /// <summary>The back's sockets: Medium at each metre cell, Small on the 0.5 m grid inside each (as many as <paramref name="g"/> keeps).</summary>
+    private static void BackSockets(Part p, Grid g, double y, string dir)
+    {
+        for (var i = 0; i < g.Cells(g.W); i++)
+            for (var j = 0; j < g.Cells(g.L); j++)
             {
-                p.Sock($"back.{i}.{j}", [i, y, j], dir);
+                if (g.Medium(i, j))
+                    p.Sock($"back.{i}.{j}", [i, y, j], dir);
                 for (var a = 0; a < 2; a++)
                     for (var b = 0; b < 2; b++)
-                        p.Sock($"b{i}{a}.{j}{b}", [i - 0.25 + a * 0.5, y, j - 0.25 + b * 0.5], dir, Small);
+                        if (g.Small(i * 2 + a, j * 2 + b))
+                            p.Sock($"b{i}{a}.{j}{b}", [i - 0.25 + a * 0.5, y, j - 0.25 + b * 0.5], dir, Small);
             }
     }
 
-    /// <summary>The bolts round a plate's rim, every 0.5 m, standing on its drawn face (detail).</summary>
-    private static void Bolts(Part p, int w, int l, double top)
+    /// <summary>A length to the centimetre (a sized footprint's middle: socket offsets are whole centimetres).</summary>
+    private static double Cm(double v) => Math.Round(v * 100, MidpointRounding.AwayFromZero) / 100;
+
+    /// <summary>
+    /// The bolts round a plate's rim, every 0.5 m (wider on a big plate: at most 48), standing on its drawn face (detail): round, sized by
+    /// the plate's span (SocketLook), none where an index tick, a size pip or the lamp stands.
+    /// </summary>
+    private static void Bolts(Part p, SocketLook.Face f, double w, double l, List<(double U, double V)> clear)
     {
-        double x0 = -0.5 + 0.07, x1 = w - 0.5 - 0.07, z0 = -0.5 + 0.07, z1 = l - 0.5 - 0.07;
-        void Bolt(double x, double z) => p.Add(Box([x - 0.022, top - 0.01, z - 0.022], [x + 0.022, top + 0.006, z + 0.022], BoltC, detail: true)); // (6 mm over the face: under the plug, which stands 15 mm over it)
-        for (var k = 0; k <= w * 2; k++)
+        double x0 = -0.5 + BoltIn, x1 = w - 0.5 - BoltIn, z0 = -0.5 + BoltIn, z1 = l - 0.5 - BoltIn;
+        var r = SocketLook.BoltR(Math.Min(w, l));
+        void Bolt(double x, double z)
         {
-            var x = x0 + (x1 - x0) * k / (w * 2);
+            if (!SocketLook.Near(x, z, clear, r + 0.03))
+                SocketLook.BoltAt(p, f, x, z, r); // (6 mm over the face: under the plug, which stands 15 mm over it)
+        }
+        var pitch = 0.5;
+        int Segs(double n) => Math.Max(1, (int)Math.Round(n / pitch, MidpointRounding.AwayFromZero));
+        while (2 * (Segs(w) + 1) + 2 * (Segs(l) - 1) > 48)
+            pitch *= 2;
+        int nw = Segs(w), nl = Segs(l);
+        for (var k = 0; k <= nw; k++)
+        {
+            var x = x0 + (x1 - x0) * k / nw;
             Bolt(x, z0);
             Bolt(x, z1);
         }
-        for (var k = 1; k < l * 2; k++)
+        for (var k = 1; k < nl; k++)
         {
-            var z = z0 + (z1 - z0) * k / (l * 2);
+            var z = z0 + (z1 - z0) * k / nl;
             Bolt(x0, z);
             Bolt(x1, z);
         }
     }
 
-    /// <summary>The plate itself: its slab from <paramref name="y0"/> up to the drawn face, the hazard rim, the bolts, the pad under its socket and the lamp.</summary>
-    private static void Plate(Part p, int w, int l, double y0, double top)
+    private const double BoltIn = 0.06; // the bolt row's middle, in from the plate's edge
+    private const double LineIn = 0.1; // the hazard line's middle, in from the edge (inside the frame's 12 cm)
+
+    /// <summary>A plate's face (+y) for the socket kit: u along x, v along z, h over the drawn face at <paramref name="face"/>.</summary>
+    private static SocketLook.Face FaceOf(double face) => new((u, v, h) => [u, face + h, v], "+y");
+
+    /// <summary>
+    /// The plate itself: its slab from <paramref name="y0"/> up to the drawn face, the dark flange rim with the kit's hazard line and four
+    /// index ticks, the size pips at the keyed corner (a pip a whole metre: W along the -z edge, L along the -x edge when it differs), the
+    /// bolts, the keying notch and the pad under its socket.
+    /// </summary>
+    private static void Plate(Part p, double w, double l, double y0, double top)
     {
         var face = top - Drawn;
         FramedSlab(p, -0.5, w - 0.5, -0.5, l - 0.5, y0, face - 0.016, -0.5, w - 0.5, -0.5, l - 0.5, PlateC); // (its middle left out in an Opening socket: a frame)
-        // The face: a hazard rim round a plain middle, one slab high.
+        // The face: a dark flange rim round a plain middle, one slab high.
         p.Add(Mid(Box([-0.5 + 0.12, face - 0.016, -0.5 + 0.12], [w - 0.5 - 0.12, face, l - 0.5 - 0.12], PlateC, detail: true)));
         p.Add(Box([-0.5 + 0.004, face - 0.016, -0.5 + 0.004], [w - 0.5 - 0.004, face, -0.5 + 0.12], RimC));
         p.Add(Box([-0.5 + 0.004, face - 0.016, l - 0.5 - 0.12], [w - 0.5 - 0.004, face, l - 0.5 - 0.004], RimC));
         p.Add(Box([-0.5 + 0.004, face - 0.016, -0.5 + 0.12], [-0.5 + 0.12, face, l - 0.5 - 0.12], RimC));
         p.Add(Box([w - 0.5 - 0.12, face - 0.016, -0.5 + 0.12], [w - 0.5 - 0.004, face, l - 0.5 - 0.12], RimC));
-        Bolts(p, w, l, face);
+        var f = FaceOf(face);
+        double lx0 = -0.5 + LineIn, lx1 = w - 0.5 - LineIn, lz0 = -0.5 + LineIn, lz1 = l - 0.5 - LineIn;
+        SocketLook.LineRect(p, f, lx0, lx1, lz0, lz1);
+        // The index ticks across the line at each side's middle, reaching out over the bolt row's line.
+        double mx = Cm((w - 1) * 0.5), mz = Cm((l - 1) * 0.5);
+        var clear = new List<(double U, double V)> { (mx, lz0), (mx, lz1), (lx0, mz), (lx1, mz) };
+        SocketLook.Tick(p, f, mx, lz0, 0, -1, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, mx, lz1, 0, 1, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, lx0, mz, -1, 0, 0.01, Math.Max(w, l));
+        SocketLook.Tick(p, f, lx1, mz, 1, 0, 0.01, Math.Max(w, l));
+        // The size pips on the bolt row from the keyed (-x -z) corner: W's along -z, L's along -x when it is another size.
+        var (fw, ow) = SocketLook.Tally(w);
+        clear.AddRange(SocketLook.Pips(p, f, -0.5 + PipFrom, -0.5 + BoltIn, 1, 0, fw, ow));
+        if (Math.Abs(w - l) > 1e-6)
+        {
+            var (fl, ol) = SocketLook.Tally(l);
+            clear.AddRange(SocketLook.Pips(p, f, -0.5 + BoltIn, -0.5 + PipFrom, 0, 1, fl, ol));
+        }
+        Bolts(p, f, w, l, clear);
         // The keying notch: a dark corner block (a keyed socket takes its module with the notched corners together).
         p.Add(Mid(Box([-0.5 + 0.13, face - 0.01, -0.5 + 0.13], [-0.5 + 0.25, face + 0.006, -0.5 + 0.25], LugC, detail: true)));
-        double cx = (w - 1) * 0.5, cz = (l - 1) * 0.5;
+        double cx = Cm((w - 1) * 0.5), cz = Cm((l - 1) * 0.5);
         p.Add(Box([cx - 0.03, top - 0.012, cz - 0.03], [cx + 0.03, top, cz + 0.03], hidden: true)); // (the socket's solid face; never drawn: small, as it stands in an Opening's hole)
         p.Sock("module", [cx, top, cz], "+y", kind: "module");
     }
 
-    private static Part Socket(int w, int l)
+    private const double PipFrom = 0.13; // where a plate's pip row starts, from its keyed corner along the bolt row (clear of the corner bolt)
+
+    private static Part Socket(double w, double l)
     {
         var p = new Part($"Module Socket {Size(w, l)}", Medium, "Module sockets",
             $"A standard {Size(w, l)} m socket: a Module Plug of its size fits it. F with a module near fits it; F again takes it off.",
             role: "frame", color: PlateC, group: Group);
         Plate(p, w, l, Back, PlateTop);
         Controls(p, (z, out x) => x = w - 0.5);
-        p.Add(Mid(Box([w - 0.5 - 0.2, PlateTop - Drawn - 0.01, -0.5 + 0.14], [w - 0.5 - 0.14, PlateTop + 0.003, -0.5 + 0.2], LampC, detail: true))); // the lamp: the last box
-        BackSockets(p, w, l, Back, "-y");
-        p.Sock("bc", [(w - 1) * 0.5, Back, (l - 1) * 0.5], "-y", Small); // (phase 6: the back's middle, so a plate goes centred on a Small mount: after every older socket)
+        var lamp = ModuleSockets.LampAt(false, w, l);
+        SocketLook.Lamp(p, FaceOf(PlateTop - Drawn), lamp.X, lamp.Z, glow: false); // (on the frame at the +x end, the -z side, by the side controls: lit by its state, ConstructRender.Sockets)
+        SocketLook.Blank(p, FaceOf(PlateTop - Drawn), Cm((w - 1) * 0.5), Cm((l - 1) * 0.5), BlankTop, BlankDepth, "module", w: w - 2 * (FrameW - BlankLap), l: l - 2 * (FrameW - BlankLap)); // (the blanking cover an empty Opening socket shows, 3 mm under the face, its edge under the rim: brief S2)
+        BackSockets(p, GridOf(w, l, g => 2 + g.Mediums + g.SmallCount), Back, "-y");
+        p.Sock("bc", [Cm((w - 1) * 0.5), Back, Cm((l - 1) * 0.5)], "-y", Small); // (phase 6: the back's middle, so a plate goes centred on a Small mount: after every older socket)
         var area = w * l;
-        p.Stats(area * 85, 120 + area * Medium.HealthM2, Medium.Armour, seconds: 3.0 + area);
-        p.Set(("onBreak", "detach"), ("moduleSocket", Kw(("w", w), ("l", l))), ("ports", PipePorts(w, l, Back, "in", "-y")));
+        p.Stats(area * 85, 120 + area * Medium.HealthM2, Medium.Armour, seconds: Math.Min(MostSeconds, 3.0 + area));
+        p.Set(("onBreak", "detach"), ("moduleSocket", Dims(w, l)), ("ports", PipePorts(w, l, Back, "in", "-y")));
         return p;
     }
 
@@ -181,7 +268,7 @@ public sealed partial class ModuleSocketParts : IPartGenerator
         }
     }
 
-    private static Part Plug(int w, int l)
+    private static Part Plug(double w, double l)
     {
         var p = new Part($"Module Plug {Size(w, l)}", Medium, "Module sockets",
             $"The base of a {Size(w, l)} m module: weld anything onto it, then fit it to a Module Socket of its size. Its lugs are where arms grip it.",
@@ -190,7 +277,7 @@ public sealed partial class ModuleSocketParts : IPartGenerator
         double x0 = -0.5 + Inset, x1 = w - 0.5 - Inset, z0 = -0.5 + Inset, z1 = l - 0.5 - Inset;
         FramedSlab(p, x0, x1, z0, z1, y0, y1 - 0.02, -0.5, w - 0.5, -0.5, l - 0.5, PlugC); // (a frame on an Opening socket, so the module passes back through it)
         FramedSlab(p, x0 + 0.03, x1 - 0.03, z0 + 0.03, z1 - 0.03, y1 - 0.02, y1, -0.5, w - 0.5, -0.5, l - 0.5, PlugTopC);
-        double cx = (w - 1) * 0.5, cz = (l - 1) * 0.5;
+        double cx = Cm((w - 1) * 0.5), cz = Cm((l - 1) * 0.5);
         p.Add(Box([cx - 0.03, Back, cz - 0.03], [cx + 0.03, Back + 0.012, cz + 0.03], hidden: true)); // (the socket's solid face: small, as it stands in an Opening's hole)
         // The lifting lugs: a block at each corner with an eye over it (inside the footprint, so never out of the room).
         // (each 7.5 cm square, 1 cm in from the plug's edge: a part 1.8 m across, as a Zero Day Reactor, stands between a 2x2 plug's lugs)
@@ -202,24 +289,28 @@ public sealed partial class ModuleSocketParts : IPartGenerator
         // The keying notch, matching the plate's corner.
         p.Add(Mid(Box([-0.5 + 0.13, y1 - 0.02, -0.5 + 0.13], [-0.5 + 0.25, y1 + 0.004, -0.5 + 0.25], LugC, detail: true)));
         p.Sock("module", [cx, Back, cz], "-y", kind: "module");
-        for (var i = 0; i < w; i++)
-            for (var j = 0; j < l; j++)
+        var g = GridOf(w, l, g => 1 + g.Mediums + g.SmallCount + (g.Smalls ? g.Mediums : 0) + 1 + 4);
+        for (var i = 0; i < g.Cells(w); i++)
+            for (var j = 0; j < g.Cells(l); j++)
             {
-                p.Sock($"top.{i}.{j}", [i, y1, j], "+y");
+                if (g.Medium(i, j))
+                    p.Sock($"top.{i}.{j}", [i, y1, j], "+y");
                 for (var a = 0; a < 2; a++)
                     for (var b = 0; b < 2; b++)
-                        p.Sock($"t{i}{a}.{j}{b}", [i - 0.25 + a * 0.5, y1, j - 0.25 + b * 0.5], "+y", Small);
+                        if (g.Small(i * 2 + a, j * 2 + b))
+                            p.Sock($"t{i}{a}.{j}{b}", [i - 0.25 + a * 0.5, y1, j - 0.25 + b * 0.5], "+y", Small);
             }
         // A Small part in each cell's middle (one 0.5 m wide clears the corner lugs): after every older socket, since saves keep links by socket index.
-        for (var i = 0; i < w; i++)
-            for (var j = 0; j < l; j++)
-                p.Sock($"s{i}.{j}", [i, y1, j], "+y", Small);
-        if (w % 2 == 0 || l % 2 == 0)
-            p.Sock("tc", [(w - 1) * 0.5, y1, (l - 1) * 0.5], "+y", Small); // (phase 6: the top's middle where no cell's is, so one part stands centred: last)
+        for (var i = 0; g.Smalls && i < g.Cells(w); i++)
+            for (var j = 0; j < g.Cells(l); j++)
+                if (g.Medium(i, j))
+                    p.Sock($"s{i}.{j}", [i, y1, j], "+y", Small);
+        if (!(g.Smalls && g.Pitch == 1 && OddWhole(w) && OddWhole(l)))
+            p.Sock("tc", [Cm((w - 1) * 0.5), y1, Cm((l - 1) * 0.5)], "+y", Small); // (phase 6: the top's middle where no cell's is, so one part stands centred: last)
         RimSockets(p, w, l, y1);
         var area = w * l;
-        p.Stats(area * 60, 100 + area * Medium.HealthM2, Medium.Armour, seconds: 3.0 + area);
-        p.Set(("onBreak", "detach"), ("modulePlug", Kw(("w", w), ("l", l))), ("ports", PipePorts(w, l, y1, "out", "+y")));
+        p.Stats(area * 60, 100 + area * Medium.HealthM2, Medium.Armour, seconds: Math.Min(MostSeconds, 3.0 + area));
+        p.Set(("onBreak", "detach"), ("modulePlug", Dims(w, l)), ("ports", PipePorts(w, l, y1, "out", "+y")));
         return p;
     }
 
@@ -227,16 +318,16 @@ public sealed partial class ModuleSocketParts : IPartGenerator
     /// Small sockets on a plug's frame (Sean 2026-11-21, the Opening style): the middle of its rim on each side, so a part such as a piston's
     /// base stands on the frame while what it moves passes through the hole. After every older socket (saves keep links by index).
     /// </summary>
-    private static void RimSockets(Part p, int w, int l, double y)
+    private static void RimSockets(Part p, double w, double l, double y)
     {
-        double e = FrameW * 0.5, cx = (w - 1) * 0.5, cz = (l - 1) * 0.5;
+        double e = FrameW * 0.5, cx = Cm((w - 1) * 0.5), cz = Cm((l - 1) * 0.5);
         p.Sock("rz0", [cx, y, -0.5 + e], "+y", Small);
         p.Sock("rz1", [cx, y, l - 0.5 - e], "+y", Small);
         p.Sock("rx0", [-0.5 + e, y, cz], "+y", Small);
         p.Sock("rx1", [w - 0.5 - e, y, cz], "+y", Small);
     }
 
-    private static Part Stand(int w, int l)
+    private static Part Stand(double w, double l)
     {
         var p = new Part($"Module Stand {Size(w, l)}", Medium, "Module stands",
             $"A {Size(w, l)} m plate on a frame, 0.9 m up: a module stands on it, stored (nothing couples), or is built on it as on a bench.",
@@ -248,11 +339,36 @@ public sealed partial class ModuleSocketParts : IPartGenerator
             p.Add(Box([lx + 0.01, Back, lz + 0.01], [lx + 0.09, slab, lz + 0.09], FrameC));
         p.Add(Box([-0.5 + 0.1, Back, -0.5 + 0.02], [w - 0.5 - 0.1, Back + 0.08, -0.5 + 0.08], FrameC));
         p.Add(Box([-0.5 + 0.1, Back, l - 0.5 - 0.08], [w - 0.5 - 0.1, Back + 0.08, l - 0.5 - 0.02], FrameC));
-        BackSockets(p, w, l, Back, "-y"); // (its feet: on a Medium or a Small floor)
+        BackSockets(p, GridOf(w, l, g => 1 + g.Mediums + g.SmallCount), Back, "-y"); // (its feet: on a Medium or a Small floor)
         var area = w * l;
-        p.Stats(area * 110, 120 + area * Medium.HealthM2, Medium.Armour, seconds: 3.0 + area);
-        p.Set(("moduleSocket", Kw(("w", w), ("l", l), ("stand", true))));
+        p.Stats(area * 110, 120 + area * Medium.HealthM2, Medium.Armour, seconds: Math.Min(MostSeconds, 3.0 + area));
+        p.Set(("moduleSocket", Dims(w, l).Update(("stand", true))));
         return p;
+    }
+
+    /// <summary>Is n a whole odd number of metres?</summary>
+    private static bool OddWhole(double n) => Math.Abs(n - Math.Round(n)) < 1e-9 && (int)Math.Round(n) % 2 == 1;
+
+    /// <summary>
+    /// A footprint's <c>"moduleSocket"</c> / <c>"modulePlug"</c> sides: whole metres, or 10 cm steps with <c>"fine": true</c> when a side
+    /// isn't a whole metre (sized sockets, Sean 2026-12-02: ModuleSockets.Parse).
+    /// </summary>
+    private static PyDict Dims(double w, double l) =>
+        Whole(w) && Whole(l)
+            ? Kw(("w", (int)Math.Round(w)), ("l", (int)Math.Round(l)))
+            : Kw(("w", (int)Math.Round(w * 10)), ("l", (int)Math.Round(l * 10)), ("fine", true));
+
+    private static bool Whole(double n) => Math.Abs(n - Math.Round(n)) < 1e-9;
+
+    /// <summary>
+    /// A sized Module Socket, Plug or Stand (Sean 2026-12-02: sockets pressed from sized plate stock, docs/sandbox/design/module-sockets.md
+    /// 2.1): the same part the six file sizes are, at <paramref name="w"/> x <paramref name="l"/> metres (10 cm steps), as a part file's
+    /// text for ConstructParts.Parse (the game's Pressed.cs makes it at run time and names it by its key).
+    /// </summary>
+    public static string SizedText(ModPart kind, bool stand, double w, double l)
+    {
+        var p = kind == ModPart.Plug ? Plug(w, l) : stand ? Stand(w, l) : Socket(w, l);
+        return PyJson.Dumps(p.Json());
     }
 
     public void Make(PartOutput o)

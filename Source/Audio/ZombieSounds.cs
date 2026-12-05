@@ -27,7 +27,7 @@ public sealed partial class Zombie
     /// </summary>
     public double HeadHitTick = -1e9;
 
-    internal bool VoxInit, VoxDead;
+    internal bool VoxInit, VoxDead, VoxLurk;
     internal ZState VoxState;
     internal double VoxAttack, VoxFlinch, VoxNext, VoxUntil, VoxHurtAt;
     internal float VoxGait;
@@ -179,6 +179,7 @@ public sealed class ZombieSounds
             z.VoxGait = z.Gait;
             z.VoxDead = z.State == ZState.Dead;
             z.VoxState = z.State;
+            z.VoxLurk = z.Lurk != ZombieLurk.None;
             z.VoxNext = Clock + 0.5 + 4.0 * R(); // a horde doesn't all groan on the same frame
             if (z.State == ZState.Rising)
                 Voice(audio, z, ZSound.Growl, mouth, dist);
@@ -217,6 +218,9 @@ public sealed class ZombieSounds
             if (z.State is ZState.Rising or ZState.Climbing)
                 Voice(audio, z, ZSound.Growl, mouth, dist);
         }
+        else if (z.VoxLurk && z.Lurk == ZombieLurk.None)
+            Voice(audio, z, ZSound.Growl, mouth, dist); // a snag or a dropper waking: the first sound it makes (Game/ZombiesAmbush.cs)
+        z.VoxLurk = z.Lurk != ZombieLurk.None;
         if (Clock >= z.VoxNext)
             Groan(audio, z, mouth, dist);
 
@@ -233,7 +237,7 @@ public sealed class ZombieSounds
 
     private void Groan(Audio audio, Zombie z, Vector3 mouth, float dist)
     {
-        if (z.State is ZState.Rising or ZState.Climbing)
+        if (z.State is ZState.Rising or ZState.Climbing || z.Lurk != ZombieLurk.None) // (one lying in wait is silent)
         {
             z.VoxNext = Clock + 1.0;
             return;

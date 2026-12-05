@@ -94,6 +94,10 @@ public sealed partial class HordeCrowd
         if (_wPlanet is not { } planet)
             return;
         _wb = new CrowdWindowGround(planet, CrowdFrame.At(planet.GroundUnder(at)));
+        WindowFloodVersion = planet.EditsIfMade?.FloodVersion ?? 0;
+        WindowFloodHash = FloodHash(planet, _wb.Frame.O);
+        WindowDugSeq = Dug?.Seq ?? 0; // (what is dug from now on is patched in once it is put in: PatchWindow)
+        _wpOn = false;
         _wPhase = 0;
         _wRow = 0;
         _wBuildTicks = 0;
@@ -156,12 +160,15 @@ public sealed partial class HordeCrowd
             case 2: // each flow cell's ground and whether it is walkable
             {
                 var ground = b.Ground!;
+                var dug = planet.EditsIfMade is { Any: true }; // (dug cells take their own ground, not the 4 m heights': a trench narrower than those)
                 for (var r = _wRow; r < Math.Min(side, _wRow + WindowRowsPerTick); r++)
                     for (var c = 0; c < side; c++)
                     {
                         float x = min + (c + 0.5f) * cell, z = min + (r + 0.5f) * cell;
                         var k = r * side + c;
                         _wGnd[k] = ground.Sample(x, z);
+                        if (dug && planet.IsDugAt(Vector3.Normalize(b.Frame.ToWorld(new Vector3(x, _wGnd[k], z)) - planet.Center)))
+                            _wGnd[k] = CellGround(planet, b.Frame, x, z, _wGnd[k]);
                         _wWalk[k] = !_wBlock[k] && !b.DeepAt(x, z) && float.IsFinite(_wGnd[k]);
                     }
                 _wRow += WindowRowsPerTick;
@@ -394,6 +401,147 @@ public sealed partial class HordeCrowd
         WindowBuildMs = _wBuildMs;
         WindowBuildTicks = _wBuildTicks;
         WindowInstallMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+    }
+
+    /// <summary>The ground straight under the frame's (x, z), probed from a little over <paramref name="guess"/>: a flow cell's own, where it is dug.</summary>
+    private static float CellGround(Planetoid planet, CrowdFrame f, float x, float z, float guess)
+    {
+        var g = planet.GroundUnder(f.ToWorld(new Vector3(x, guess + CrowdWindowGround.ProbeOver, z)));
+        var y = Vector3.Dot(g - f.O, f.U);
+        return float.IsFinite(y) ? y : guess;
+    }
+
+    /// <summary>Where the ground was dug and filled lately (the Game's; terrain brief J), and the note the window has caught up to.</summary>
+    public DugNotes? Dug;
+
+    public long WindowDugSeq;
+
+    /// <summary>Digs patched into the window, flow cells and height points probed again (log, check).</summary>
+    public long WindowDugPatches, WindowDugCells;
+
+    /// <summary>The most flow cells and height points a tick probes again for digs (the rest next tick).</summary>
+    public const int PatchCellsPerTick = 1500;
+
+    /// <summary>A note's square is patched in strips this deep (m), so a big one (a crater's, a sliced crater's every band) goes over several ticks.</summary>
+    public const float PatchStrip = 8f;
+
+    private bool _wpOn;
+    private float _wpX0, _wpX1, _wpZ, _wpZ1;
+
+    /// <summary>
+    /// Server, each tick with a window in use: the digs and fills since it last looked (<see cref="Dug"/>), patched into it
+    /// in place, up to <see cref="PatchCellsPerTick"/> probes a tick, a strip of a note's square at a time: the height
+    /// points (the crowd stands on them, so a fill lifts it and a pit lowers it), each flow cell's own ground, whether it is
+    /// walkable and its open neighbours (a step too steep is a wall: a ditch or a bank's face holds the crowd as a hill
+    /// does). The flow field takes them at its next refresh. A window further behind than the notes keep is laid again.
+    /// True when one was begun again.
+    /// </summary>
+    public bool PatchWindow()
+    {
+        if (Dug is not { } dug || !Windowed || _wb != null || _wPlanet is not { } planet || _wGround is not { } wg || WindowDugSeq >= dug.Seq && !_wpOn)
+            return false;
+        if (dug.Seq - WindowDugSeq > DugNotes.Size)
+        {
+            _wpOn = false;
+            BeginWindow(Frame.O);
+            return true;
+        }
+        var budget = PatchCellsPerTick;
+        var f = Frame;
+        var half = CrowdWindowGround.Half;
+        while (budget > 0)
+        {
+            if (!_wpOn)
+            {
+                if (WindowDugSeq >= dug.Seq)
+                    break;
+                if (!dug.TryGet(WindowDugSeq++, out var at, out var reach))
+                    continue;
+                var l = f.ToLocal(at);
+                if (MathF.Abs(l.X) > half + reach || MathF.Abs(l.Z) > half + reach || MathF.Abs(l.Y) > 200f + reach)
+                    continue; // (outside the window)
+                WindowDugPatches++;
+                (_wpX0, _wpX1, _wpZ, _wpZ1) = (l.X - reach, l.X + reach, l.Z - reach, l.Z + reach);
+                _wpOn = true;
+            }
+            var zb = MathF.Min(_wpZ + PatchStrip, _wpZ1);
+            budget -= wg.Reprobe(_wpX0, _wpZ, _wpX1, zb);
+            budget -= PatchCells(planet, wg, _wpX0, _wpZ, _wpX1, zb);
+            _wpZ = zb;
+            _wpOn = zb < _wpZ1;
+        }
+        return false;
+    }
+
+    /// <summary>The flow cells over a square of the window probed again, and the open neighbours of those and the ring round them. Returns the cells probed.</summary>
+    private int PatchCells(Planetoid planet, CrowdWindowGround wg, float x0, float z0, float x1, float z1)
+    {
+        var cell = _cell;
+        int c0 = Math.Clamp((int)MathF.Floor((x0 - _minX) / cell), 0, _cols - 1), c1 = Math.Clamp((int)MathF.Floor((x1 - _minX) / cell), 0, _cols - 1);
+        int r0 = Math.Clamp((int)MathF.Floor((z0 - _minZ) / cell), 0, _rows - 1), r1 = Math.Clamp((int)MathF.Floor((z1 - _minZ) / cell), 0, _rows - 1);
+        var n = 0;
+        for (var r = r0; r <= r1; r++)
+            for (var c = c0; c <= c1; c++)
+            {
+                float x = _minX + (c + 0.5f) * cell, z = _minZ + (r + 0.5f) * cell;
+                var k = r * _cols + c;
+                var y = CellGround(planet, Frame, x, z, _gnd[k]);
+                if (MathF.Abs(y - _gnd[k]) > 0.2f)
+                    _walk[k] = float.IsFinite(y) && !wg.DeepAt(x, z) && !(k < _wBlock.Length && _wBlock[k]); // (a trunk's or a rock's cell stays blocked: _wBlock is the window in use's until the next is begun, and nothing is patched while one is laid)
+                _gnd[k] = y;
+                n++;
+            }
+        for (var r = Math.Max(0, r0 - 1); r <= Math.Min(_rows - 1, r1 + 1); r++)
+            for (var c = Math.Max(0, c0 - 1); c <= Math.Min(_cols - 1, c1 + 1); c++)
+            {
+                byte m = 0;
+                for (var k = 0; k < 8; k++)
+                {
+                    int dc = NDc[k], dr = NDr[k], uc = c + dc, ur = r + dr;
+                    if (uc < 0 || ur < 0 || uc >= _cols || ur >= _rows || !_walk[ur * _cols + uc])
+                        continue;
+                    if (dc != 0 && dr != 0 && (!_walk[r * _cols + uc] || !_walk[ur * _cols + c]))
+                        continue;
+                    if (MathF.Abs(_gnd[ur * _cols + uc] - _gnd[r * _cols + c]) > MaxSlope * cell * NCost[k])
+                        continue;
+                    m |= (byte)(1 << k);
+                }
+                _nmask[r * _cols + c] = m;
+            }
+        WindowDugCells += n;
+        return n;
+    }
+
+    /// <summary>The flood (PlanetEditsWater.cs) as it was when the window in use, or the one being laid, was begun: its version and the hash of the flooded columns under the window.</summary>
+    public int WindowFloodVersion;
+
+    public ulong WindowFloodHash;
+
+    /// <summary>The flooded columns within a window's reach of <paramref name="o"/> (its corners and a little), as a hash; 0 for none.</summary>
+    public static ulong FloodHash(Planetoid planet, Vector3 o)
+    {
+        if (planet.EditsIfMade is not { Wet: true } e || e.Flooded.Count == 0)
+            return 0;
+        var d = Vector3.Normalize(o - planet.Center);
+        return e.FloodHashWithin(d.X, d.Y, d.Z, Math.Cos(Math.Min(CrowdWindowGround.Half * 1.5 / planet.Radius, Math.PI)));
+    }
+
+    /// <summary>
+    /// Server, now and then: has a pit under the window flooded or drained since it was begun (its deep-water walls are
+    /// laid once)? Then a new one is laid at the same spot while this one carries on. True when one was begun.
+    /// </summary>
+    public bool WindowFloodStale()
+    {
+        if (!Windowed || _wb != null || _wPlanet is not { } planet || planet.EditsIfMade is not { } e || e.FloodVersion == WindowFloodVersion)
+            return false;
+        var hash = FloodHash(planet, Frame.O);
+        if (hash == WindowFloodHash)
+        {
+            WindowFloodVersion = e.FloodVersion;
+            return false;
+        }
+        BeginWindow(Frame.O);
+        return true;
     }
 
     /// <summary>Does the window (built, or being built) hold the world point <paramref name="w"/>, at least <paramref name="margin"/> m inside its edge?</summary>

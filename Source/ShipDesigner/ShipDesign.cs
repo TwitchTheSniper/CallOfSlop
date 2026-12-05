@@ -30,6 +30,13 @@ public sealed class ShipDesign
     /// </summary>
     public bool ManualDoors;
 
+    /// <summary>
+    /// A ground vehicle (Sean, 2026-12-04: the Vehicle Designer, cars, trucks, tanks and mining rigs drawn by hand): the same model, opened in
+    /// the Vehicle Designer with its own starts, palette and ground checks (DesignVehicles.cs). Its body drives on wheels and tracks (the
+    /// game's hub motors), not drives. Saved as <c>"kind": "ground vehicle"</c>, written only when set, so ship files are unchanged.
+    /// </summary>
+    public bool Ground;
+
     /// <summary>A point on a deck to world: (u, v) on the floor (a room's X and Z), up above it.</summary>
     public double[] World(Deck dk, double u, double v, double up) => Stacked ? [u, v, dk.Floor - up] : [u, dk.Floor + up, v];
 
@@ -137,6 +144,8 @@ public sealed class ShipDesign
             ["joins"] = new JsonArray([.. Joins.Select(k => { var j = k.ToJson(this); j["id"] = k.Id; return (JsonNode)j; })]),
             ["passages"] = new JsonArray([.. Passages.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["join"] = Joins.FindIndex(j => j.Id == k.Join), ["kind"] = k.Kind })]),
         };
+        if (Ground)
+            o["kind"] = DesignVehicles.KindName; // (a ground vehicle: written only when set, so a ship's file and hash are unchanged)
         if (!Network.IsDefault)
             o["network"] = Network.ToJson();
         if (Cabinets.Count > 0)
@@ -154,7 +163,7 @@ public sealed class ShipDesign
         catch (Exception e) { throw new FormatException("not JSON: " + e.Message); }
         if (root is not JsonObject o)
             throw new FormatException("not a ship design (no object)");
-        var d = new ShipDesign { Name = (string?)o["name"] ?? "Ship", Stacked = (string?)o["decks orientation"] == "stacked", ManualDoors = (string?)o["door placement"] == "manual" };
+        var d = new ShipDesign { Name = (string?)o["name"] ?? "Ship", Stacked = (string?)o["decks orientation"] == "stacked", ManualDoors = (string?)o["door placement"] == "manual", Ground = (string?)o["kind"] == DesignVehicles.KindName };
         foreach (var h in o["hulls"]?.AsArray() ?? [])
             if (h is JsonObject ho && d.Hulls.Count < MaxHulls)
                 d.Hulls.Add(HullBody.FromJson(ho, d.Take(ho)));
@@ -165,7 +174,7 @@ public sealed class ShipDesign
                 d.Hulls[i].CladFrom = d.Hulls[ci].Id;
         foreach (var k in o["decks"]?.AsArray() ?? [])
             if (k is JsonObject ko && d.Decks.Count < MaxDecks)
-                d.Decks.Add(new Deck { Floor = F(ko["floor"], 0.25), Height = Math.Clamp(F(ko["height"], 3), 2.2, 8),
+                d.Decks.Add(new Deck { Floor = F(ko["floor"], 0.25), Height = Math.Clamp(F(ko["height"], 3), d.Ground ? DesignVehicles.MinDeck : 2.2, 8),
                     Hull = (int?)ko["hull"] is int dh && dh >= 0 && dh < d.Hulls.Count ? d.Hulls[dh].Id : 0 });
         foreach (var r in o["rooms"]?.AsArray() ?? [])
             if (r is JsonObject ro && d.Rooms.Count < MaxRooms)
@@ -408,6 +417,11 @@ public sealed class Piece
     public bool Double = true; // a window's: double glazed (an outer and an inner pane, a reveal between)
     public double GlassW = DesignWindowPieces.DefW, GlassH = DesignWindowPieces.DefH; // a window's opening, metres (DesignWindowPieces, Karl 2026-11-29)
     public string Shape = "Rect"; // a window's outline (WindowShapes)
+    public bool Wrap; // a window's: glazed into its skin's faces, round its bends (DesignWindowGlaze, Sean 2026-12-03/04)
+    public bool Mullions = true; // a glazed window's: a strip on every crease inside it (DesignWindowGlaze, Sean 2026-12-04)
+    public double FrameW = DesignWindowPieces.FrameBand; // a hull window's frame (bezel) width, metres (Sean, 2026-12-04; window wrap step 3)
+    public double MullionW = DesignWindowPieces.FrameBand / 2; // a glazed window's mullions' width, metres
+    public List<double> Pts = [], Bends = []; // a Custom window's corners (X, Z as shares of its half height and width) and its edges' bends (DesignWindowCorners, Sean 2026-12-02)
     public int Feed; // an ammo socket's gun (a piece id; 0: the nearest weapon)
     // Hangar pieces' own (DesignHangar, Karl 2026-11-26): a bay's door size and type; a lift's or ramp deck's size and travel; a fitting's bay and spot in it.
     public double BayW = 20, BayH = 8, BayD = 20; // a bay's own volume across, tall and deep (Karl 2026-11-27; DesignHangar.Of)
@@ -423,9 +437,8 @@ public sealed class Piece
     public bool BayMatch; // a bay as wide and tall as its door opening (DesignHangar.Of), Karl 2026-11-27
     public string BayFloor = "Fixed"; // a bay's floor: Fixed or Lift-out (DesignHangar.FloorBox)
     public int Link;
-    public string Fit = ""; // a weapon mount's weapon (DesignWeaponMounts.cs; "": empty)
     /// <summary>
-    /// A module socket's turret (Sean, 2026-11-30): the Weapon Designer design it takes, by name ("": empty), and, for a player's own design,
+    /// A module socket's module (Sean, 2026-11-30; any mount since brief F, 2026-12-02): the Weapon Designer design it takes, by name ("": empty), and, for a player's own design,
     /// that design's JSON (the game's WeaponDesign.ToJson; "" for a shipped one), carried as opaque text so the design travels with the ship
     /// to the host, which makes the turret from it. Both written only when set, so older designs' files and hashes are unchanged.
     /// </summary>
@@ -474,13 +487,13 @@ public sealed class Piece
         return o;
     }
 
-    private JsonObject Write() => DesignEngines.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
+    private JsonObject Write() => DesignEngines.Write(this, DesignRealParts.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
     {
         ["kind"] = Kind, ["surface"] = Surface, ["z"] = ShipDesign.R(Z), ["t"] = ShipDesign.R4(T), ["u"] = ShipDesign.R(U), ["v"] = ShipDesign.R(V),
         ["side"] = Side, ["copy"] = Copy, ["mirror"] = Mirror, ["pair"] = Pair, ["size"] = ShipDesign.R(Size), ["recess"] = ShipDesign.R(Recess), ["clad"] = ShipDesign.R(Clad), ["turn"] = ShipDesign.R(Turn), ["room"] = Room,
         ["gap"] = ShipDesign.R(Gap), ["hole"] = ShipDesign.R(Hole), ["depth"] = ShipDesign.R(Depth), ["double"] = Double,
-        ["feed"] = Feed, ["fit"] = Fit,
-    })))))))))));
+        ["feed"] = Feed, ["fit"] = "", // (the retired fitted weapons', Sean 2026-12-02: always empty, kept so a design's text and hash stay as they were)
+    }))))))))))));
 
     /// <summary>The longest module socket's design name and design JSON a piece keeps (a turret design is a few hundred bytes).</summary>
     public const int MaxModuleName = 64, MaxModuleDesign = 4096;
@@ -488,24 +501,23 @@ public sealed class Piece
     /// <summary>Reads a piece (its hull is set by the caller).</summary>
     public static Piece FromJson(JsonObject o, int id)
     {
-        var p = DesignEngines.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id))))))))))));
-        if ((string?)o["fit"] is { } fit && PieceWeapons.Fits(p.Kind, fit))
-            p.Fit = fit;
+        var p = DesignEngines.Read(o, DesignRealParts.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id)))))))))))));
+        PieceWeapons.Migrate(p, (string?)o["fit"] ?? ""); // (the retired weapon pieces and fitted weapons as module sockets: Ship Designer brief F)
+        DesignReactors.Migrate(p); // (the retired Reactor S, M and L as a Ship reactor taking a ready design: Sean 2026-12-03)
         if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))
             p.At = [ShipDesign.F(at[0], 0), ShipDesign.F(at[1], 0), ShipDesign.F(at[2], 0)];
-        if ((string?)o["module"] is { Length: > 0 and <= MaxModuleName } module && PieceWeapons.IsModuleSocket(p.Kind))
+        if ((string?)o["module"] is { Length: > 0 and <= MaxModuleName } module && (PieceWeapons.IsModuleSocket(p.Kind) || DesignReactors.Is(p.Kind)))
         {
             p.Module = module;
             if ((string?)o["moduleDesign"] is { Length: > 0 and <= MaxModuleDesign } md)
                 p.ModuleDesign = md;
         }
-        PieceWeapons.Init(p);
         return p;
     }
 
     private static Piece Read(JsonObject o, int id) => new()
     {
-        Id = id, Kind = (string?)o["kind"] is "Window" ? DesignWindowPieces.Kind : (string?)o["kind"] ?? "", Surface = (string?)o["surface"] ?? "skin", Z = ShipDesign.F(o["z"], 0), T = Math.Clamp(ShipDesign.F(o["t"], 0.5), 0, 1),
+        Id = id, Kind = (string?)o["kind"] is "Window" ? DesignWindowPieces.Kind : DesignEngines.Retired(DesignRealParts.Retired((string?)o["kind"] ?? "")), Surface = (string?)o["surface"] ?? "skin", Z = ShipDesign.F(o["z"], 0), T = Math.Clamp(ShipDesign.F(o["t"], 0.5), 0, 1),
         U = ShipDesign.F(o["u"], 0), V = ShipDesign.F(o["v"], 0), Side = (int?)o["side"] is -1 ? -1 : 1, Copy = (int?)o["copy"] is 1 ? 1 : 0,
         Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(ShipDesign.F(o["size"], 1), 0.25, 4), Recess = Math.Clamp(ShipDesign.F(o["recess"], 0), 0, 2), Clad = Math.Clamp(ShipDesign.F(o["clad"], 0), 0, 2), Turn = ShipDesign.F(o["turn"], 0), Room = (int?)o["room"] ?? 0,
         Gap = Math.Clamp(ShipDesign.F(o["gap"], -1), -1, 2), Hole = Math.Clamp(ShipDesign.F(o["hole"], 1), 0.5, 2.5), Depth = Math.Clamp(ShipDesign.F(o["depth"], 0.2), 0.05, 1), Double = (bool?)o["double"] ?? true,
@@ -562,7 +574,7 @@ public sealed class RoomDoor
 /// <summary>Window outlines (Karl, 2026-11-24): the shapes a Window piece's glass and its cut through the skin take.</summary>
 public static class WindowShapes
 {
-    public static readonly string[] All = ["Rect", "Round", "Oval", "Arch", "Hex"];
+    public static readonly string[] All = ["Rect", "Round", "Oval", "Arch", "Hex", DesignWindowCorners.Shape];
 
     /// <summary>A shaped window's outline round its middle, counter-clockwise, as (across, up) offsets, in RimPoints points evenly
     /// spaced along it. Every shape is convex, so a hole cut from it and a fan of glass from its middle both work.</summary>

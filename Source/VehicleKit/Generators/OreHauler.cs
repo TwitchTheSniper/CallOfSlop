@@ -30,11 +30,12 @@ public sealed class OreHauler(FactionStyle style) : HeavyShape(style)
         v.Sill(v.RailZ(mid + 0.75f));
         const float side = -1f; // (left: the hinge on the left rail's wing, the bed swinging out over it)
         var top = Vehicle.SillTop(1);
-        // Motor Hinge 3x3 Medium: own x (base to leaf) up, its axis (own y) along the frame.
+        // A pressed motor hinge a size over the Motor Hinge 3x3 Medium (about 2.2 times its pull): a bed of ore weighs 5.6 t since
+        // bulk weighs what it should (terrain brief C), past the 3x3's 30 kN m. Own x (base to leaf) up, its axis (own y) along the frame.
         var hingeAt = new Vector3(side * 0.875f, top + 0.375f, mid);
-        var hinge = v.Put("Motor Hinge 3x3 Medium", hingeAt, new Orient(Vector3.UnitX, Vector3.UnitY, Vector3.UnitY, Vector3.UnitZ), 0.2f, null, "base");
+        var hinge = v.Put("Pressed Part (actuator.hinge solid 90x95x55 steel)", hingeAt, new Orient(Vector3.UnitX, Vector3.UnitY, Vector3.UnitY, Vector3.UnitZ), 0.2f, null, "base");
         // The Tipper Body (a scoop with its mouth up) on the hinge's leaf by its hingeL socket: centred on the frame, the pivot under its left wall.
-        var bed = v.Put("Tipper Body", new Vector3(0, top + 0.75f + 0.3f, mid), Orient.Forward, 0.2f, hinge, "hingeL");
+        var bed = v.Put("Tipper Body", new Vector3(0, top + 0.75f + 0.3f, mid), Orient.Forward, 0.6f, hinge, "hingeL");
         v.Config(hinge, ("min", 0.0), ("max", (double)TipDegrees)); // (its axis to the front: a positive angle swings the bed out to the left)
         // The TIP switch, wired to the hinge: on, the bed swings out to the left.
         var tip = v.Put("Switch", new Vector3(-side * 1.225f, Vehicle.Half * 2, mid), Orient.Any, 0.2f); // (on the end of the hinge sill's right wing: reached from the ground)

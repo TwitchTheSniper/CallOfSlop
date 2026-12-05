@@ -35,6 +35,9 @@ public sealed class VehicleCheckOptions
     /// <summary>It steers by driving its sides against each other, with no steered wheel (a tracked vehicle: the Excavator).</summary>
     public bool SkidSteers;
 
+    /// <summary>It drives on hub motors from the circuit (big drive: a plant and Medium Hub Motors, no engine or shafts), so no engine, powertrain or shaft-driven wheel is asked for; the drive and turn runs still are (the digging rigs, terrain brief N).</summary>
+    public bool HubMotors;
+
     /// <summary>It's towed: nothing drives it, so only its build, its z-fighting and how it stands are checked.</summary>
     public bool Towed;
 
@@ -208,11 +211,11 @@ public static class VehicleChecks
             r.Notes.Add($"{bp.Steps.Count - c.PartCount} step(s) became links (old fuel lines or shafts)");
         if (o.Towed || o.Flies)
             return;
-        if (!c.HasPowertrain)
+        if (!c.HasPowertrain && !o.HubMotors)
             r.Failures.Add($"no working powertrain: {c.DriveProblem}");
         if (c.DriveSeat < 0)
             r.Failures.Add("no seat drives it: link a seat through a Driving Module to the drivetrain");
-        if (!c.CanDrive)
+        if (!c.CanDrive && !o.HubMotors)
             r.Failures.Add($"it can't drive: {c.DriveProblem}");
         if (c.Engine >= 0 && c.DefOf(c.Engine).FuelKind != EngineFuel.Electric && (c.Fuel <= 0 || !ConstructRoutes.PipeFeeds(c, c.Engine))) // (an Electric Motor runs on its battery: a spawn context off world, VehicleContext.cs)
             r.Failures.Add($"no fuel reaches the engine ({c.Fuel:0} l aboard): pipe a tank to its Fuel in");
@@ -232,7 +235,7 @@ public static class VehicleChecks
             zB = MathF.Max(zB, wh.Centre.Z);
         }
         r.Notes.Add($"wheels: {c.WheelCount}, {driven} driven, {steered} steered{(c.SkidSteer ? " (skid steer)" : "")}; wheelbase {zB - zF:0.00} m");
-        if (driven == 0 || steered == 0 && !o.SkidSteers) // (only a shape that says it skid steers may have no steered wheel: the Excavator's tracks; c.SkidSteer is true of any body with no steered wheel)
+        if ((driven == 0 || steered == 0 && !o.SkidSteers) && !o.HubMotors) // (only a shape that says it skid steers may have no steered wheel: the Excavator's tracks; c.SkidSteer is true of any body with no steered wheel)
             r.Failures.Add($"{driven} driven and {steered} steered wheels: it needs both");
         var ground = float.MaxValue;
         for (var k = 0; k < c.WheelCount; k++)

@@ -292,6 +292,7 @@ public sealed partial class Construct
     public bool Damaged; // a part of it has been wrecked (broken off or stopped working): disabled, so anyone may salvage it
     public double IdleSince = -1; // server: a wreck's last time with a player near or salvaging it (debris expiry; -1: not yet looked at)
     public bool Anchored; // a working foundation holds it to the ground (or it is pinned)
+    public bool WildNest; // a wild zombie nest's structure (GameSandboxNests.cs): never saved, its nest stands it again near people
     public bool Pinned; // set down "anchored to the ground" (creative's free placement toggle): held still without a foundation
     public bool Frozen; // the physics gun froze it where it is (ConstructGrab.cs): held still like an anchored one until grabbed or unfrozen
     public ushort HeldNear; // server: a Module Fitter's job holds it for another construct than its HeldBy (a dock's fitter: the ship whose socket it goes into or came out of): no contact with that one either (ModuleFitters; 0: none)
@@ -471,6 +472,7 @@ public sealed partial class Construct
     // Logic (milestone 2; ConstructLogic.cs)
     public bool HasLogic; // any logic part or wire: the logic step runs
     public bool HasDesign; // a ship design's element among its parts: drawn as the design's merged mesh (DesignParts.cs, Renderer.Design.cs)
+    public bool GroundDesign; // a Vehicle Designer design (its hidden Driving Module among its parts): its gensets burn its tanks with no pipes (FuelReaches)
     /// <summary>Host: the station whose berth holds this ship in space (0: none), the berth (a dock part), and where it lies in the
     /// station's frame (its centre of mass, its turn): Game.StationMoor (GameStations.cs). A moored ship isn't carried (it may carry craft of its own).</summary>
     public ushort MooredTo, MoorPart;
@@ -551,6 +553,8 @@ public sealed partial class Construct
     public float ChargeCapacity; // kJ they hold
     public float Cap, CapCapacity, CapRate; // its Capacitor Banks (ship-works.md 8, Karl 2026-11-17: energy guns fire from these only): kJ in them, kJ the working ones the circuit reaches hold, kW the circuit refills them at
     public byte CapSent; // the capacitors' share last sent (ConstructNet.StateDue)
+    public byte HeatSent, HeatShareSent; // a design's heat store's fill and its share last sent (ConstructNet.StateDue)
+    public int StackStateSent; // the reactor stacks' states and timers last sent (ConstructReactor.StatesKey)
     public byte PlantSent; // the power plants' share last sent (ConstructNet.StateDue: a still base's reactor hum follows its load)
     public bool PowerOn = true; // the batteries have charge (or it isn't electrical)
     public bool MainsOff; // every battery is wired and its wire says off: machines get nothing from the circuit, controls stay live (ConstructPower.Mains; on the wire in the gear byte's top bit)
@@ -591,6 +595,7 @@ public sealed partial class Construct
     public int AmbStamp = -1; // (PartAmbience.cs: AmbParts was gathered at this RebuildStamp)
     public int[] AmbParts = []; // the parts with something about them that moves or sounds (a chimney's smoke, a valve's steam, a searchlight, a tannoy)
     public int[] MainsFeed = []; // (interiors phase 11) by part, for mains lamps: the part whose wire switches it (-1: none, lit from the circuit alone); gathered with LampParts
+    public int BlankStamp = -1; public int[] BlankParts = []; // (ConstructRender.DrawBlanks: its parts with a blanking cover, listed at this StructStamp)
     public int LiftStamp = -1, LiftPartCount = -1; // (ConstructLifters.Scan: its lifter parts were looked for at this RebuildStamp and part count)
     public int PadStamp = -1, PadPartCount = -1; // (ConstructLifters.NotePads, server: its Lay-down Pads were looked for at this RebuildStamp and part count)
     public int RadarStamp = -1, RadarPartCount = -1; // (ConstructRadar.Range: its radar parts were looked for at this RebuildStamp and part count)
@@ -1491,6 +1496,8 @@ public sealed partial class Construct
         ConstructHydraulics.Build(this);
         ConstructSeal.Build(this);
         BuildSegments();
+        ConstructReactor.Build(this); // (modular reactor stacks: after the links)
+        ConstructShipHeat.Build(this); // (a design's heat loop: after HasDesign)
         ConstructPower.Rebuild(this);
         StoreNetKey = ConstructBeacons.KeyOf(this);
         ConstructWeapons.BuildGuns(this);
@@ -1767,7 +1774,7 @@ public sealed partial class Construct
             return false;
         var table = RecyclingTable.Current;
         if (ConstructStorage.FillBox(this, i, st, out centre, out half))
-            kg = st.Amount > 0 ? st.Amount * table.WeightOf(st.Material) : st.ItemKg; // (a Storage Volume's parts weigh what they weigh)
+            kg = st.Amount > 0 ? (BulkLoads.BinMix(Parts[i].D) ? BulkLoads.Kg(Parts[i].D, st) : st.Amount * table.WeightOf(st.Material)) : st.ItemKg; // (a Storage Volume's parts weigh what they weigh; a mixed load each kind)
         if (ConstructStorage.InputBox(this, i, st.InTotal, out var ic, out var ih))
         {
             var ik = st.InAmount * table.WeightOf(st.InMaterial) + st.ItemKg; // (a mixed input's materials and an Assembler's parts weigh what they weigh)
@@ -1921,6 +1928,9 @@ public sealed partial class Construct
         HasDesign = false;
         for (var i = 0; i < PartCount && !HasDesign; i++)
             HasDesign = Parts[i].D.IsNamedRuntime && DesignParts.IsName(Parts[i].D.Name);
+        GroundDesign = false;
+        for (var i = 0; i < PartCount && HasDesign && !GroundDesign; i++)
+            GroundDesign = Parts[i].D.IsNamedRuntime && Parts[i].D.Logic == CLogic.DriveModule && DesignParts.IsName(Parts[i].D.Name); // (only a ground vehicle design has its own Driving Module: DesignParts.DriveHubs)
         HasRecycler = false;
         HasGatherer = false;
         HasRefiner = false;
@@ -2190,11 +2200,12 @@ public sealed partial class Construct
     /// <summary>
     /// Is a working fuel tank of a ship design aboard (DesignParts.Power.cs)? Its plumbing reaches the game's own engines on the design too
     /// (an engine piece's bell and its Fuel Injector, DesignParts.Engines.cs), as it reaches the design's drives, with no pipes laid.
+    /// A real Ship Fuel Tank counts only on a design's body: welded anywhere else it feeds by its Fuel out pipe alone.
     /// </summary>
     internal bool DesignTankWorking()
     {
         foreach (var i in Specials)
-            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && DesignParts.IsDesign(Parts[i].D))
+            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && (DesignParts.IsDesign(Parts[i].D) || HasDesign && DesignParts.IsShipTank(Parts[i].D)))
                 return true;
         return false;
     }
@@ -2303,6 +2314,10 @@ public sealed partial class Construct
             return AnyTankWorking(); // (a ship design's drives and plants: its tanks are plumbed to them, no pipes to lay: DesignParts.Power.cs)
         if (modular < 0 && Parts[engine].D.Role == PartRole.Thruster && DesignTankWorking())
             return true; // (the game's own engine on a design, an engine piece's bell: the design's tanks are plumbed to it too, DesignParts.Engines.cs)
+        if (modular < 0 && Parts[engine].D.ReactorKind == ReactorPiece.Injector && HasDesign && DesignTankWorking())
+            return true; // (a Ship reactor's injector: the design's tanks are plumbed to it as to its drives, DesignParts.Reactor.cs)
+        if (modular < 0 && Parts[engine].D.Role == PartRole.Generator && GroundDesign && AnyTankWorking())
+            return true; // (a ground vehicle design's genset: the vehicle's tanks are plumbed to it, no pipes to lay, as a ship's drives are: DesignRealParts.Wheels.cs)
         if (modular < 0 && ConstructRoutes.PipeFeeds(this, engine))
             return true;
         using var scratch = Scratch.Begin();

@@ -56,6 +56,8 @@ The lobby's team buttons (SHUFFLE, BALANCE) and team settings belong to the arch
 
 ### Appearance
 
+Main menu > **DESIGNER** lists every designer, each with an icon of what it makes: the Ship Designer, the Weapon Designer and the Reactor Designer open from here (the Panel Designer only at its desk in a world). Each designer's bar has a **Designers** drop-down to hop to another one; every designer keeps its design while you are away, and BACK or Esc returns to the list. From the menu, Keep works as in a world, but Send to works needs the designer's console in a world.
+
 Main menu > **APPEARANCE** is who you are in a match: the look of your soldier. Everything on it is cosmetic (no hitbox or gameplay change) and saves at once.
 - **The model:** on the left your soldier stands on a plinth holding a gun, turning slowly, wearing everything picked here (hat included). **Drag** it to turn it yourself. It's drawn with the same model code as players in a match.
 - **The look:** one picker per thing bots vary on, with only looks bots already use: **Skin Tone** (6 tones), **Hair Colour** (6), **Headwear** (Hair, Buzz Cut, Helmet, Patrol Cap, Bandana), **Beard** (Clean-Shaven or Beard), **Helmet / Cap Colour** (Olive, Tan, Black, Grey-Green) and **Outfit Colour** (the 8 free-for-all player colours). Colours are swatches, the rest named buttons; the picked one has an orange outline.

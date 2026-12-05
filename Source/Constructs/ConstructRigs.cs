@@ -12,6 +12,9 @@ public enum RigKind : byte
     Rope, // a Wire Rope: a fixed pendant (a hook with a chain), drawn as rope, over the lead it faces
     Grab, // a Grab Head: an eye whose output shuts and opens its grab's hinges, a step each time it is set down
     Shoe, // a Walking Shoe: steps its body along while its input is wired (a dragline walks)
+    Skip, // a Skip (terrain brief K5): a door scoop with an eye for a drum's rope; it tips into a store beside it at the top of its wind
+    Cage, // a Cage: an eye for a drum's rope on a car a person rides in a shaft
+    Guide, // a Shaft Guide: rails along its y that a Skip or a Cage hanging beside it rides, so it doesn't swing (ConstructShaft.cs)
 }
 
 /// <summary>A rig piece's numbers (<see cref="ConstructPartDef.Rig"/>; docs/sandbox/constructs/gathering-and-salvage.md "Rigs").</summary>
@@ -23,12 +26,14 @@ public sealed class RigDef
     public float Radius = 0.25f; // a drum's or a lead's rope radius: how far the rope is from its axle (m), so it turns by the rope run
     public byte Axle = 0; // a drum's or a lead's axle (a direction: +x by default): its "spin" boxes turn about it
     public float Step, Cycle; // a shoe: metres a step, seconds a step (down and up)
+    public Vector3 Eye; // a Skip's or a Cage's eye (part frame): where a drum's rope hooks it (the part's HitchAt, an eye on a part that isn't a hitch)
 
     /// <summary>This one pressed at another size: points mapped by <paramref name="map"/>, lengths by <paramref name="g"/> (Pressed.BuildLike).</summary>
     public RigDef Sized(Func<Vector3, Vector3> map, float g)
     {
         var r = (RigDef)MemberwiseClone();
         r.At = map(At);
+        r.Eye = map(Eye);
         r.Radius = Radius * g;
         r.Step = Step * g;
         r.Cycle = Cycle * MathF.Sqrt(MathF.Max(g, 0.01f)); // (a bigger shoe steps further and a little slower)
@@ -40,6 +45,9 @@ public sealed partial class ConstructPartDef
 {
     /// <summary>"rig": a dragline's, a shovel's or a grab's piece (<see cref="ConstructRigs"/>); null for every other part.</summary>
     public RigDef? Rig;
+
+    /// <summary>Does this part couple by a hitch: a hitch part, or a Skip or a Cage (an eye on a scoop or a car, terrain brief K5)?</summary>
+    public bool Couples => Role == PartRole.Hitch || Rig is { Kind: RigKind.Skip or RigKind.Cage };
 }
 
 /// <summary>A drum's or a rope's lead on its body: the rope hangs from the lead's point, not the drum's (rebuilt with the body).</summary>
@@ -50,7 +58,11 @@ public struct CRopeLead
 
 public sealed partial class Construct
 {
-    public const int MaxRopeLeads = 16, MaxShoes = 16;
+    public const int MaxRopeLeads = 16, MaxShoes = 16, MaxGuides = 128;
+    public ushort[]? Guides; // Shaft Guides on this body (ConstructShaft.cs), made the first time a body has one
+    public int GuideCount;
+    public bool ShaftRider; // a Skip or a Cage on this body: it rides the guides of a shaft it hangs in
+    public ShaftGuideHold GuideHold; // server: the guide a rider rides (ConstructShaft.Step)
     public CRopeLead[]? RopeLeads; // (made the first time a body has one)
     public int RopeLeadCount;
     public ushort[]? Shoes;
@@ -63,6 +75,8 @@ public sealed partial class Construct
     {
         RopeLeadCount = 0;
         ShoeCount = 0;
+        GuideCount = 0;
+        ShaftRider = false;
         var any = false;
         for (var i = 0; i < PartCount; i++)
             if (Parts[i].D.Rig != null)
@@ -77,7 +91,19 @@ public sealed partial class Construct
             var d = Parts[i].D;
             if (d.Rig is not { } r)
                 continue;
-            if (r.Kind == RigKind.Shoe && ShoeCount < MaxShoes)
+            if (r.Kind is RigKind.Skip or RigKind.Cage)
+                ShaftRider = true;
+            else if (r.Kind == RigKind.Guide)
+            {
+                if (GuideCount == MaxGuides)
+                {
+                    Console.WriteLine($"[shaft] {Id}: more than {MaxGuides} Shaft Guides on one body: part {i} and on aren't ridden (press longer guides)");
+                    continue;
+                }
+                Guides ??= new ushort[MaxGuides];
+                Guides[GuideCount++] = (ushort)i;
+            }
+            else if (r.Kind == RigKind.Shoe && ShoeCount < MaxShoes)
             {
                 Shoes ??= new ushort[MaxShoes];
                 Shoes[ShoeCount++] = (ushort)i;
@@ -129,9 +155,6 @@ public static class ConstructRigs
     /// <summary>How far off a drum's out face a lead may stand (cosine of 60 degrees: a rope may climb steeply to a boom's foot).</summary>
     public const float LeadCos = 0.5f;
 
-    /// <summary>The share of the body's weight the shoes carry while they push (the Tub lifts off the ground).</summary>
-    public const float ShoeCarry = 0.95f;
-
     /// <summary>A shoe's grip on the ground (a share of the weight it carries, as horizontal push).</summary>
     public const float ShoeGrip = 0.6f;
 
@@ -141,13 +164,14 @@ public static class ConstructRigs
     {
         if (b.ValueKind != JsonValueKind.Object)
             throw new ConstructPartException($"{file}: \"rig\" is an object");
-        ConstructParts.Known(b, ["kind", "at", "out", "radius", "axle", "step", "cycle"], $"{file}, rig");
+        ConstructParts.Known(b, ["kind", "at", "out", "radius", "axle", "step", "cycle", "eye"], $"{file}, rig");
         var r = new RigDef
         {
             Kind = ConstructParts.Str(ConstructParts.Opt(b, "kind") ?? throw new ConstructPartException($"{file}: rig.kind is missing"), file, "rig.kind") switch
             {
                 "lead" => RigKind.Lead, "drum" => RigKind.Drum, "rope" => RigKind.Rope, "grab" => RigKind.Grab, "shoe" => RigKind.Shoe,
-                _ => throw new ConstructPartException($"{file}: rig.kind is \"lead\", \"drum\", \"rope\", \"grab\" or \"shoe\""),
+                "skip" => RigKind.Skip, "cage" => RigKind.Cage, "guide" => RigKind.Guide,
+                _ => throw new ConstructPartException($"{file}: rig.kind is \"lead\", \"drum\", \"rope\", \"grab\", \"shoe\", \"skip\", \"cage\" or \"guide\""),
             },
         };
         if (ConstructParts.Opt(b, "at") is { } at)
@@ -161,6 +185,10 @@ public static class ConstructRigs
             r.Radius = ConstructParts.Num(rad, file, "rig.radius");
             ConstructParts.Range(r.Radius, 0.02f, 20, file, "rig.radius");
         }
+        if (r.Kind is RigKind.Skip or RigKind.Cage)
+            r.Eye = ConstructParts.Vec(ConstructParts.Opt(b, "eye") ?? throw new ConstructPartException($"{file}: a skip's or a cage's rig names its \"eye\""), file, "rig.eye");
+        else if (ConstructParts.Opt(b, "eye") != null)
+            throw new ConstructPartException($"{file}: only a skip or a cage has an \"eye\"");
         if (r.Kind == RigKind.Shoe)
         {
             r.Step = ConstructParts.Num(ConstructParts.Opt(b, "step") ?? throw new ConstructPartException($"{file}: a shoe's rig names its \"step\" (m)"), file, "rig.step");
@@ -184,13 +212,25 @@ public static class ConstructRigs
                 throw new ConstructPartException($"{file}: a rope's rig is on a hook hitch with a chain and no winch");
             case RigKind.Grab when d.Role != PartRole.Hitch || d.Hitch != HitchKind.Eye:
                 throw new ConstructPartException($"{file}: a grab's rig is on an eye hitch");
-            case RigKind.Lead or RigKind.Shoe when d.Role == PartRole.Hitch:
-                throw new ConstructPartException($"{file}: a lead or a shoe isn't a hitch");
+            case RigKind.Lead or RigKind.Shoe or RigKind.Guide or RigKind.Cage when d.Role == PartRole.Hitch:
+                throw new ConstructPartException($"{file}: a lead, a shoe, a guide or a cage isn't a hitch (a cage's rig carries its eye)");
+            case RigKind.Skip when d.Role != PartRole.Storage || d.Scoop is not { Door: true }:
+                throw new ConstructPartException($"{file}: a skip's rig is on a scoop with a door");
         }
-        if (r.Kind == RigKind.Lead && (r.At.X < d.BoundsMin.X - 0.01f || r.At.Y < d.BoundsMin.Y - 0.01f || r.At.Z < d.BoundsMin.Z - 0.01f
-                                      || r.At.X > d.BoundsMax.X + 0.01f || r.At.Y > d.BoundsMax.Y + 0.01f || r.At.Z > d.BoundsMax.Z + 0.01f))
+        if (r.Kind is RigKind.Skip or RigKind.Cage)
+        {
+            if (Outside(d, r.Eye))
+                throw new ConstructPartException($"{file}: rig.eye is outside the part");
+            d.Hitch = HitchKind.Eye; // (an eye on a part that isn't a hitch: a drum's hook couples to it, ConstructLinks)
+            d.HitchAt = r.Eye;
+        }
+        if (r.Kind == RigKind.Lead && Outside(d, r.At))
             throw new ConstructPartException($"{file}: rig.at is outside the part");
     }
+
+    private static bool Outside(ConstructPartDef d, Vector3 v) =>
+        v.X < d.BoundsMin.X - 0.01f || v.Y < d.BoundsMin.Y - 0.01f || v.Z < d.BoundsMin.Z - 0.01f
+        || v.X > d.BoundsMax.X + 0.01f || v.Y > d.BoundsMax.Y + 0.01f || v.Z > d.BoundsMax.Z + 0.01f;
 
     /// <summary>
     /// The lead a drum's or a rope's rope runs over: the nearest Sheave or Fairlead on its body that stands within 60 degrees of its out
@@ -268,12 +308,14 @@ public static class ConstructRigs
 
     /// <summary>
     /// The physics tick, every awake free body with shoes: the step clock runs while a shoe's input is wired and it has power (the first
-    /// such shoe's sign is the way: 1 forward along the shoes' +z). In the step's first half each shoe whose pad is on the ground carries
-    /// <see cref="ShoeCarry"/> of its share of the weight up off the Tub and pushes the body along at a step's length a half-step, within
-    /// its grip; in the second half the shoes swing forward in the air and the body rests on its Tub. A step under way finishes.
-    /// Returns the impulse to give the body at its centre of mass (ConstructPhysics).
+    /// such shoe's sign is the way: 1 forward along the shoes' +z). In the step's first half each shoe's pad reaches down by up to
+    /// <see cref="ShoeExtend"/> and stands on the ground at its toe and its heel, each a stiff spring (<see cref="ShoeHz"/>): together they
+    /// lift the Tub off the ground and hold the body level against what hangs off it (a dragline's bucket on its boom pulls the house down
+    /// over the Tub's front rim: a lift at the centre of mass alone left that rim on the ground), and push the body along at a step's
+    /// length a half-step, within their grip. In the second half the shoes swing forward in the air and the body rests on its Tub. A step
+    /// under way finishes. Gives the body its impulses itself, at the pads (ConstructPhysics).
     /// </summary>
-    internal static Vector3 Step(Construct c, IWorldQuery query, Vector3 weight, float dt)
+    internal static void Step(Construct c, IWorldQuery query, in Matrix4x4 invI, Vector3 weight, float dt)
     {
         var way = 0;
         var lead = -1;
@@ -291,12 +333,12 @@ public static class ConstructRigs
         if (lead < 0)
         {
             c.ShoeWay = 0;
-            return Vector3.Zero;
+            return;
         }
         if (c.ShoeWay == 0)
         {
             if (way == 0)
-                return Vector3.Zero;
+                return;
             c.ShoeWay = (sbyte)way;
             c.ShoeClock = 0;
         }
@@ -309,20 +351,33 @@ public static class ConstructRigs
             {
                 c.ShoeClock = 0;
                 c.ShoeWay = 0;
-                return Vector3.Zero;
+                return;
             }
             c.ShoeWay = (sbyte)way;
         }
         c.ShoeClock = clock;
         c.Wake();
         if (clock >= 0.5f)
-            return Vector3.Zero; // (the shoes swing forward in the air)
+            return; // (the shoes swing forward in the air)
         var g = weight.Length();
         if (g < 0.01f || c.Mass <= 0)
-            return Vector3.Zero;
+            return;
         var up = -weight / g;
-        // The shoes on the ground carry the body and push it along.
-        var down = 0;
+        var reach = ShoeExtend * MathF.Sin(clock / 0.5f * MathF.PI); // (the pads go down and come back up over the push)
+        var com = c.WorldCom;
+        // Each pad's toe and heel on the ground: a spring each, sharing the body's weight.
+        var points = 0;
+        for (var k = 0; k < c.ShoeCount; k++)
+            if (!c.Parts[c.Shoes![k]].Broken)
+                points += 2;
+        var share = c.Mass / Math.Max(1, points);
+        var omega = MathF.Tau * ShoeHz;
+        var ks = share * omega * omega;
+        var cd = 2 * ShoeDamp * MathF.Sqrt(ks * share);
+        Span<Vector3> at = stackalloc Vector3[2 * Construct.MaxShoes];
+        Span<float> held = stackalloc float[2 * Construct.MaxShoes];
+        var n = 0;
+        var support = 0f;
         var fwd = Vector3.Zero;
         for (var k = 0; k < c.ShoeCount; k++)
         {
@@ -331,24 +386,56 @@ public static class ConstructRigs
             if (p.Broken || !ConstructPower.On(c, i))
                 continue;
             c.WorldFrame(p.Seg, out var q, out var t);
-            var pad = t + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, new Vector3(0, p.D.BoundsMin.Y, 0)), q);
-            if (query.Raycast(pad + up * 0.3f, -up, 0.8f, QueryFilter.All) >= 0.8f)
-                continue; // (its pad over nothing within half a metre: it carries nothing)
-            down++;
-            fwd += Vector3.Transform(Rot24.Apply(p.Rot, Vector3.UnitZ), q);
+            var d = p.D;
+            var midX = (d.BoundsMin.X + d.BoundsMax.X) * 0.5f;
+            var toes = 0;
+            for (var e = 0; e < 2; e++)
+            {
+                var z = e == 0 ? d.BoundsMin.Z + ShoeEnd : d.BoundsMax.Z - ShoeEnd;
+                var sole = t + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, new Vector3(midX, d.BoundsMin.Y, z)), q);
+                var hit = query.Raycast(sole + up * 0.3f, -up, 0.3f + reach + 0.3f, QueryFilter.All);
+                if (!(hit < 0.3f + reach + 0.3f))
+                    continue; // (this end of the pad over nothing within reach: it carries nothing)
+                var x = reach + 0.3f - hit; // (how far the reaching pad's end is pressed into the ground)
+                if (x <= 0)
+                    continue;
+                var ground = sole + up * (0.3f - hit);
+                var vUp = Vector3.Dot(c.Vel + Vector3.Cross(c.AngVel, ground - com), up);
+                var force = MathF.Max(0, ks * x - cd * vUp);
+                at[n] = ground;
+                held[n] = force;
+                n++;
+                toes++;
+                support += force;
+            }
+            if (toes > 0)
+                fwd += Vector3.Transform(Rot24.Apply(p.Rot, Vector3.UnitZ), q);
         }
-        if (down == 0)
-            return Vector3.Zero;
+        if (n == 0)
+            return;
         fwd -= up * Vector3.Dot(fwd, up);
-        if (fwd.LengthSquared() < 1e-4f)
-            return Vector3.Zero;
-        fwd = Vector3.Normalize(fwd);
-        var carry = ShoeCarry * c.Mass * g * down / Math.Max(1, c.ShoeCount);
+        if (fwd.LengthSquared() > 1e-4f)
+            fwd = Vector3.Normalize(fwd);
+        else
+            fwd = Vector3.Zero;
         var want = c.ShoeWay * r.Step / (0.5f * r.Cycle);
         var along = Vector3.Dot(c.Vel, fwd);
-        var push = Math.Clamp((want - along) * c.Mass / 0.05f, -ShoeGrip * carry, ShoeGrip * carry); // (to the step's speed in a twentieth of a second, within its grip: the Tub's last drag on the ground is small)
-        return (up * carry + fwd * push) * dt; // (the Tub lifts, the shoes take the weight, and push)
+        var push = Math.Clamp((want - along) * c.Mass / 0.05f, -ShoeGrip * support, ShoeGrip * support); // (to the step's speed in a twentieth of a second, within its grip: the Tub's last drag on the ground is small)
+        for (var k = 0; k < n; k++)
+        {
+            var j = (up * held[k] + fwd * (support > 0 ? push * held[k] / support : 0)) * dt;
+            ConstructPhysics.ApplyImpulse(c, invI, at[k] - com, j);
+        }
     }
+
+    /// <summary>How far a Walking Shoe's pad reaches below where it hangs at the middle of its push (m): under its springs' load it lifts the Tub a few centimetres (the Militia Dragline hangs its pads 0.1 m over the Tub's bottom).</summary>
+    public const float ShoeExtend = 0.35f;
+
+    /// <summary>The pads' springs: how stiff (a pad end's share of the body bounces at this many hertz) and how damped (1: critically).</summary>
+    public const float ShoeHz = 2.5f, ShoeDamp = 0.8f;
+
+    /// <summary>How far in from each end of a pad its toe and heel stand (m).</summary>
+    private const float ShoeEnd = 0.2f;
 
     /// <summary>
     /// A shoe's look on this peer from its output (the step's share and its way): its pad, in the part's frame, moves back along +z as
@@ -361,7 +448,7 @@ public static class ConstructRigs
         var way = MathF.Sign(shown);
         var s = Math.Clamp(MathF.Abs(shown), 0, 1);
         var half = r.Step * 0.5f;
-        var lift = MathF.Min(0.3f, r.Step * 0.12f);
+        var lift = ShoeExtend; // (as far as the physics' pad reaches: Step)
         if (s < 0.5f)
         {
             var u = s / 0.5f;

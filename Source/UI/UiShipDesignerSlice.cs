@@ -185,13 +185,11 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(SdBad, $"{tooBig} too big");
         }
         var canSend = count > 0 && tooBig == 0 && ShipDesignerPlanner != null; // (Sean, 2026-11-30: pieces are sent from a Planner Console's slicer only)
-        ImGui.PushStyleColor(ImGuiCol.Button, canSend ? SdOn : SdOff);
         if (!canSend)
             ImGui.BeginDisabled();
-        var send = ImGui.Button("Send pieces to works##slsend"u8, new float2(-1, 0));
+        var send = canSend ? PrimaryButton("Send pieces to works##slsend", new float2(-1, 0)) : ImGui.Button("Send pieces to works##slsend"u8, new float2(-1, 0));
         if (!canSend)
             ImGui.EndDisabled();
-        ImGui.PopStyleColor();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGuiSafe.SetTooltip(ShipDesignerPlanner == null ? "Slice and send at a Planner Console: it sends the pieces to its works"
                 : tooBig > 0 ? "A red piece is too big for every machine: cut it, or pick a bigger largest piece"
@@ -598,7 +596,7 @@ public sealed partial class Ui
             return;
         var at = d.I == 0 ? d.At.Y + t : d.At.Z + t;
         DragCmd(new JsonObject { ["op"] = "moveCut", ["id"] = d.Id, ["at"] = Math.Round(at * 100) / 100 });
-        _sdTip = $"{(d.I == 0 ? "Height" : "Along the ship")} {Fmt(at)} m";
+        DragTag($"{(d.I == 0 ? "Height" : "Along the ship")} {Fmt(at)} m");
     }
 
     private void SliceHover(float2 m)

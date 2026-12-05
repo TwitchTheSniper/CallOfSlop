@@ -168,6 +168,7 @@ public static class ConstructPlant
             var want = on ? Math.Clamp(need / d.PlantRate, 0, 1) : 0f;
             if (on && wired)
                 want = MathF.Max(want, BankedFire);
+            want = ConstructShipHeat.PlantWant(c, d, want, dt); // (a hot design's loop cuts its reactors)
             ref var level = ref c.PlantLevel[k];
             rated += d.PlantRate;
             var rate = d.PlantSpool > 0 ? dt / d.PlantSpool : 1f;
@@ -176,6 +177,7 @@ public static class ConstructPlant
                 continue;
             var output = level * d.PlantRate;
             c.PlantOut += output;
+            ConstructShipHeat.PlantMade(c, output, dt);
             need -= output;
             if (d.PlantFuel == EngineFuel.Fuel)
             {
@@ -183,6 +185,8 @@ public static class ConstructPlant
                 smoke = MathF.Max(smoke, level);
             }
         }
+        if (c.StackCount > 0)
+            ConstructReactor.Step(c, ref need, ref rated, dt); // (modular reactor stacks: what is still needed, ConstructReactor.cs)
         if (c.GenHeads > 0)
             ConstructGenset.Step(c, drawKw, ref need, ref rated, dt); // (engine generator sets: what is still needed, off the engine's shaft)
         if (c.EngineRunning && c.Engine >= 0 && c.Engine < c.PartCount && c.DefOf(c.Engine) is { FuelKind: EngineFuel.Fuel } e)

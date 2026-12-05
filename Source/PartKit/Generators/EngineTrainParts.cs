@@ -200,9 +200,13 @@ public sealed class EngineTrainParts : IPartGenerator
                 Look(p, x - 0.018, Bore - 0.01, z - 0.018, x + 0.018, Bore + 0.03, z + 0.018, Copper, "copper");
         }
         TrainSolid(p, d);
+        // The steam inlet (brief D's layout F): a solid boss on top between the coils, its Steam in for a reactor's Hot Tap.
+        var sz = Math.Round(-d * 0.335, 3);
+        p.Add(Box(P(-0.04, 0.2, sz - 0.03), P(0.04, Math.Round(Bore + 0.09, 3), sz + 0.03), Dark, shape: Kw(("finish", "dirty steel"))));
         p.Sock("front", P(0, 0, 0), "+z");
         p.Sock("back", P(0, 0, -d), "-z");
-        p.Set(("worksPiece", Kw(("kind", "core"), ("serves", ChamberServes), ("bore", Across))));
+        p.Set(("worksPiece", Kw(("kind", "core"), ("serves", ChamberServes), ("bore", Across))),
+            ("ports", Py.L(BigDriveParts.PipePort("Steam in", "in", [0, Math.Round(Bore + 0.09, 3), sz], "+y", "steam"))));
         return p.Stats(350, 1500, 30);
     }
 

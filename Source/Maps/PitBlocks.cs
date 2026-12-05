@@ -3,187 +3,160 @@ using System.IO.Compression;
 namespace CallOfSlop;
 
 /// <summary>
-/// Pit blocks (protocol 538; docs/sandbox/TERRAIN-DIGGING.md "Pit blocks"): a worked-out pit's ops folded into snapshots, so a big pit
-/// doesn't fill the ground's log (<see cref="TerrainEdits.MaxOps"/>). Every logged op notes the drawing blocks it can read or change
-/// (<see cref="DigBlocks"/>, its footprint padded by a cell). When the ops noted in one block since it was last folded pass <see cref="FoldAt"/>,
-/// the ground puts a <see cref="DigKind.PitBlock"/> in the log for that block and for the blocks of the small ops that share it: each holds
-/// the block's columns as they stand (<see cref="Writer"/>). Then <see cref="Compact"/> drops what no longer matters: walking back from
-/// the end, an op is dropped when every block it reads or changes is set again by a later pit block with no kept op between them that
-/// reads it, and a pit block when a later one of its block is (the same rule). What is left replays to the same ground, bit for bit.
-/// <para>Every peer that applied the same ops folds at the same moment (the counts are the same), so a live client's log stays the server's.
-/// A joiner replays the folded log and folds on its own counts after that: its log may differ from the server's, its ground doesn't. Only the
-/// server refuses ops past <see cref="TerrainEdits.MaxOps"/> (Game.Dig); a peer applies what it is sent up to <see cref="HardCap"/>.</para>
+/// Pit blocks (protocol 538; docs/sandbox/TERRAIN-DIGGING.md "Pit blocks" and "A long-lived world"): dug ground kept as state by drawing block
+/// (<see cref="DigBlocks"/>), so a world dug for weeks never fills a log. A pit block's blob holds one block's columns as they stand
+/// (<see cref="Writer"/>). A world save writes a pit block for every dug block and no ops; a joiner is sent the same, nearest first, and then the
+/// live ops (Game.WriteTerrainDigState). The log of ops is no longer what joiners or saves replay: it keeps only the recent ops
+/// (<see cref="LogWindow"/>), so nothing stops when it grows.
+/// <para>The server keeps each block's blob ready: <see cref="Upkeep"/> writes again, a few a tick and under <see cref="UpkeepMs"/>, the blocks whose
+/// change count moved and has then stood still for <see cref="SettleTicks"/> (a block being dug now isn't written every tick), so a save or a
+/// join writes only the blocks changed in the last moments.</para>
 /// </summary>
 public sealed class PitBlocks
 {
-    /// <summary>Ops noted in one block since its last fold that fold it.</summary>
-    public const int FoldAt = 256;
+    /// <summary>The ops the log keeps (it holds up to twice this, then drops the oldest half). Nothing replays them: a count for checks and the perf window.</summary>
+    public const int LogWindow = 8192;
 
-    /// <summary>Most blocks folded at once (the block that reached <see cref="FoldAt"/> and those of the ops that share it).</summary>
-    public const int MaxFold = 25;
+    /// <summary>Most of a server tick <see cref="Upkeep"/> spends writing blobs (always at least one when one is due).</summary>
+    public const double UpkeepMs = 0.5;
 
-    /// <summary>An op that reaches more blocks than this (a big crater's band) doesn't pull its blocks into a fold.</summary>
-    public const int MaxOpKeys = 9;
+    /// <summary>Ticks a block's change count stands still before <see cref="Upkeep"/> writes it (2 s: a block worked now waits for a save or a join).</summary>
+    public const int SettleTicks = 120;
 
-    /// <summary>A peer applies ops it is sent up to this log length (the server stops at <see cref="TerrainEdits.MaxOps"/>; a joiner folds on its own counts).</summary>
-    public const int HardCap = TerrainEdits.MaxOps * 2;
+    /// <summary>Blocks <see cref="Upkeep"/> looks at a tick (round the list of blocks that have held dug ground).</summary>
+    public const int ScanPerTick = 256;
 
     /// <summary>Most bytes a blob's columns inflate to (64 cells x 16 columns x 16 spans is about 140 KB at 1 m cells; room for bigger cells).</summary>
     public const int MaxRaw = 8 << 20;
 
-    /// <summary>The blob's first byte (its layout).</summary>
-    public const byte Layout = 1;
+    /// <summary>
+    /// The blob's first byte (its layout): 3 keeps a column's fills as bands by kind (<see cref="FillBands"/>); 2 marked a column still as built
+    /// with one byte (<see cref="Writer.AsBuilt"/>) and kept one fill a column; 1 (protocol 538) had no as-built byte. All three are read.
+    /// </summary>
+    public const byte Layout = 3;
 
-    private readonly List<int> _keys = new(); // every log entry's blocks, one after another
-    private readonly List<int> _start = new(); // per log entry: where its blocks start in _keys (the next entry's start ends them)
-    private readonly Dictionary<int, int> _since = new(); // per block: ops noted since its last fold
-    private int _due = -1;
+    // Per block: the change count its blob was written at (Fresh), the blob (null: no dug cell there), and the count last seen and when.
+    private struct Held
+    {
+        public bool Fresh;
+        public int Version, Seen;
+        public long SeenAt;
+        public byte[]? Blob;
+    }
 
-    /// <summary>Folds made, entries dropped and blob bytes made since the ground was last cleared (the bench's numbers).</summary>
-    public int Folds, Dropped;
+    private readonly Dictionary<int, Held> _held = new();
+    private int _cursor;
+    private long _tick;
+
+    /// <summary>Ops logged since the ground was last cleared (the log keeps only the recent ones: <see cref="LogWindow"/>).</summary>
+    public long Applied { get; private set; }
+
+    /// <summary>Blobs written and their bytes since the ground was last cleared (the bench's numbers).</summary>
+    public int Written;
 
     public long BlobBytes;
 
-    /// <summary>Entries logged since the ground was last cleared (a fold doesn't take any back): what a reader of the log's newest entries counts by.</summary>
-    public long Appended { get; private set; }
-
-    /// <summary>An op that reaches more blocks than this isn't counted towards a fold (a big crater's band: its blocks are counted by the small ops there).</summary>
-    public const int MaxCountedKeys = 64;
-
-    private bool[] _keep = [];
-    private int[] _oldKeys = [], _oldStart = [];
-    private readonly HashSet<int> _covered = new();
-
     public void Clear()
     {
-        _keys.Clear();
-        _start.Clear();
-        _since.Clear();
-        _due = -1;
-        Folds = Dropped = 0;
+        _held.Clear();
+        _cursor = 0;
+        Applied = 0;
+        Written = 0;
         BlobBytes = 0;
-        Appended = 0;
     }
 
-    /// <summary>Notes the log's newest entry (an op: <paramref name="count"/> is true) and the blocks it reaches.</summary>
-    public void Note(ReadOnlySpan<int> keys, bool count)
+    /// <summary>Logs an op that changed the ground: the newest at the end, the oldest half dropped past twice <see cref="LogWindow"/>.</summary>
+    public void Log(List<DigOp> log, in DigOp op)
     {
-        _start.Add(_keys.Count);
-        Appended++;
-        count &= keys.Length <= MaxCountedKeys;
-        foreach (var k in keys)
-        {
-            _keys.Add(k);
-            if (!count)
-                continue;
-            var n = _since.TryGetValue(k, out var v) ? v + 1 : 1;
-            _since[k] = n;
-            if (n >= FoldAt && _due < 0)
-                _due = k;
-        }
+        log.Add(op);
+        Applied++;
+        if (log.Count >= 2 * LogWindow)
+            log.RemoveRange(0, log.Count - LogWindow);
     }
 
-    /// <summary>Notes a pit block entry for block <paramref name="key"/>: its count starts again.</summary>
-    public void NotePit(int key)
+    /// <summary>A pit block applied (a load, a join): its blob is block <paramref name="key"/>'s state at change count <paramref name="version"/>.</summary>
+    public void Took(int key, int version, byte[]? blob)
     {
-        Span<int> one = [key];
-        Note(one, false);
-        _since.Remove(key);
-        if (_due == key)
-            _due = -1;
-    }
-
-    /// <summary>A block whose count reached <see cref="FoldAt"/>, taken (false: none).</summary>
-    public bool TakeDue(out int key)
-    {
-        key = _due;
-        _due = -1;
-        return key >= 0;
-    }
-
-    private ReadOnlySpan<int> KeysOf(int entry)
-    {
-        var a = _start[entry];
-        var b = entry + 1 < _start.Count ? _start[entry + 1] : _keys.Count;
-        return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_keys).Slice(a, b - a);
-    }
-
-    /// <summary>The blocks to fold with <paramref name="key"/>: it, then the blocks of the small ops in the log that reach it, at most <see cref="MaxFold"/>.</summary>
-    public List<int> FoldSet(List<DigOp> log, int key)
-    {
-        var set = new List<int> { key };
-        for (var e = 0; e < log.Count && set.Count < MaxFold; e++)
-        {
-            if (log[e].Kind == DigKind.PitBlock)
-                continue;
-            var keys = KeysOf(e);
-            if (keys.Length > MaxOpKeys || keys.IndexOf(key) < 0)
-                continue;
-            foreach (var k in keys)
-                if (!set.Contains(k) && set.Count < MaxFold)
-                    set.Add(k);
-        }
-        return set;
+        ref var h = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_held, key, out _);
+        (h.Fresh, h.Version, h.Seen, h.Blob) = (true, version, version, blob);
     }
 
     /// <summary>
-    /// Drops the log's entries the pit blocks after them make needless (the class's rule), keeping the order of the rest. Returns the
-    /// entries dropped.
+    /// A pit block beside block <paramref name="key"/> was applied: its drawing count moved from <paramref name="before"/> to <paramref name="after"/>
+    /// but its columns didn't (a pit block sets only its own cells), so a blob kept for it stays good.
     /// </summary>
-    public int Compact(List<DigOp> log)
+    public void Keep(int key, int before, int after)
     {
-        var n = log.Count;
-        if (_keep.Length < n)
-            _keep = new bool[Math.Max(n, _keep.Length * 2)]; // (kept: a fold on a long log makes no new big arrays)
-        var keep = _keep;
-        var covered = _covered;
-        covered.Clear();
-        for (var e = n - 1; e >= 0; e--)
+        ref var h = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(_held, key);
+        if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref h) && h.Fresh && h.Version == before)
+            (h.Version, h.Seen) = (after, after);
+    }
+
+    private byte[]? Fresh(DigBlocks blocks, int key, Func<int, byte[]?> write)
+    {
+        ref var h = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_held, key, out _);
+        var v = blocks.Version(key);
+        if (!h.Fresh || h.Version != v)
+            Write(ref h, key, v, write);
+        return h.Blob;
+    }
+
+    private void Write(ref Held h, int key, int version, Func<int, byte[]?> write)
+    {
+        h.Blob = write(key);
+        (h.Fresh, h.Version, h.Seen) = (true, version, version);
+        Written++;
+        BlobBytes += h.Blob?.Length ?? 0;
+    }
+
+    /// <summary>
+    /// The server's tick: looks at <see cref="ScanPerTick"/> blocks round the list and writes those changed and since settled, until
+    /// <see cref="UpkeepMs"/> is spent. Returns the blobs written. Allocates only the blobs it writes.
+    /// </summary>
+    public int Upkeep(DigBlocks blocks, Func<int, byte[]?> write)
+    {
+        _tick++;
+        var keys = blocks.Keys;
+        if (keys.Count == 0)
+            return 0;
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var budget = (long)(UpkeepMs * System.Diagnostics.Stopwatch.Frequency / 1000);
+        var wrote = 0;
+        for (var n = Math.Min(ScanPerTick, keys.Count); n > 0; n--)
         {
-            keep[e] = false;
-            var keys = KeysOf(e);
-            if (log[e].Kind == DigKind.PitBlock)
+            if (_cursor >= keys.Count)
+                _cursor = 0;
+            var key = keys[_cursor++];
+            var v = blocks.Version(key);
+            ref var h = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_held, key, out _);
+            if (h.Fresh && h.Version == v)
+                continue;
+            if (h.Seen != v)
             {
-                keep[e] = covered.Add(log[e].Key);
+                (h.Seen, h.SeenAt) = (v, _tick);
                 continue;
             }
-            var all = true;
-            foreach (var k in keys)
-                if (!covered.Contains(k))
-                {
-                    all = false;
-                    break;
-                }
-            if (all && keys.Length > 0)
+            if (_tick - h.SeenAt < SettleTicks)
                 continue;
-            keep[e] = true;
-            foreach (var k in keys)
-                covered.Remove(k); // (a kept op reads its blocks as they were: what made them stays)
+            Write(ref h, key, v, write);
+            wrote++;
+            if (System.Diagnostics.Stopwatch.GetTimestamp() - t0 > budget)
+                break;
         }
-        var nk = _keys.Count;
-        if (_oldKeys.Length < nk)
-            _oldKeys = new int[Math.Max(nk, _oldKeys.Length * 2)];
-        if (_oldStart.Length < n)
-            _oldStart = new int[Math.Max(n, _oldStart.Length * 2)];
-        _keys.CopyTo(_oldKeys);
-        _start.CopyTo(_oldStart);
-        _keys.Clear();
-        _start.Clear();
-        var w = 0;
-        for (var e = 0; e < n; e++)
-        {
-            if (!keep[e])
-                continue;
-            log[w++] = log[e];
-            _start.Add(_keys.Count);
-            var a = _oldStart[e];
-            var b = e + 1 < n ? _oldStart[e + 1] : nk;
-            for (var q = a; q < b; q++)
-                _keys.Add(_oldKeys[q]);
-        }
-        log.RemoveRange(w, n - w);
-        Dropped += n - w;
-        return n - w;
+        return wrote;
+    }
+
+    /// <summary>
+    /// The ground as state: a pit block for every block that holds dug ground (written now if its blob is stale), into <paramref name="into"/>,
+    /// nearest <paramref name="near"/> first by <paramref name="centre"/>. What a save writes and a joiner is sent.
+    /// </summary>
+    public void State(DigBlocks blocks, Func<int, byte[]?> write, Func<int, System.Numerics.Vector3> centre, System.Numerics.Vector3 near, List<DigOp> into)
+    {
+        into.Clear();
+        foreach (var key in blocks.Keys)
+            if (Fresh(blocks, key, write) is { } blob)
+                into.Add(new DigOp(DigKind.PitBlock, centre(key), 1, Key: key, Blob: blob));
+        into.Sort((a, b) => System.Numerics.Vector3.DistanceSquared(a.At, near).CompareTo(System.Numerics.Vector3.DistanceSquared(b.At, near)));
     }
 
     /// <summary>Writes a block's blob: <see cref="Layout"/>, then the deflated columns (<see cref="Writer.Done"/>).</summary>
@@ -202,16 +175,23 @@ public sealed class PitBlocks
         /// <summary>A cell of the block: is it dug (then its columns follow)?</summary>
         public void Cell(bool dug) => _w.Write((byte)(dug ? 1 : 0));
 
-        /// <summary>One column: its spans (bottom-top pairs, lowest first), its fill's kind (0 none) and where that fill starts.</summary>
-        public void Column(ReadOnlySpan<float> spans, byte fillKind, float fillLo)
+        /// <summary>One column: its spans (bottom-top pairs, lowest first), then its fill bands (a count, then bottom, top and a kind byte each).</summary>
+        public void Column(ReadOnlySpan<float> spans, ReadOnlySpan<float> bands)
         {
             _w.Write((byte)(spans.Length / 2));
-            _w.Write(fillKind);
-            if (fillKind != 0)
-                _w.Write(fillLo);
+            _w.Write((byte)(bands.Length / FillBands.Stride));
+            for (var k = 0; k < bands.Length; k += FillBands.Stride)
+            {
+                _w.Write(bands[k]);
+                _w.Write(bands[k + 1]);
+                _w.Write((byte)bands[k + 2]);
+            }
             foreach (var f in spans)
                 _w.Write(f);
         }
+
+        /// <summary>One column still as built (the map's own ground, no fill): one byte, the reader makes it as <c>Touch</c> does (layout 2).</summary>
+        public void AsBuilt() => _w.Write((byte)0);
 
         public byte[] Done()
         {
@@ -231,11 +211,13 @@ public sealed class PitBlocks
 
         public readonly int Sub, Cells;
 
-        private Reader(BinaryReader r, int sub, int cells) => (_r, Sub, Cells) = (r, sub, cells);
+        private readonly byte _layout;
+
+        private Reader(BinaryReader r, int sub, int cells, byte layout) => (_r, Sub, Cells, _layout) = (r, sub, cells, layout);
 
         public static Reader? Open(byte[]? blob)
         {
-            if (blob is not { Length: > 1 } || blob[0] != Layout)
+            if (blob is not { Length: > 1 } || blob[0] is not (1 or 2 or Layout))
                 return null;
             try
             {
@@ -253,7 +235,7 @@ public sealed class PitBlocks
                 }
                 raw.Position = 0;
                 var r = new BinaryReader(raw);
-                return new Reader(r, r.ReadByte(), r.ReadByte());
+                return new Reader(r, r.ReadByte(), r.ReadByte(), blob[0]);
             }
             catch (InvalidDataException)
             {
@@ -263,16 +245,41 @@ public sealed class PitBlocks
 
         public bool Cell() => _r.ReadByte() != 0;
 
-        /// <summary>One column into <paramref name="spans"/> (room for <see cref="TerrainEdits.MaxSpans"/> spans). Returns its span count (-1: bad).</summary>
-        public int Column(Span<float> spans, out byte fillKind, out float fillLo)
+        /// <summary>
+        /// One column into <paramref name="spans"/> (room for <see cref="TerrainEdits.MaxSpans"/> spans) and its fill bands into <paramref name="bands"/>
+        /// (room for <see cref="FillBands.Max"/>; <paramref name="bandFloats"/> the floats read). Returns its span count (0: as built, nothing read;
+        /// -1: bad). An older layout's one fill comes back as one band from where it started to the column's top.
+        /// </summary>
+        public int Column(Span<float> spans, Span<float> bands, out int bandFloats)
         {
-            fillLo = 0;
+            bandFloats = 0;
             var n = _r.ReadByte();
-            fillKind = _r.ReadByte();
-            if (n == 0 || n > TerrainEdits.MaxSpans || fillKind > (byte)GroundKind.COUNT)
+            if (n == 0 && _layout >= 2)
+                return 0;
+            if (_layout < 3)
+            {
+                var fillKind = _r.ReadByte();
+                if (n == 0 || n > TerrainEdits.MaxSpans || fillKind > (byte)GroundKind.COUNT)
+                    return -1;
+                var fillLo = fillKind != 0 ? _r.ReadSingle() : 0;
+                for (var q = 0; q < n * 2; q++)
+                    spans[q] = _r.ReadSingle();
+                bandFloats = FillBands.FromOldLayout(fillKind, fillLo, spans[..(n * 2)], bands);
+                return n;
+            }
+            var nb = _r.ReadByte();
+            if (n > TerrainEdits.MaxSpans || nb > FillBands.Max)
                 return -1;
-            if (fillKind != 0)
-                fillLo = _r.ReadSingle();
+            for (var k = 0; k < nb; k++)
+            {
+                bands[k * FillBands.Stride] = _r.ReadSingle();
+                bands[k * FillBands.Stride + 1] = _r.ReadSingle();
+                var kind = _r.ReadByte();
+                if (kind >= (byte)GroundKind.COUNT)
+                    return -1;
+                bands[k * FillBands.Stride + 2] = kind;
+            }
+            bandFloats = nb * FillBands.Stride;
             for (var q = 0; q < n * 2; q++)
                 spans[q] = _r.ReadSingle();
             return n;

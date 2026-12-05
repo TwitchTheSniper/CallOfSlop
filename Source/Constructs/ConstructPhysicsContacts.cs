@@ -332,10 +332,15 @@ public static partial class ConstructPhysics
             {
                 // A planet's trees are solid only to constructs (Sean, 2026-11-22: people walk through them): PlanetFlora.cs.
                 _gather.Clear();
-                flora.GatherTrunks(lo, hi, _gather, FloraClear);
-                flora.GatherRocks(lo, hi, _gather); // (and its monoliths, solid to everything: the filters above leave them out with the trunks)
+                var rough = flora.Planet.RoughAltitude((lo + hi) * 0.5f);
+                flora.GatherTrunks(lo, hi, _gather, FloraClear, rough);
+                flora.GatherRocks(lo, hi, _gather, rough); // (and its monoliths, solid to everything: the filters above leave them out with the trunks)
                 if (_gather.Count > 0)
+                {
+                    var nb = n;
                     n = ShapesAgainst(c, col, g, f, mid, v, w, query, margin, dt, n);
+                    n = Fell(c, nb, n); // (a heavy body driving into a trunk fells it: ConstructFelling.cs)
+                }
             }
             n = start + ReducePoints(_cand.AsSpan(start, n - start));
         }
@@ -389,6 +394,13 @@ public static partial class ConstructPhysics
                 _chainCount += un;
                 _contacts[_contactCount - 1].Cap = s.Cap * dt;
                 _contacts[_contactCount - 1].Drag = s.Drag * dt;
+            }
+            if (!float.IsNaN(s.HeelGap)) // (a drag scoop's heel: the ground under the back of its floor, as its boxes' contacts would be)
+            {
+                u0 = _chainCount;
+                un = _jact[index] && seg != 0 ? Chain(c, index, seg, s.Heel, out _) : 0;
+                if (un >= 0 && Add(index, -1, s.Heel, GravityFrames.UpAt(s.Heel), s.HeelGap, WorldFriction, u0, un))
+                    _chainCount += un;
             }
         }
         for (var k = 0; k < c.CutterCount; k++) // (a trencher's chain in the ground: one row as a scoop's, ConstructCutters.cs)
@@ -718,6 +730,13 @@ public static partial class ConstructPhysics
                     kept++;
                 }
                 n = kept;
+                if (kept > from && lf.Scoop && s.Id.Kind == ShapeKind.Terrain && c.CutterCount > 0)
+                    for (var j = from; j < kept; j++)
+                        if (_cand[j].Gap < 0.01f) // (met, not only near: a speculative point a few cm off is no touch)
+                        {
+                            ConstructCutters.Touch(c, lf.Part); // (a turning drum against a face: next step it bites, ConstructCutters.Drum)
+                            break;
+                        }
             }
         }
         return n;

@@ -427,7 +427,10 @@ distance squared) each get a looping roar at the cluster's centre of mass, as lo
 `roarFull` (240) zombies, fewer by the square root, none under 12). A voice keeps its cluster while the cluster is
 still there and eases to its spot and loudness, so the roar never jumps. The loop is 4 s of 28 low throats groaning
 over each other at random over a rumble (two variants, so two clusters never sound in step), on the zombie voices
-row. Individuals keep their own voices (`ZombieSounds`, 8 vocal and 8 step voices).
+row. Individuals keep their own voices (`ZombieSounds`, 8 vocal and 8 step voices). The Sandbox's crowds roar too
+(2026-12-02, WILDS.md "Signs and loot"); on a round world the cells and the ear are in the crowd window's frame and each
+voice is put back on the world (`CrowdRoar.Frame`'s frame; `--crowd-world-check` prints the first voice's height over the
+ground).
 
 ## On Sandbox maps
 
@@ -482,8 +485,14 @@ on the frame's up.
   A window move is a new keyframe, and the drawn agents start afresh in the new frame (a visible pop at the far crowd).
 - **Drawing.** `CrowdView.Prepare` takes the camera and the frustum into the frame; the crowd's shader takes each
   instance out through `uFrame` (identity on flat maps).
+- **Dug ground** (terrain brief J, WILDS.md "Earthworks"). A dig or a fill under the window is patched in place from
+  `Game.DugNotes` (`HordeCrowd.PatchWindow`, 1,500 flow cells a tick): its height points, each flow cell's own ground
+  (`CellGround`, probed under the cell's middle), whether it is walkable and its open neighbours, so a ditch or a bank's
+  face is a wall as a steep hill is. The mass steps from cell to cell only where every flow cell between is open
+  (`MassStepOpen`, once the planet has dug ground). A window more than 1,024 notes behind is laid again. A client's drawn window patches its heights the
+  same way (`CrowdPicture`).
 - **Not yet.** Constructs aren't walls (as on every map); the crowd surface and roar are the Zombies mode's only.
-- **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix]`
+- **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix] [--fill]` (`--fill`: the promote range widened to 70 m and the individuals filled to the cap before the measure, so a cap is timed full; at 22 m only about 100 fit round one person)
   (SelfTestCrowdWorld.cs, writes `crowdworld.log`; `--mix` queues the group as every biome row's cast, as a surge does,
   and checks the types: by slot after waking and sleeping, across the window's move, the mass's counts adding up, and a
   client's copy).

@@ -1,0 +1,331 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Crew Console",
+  "description": "The ship's roster and its articles: F opens the Crew panel. See your hands and, docked at a station, sign on people looking for a berth. Each hand wants a bunk, food and water from the hold, and a share of the take.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "frame",
+  "tool": "wrench",
+  "mass": 60.0,
+  "health": 200,
+  "armour": 3,
+  "material": "steel",
+  "color": "#4b5058",
+  "attachSeconds": 2.0,
+  "boxes": [
+    {
+      "min": [
+        -0.55,
+        0.0,
+        -0.12
+      ],
+      "max": [
+        0.55,
+        1.8,
+        0.12
+      ],
+      "color": "#4b5058",
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.5,
+        0.95,
+        0.12
+      ],
+      "max": [
+        0.5,
+        1.72,
+        0.132
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.46,
+        0.99,
+        0.128
+      ],
+      "max": [
+        0.46,
+        1.68,
+        0.144
+      ],
+      "color": "#a9dcff",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.42,
+        1.58,
+        0.135
+      ],
+      "max": [
+        -0.3,
+        1.62,
+        0.151
+      ],
+      "color": "#dfe5e8",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.26,
+        1.588,
+        0.135
+      ],
+      "max": [
+        0.3,
+        1.612,
+        0.151
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.42,
+        1.48,
+        0.135
+      ],
+      "max": [
+        -0.3,
+        1.52,
+        0.151
+      ],
+      "color": "#dfe5e8",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.26,
+        1.488,
+        0.135
+      ],
+      "max": [
+        0.18,
+        1.512,
+        0.151
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.42,
+        1.38,
+        0.135
+      ],
+      "max": [
+        -0.3,
+        1.42,
+        0.151
+      ],
+      "color": "#dfe5e8",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.26,
+        1.388,
+        0.135
+      ],
+      "max": [
+        0.3,
+        1.412,
+        0.151
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.42,
+        1.28,
+        0.135
+      ],
+      "max": [
+        -0.3,
+        1.32,
+        0.151
+      ],
+      "color": "#dfe5e8",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.26,
+        1.288,
+        0.135
+      ],
+      "max": [
+        0.18,
+        1.312,
+        0.151
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.42,
+        1.18,
+        0.135
+      ],
+      "max": [
+        -0.3,
+        1.22,
+        0.151
+      ],
+      "color": "#dfe5e8",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.26,
+        1.188,
+        0.135
+      ],
+      "max": [
+        0.3,
+        1.212,
+        0.151
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.42,
+        1.08,
+        0.135
+      ],
+      "max": [
+        -0.3,
+        1.12,
+        0.151
+      ],
+      "color": "#dfe5e8",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.26,
+        1.088,
+        0.135
+      ],
+      "max": [
+        0.18,
+        1.112,
+        0.151
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "glow": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.5,
+        0.5,
+        0.12
+      ],
+      "max": [
+        0.5,
+        0.86,
+        0.132
+      ],
+      "color": "#2f3237",
+      "detail": true,
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.1,
+        0.66,
+        0.132
+      ],
+      "max": [
+        0.1,
+        0.7,
+        0.15
+      ],
+      "color": "#6c737b",
+      "detail": true,
+      "finish": "steel"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        1.8,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "wall",
+      "at": [
+        0.0,
+        0.125,
+        -0.12
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "+x",
+      "at": [
+        0.55,
+        0.9,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x",
+      "at": [
+        -0.55,
+        0.9,
+        0.0
+      ],
+      "dir": "-x"
+    }
+  ]
+}

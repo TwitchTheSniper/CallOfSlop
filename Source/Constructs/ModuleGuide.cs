@@ -46,6 +46,7 @@ public static class ModuleGuide
         public ModuleFitters.PartRef Plate;
         public Kind Kind;
         public float D, Goal, Held;
+        public float Clear; // m out along the face before none of it is left in its socket (ClearOut)
         public byte Player;
         public bool Want; // a pull: the player pulls on it this tick
         public bool Over; // an attach's pull-in: over the mouth, coming down
@@ -97,8 +98,10 @@ public static class ModuleGuide
         if (ship.Dirty)
             ship.Rebuild();
         var si = plate.Find(ship) ? ModuleSockets.SocketOfPlate(ship, plate.Part) : -1;
-        var goal = si >= 0 ? ship.ModSockets[si].Seat + EjectClear : EjectClear;
-        wg.Guides.Add(new Guide { Ship = ship.Id, Body = body.Id, Plate = plate, Kind = kind, D = d, Goal = goal, Player = player, At = body.ToWorld(body.Com), Want = kind == Kind.Pull }); // (a pull's first step moves it out: the player's tick that unseated it set no Want)
+        var plug = ConstructEdits.RootPlug(body);
+        var clear = si < 0 ? 0 : plug >= 0 && Seated(ship, si, body, plug, out var rot, out var pos, out var n) is null ? ClearOut(ship, ship.ModSockets[si], body, rot, pos, n) : ship.ModSockets[si].Seat;
+        var goal = clear + EjectClear;
+        wg.Guides.Add(new Guide { Ship = ship.Id, Body = body.Id, Plate = plate, Kind = kind, D = d, Goal = goal, Clear = clear, Player = player, At = body.ToWorld(body.Com), Want = kind == Kind.Pull }); // (a pull's first step moves it out: the player's tick that unseated it set no Want)
         body.GrabbedBy = Holder;
         body.GrabBoost = 1f;
         body.GrabLocal = body.Com;
@@ -133,8 +136,31 @@ public static class ModuleGuide
         if (why != null)
             return why;
         ModuleSockets.PlateRest(ship, ship.ModSockets[si].Plate, out var plateRot, out _, out _);
-        n = Vector3.Normalize(Vector3.Transform(Rot24.Apply(plateRot, Vector3.UnitY), ship.Rot));
+        n = Vector3.Normalize(ModuleSockets.FrameDirToWorld(ship, ship.ModSockets[si].Plate, Rot24.Apply(plateRot, Vector3.UnitY)));
         return null;
+    }
+
+    /// <summary>
+    /// How far a module seated at <paramref name="rot"/>, <paramref name="pos"/> must come out along its socket's face
+    /// <paramref name="n"/> before none of it is left behind the face (Sean, 2026-12-04: a thruster's train still in its opening caught on
+    /// the inner skin when the guide handed it to the gun at the plug's seat): the seat's own depth, or more where its parts reach back past
+    /// it (a through socket's engine train). Its parts' boxes, no allocation.
+    /// </summary>
+    public static float ClearOut(Construct ship, in CModSocket s, Construct body, Quaternion rot, Vector3 pos, Vector3 n)
+    {
+        ModuleSockets.PlateRest(ship, s.Plate, out _, out var faceAt, out _);
+        var face = Vector3.Dot(ModuleSockets.FrameToWorld(ship, s.Plate, faceAt), n);
+        var back = 0f;
+        for (var i = 0; i < body.PartCount; i++)
+        {
+            body.PartBounds(i, out var mn, out var mx);
+            for (var c = 0; c < 8; c++)
+            {
+                var v = new Vector3((c & 1) == 0 ? mn.X : mx.X, (c & 2) == 0 ? mn.Y : mx.Y, (c & 4) == 0 ? mn.Z : mx.Z);
+                back = MathF.Max(back, face - Vector3.Dot(pos + Vector3.Transform(v, rot), n));
+            }
+        }
+        return MathF.Max(s.Seat, back);
     }
 
     /// <summary>The ship's own motion where the module is (the guide moves it on top of that).</summary>
@@ -212,7 +238,7 @@ public static class ModuleGuide
                     EndPull(wg, g);
                     return true;
                 }
-                if (g.D >= s.Seat + PullSlowFor)
+                if (g.D >= g.Clear + PullSlowFor)
                 {
                     // Clear of its frame: the gun has it.
                     var eye = wg.Pulls[g.Player].Eye;
@@ -234,7 +260,7 @@ public static class ModuleGuide
                 break;
             case Kind.In:
             {
-                var mouth = pos + Vector3.Transform(body.Com, rot) + n * (s.Seat + Approach);
+                var mouth = pos + Vector3.Transform(body.Com, rot) + n * (g.Clear + Approach);
                 if (!g.Over)
                 {
                     var to = mouth - g.At;
@@ -246,7 +272,7 @@ public static class ModuleGuide
                     if (Vector3.Distance(body.ToWorld(body.Com), mouth) < CatchLag && MathF.Abs(Quaternion.Dot(body.Rot, rot)) > 0.999f)
                     {
                         g.Over = true;
-                        g.D = s.Seat + Approach;
+                        g.D = g.Clear + Approach;
                     }
                     if ((g.Held += dt) > 12f)
                     {
@@ -362,12 +388,12 @@ public static class ModuleGuide
         var s = c.ModSockets[si];
         if (s.InTheWay >= 0)
             return $"in the way: the {c.DefOf(s.InTheWay).Name} is in the socket's room";
-        if (!c.Rigid(c.Parts[s.Plate].Seg) || !ModuleSockets.PlateFrame(c, s.Plate, out _, out _))
+        if (!c.Rigid(c.Parts[s.Plate].Seg))
             return "a socket on a moving joint can't draw a module in";
         if (ModuleFitters.Busy(world, c, s.Plate))
             return "a Module Fitter is at work on it";
         ModuleSockets.PlateRest(c, s.Plate, out _, out var faceAt, out _);
-        var face = c.ToWorld(faceAt);
+        var face = ModuleSockets.FrameToWorld(c, s.Plate, faceAt);
         var pull = ModuleSocketTable.Current.HandPull;
         Construct? best = null;
         var bestPlug = -1;
@@ -510,7 +536,7 @@ public static class ModuleGuide
                 return;
             }
             ModuleSockets.PlateRest(ship, p.Plate.Part, out var plateRot, out _, out _);
-            var n = Vector3.Normalize(Vector3.Transform(Rot24.Apply(plateRot, Vector3.UnitY), ship.Rot));
+            var n = Vector3.Normalize(ModuleSockets.FrameDirToWorld(ship, p.Plate.Part, Rot24.Apply(plateRot, Vector3.UnitY)));
             var anchor = ship.ToWorld(p.Local);
             var pulling = Vector3.Dot(beam - anchor, n) > PullBeam;
             p.Strain = pulling ? p.Strain + Dt : MathF.Max(0, p.Strain - Dt);
@@ -545,7 +571,7 @@ public static class ModuleGuide
                 if (p.Active && body.GrabbedBy == Holder && p.Plate.Find(ship))
                 {
                     ModuleSockets.PlateRest(ship, p.Plate.Part, out var plateRot, out _, out _);
-                    var n = Vector3.Normalize(Vector3.Transform(Rot24.Apply(plateRot, Vector3.UnitY), ship.Rot));
+                    var n = Vector3.Normalize(ModuleSockets.FrameDirToWorld(ship, p.Plate.Part, Rot24.Apply(plateRot, Vector3.UnitY)));
                     g.Want = Vector3.Dot(beam - body.ToWorld(p.BodyLocal), n) > PullBeam * 0.5f;
                 }
                 p.Pulling = g.Want && p.Active;
@@ -583,7 +609,7 @@ public static class ModuleGuide
         }
         var s = ship.ModSockets[si];
         var seat = pos + Vector3.Transform(held.GrabLocal, rot);
-        var mouth = seat + n * (s.Seat + Approach);
+        var mouth = seat + n * (ClearOut(ship, s, held, rot, pos, n) + Approach);
         var aim = held.GrabTarget; // (the player's: GrabTick set it this tick)
         var aimRot = held.GrabRot;
         var resisting = Vector3.Distance(aim, seat) > CatchRange + 0.5f;
@@ -680,7 +706,7 @@ public static class ModuleGuide
                     || c.Id == held.ModSkipShip && s.Plate == held.ModSkipPlate)
                     continue;
                 ModuleSockets.PlateRest(c, s.Plate, out _, out var faceAt, out _);
-                var dist = Vector3.Distance(c.ToWorld(faceAt), plugAt);
+                var dist = Vector3.Distance(ModuleSockets.FrameToWorld(c, s.Plate, faceAt), plugAt);
                 if (dist >= best || ModuleFitters.Busy(world, c, s.Plate))
                     continue;
                 if (ConstructEdits.SeatPose(c, s, held, plug, out _, out _, out var rot, out var pos) != null

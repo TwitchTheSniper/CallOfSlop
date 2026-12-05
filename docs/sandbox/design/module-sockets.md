@@ -54,14 +54,26 @@ few questions still open; the text assumes each recommended default.
 ### 2.1 Sizes
 
 Sockets and modules grow in **whole metres**: a footprint is W x L with 1 <= W <= L <= 30. **Built now**: 1x1, 1x2, 1x3,
-2x2, 2x3, 3x3. Every number that depends on size comes from a rule in the table, not a list, so a 6x10 socket later is a
+2x2, 2x3, 3x3.
+
+**Sized sockets (Sean, 2026-12-02).** Any other size is pressed: a Press with a Plate die and its Pattern set to *module socket*,
+*module plug* or *module stand* presses a steel, metal or bronze plate blank into one whose footprint is the blank's across by its
+length (`Pressed Part (plate.modsocket plate 130x10x250 steel)` is a 1.3x2.5 m socket). Sides go in **10 cm steps** (Sean chose 0.1 m
+over 0.25 m), 0.8 m to 25.5 m when a side isn't a whole metre (W and L are bytes of tenths), whole metres up to 30 m. The part is the
+socket generator's own (`ModuleSocketParts.SizedText`, a `"module"` pattern body: `Pressed.BuildModule`, `ModuleRefusal`), so it looks and
+works as the file sizes do; a big one thins its back and top socket grids to stay within 64 sockets (Small grid off past 3x3-ish, then a
+2 m, 4 m Medium pitch) and its bolts to 48. A footprint off the whole metre is **fine** (`"fine": true`, `ConstructPartDef.ModFine`,
+`CModSocket.Fine`: W and L count 10 cm steps, its origin still the middle of its first metre cell); a whole-metre pressed one is a plain
+size and takes the file sizes' modules. A fine plug fits only a fine socket of the same tenths; a module blueprint's block says
+`"fine": true` with W and L in tenths. Faction ships carry no fine sockets, so module choice skips fine modules. Mass is the blank's
+at most (the press rule), seconds to attach at most 60. Not yet: round sized sockets, sized adapters. Every number that depends on size comes from a rule in the table, not a list, so a 6x10 socket later is a
 key, not new code.
 
 | Rule | Value (proposed) | 1x1 | 2x2 | 3x3 | 10x10 | 30x30 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Turns about the normal | 4 if square, else 2 | 4 | 4 | 4 | 4 | 4 |
 | Mass rating | 3 t a m2 | 3 t | 12 t | 27 t | 300 t | 2,700 t |
-| Thrust or recoil rating | 250 kN a m2 | 250 kN | 1 MN | 2.25 MN | 25 MN | 225 MN |
+| Thrust or recoil rating | 750 kN a m2 (250 kN until 2026-12-03, raised so a ship design's drives fit their engine sockets) | 750 kN | 3 MN | 6.75 MN | 75 MN | 675 MN |
 | Bolts | every 0.5 m round the rim (every 2 m from 8 m) | 8 | 16 | 24 | 20 | 60 |
 | Lifting lugs (2.6) | 4 corners (+ every 6 m of edge) | 4 | 4 | 4 | 12 | 20 |
 | Couplings (2.5) | by area, then repeated along the edges | 5 | 10 | 14 | 30 | 60 |
@@ -74,6 +86,25 @@ key, not new code.
 - A socket may be **keyed** (a setting): one turn only, marked by a notched corner on the plate and the plug. Engine sockets
   come keyed, so a nozzle can only face aft.
 - **Bolts** are detail boxes: the look that says "standard socket", the same on every faction's ship.
+- **The socket look kit** (`Source/PartKit/SocketLook.cs`, socket visuals brief S1, Sean 2026-12-02/03) is one look every socket
+  generator calls: Module Sockets square, round and sized, Hull Mounts and Turret Rings. A dark flange metal; one hazard yellow, only
+  as a thin 2 cm line round the face and four index ticks across it; round 8-sided bolts sized by the socket's span; size pips at the
+  keyed (-x -z) corner (one per size class on a mount or ring; on a module socket one per whole metre, W along the -z edge, L along
+  the -x edge when it differs, a longer bar for each five; none under 1 m); and one status lamp at the +x end, -z side, by the side
+  controls. A module socket's lamp is an unlit lens that `ConstructRender.Sockets` lights by state, within `SocketRange`, beside the
+  lock knob (`ModuleSockets.LampAt`), and again on the side past the lock's track, since a proud socket's plug covers the face's lens: off empty, amber fitted and free, green locked, red with something in its room. It is drawn
+  there, not as a lit part box, so the plate stays in the static batch. A mount's and a ring's lamp is a plain amber glow.
+- **The blanking cover** (socket visuals brief S2, Sean's choice 2, 2026-12-02): an empty socket shows a bolted lid of the flange
+  metal across its open middle, so nothing behind it (a hull's paint, the deck under a ring) shows through. A Module Socket in the
+  Opening style (`Through`) while no module is seated, a Turret Ring while nothing stands on its `top`, a Hull Mount while nothing is
+  on its `out` face. It is the part file's `"blank"` (written by `SocketLook.Blank`: its lid's top middle, its way, round `r` or `w`
+  by `l`, `depth`, `bolts`, `boltR`, the `socket` that hides it, or `"module"`), read into `ConstructPartDef.Blank` and drawn only:
+  no box, no collider, nothing on the wire. `ConstructRender.DrawSocketBlanks` draws it in the opaque pass, straight after the
+  constructs and at each part's drawn pose, within `SocketRange` (the parts that have one listed per body shape on the body,
+  allocating nothing a frame); the Ship Designer draws the same lid from the same numbers (`SocketBlank`, `DesignEngines.DrawBlank`).
+  A ship design's module sockets take the part's blank into their element (`DesignParts.ModSockFinish`, 8 mm up, where the designer
+  draws the plate's face over the skin), so in game it goes as soon as a module is fitted; the designer page bakes it into the
+  piece's mesh while the piece names no module, the game's element mesh leaves it out (`PieceMesh(..., blanks: false)`).
 
 ### 2.2 Kinds
 
@@ -193,7 +224,7 @@ room above, keyed, Hide connector), the same pass-through ports at the square ta
 from the middle, and the same names for the back and top sockets, kept only where the cell lies inside the disc. A round plate takes
 only a round plug of its diameter (`ModuleSockets.Matches`, `SizeRefusal`: "sizes and shapes match exactly"), at any turn unless
 keyed; a round module's blueprint block says `"round": true`, and faction choice fits only round designs to round sockets
-(`ModuleSlot.Round`, `ModuleCandidate.Round`). Look: a dark base flange, the hazard ring with four index ticks and a bolt circle,
+(`ModuleSlot.Round`, `ModuleCandidate.Round`). Look: a dark base flange, the socket kit's hazard line with four index ticks, size pips and lamp, and a bolt circle,
 a seal gasket and centre boss under the plug, the keying notch on the -x -z side; the plug a disc with a bolted ledge carrying the
 four lifting lugs outside its top, so a part as wide as the top stands between them; the stand a plate on a pedestal with four ribs.
 Collision is three hidden boxes per disc (a square and a cross inside the circle). Rating, room and the flush, Well or Opening cut still go
@@ -549,7 +580,7 @@ Saves holding the old ships keep the old bodies (a blueprint change doesn't touc
 {
   "format": "call-of-slop-module-sockets/1",
   "sizes": { "most": 30, "built": ["1x1", "1x2", "1x3", "2x2", "2x3", "3x3"] },   // W x L whole metres, W <= L
-  "rating": { "massPerM2": 3000, "thrustPerM2": 250000 },
+  "rating": { "massPerM2": 3000, "thrustPerM2": 750000 },
   "bolts": { "pitch": 0.5, "pitchFrom8": 2 }, "lugs": { "every": 6 },
   "kinds": ["generic", "engine", "reactor", "turret"],                         // order is the wire's: new ones at the end
   "styles": ["proud", "flush", "opening"],                                     // order is the wire's

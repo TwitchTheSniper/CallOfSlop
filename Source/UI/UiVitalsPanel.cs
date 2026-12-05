@@ -18,6 +18,15 @@ namespace CallOfSlop;
 public sealed partial class Ui
 {
     private static readonly string[] VpMins = MakeVpCount(" MIN", 60), VpSecs = MakeVpCount(" S", 30);
+    private static readonly string[] VpHot = MakeVpHot(); // "HOT: OUTPUT 86%", by percent
+
+    private static string[] MakeVpHot()
+    {
+        var s = new string[101];
+        for (var k = 0; k <= 100; k++)
+            s[k] = $"HOT: OUTPUT {k}%";
+        return s;
+    }
     private static readonly string[] VpWayWords = ["DOWN", "UP", "FORWARD", "BACK", "RIGHT", "LEFT"];
     private static readonly string[] VpWays = MakeVpWays(); // (a way's words by VpWay's index: one word, or two)
     private static readonly string[] VpG = new string[1000]; // ("0.0 G" to "99.9 G", each made the first time it shows)
@@ -83,7 +92,8 @@ public sealed partial class Ui
         var hp = Math.Clamp(me.Health * 100 / World.MaxHealth, 0, 100);
         var suitPct = Math.Clamp((int)(me.SuitAir * 100 / Eva.SuitSeconds), 0, 100);
         var boots = !game.SandboxSeatedHere && _hudSettings != null;
-        var rows = 2 + (holding ? 1 : 0) + (ship != null ? 1 : 0) + (room >= 0 ? 1 : 0) + (mmu ? 2 : 0) + (boots ? 1 : 0);
+        var heat = ship is { HeatOn: true }; // (a design's heat loop: ConstructShipHeat.cs)
+        var rows = 2 + (holding ? 1 : 0) + (ship != null ? 1 : 0) + (heat ? 1 : 0) + (room >= 0 ? 1 : 0) + (mmu ? 2 : 0) + (boots ? 1 : 0);
         ref var hand = ref game.SandboxHands.Hand(me.Id);
         var g = me.FeltPull.Length() / ShipGravity.G;
         var crushing = ShipGravity.Mode != ShipGravityMode.Deck && g > ShipGravity.Limit(game.Constructs, hand.SeatBody, hand.SeatPart, suited); // (hurt each second: GameShipGravity.cs)
@@ -162,6 +172,13 @@ public sealed partial class Ui
             var col = ship.AirUnits <= 0 ? CmdRed : sp <= 25 ? CmdAmber : CmdCyan;
             VpRow(dl, p0, p1, ref y, "SHIP AIR", sp, col, ship.AirUnits <= 0 ? blink : 1f,
                 !ship.AirWorks ? (ship.Electrical && !ship.PowerOn ? "NO POWER" : "NO UNIT") : ship.AirUnits <= 0 ? "EMPTY" : VpShipTime(ship.AirUnits, Math.Max(1, (int)ship.AirAboard), ship.AirMade));
+        }
+        if (heat)
+        {
+            var fp = (int)MathF.Round(ConstructShipHeat.Fill(ship!) * 100);
+            var cut = ship!.HeatShare < 0.995f;
+            var col = cut ? CmdRed : fp >= ConstructShipHeat.CutFrom * 100 - 15 ? CmdAmber : CmdCyan;
+            VpRow(dl, p0, p1, ref y, "SHIP HEAT", fp, col, cut ? blink : 1f, cut ? VpHot[Math.Clamp((int)(ship.HeatShare * 100), 0, 100)] : SpPct[Math.Clamp(fp, 0, 100)]);
         }
         if (room >= 0)
         {

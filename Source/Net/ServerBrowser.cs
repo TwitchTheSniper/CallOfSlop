@@ -949,7 +949,51 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 550: stability control (Karl, 2026-12-02): CActKind.Stability (u16 body) in RemovedTalk's slot (the enum is full), the seat's key for a ship's Stabilise level; dampeners off no longer hold a ship's weight.
     // 551: Ship Designer doors as pieces (Karl, 2026-12-02): a placed door can be hinged or two sliding leaves (a second element, door{id}.1),
     //      so an older peer builds different elements; no message changed.
-    public const ushort ProtocolVersion = 551;
+    // 552: the wilds' ambushes (ZombiesAmbush.cs): Msg.ZEnts' type state byte carries a zombie's lurk in bits 3-5, and a walker
+    //      lying in wait sends its type and type state bytes too (the type-follows bit set with type 0).
+    // 553: pit plans (brief B, Sean 2026-12-02; TERRAIN-DIGGING.md "Pit plans"): Msg.PitPlans in RemovedJobs' slot (Msg is full); CActKind.Sculpt
+    //      takes kind bytes 0xF0-0xF3 for the survey (add: u8 shape, 3 x vec stakes, 4 x f32 depth, bench height, bench width, ramp width;
+    //      remove and guard: u16 plan id) and the hand bench (vec at).
+    // 554: the wilds' nests (GameSandboxNests.cs): five part files in Constructs/Parts/Nests came in, so part ids after them move; no message changed.
+    // 555: dug ground as state by block (brief F, 2026-12-02): a joiner gets a pit block for every dug block, nearest first, in place of the
+    //      op log, and a pit block's blob may be layout 2 (a column still as built in one byte), which an older peer refuses; no message changed.
+    // 556: weight and mixed loads (terrain brief C, 2026-12-02; gathering-and-salvage.md "Weight and mixed loads"): loose bulk at 100 units a
+    //      cubic metre with new kg a unit (both peers must read the same Recycling and Digging tables), a scoop's or cutter's bin sends its mix
+    //      list (as a machine's did), and a new part file (Small Ballast Slab) moves the ids of the parts loaded after it.
+    // 557: hard rock and blasting (terrain brief G, 2026-12-02; TERRAIN-DIGGING.md "Hard rock", "Blasting"): the Blast Charge's part file came in
+    //      (Constructs/Parts/DrillKit), so part ids after it move; no message changed (rubble is an ordinary FillStone op).
+    // 558: rock layers in dug walls and a material per span (terrain brief L, 2026-12-02; TERRAIN-DIGGING.md "Material per span"): a pit
+    //      block's blob may be layout 3 (a column's fills as bands by kind), which an older peer refuses; no message changed.
+    // 559: floodlights (Ship Designer brief C, 2026-12-02): the Floodlight, Medium and Large are spots with two more config slots (Aim up
+    //      and Aim round: CfgKey.Pitch and TargetHeading), so a body's floodlight settings no longer line up with an older peer's.
+    // 560: the bore cut (brief K1, 2026-12-02; TERRAIN-DIGGING.md "Bores"): DigKind.Bore, BoreFlat, BoreHeld and BoreHeldFlat after PitBlock, each
+    //      carrying its far end as a grade does (Msg.TerrainDig, the world save's GNDS); CActKind.Sculpt takes a bore with its far end (Creative only).
+    // 561: core logs (underground brief K6, 2026-12-02): Msg.CoreLogs takes RemovedTalkChoices' slot, the world's core holes and what each met.
+    // 562: ship heat (Ship Designer brief D, 2026-12-02; ConstructShipHeat.cs): a design body's pose carries its heat loop's fill and share
+    //      (bit 32 of the asleep byte), and the Hull Radiator part.
+    // 563: modular reactor stacks (Ship Designer brief D, 2026-12-02; ConstructReactor.cs): 21 new part files (Constructs/Parts/ReactorKit) move
+    //      the ids of the parts loaded after them, and a body with a stack carries the plants' block in its pose (bit PosePlant).
+    // 564: reactor damage (brief D, 2026-12-02; ConstructReactor.cs "damage rule"): a body's plants' block carries a count of its reactor
+    //      stacks and each one's state and timer, and the Scram Valve and Control Collar part files (S, M, L) move the ids after them.
+    // 565: the Reactor Designer Console (Reactor Designer, 2026-12-03; ShipDockParts.cs): a new part file moves the part ids after it, and its
+    //      console sends a stack's blueprint up as the Weapon Designer Console does (GameSandboxPlanBlueprint.cs).
+    // 566: reactor steam pipes and layouts (brief D, 2026-12-03; ConstructReactor.Plants): 3 new part files (Coolant Pump S/M/L) move
+    //      later part ids, and the kit's cores, turners, domes and exchangers gain ports and sockets.
+    // 567: curved wheel cuts (terrain brief M, 2026-12-03; TERRAIN-DIGGING.md "Wheel cuts"): DigKind.WheelCut after BoreHeldFlat, a bucket
+    //      wheel's slewed slice (its disc swept along its axle) carrying its far end as a bore does (Msg.TerrainDig, the world save's GNDS).
+    // 568: the road header (underground brief K3, 2026-12-03; gathering-and-salvage.md "Road headers"): the Cutter Drum and Gathering Apron part
+    //      files came in (Constructs/Parts/RoadHeader) and the Ring Chute gained an In port, so part ids after them move; the Pressing table gained
+    //      the drum and apron patterns. No message changed.
+    // 569: Ship Designer brief E (2026-12-03; SHIP-DESIGNER.md "Thrusters"): designs build their drives, RCS and landing legs as the game's
+    //      parts (Drive Nozzles, Retro Pods, RCS Thrusters, Leg Pod kits settled open), so a design's built elements differ; the RCS Thruster
+    //      part files gain the rcs flag and the Leg Pod kit's part files came in, so part ids after them move.
+    // 570: the Hot Tap (brief D layout F, 2026-12-03): 3 new part files (Hot Tap S/M/L) move later part ids, and Drive Cores and the
+    //      Reaction Chamber XS gain a "Steam in" port.
+    // 571: the reactor run add-ons (brief D, 2026-12-03): 27 new part files (Governor, Surge Ring, Confinement Sleeve, Capacitor Tap,
+    //      Start Cell, Heat Sink, Core Fuel Buffer, Core Armour, Reactor Sensor Ring, S/M/L) move later part ids, and a stack's state byte
+    //      in the pose carries 0x80 while a cold start waits for charge.
+    // 572: the reactor Shaft Take-off and Baffle (2026-12-03): 6 new part files (S/M/L) move later part ids.
+    public const ushort ProtocolVersion = 572;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

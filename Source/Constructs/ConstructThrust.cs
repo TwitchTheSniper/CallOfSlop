@@ -31,6 +31,7 @@ public struct CThruster
     public bool ReheatSpent; // ...used up: no boost until it has all recovered
     public bool ReheatOn; // ...boosting on the last step (host; ThrustOf reads it)
     public int Ring; // ...its train's Gimbal Ring, which swings a bell with no gimbal of its own (-1: none; ConstructBoost.GimbalOf)
+    public int Tap; // a reactor's Hot Tap piped into its engine's chamber (part index, -1: none): ConstructReactor.TapBurn
     public int Valve, Mixer; // a bell that needs an injector: its train's Throttle Valve and Mixture Controller (part indices, -1: none; ConstructWorks.CWorksHead)
     public float Buffer; // a bell fed through a Fuel Injector (ConstructWorks.InjectorFedHead): seconds of full burn its injector holds, run down while its pipe is cut (host only; kept over rebuilds)
 }
@@ -147,9 +148,23 @@ public sealed partial class Construct
                 continue;
             var at = p.Pos + Rot24.Apply(p.Rot, d.ThrustAt);
             var dir = d.ThrustExhaust != Vector3.Zero ? -Rot24.Apply(p.Rot, d.ThrustExhaust) : -ConstructParts.DirVector(Rot24.ApplyDir(p.Rot, d.ThrustDir));
+            var (gx, gy) = (Rot24.Apply(p.Rot, Vector3.UnitX), Rot24.Apply(p.Rot, Vector3.UnitY));
+            var seg = p.Seg;
+            if (MoveSeg(seg) is var ms && ms != seg)
+            {
+                // A thruster on a freeform weld (a ship design's tilted engine socket, or a player's weld): its push, place and gimbal in the frame
+                // of the segment that moves it, so the hover balance and the mix read them as the body's (they read At and Dir unturned).
+                RestPose(seg, out var qs, out var ts);
+                RestPose(ms, out var qm, out var tm);
+                var iq = Quaternion.Conjugate(qm);
+                at = Vector3.Transform(ts + Vector3.Transform(at, qs) - tm, iq);
+                var turn = iq * qs;
+                (dir, gx, gy) = (Vector3.Transform(dir, turn), Vector3.Transform(gx, turn), Vector3.Transform(gy, turn));
+                seg = (byte)ms;
+            }
             ref var t = ref Thrusters[ThrusterCount];
             ConstructWorks.CapOf(this, i, out var cap, out var burnShare); // (what its works let it push: a dead drive isn't counted on for yaw)
-            t = new CThruster { Part = (ushort)i, Seg = p.Seg, At = at, Dir = dir, Lifts = dir.Y > 0.7f && d.ThrustKind is ThrustKind.Plain or ThrustKind.Air or ThrustKind.Rocket, Gap = float.MaxValue, GimbalX = Rot24.Apply(p.Rot, Vector3.UnitX), GimbalY = Rot24.Apply(p.Rot, Vector3.UnitY), Fed = d.ThrustFuel != EngineFuel.Fuel || p.Working && (ConstructWorks.InjectorFedHead(d) ? ConstructWorks.TrainFed(this, i) : FuelReaches(i)), Cap = cap, Burn = burnShare };
+            t = new CThruster { Part = (ushort)i, Seg = seg, At = at, Dir = dir, Lifts = dir.Y > 0.7f && d.ThrustKind is ThrustKind.Plain or ThrustKind.Air or ThrustKind.Rocket, Gap = float.MaxValue, GimbalX = gx, GimbalY = gy, Fed = d.ThrustFuel != EngineFuel.Fuel || p.Working && (ConstructWorks.InjectorFedHead(d) ? ConstructWorks.TrainFed(this, i) : FuelReaches(i)), Cap = cap, Burn = burnShare };
             t.MixForward = Vector3.Dot(dir, fwd);
             t.MixYaw = Vector3.Cross(at - Com, dir).Y * d.ThrustForce * cap; // (made a share below)
             most = MathF.Max(most, MathF.Abs(t.MixYaw));
@@ -170,6 +185,7 @@ public sealed partial class Construct
                 t.Buffer = MathF.Min(t.Buffer, WorksHeads[wb].BufferMax); // (a Fuel Buffer shot off takes its seconds with it)
             t.Train = ConstructWorks.InjectorFedHead(d);
             t.Valve = t.Mixer = t.Reheat = t.Ring = -1;
+            t.Tap = WorksHeadOf(i) is var wt and >= 0 ? WorksHeads[wt].Tap : -1;
             if (t.Train)
             {
                 var wl = WorksHeadOf(i);
@@ -412,6 +428,9 @@ public static partial class ConstructPhysics
                 push *= 1 + ShipWorks.Current.ReheatBoost;
                 burn *= 2;
             }
+            var hot = ConstructShipHeat.DriveShare(c, d, push, dt); // (a design's big bells heat its loop, and a full loop cuts them)
+            push *= hot;
+            burn *= hot;
             if (d.ThrustKind != ThrustKind.Plain || d.ThrustGimbal > 0 || t.Ring >= 0) // (a plain drive with a gimbal, a ship's pod, turns its nozzle there too)
                 ConstructBoost.Scale(c, ref t, p, d, air, want, ref dir, ref push, ref burn, at, q, dt);
             if (push <= 0)
@@ -421,7 +440,7 @@ public static partial class ConstructPhysics
             if (d.ThrustFuel == EngineFuel.Fuel)
             {
                 if (d.ThrustKind != ThrustKind.Solid)
-                    c.UseFuel(burn * dt);
+                    c.UseFuel(burn * ConstructReactor.TapBurn(c, t.Tap, t.Level) * dt);
                 if (d.ThrustOx > 0)
                     ConstructFluid.BurnOx(c, d.ThrustOx * t.Burn * t.Level * dt);
                 if (!t.Fed)
@@ -579,6 +598,8 @@ public static partial class ConstructPhysics
             var (sp, sb) = t.Mixer >= 0 ? MixOf(c, t.Mixer) : (1f, 1f);
             if (boost)
                 (sp, sb) = (sp * (1 + ShipWorks.Current.ReheatBoost), sb * 2);
+            var hot = ConstructShipHeat.DriveShare(c, d, d.ThrustForce * t.Cap * t.Level * sp, dt); // (as Thrusters)
+            (sp, sb) = (sp * hot, sb * hot);
             var push = Vector3.Transform(t.Dir, q) * (d.ThrustForce * t.Cap * t.Level * sp);
             sum += push;
             torque += Vector3.Cross(o + Vector3.Transform(t.At, q) - com, push);
@@ -586,7 +607,7 @@ public static partial class ConstructPhysics
             if (d.ThrustFuel == EngineFuel.Fuel)
             {
                 if (d.ThrustKind != ThrustKind.Solid)
-                    c.UseFuel(d.ThrustBurn * t.Burn * t.Level * sb * dt * SpaceFuelScale);
+                    c.UseFuel(d.ThrustBurn * t.Burn * t.Level * sb * ConstructReactor.TapBurn(c, t.Tap, t.Level) * dt * SpaceFuelScale);
                 if (d.ThrustOx > 0)
                     ConstructFluid.BurnOx(c, d.ThrustOx * t.Burn * t.Level * dt * SpaceFuelScale);
                 if (!t.Fed)

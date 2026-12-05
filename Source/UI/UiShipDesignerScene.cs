@@ -137,6 +137,20 @@ public sealed partial class Ui
             }
         }
 
+        /// <summary>A cone along y, its base at -len/2 and its tip at +len/2 (a handle's arrow head).</summary>
+        public void Cone(float r, float len, int seg = 10)
+        {
+            var tip = new Vector3(0, len / 2, 0);
+            var mid = new Vector3(0, -len / 2, 0);
+            for (var i = 0; i < seg; i++)
+            {
+                float a0 = MathF.Tau * i / seg, a1 = MathF.Tau * (i + 1) / seg;
+                Vector3 b0 = new(r * MathF.Sin(a0), -len / 2, r * MathF.Cos(a0)), b1 = new(r * MathF.Sin(a1), -len / 2, r * MathF.Cos(a1));
+                Tri(tip, b0, b1);
+                Tri(mid, b1, b0);
+            }
+        }
+
         /// <summary>A box's twelve edges (three's EdgesGeometry of a box).</summary>
         public void BoxEdges(float w, float h, float d)
         {
@@ -232,6 +246,9 @@ public sealed partial class Ui
     }
 
     /// <summary>The page's rebuild(): everything in the yard drawn again from the scene, for the mode and the view toggles.</summary>
+    /// <summary>The piece a drag is moving (free or with a tool's handles), or 0.</summary>
+    private int PieceDragged => _drag is { What: "piece" or "ptool" } d ? d.Id : 0;
+
     private void Rebuild()
     {
         if (!_sdLoaded)
@@ -334,6 +351,8 @@ public sealed partial class Ui
                 mat = mat with { Emissive = 0x1d4f86 };
             if (!B(p, "ok", true))
                 mat = mat with { Emissive = 0x5a1408 };
+            if (PieceDragged == I(p, "id"))
+                mat = mat with { DepthTest = false, Transparent = true, DepthWrite = false, Alpha = 0.9f, Order = 8 }; // (in front while dragged: its holes wait for the release, so the skin would hide it: Sean's PC look, 2026-12-04)
             Add(GeoOf(Get(p, "mesh")), mat, new DesignPick("piece", I(p, "id")), true, default, true);
             var pg = Get(p, "glow"); // (a light bar's strip: unlit, so it reads as a lamp)
             if (Found(pg) && Get(pg, "p").GetArrayLength() > 0)
@@ -356,7 +375,7 @@ public sealed partial class Ui
             DrawNetwork();
         if (Inside || _vXray || plan)
             DrawPassages(planRooms);
-        if (_vLinks && _sdMode is not ("hull" or "slice") && !plan)
+        if ((_vLinks || (_selKind == "piece" && _ptTool.Length == 0)) && _sdMode is not ("hull" or "slice") && !plan) // (a tool's handles on it: its link's dot would sit on them)
             DrawLinks();
         if (Inside || plan)
             DrawDeckPlane();
@@ -861,8 +880,26 @@ public sealed partial class Ui
 
     private void DrawLinks()
     {
+        // All socket links off (the View menu's default, UI review step 1 C): only the picked piece's, the link whose socket end lies
+        // on the piece (its meshes' bounds, a little grown).
+        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        if (!_vLinks)
+        {
+            foreach (var o in _sdObjs)
+                if (o.Pick is { Type: "piece" } pk && pk.Id == _selId && o.Geo.Count > 0)
+                {
+                    lo = Vector3.Min(lo, o.Geo.Min + o.Pos);
+                    hi = Vector3.Max(hi, o.Geo.Max + o.Pos);
+                }
+            if (lo.X > hi.X)
+                return;
+            lo -= new Vector3(0.3f);
+            hi += new Vector3(0.3f);
+        }
         foreach (var l in Arr(S, "links"))
         {
+            if (!_vLinks && V3(Get(l, "a")) is var la && (la.X < lo.X || la.Y < lo.Y || la.Z < lo.Z || la.X > hi.X || la.Y > hi.Y || la.Z > hi.Z))
+                continue;
             if (_sdMode == "pieces" && Str(l, "sock") is "seat" or "interior")
                 continue; // (a floor piece's line to its room is no use outside: usability step 5)
             var a = V3(Get(l, "a"));
@@ -929,7 +966,13 @@ public sealed partial class Ui
         var c = (lo + hi) / 2;
         var r = (hi - lo).Length() / 2;
         _camTarget = c;
-        _camPos = c + new Vector3(r * 1.7f, r * 0.9f, -r * 0.8f);
+        // Back far enough that the ship's bounding sphere fits the narrower of the yard's two view angles, with a margin (Sean,
+        // 2026-12-04, UI review step 1 A: New Horizon's nose touched the right panel); never nearer than the old fixed framing.
+        var aspect = MathF.Max(1, _yardMax.X - _yardMin.X) / MathF.Max(1, _yardMax.Y - _yardMin.Y);
+        var half = MathF.Min(Fov / 2, MathF.Atan(MathF.Tan(Fov / 2) * aspect));
+        var dir = Vector3.Normalize(new Vector3(1.7f, 0.9f, -0.8f));
+        var dist = MathF.Max(r * 2.08f, r * 1.08f / MathF.Sin(half));
+        _camPos = c + dir * dist;
         _sdGridY = lo.Y - 3.4f;
         Rebuild();
     }

@@ -50,9 +50,6 @@ public static partial class DesignParts
     // ---- Mass and flight: the plain figures are the Ship Designer's own (DesignStats.cs), so its stats view weighs a ship as this does ----
     public const float SkinKgPerM2 = DesignStats.SkinKgPerM2, DeckKgPerM2 = DesignStats.DeckKgPerM2, PieceKgPerM2 = DesignStats.PieceKgPerM2, GlassKgPerM2 = DesignStats.GlassKgPerM2;
     public const float HpPerKg = 0.5f; // the part's health from its mass
-    public const float MainDriveN = DesignStats.MainDriveN, SmallDriveN = DesignStats.SmallDriveN, RetroDriveN = DesignStats.RetroDriveN, LiftDriveN = DesignStats.LiftDriveN, RcsNozzleN = DesignStats.RcsNozzleN;
-    public const float MainDriveBell = DesignStats.MainDriveBell, SmallDriveBell = DesignStats.SmallDriveBell, LiftDriveBell = DesignStats.LiftDriveBell, RetroDriveBell = DesignStats.RetroDriveBell;
-    public const float NozzleShare = 0.04f; // of an RCS quad's mass, each nozzle's part
     public const float SeatKg = DesignStats.SeatKg, FlightKg = DesignStats.FlightKg;
 
     /// <summary>A design's look: one merged mesh in the part's frame, flat normals and a colour a vertex (drawn by Renderer.Design.cs).</summary>
@@ -221,18 +218,15 @@ public static partial class DesignParts
         public ConvexHull[] Hulls = [];
         public Look Look = new();
         public readonly List<int> Links = []; // the elements it is welded to (by index)
-        /// <summary>What its part does in the game: "" structure, "thrust" (a drive, an RCS nozzle), "seat", "flight" (the flight computer); each a <see cref="KindTable.Fn"/>.</summary>
+        /// <summary>What its part does in the game: "" structure, "seat", "flight" (the flight computer), "lamp"...; each a <see cref="KindTable.Fn"/>.</summary>
         public string Fn = "";
         public string Role = ""; // a seat's (DesignSeats.Roles)
-        public float Litres; // a fuel tank's (DesignParts.Power.cs)
-        public bool Burns; // a drive or nozzle of a design with a fuel tank: it burns fuel (a design with none flies unfed, as all did before 2026-11-30)
         public float PlantKw, PlantBurn; // a reactor's: kW it makes, litres of fuel a second at full
-        public float BatteryKJ; // a battery bank's
         public float Oxygen; // a garden's: the oxygen its plants make, as a share of one person's breath (DesignFurnishings.Oxygen)
         /// <summary>The room whose light switch works its lamps and glow (an index into the design's rooms; -1: none, always on), and that switch's glow group (1..<see cref="MaxLightGroups"/>; 0: none). DesignParts.Switches.cs.</summary>
         public int LightRoom = -1, LightGroup;
         public byte Rot; // the part's turn (Rot24): a seat faces its own way; everything else stands in the ship's frame
-        public Vector3 Exhaust, ThrustAt, SeatAt; // thrust: the way its exhaust leaves and where it pushes; a seat: the sitter's feet (the ship's frame, then the part's)
+        public Vector3 Exhaust, ThrustAt; // thrust: the way its exhaust leaves and where it pushes (the ship's frame, then the part's)
         public float Force; // thrust: N at full
         public float Mouth; // thrust: its bell's or nozzle's mouth radius (m), which sizes its flame
 
@@ -243,10 +237,11 @@ public static partial class DesignParts
         public CDoorDef? Door;
         /// <summary>A vertical ladder: its landing's and its foot's heights (the ship's Y while made; the part's frame after). NaN: not a ladder. Its part keeps its +y up.</summary>
         public float LadderTop = float.NaN, LadderFoot = float.NaN;
-        /// <summary>A seat's turn about its up past its Rot24 (radians): the designer's free yaw, onto its def's ConstructPartDef.SeatTurn (every seat reader turns by it: SeatRot).</summary>
-        public float SeatTurn;
-        /// <summary>The segment its part hangs on (CPart.Seg): 0 the body; k the k-th joint the design makes (elements with <see cref="Joint"/>, in element order), which must come before it.</summary>
+        /// <summary>The segment its part hangs on (CPart.Seg): 0 the body; k the k-th joint the design makes (elements with <see cref="Joint"/>, in element order), which must come before it (a freeform weld's own element is on its own segment).</summary>
         public byte Seg;
+        /// <summary>Its part rides a freeform segment turned off the ship's grid (a tilted socket plate's, <see cref="FreeFrame"/>): its geometry is laid
+        /// out square about the frame's <see cref="FreeFrame.At"/>, its <see cref="Rot"/> its turn on that segment. Null: on the grid.</summary>
+        public FreeFrame? Free;
         /// <summary>Its part is a joint (a hinge, turntable or piston): the parts with <see cref="Seg"/> naming it move on it (BuildSteps adds the joint). Null: not one.</summary>
         public JointSpec? Joint;
         /// <summary>The elements its part's output is wired into (by index; BuildSteps lays each wire, logging one refused).</summary>
@@ -266,9 +261,10 @@ public static partial class DesignParts
         /// <summary>A storage piece (DesignParts.Storage.cs): where its game part's origin stands (the ship's frame while made, the part's after; NaN: not one) and the piece's size its part is scaled by.</summary>
         public Vector3 StoreAt = new(float.NaN);
         public float StoreScale = 1f;
-        /// <summary>A module socket's (DesignParts.Systems.cs, <see cref="PieceWeapons.Mount.Module"/>): the game's socket part it is, the turret
-        /// design it takes (a name, and a player design's JSON: Piece.Module, ModuleDesign) and the depth its Opening is set to. Its part's origin is <see cref="StoreAt"/>.</summary>
-        public string SocketPart = "", Turret = "", TurretJson = "";
+        /// <summary>A module socket's (DesignParts.Systems.cs, <see cref="PieceWeapons.Mount.Module"/>): the game's socket part it is, the kind
+        /// of module it takes (PieceWeapons.Mount.Takes), the design it takes (a name, and a player design's JSON: Piece.Module, ModuleDesign) and
+        /// the depth its Opening is set to. Its part's origin is <see cref="StoreAt"/>.</summary>
+        public string SocketPart = "", SocketTakes = "turret", Turret = "", TurretJson = "";
         public float SocketDepth;
         /// <summary>A module socket's hidden ammo store (DesignParts.Turrets.cs): the element whose plate's "Ammo A" its "Ammo out" feeds (-1: none).</summary>
         public int FeedInto = -1;
@@ -278,6 +274,13 @@ public static partial class DesignParts
     public record struct ElementBox(Vector3 Min, Vector3 Max, float Kg = 0);
 
     /// <summary>An element's joint (<see cref="Element.Joint"/>): its type and limits, its pivot and axis (the ship's frame while made, the part's after).</summary>
+    /// <summary>
+    /// A freeform segment's frame (a tilted socket plate's: DesignSocketPads): its elements are laid out square about <see cref="At"/> (the
+    /// ship's frame), and the segment's rest frame stands at <see cref="O"/>, turned by <see cref="Q"/>, so a point v of the layout is at
+    /// O + Q (v - At) in the ship.
+    /// </summary>
+    public sealed record FreeFrame(Vector3 At, Vector3 O, Quaternion Q);
+
     public sealed class JointSpec
     {
         public JointType Type = JointType.Passive;
@@ -287,11 +290,12 @@ public static partial class DesignParts
         public float Speed, Strength; // radians or metres a second; N m or N
         public bool Limited = true;
         public JointChain Chain; // a two-stage pair's (a boarding ramp's hinge Leads, its extension Follows: ConstructPhysics.Latched)
+        public int On = -1; // a freeform weld's (JointType.Fixed: a tilted socket plate, DesignParts.Pieces.cs TiltPlate): the element it is welded to, made before it
         public Vector3[] Rods = []; // a piston's drawn rams, where each starts (as Pivot): ConstructRender draws them out along its axis by its travel
     }
 
     /// <summary>What a piece kind's work (<see cref="KindTable.Piece"/>) is handed: the piece, its copy's element and index, its copy's place, the list.</summary>
-    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els, double Trunk = double.NaN)
+    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els)
     {
         public float S => (float)P.Size;
         public Vector3 O => V(W.O) - V(W.Y) * (float)P.Recess; // (its foot on the skin, past its recess)
@@ -336,6 +340,8 @@ public static partial class DesignParts
             RegisterBuckets(k); // DesignParts.Buckets.cs
             RegisterCatalogue(k); // DesignParts.Catalogue.cs
             RegisterEngines(k); // DesignParts.Engines.cs
+            RegisterReal(k); // DesignParts.Real.cs
+            RegisterReactor(k); // DesignParts.Reactor.cs
             return k;
         }
     }
@@ -481,7 +487,6 @@ public static partial class DesignParts
             e.Hulls = [.. e.Hulls.Select(hl => hl.MovedInto(null, back, -Vector3.Transform(e.Origin, back)))];
             e.Exhaust = Vector3.Transform(e.Exhaust, back);
             e.ThrustAt = Vector3.Transform(e.ThrustAt - e.Origin, back);
-            e.SeatAt = Vector3.Transform(e.SeatAt - e.Origin, back);
             if (!float.IsNaN(e.StoreAt.X))
                 e.StoreAt = Vector3.Transform(e.StoreAt - e.Origin, back);
             e.Look = e.Mesh?.Done(-e.Origin, back) ?? new Look();
@@ -747,6 +752,8 @@ public static partial class DesignParts
             LastRefusal = OldRoom(id)
                 ? $"\"{id}\" is a room's floor slab from before walkable rooms (protocol 475), whose shells are elements \"room<n>\" now: an old body keeps its other parts and loses that floor (spawn the design again for its rooms)"
                 : $"no element \"{id}\" in its design";
+        else if (made.Elements[k].Real is { Length: > 0 } real)
+            LastRefusal = $"\"{id}\" ({made.Elements[k].Name}) is the game's \"{real}\" now, built as that part (DesignRealParts, 2026-12-02): a body saved before keeps its other parts and loses it (spawn the design again)";
         else
         {
             def = PartOf(made, made.Elements[k], name);
@@ -879,7 +886,7 @@ public static partial class DesignParts
             def.LadderTop = e.LadderTop;
             def.LadderFoot = float.IsNaN(e.LadderFoot) ? def.BoundsMin.Y : e.LadderFoot;
         }
-        if (e.Joint is { } j)
+        if (e.Joint is { Type: not JointType.Fixed } j) // (a freeform weld's part is no joint: its segment is fixed, ConstructFreeform)
         {
             def.Role = j.Type == JointType.Passive ? PartRole.Hinge : PartRole.Joint;
             (def.JointType, def.JointPivot, def.JointAxis, def.JointMin, def.JointMax) = (j.Type, j.Pivot, j.Axis, j.Min, j.Max);
@@ -926,7 +933,8 @@ public static partial class DesignParts
 
     /// <summary>
     /// The seat F on a design body's hull sits a player in (ConstructEdits.Use; its rooms aren't walkable yet): its helm when free, else its
-    /// first free working seat; -1 when <paramref name="part"/> isn't a design part or the body has no free seat. Not per tick.
+    /// first free working seat (a design's seats are the game's Bridge Helm and Crew Stations since brief B: any seat on a design body); -1 when
+    /// <paramref name="part"/> isn't a design part or the body has no free seat. Not per tick.
     /// </summary>
     public static int BoardSeat(Construct c, int part)
     {
@@ -937,7 +945,7 @@ public static partial class DesignParts
         {
             ref var p = ref c.Parts[i];
             var d = c.DefOf(i);
-            if (d.Role != PartRole.Seat || !IsDesign(d) || p.Broken || p.SitterPlus1 != 0 || i == c.DriveSeat && c.Driver != 255)
+            if (d.Role != PartRole.Seat || !IsDesign(d) && !c.HasDesign || p.Broken || p.SitterPlus1 != 0 || i == c.DriveSeat && c.Driver != 255)
                 continue;
             if (d.Helm)
                 return i;
@@ -970,6 +978,7 @@ public static partial class DesignParts
         }
         var partOf = new int[made.Elements.Count];
         var joints = 0;
+        HashSet<int>? squareSegs = null; // (tilted plates standing square: their planned segments)
         var wires = false;
         for (var k = 0; k < made.Elements.Count; k++)
         {
@@ -981,24 +990,46 @@ public static partial class DesignParts
                 run.Why = real ? $"its {e.Name}'s part \"{e.Real}\" isn't loaded" : $"its {e.Name} couldn't be made ({LastRefusal})";
                 yield break;
             }
-            if (e.Seg > joints)
+            var weld = e.Joint is { Type: JointType.Fixed } fw ? fw : null; // (a tilted socket plate's freeform weld: its part on a segment of its own)
+            if (e.Seg > joints + (weld != null ? 1 : 0) || weld != null && (weld.On < 0 || weld.On >= k || e.Free is null || made.Elements[weld.On].Seg != 0))
             {
-                run.Why = $"its {e.Name} rides on joint {e.Seg}, which isn't made before it";
+                run.Why = weld != null ? $"its {e.Name}'s freeform weld has nothing made before it on the body to hang on" : $"its {e.Name} rides on joint {e.Seg}, which isn't made before it";
                 yield break;
             }
-            partOf[k] = world.AddPart(c, def, real ? e.Origin + Vector3.Transform(e.StoreAt, Rot24.Quat(e.Rot)) : e.Origin, e.Rot, e.Seg);
+            var at = real ? e.Origin + Vector3.Transform(e.StoreAt, Rot24.Quat(e.Rot)) : e.Origin;
+            // A tilted plate whose freeform weld the world can't take (its joints are all used: JointCap) stands square on the body, as
+            // TiltPlate stands it square past the body's own caps; the segments after it shift down by one each.
+            var square = e.Free != null && squareSegs != null && squareSegs.Contains(e.Seg);
+            if (weld != null && world.TotalJoints >= world.JointCap)
+            {
+                (squareSegs ??= []).Add(e.Seg);
+                square = true;
+                Console.WriteLine($"[design] \"{made.E.Name}\": the {e.Name} {e.Id} stands square: the world's joints are all used");
+            }
+            var seg = (byte)(square ? 0 : e.Seg - (squareSegs?.Count(d => d < e.Seg) ?? 0));
+            if (e.Free is { } ff && !square)
+                at -= ff.At; // (in its segment's frame: laid out square about the frame's foot)
+            partOf[k] = weld != null && !square ? world.AddFreeform(c, partOf[weld.On], def, e.Free!.O, e.Free.Q, at, e.Rot) : world.AddPart(c, def, at, e.Rot, seg);
             if (partOf[k] < 0)
             {
                 run.Why = "the world is full";
                 yield break;
             }
+            if (real && made.Elements[k].RealSetting is var rs and >= 0 && rs < def.Settings.Length)
+                c.Parts[partOf[k]].Setting = (byte)rs; // (a seat's Station, its role's: DesignParts.Real.cs)
             if (real)
                 Console.WriteLine($"[design] \"{made.E.Name}\": the catalogue part {e.Id} is the game's \"{def.Name}\", at ({c.Parts[partOf[k]].Pos.X:0.00} {c.Parts[partOf[k]].Pos.Y:0.00} {c.Parts[partOf[k]].Pos.Z:0.00}) turn {e.Rot}");
             if (def.Air != AirPart.None)
                 c.Parts[partOf[k]].Rounds = def.AirHolds; // (a design comes with its air, as a spawned blueprint does: ShipAir.cs)
-            if (e.Joint != null)
+            if (real && e.RealCfg is { } cfg)
+                foreach (var (key, v) in cfg)
+                    if (def.CfgSlot[(int)key] is var slot and >= 0)
+                        ConstructConfig.Set(ref c.Parts[partOf[k]], def, slot, v); // (a real part's own settings: a floodlight's colour and aim, DesignParts.Real.cs)
+            if (weld != null)
+                joints++; // (AddFreeform added the segment; counted as planned when it stood square, the elements' numbers are the plan's)
+            else if (e.Joint != null)
             {
-                if (world.AddJoint(c, partOf[k]) != joints + 1)
+                if (world.AddJoint(c, partOf[k]) != joints + 1 - (squareSegs?.Count ?? 0))
                 {
                     run.Why = $"its {e.Name}'s joint couldn't be added (too many joints)";
                     yield break;
@@ -1011,12 +1042,23 @@ public static partial class DesignParts
         yield return made.Elements.Count; // (the welds and the body's rebuild a step of their own)
         for (var k = 0; k < made.Elements.Count; k++)
             foreach (var n in made.Elements[k].Links)
-                if (n > k && !world.AddLink(c, partOf[k], made.Elements[k].Real.Length > 0 ? RealSocketTo(made.Elements[k], n) : 0, partOf[n], made.Elements[n].Real.Length > 0 ? RealSocketTo(made.Elements[n], k) : 0))
+                if (n > k && !world.AddLink(c, partOf[k], LinkSocketTo(made.Elements[k], n), partOf[n], LinkSocketTo(made.Elements[n], k)))
                 {
                     run.Why = "too many welds";
                     yield break;
                 }
         c.Rebuild();
+        // Its leg pods down (brief E): their doors built shut, as a blueprint builds a pod, and settled open, which puts each part where it is
+        // open (a door's place moves as it settles: ConstructDoors.Settle).
+        if (made.Elements.Any(e => e.GearDown) && c.EnsureDoors())
+        {
+            var gear = new bool[c.PartCount];
+            for (var e = 0; e < made.Elements.Count; e++)
+                gear[partOf[e]] = made.Elements[e].GearDown;
+            for (var k = 0; k < c.DoorCount; k++)
+                if (gear[c.Doors[k].Part])
+                    c.GearOut |= ConstructDoors.Settle(c, k, true);
+        }
         if (wires)
         {
             yield return made.Elements.Count;
@@ -1034,7 +1076,10 @@ public static partial class DesignParts
         }
         // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs;
         // each module socket's hidden ammo store fed into its plate's Ammo A: DesignParts.Turrets.cs)
-        if (StoreChutes(world, c, made, partOf) + SocketFeeds(world, c, made, partOf) > 0 || wires)
+        var chutes = StoreChutes(world, c, made, partOf) + ReactorPipes(world, c, made, partOf); // (and each Ship reactor's steam pipes: DesignParts.Reactor.cs)
+        if (chutes > 0)
+            Console.WriteLine($"[design] \"{made.E.Name}\": {chutes} chutes from its Smart Terminals to its stores");
+        if (chutes + SocketFeeds(world, c, made, partOf) > 0 || wires)
             c.Rebuild();
         FillSocketStores(world, c, made, partOf); // (full, as a spawned ship's ammo boxes are: DesignParts.Turrets.cs)
         if (FitBuckets(world, c, made, partOf) > 0) // (each mining pad's pressed bucket, before a turret's merge rebuilds the body: DesignParts.Buckets.cs)

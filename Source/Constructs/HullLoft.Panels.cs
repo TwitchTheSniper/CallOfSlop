@@ -33,6 +33,7 @@ public static partial class HullLoft
         new("cowl", "Cowl", 60, 150, 30, 12, "a round cowl between a hood and a screen, rising by its rake"),
         new("bend", "Bent panel", 200, 100, 0, 0, "a flat sheet folded along a line across it: its angle, where along the sheet, and how tight"),
         new("loft", "Lofted panel", 200, 120, 0, 0, "a sheet ruled between two edge profiles: eight heights across its back edge and eight across its nose, the nose its own width"),
+        new("lining", "Lining segment", 150, 240, 40, 0, "a tunnel lining segment, crowned across its width: a boring machine's Segment Erector sets a ring of them behind its shield, as many as go round its bore"),
     ];
 
     /// <summary>A panel's key, read: its preset, sizes in cm, thickness in mm and material.</summary>
@@ -100,6 +101,9 @@ public static partial class HullLoft
         var v = 0.5f * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
         return v / 100f;
     }
+
+    /// <summary>A Lining Segment's key starts so (the "lining" preset: a boring machine's erector takes only these, ConstructCutters.Bore.cs).</summary>
+    public const string LiningPrefix = PanelPrefix + "lining ";
 
     public static bool IsPanelName(string name) => name.StartsWith(PanelPrefix, StringComparison.Ordinal);
 

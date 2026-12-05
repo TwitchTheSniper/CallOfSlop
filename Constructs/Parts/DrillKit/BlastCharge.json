@@ -1,0 +1,160 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Blast Charge",
+  "description": "A stick of explosive for drill and blast. Stand it by the collar of a hole a drill rig bored and wire a button (or a radio) into it: fired, it goes down the hole and breaks the rock round it into loose rubble that buckets load as easily as dirt. Away from a hole it blasts where it stands. Stand well back.",
+  "group": "Production",
+  "section": "Drill kit",
+  "role": "logic",
+  "tool": "welder",
+  "logic": {
+    "kind": "blastcharge"
+  },
+  "explosive": {
+    "radius": 5,
+    "damage": 140,
+    "fuse": 0.3,
+    "knockback": 10,
+    "crater": 2.5
+  },
+  "mass": 3.0,
+  "health": 20,
+  "armour": 1,
+  "material": "steel",
+  "color": "#b8402a",
+  "attachSeconds": 1.0,
+  "boxes": [
+    {
+      "min": [
+        -0.06,
+        0.0,
+        -0.06
+      ],
+      "max": [
+        0.06,
+        0.5,
+        0.06
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.0582,
+        0.0,
+        -0.0582
+      ],
+      "max": [
+        0.0582,
+        0.4,
+        0.0582
+      ],
+      "color": "#b8402a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.06,
+        0.12,
+        -0.06
+      ],
+      "max": [
+        0.06,
+        0.15,
+        0.06
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.06,
+        0.34,
+        -0.06
+      ],
+      "max": [
+        0.06,
+        0.37,
+        0.06
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.042,
+        0.4,
+        -0.042
+      ],
+      "max": [
+        0.042,
+        0.45,
+        0.042
+      ],
+      "color": "#2b2f33",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.021,
+        0.45,
+        -0.021
+      ],
+      "max": [
+        0.021,
+        0.5,
+        0.021
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.0,
+        0.46,
+        -0.008
+      ],
+      "max": [
+        0.12,
+        0.475,
+        0.008
+      ],
+      "color": "#d8c040",
+      "detail": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "dir": "+y"
+    }
+  ]
+}

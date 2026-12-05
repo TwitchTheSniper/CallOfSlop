@@ -12,8 +12,24 @@ public interface IDigGround
     /// <summary>Applies one op (logged when it changed something). Returns the columns it changed.</summary>
     int Apply(DigOp op);
 
-    /// <summary>Every op applied since the map was last restored, in order (what joiners replay).</summary>
+    /// <summary>
+    /// The recent ops applied, in order (<see cref="PitBlocks.LogWindow"/> or more): a count for checks, not what joiners or saves replay
+    /// (<see cref="State"/>). Empty only when nothing was dug since the map was last restored.
+    /// </summary>
     List<DigOp> Ops { get; }
+
+    /// <summary>Ops logged since the map was last restored (the log itself keeps only the recent ones).</summary>
+    long Applied { get; }
+
+    /// <summary>
+    /// The ground as state (<see cref="PitBlocks"/>): a pit block for every drawing block holding dug ground, nearest <paramref name="near"/> first,
+    /// into <paramref name="into"/>. Applied to the map's own ground in any order, it gives this ground bit for bit. What a world save writes and a
+    /// joiner is sent.
+    /// </summary>
+    void State(List<DigOp> into, Vector3 near);
+
+    /// <summary>The server's tick: keeps the blocks' state ready, a few a tick (<see cref="PitBlocks.Upkeep"/>). Returns the blobs written.</summary>
+    int Upkeep();
 
     /// <summary>What an op would take out or put in, by kind of ground, without changing anything. Returns the total (cubic metres).</summary>
     float Measure(in DigOp op, ReadOnlySpan<GroundKind> surfaceGives, float stoneDepth, Span<float> byKind);
@@ -23,6 +39,12 @@ public interface IDigGround
     /// ground, into <paramref name="cutByKind"/> (returned as the total), and the cubic metres it fills in.
     /// </summary>
     float MeasureShape(in DigOp op, ReadOnlySpan<GroundKind> surfaceGives, float stoneDepth, Span<float> cutByKind, out float fill);
+
+    /// <summary>
+    /// The cubic metres of laid ground (a fill's, by its kind) that the measures since this was last cleared counted as cut: loose ground,
+    /// which digs at <see cref="DiggingTable.LooseHardness"/> (GroundHardness.cs). The caller clears it before measuring.
+    /// </summary>
+    float[] Loose { get; }
 
     /// <summary>Would a fill put new ground inside the world box <paramref name="min"/>..<paramref name="max"/>?</summary>
     bool FillTouches(in DigOp op, Vector3 min, Vector3 max);

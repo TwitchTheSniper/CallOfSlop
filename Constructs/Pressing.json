@@ -870,6 +870,20 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "erector",
+     "like": "Segment Erector",
+     "label": "segment erector",
+     "preset": "solid 200x200x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -1726,6 +1740,26 @@
      "body": "like",
      "along": "z",
      "dieFeatures": false
+    },
+    {
+     "id": "minelamp",
+     "like": "Mine Lamp",
+     "label": "mine lamp",
+     "preset": "hollow 30x20x30 metal",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
+    },
+    {
+     "id": "caplamp",
+     "like": "Cap Lamp",
+     "label": "cap lamp",
+     "preset": "hollow 20x15x20 metal",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
     }
    ]
   },
@@ -2375,6 +2409,33 @@
      "auto": false,
      "body": "like",
      "along": "z",
+     "dieFeatures": false
+    },
+    {
+     "id": "modsocket",
+     "like": "Module Socket 1x1",
+     "label": "module socket",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
+    },
+    {
+     "id": "modplug",
+     "like": "Module Plug 1x1",
+     "label": "module plug",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
+    },
+    {
+     "id": "modstand",
+     "like": "Module Stand 1x1",
+     "label": "module stand",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
      "dieFeatures": false
     }
    ]
@@ -3303,7 +3364,7 @@
    ],
    "across": [
     20,
-    720
+    1200
    ],
    "length": [
     20,
@@ -4057,6 +4118,16 @@
       "round"
      ],
      "dieFeatures": false
+    },
+    {
+     "id": "mineprop",
+     "like": "Mine Prop",
+     "label": "mine prop",
+     "preset": "round 30x30x300 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
     }
    ]
   },
@@ -4746,7 +4817,7 @@
    ],
    "across": [
     10,
-    180
+    400
    ],
    "length": [
     10,
@@ -5014,7 +5085,7 @@
       },
       {
        "field": "hitchChain",
-       "by": "length",
+       "by": "volume",
        "power": 1.0,
        "strength": false
       }
@@ -5766,6 +5837,33 @@
       "hollow"
      ],
      "dieFeatures": false
+    },
+    {
+     "id": "cage",
+     "like": "Cage",
+     "label": "cage",
+     "preset": "hollow 200x200x250 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "hollow"
+     ],
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "shield",
+     "like": "Shield",
+     "label": "shield",
+     "preset": "hollow 290x290x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "hollow"
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -6037,6 +6135,30 @@
      "body": "like",
      "along": "z",
      "dieFeatures": false
+    },
+    {
+     "id": "shaftguide",
+     "like": "Shaft Guide",
+     "label": "shaft guide",
+     "preset": "hollow 50x50x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "hollow"
+     ],
+     "dieFeatures": false
+    },
+    {
+     "id": "archset",
+     "like": "Arch Set",
+     "label": "arch set",
+     "preset": "i-beam 560x560x1200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false,
+     "uniform": "z"
     }
    ]
   },
@@ -8675,11 +8797,11 @@
    ],
    "across": [
     10,
-    180
+    1200
    ],
    "length": [
     5,
-    100
+    400
    ],
    "aspect": [
     0.1,
@@ -8732,6 +8854,20 @@
      ],
      "uniform": "z",
      "dieFeatures": false
+    },
+    {
+     "id": "facewheel",
+     "like": "Face Wheel",
+     "label": "face wheel",
+     "preset": "round 300x300x60 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "round"
+     ],
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -9690,6 +9826,28 @@
      "along": "z",
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "skip",
+     "like": "Skip",
+     "label": "skip",
+     "preset": "plate 150x75x570 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "apron",
+     "like": "Gathering Apron",
+     "label": "gathering apron",
+     "preset": "plate 300x10x240 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -9705,7 +9863,7 @@
    ],
    "across": [
     10,
-    300
+    600
    ],
    "length": [
     10,
@@ -9791,6 +9949,16 @@
      "like": "Cutter Pick",
      "label": "cutter pick",
      "preset": "round 10x10x15 steel",
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
+    },
+    {
+     "id": "drum",
+     "like": "Cutter Drum",
+     "label": "cutter drum",
+     "preset": "round 100x100x120 steel",
+     "auto": false,
      "body": "like",
      "along": "y",
      "dieFeatures": false
@@ -12896,6 +13064,12 @@
    "blank": "plate 100x20x380 steel"
   },
   {
+   "part": "Skip",
+   "die": "bucket",
+   "pattern": "skip",
+   "blank": "plate 150x75x570 steel"
+  },
+  {
    "part": "Belt Idler Set",
    "die": "shaft",
    "pattern": "idler",
@@ -12978,6 +13152,18 @@
    "die": "plate",
    "pattern": "shoe",
    "blank": "plate 75x25x200 steel"
+  },
+  {
+   "part": "Cage",
+   "die": "tank",
+   "pattern": "cage",
+   "blank": "hollow 200x200x250 steel"
+  },
+  {
+   "part": "Shaft Guide",
+   "die": "beam",
+   "pattern": "shaftguide",
+   "blank": "hollow 50x50x400 steel"
   },
   {
    "part": "Trencher Sprocket",
@@ -13134,6 +13320,60 @@
    "die": "housing",
    "pattern": "stackerhead",
    "blank": "hollow 150x150x200 steel"
+  },
+  {
+   "part": "Arch Set",
+   "die": "beam",
+   "pattern": "archset",
+   "blank": "i-beam 560x560x1200 steel"
+  },
+  {
+   "part": "Mine Prop",
+   "die": "shaft",
+   "pattern": "mineprop",
+   "blank": "round 30x30x300 steel"
+  },
+  {
+   "part": "Mine Lamp",
+   "die": "housing",
+   "pattern": "minelamp",
+   "blank": "hollow 30x20x30 metal"
+  },
+  {
+   "part": "Cap Lamp",
+   "die": "housing",
+   "pattern": "caplamp",
+   "blank": "hollow 20x15x20 metal"
+  },
+  {
+   "part": "Face Wheel",
+   "die": "ring",
+   "pattern": "facewheel",
+   "blank": "round 300x300x60 steel"
+  },
+  {
+   "part": "Shield",
+   "die": "tank",
+   "pattern": "shield",
+   "blank": "hollow 290x290x400 steel"
+  },
+  {
+   "part": "Segment Erector",
+   "die": "bracket",
+   "pattern": "erector",
+   "blank": "solid 200x200x100 steel"
+  },
+  {
+   "part": "Cutter Drum",
+   "die": "bit",
+   "pattern": "drum",
+   "blank": "round 100x100x120 steel"
+  },
+  {
+   "part": "Gathering Apron",
+   "die": "bucket",
+   "pattern": "apron",
+   "blank": "plate 300x10x240 steel"
   }
  ]
 }

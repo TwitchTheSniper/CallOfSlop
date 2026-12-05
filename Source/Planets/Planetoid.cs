@@ -1624,6 +1624,54 @@ public sealed partial class Planetoid
     /// <summary>A grid vertex in world space.</summary>
     public Vector3 Vertex(int face, int i, int j) => Center + VertexRel(face, i, j);
 
+    /// <summary>
+    /// Are the cached tiles under the ground within <paramref name="reach"/> m of <paramref name="at"/> all made (terrain brief P)?
+    /// Making one runs the world's height sum over its 33 x 33 vertices, a few ms: a blast far from anyone (where nothing had
+    /// asked for the ground yet) paid for its tiles in the tick that dug it. Sampled a half tile apart, with a tile's margin
+    /// for a cell's far corner. Makes nothing.
+    /// </summary>
+    public bool TilesMadeAround(Vector3 at, float reach) => TilesAround(at, reach, make: false);
+
+    /// <summary>Makes the tiles <see cref="TilesMadeAround"/> asks about (safe from any thread: a worker does it, ahead of the tick that needs them).</summary>
+    public void MakeTilesAround(Vector3 at, float reach) => TilesAround(at, reach, make: true);
+
+    private bool TilesAround(Vector3 at, float reach, bool make)
+    {
+        var rel = at - Center;
+        var len = rel.Length();
+        if (len < 1e-3f)
+            return true;
+        var up = rel / len;
+        var e1 = Vector3.Normalize(Vector3.Cross(up, MathF.Abs(up.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX));
+        var e2 = Vector3.Cross(e1, up);
+        var step = (float)(Tile * Cell * 0.5);
+        var r = reach + (float)Cell * 2;
+        var n = (int)MathF.Ceiling(r / step);
+        var t = TilesPerSide;
+        var rt = Rt;
+        for (var b = -n; b <= n; b++)
+            for (var a = -n; a <= n; a++)
+            {
+                var d = rel + e1 * MathF.Max(-r, MathF.Min(r, a * step)) + e2 * MathF.Max(-r, MathF.Min(r, b * step));
+                var l = d.Length();
+                if (l < 1e-3f)
+                    continue;
+                Locate(d.X / l, d.Y / l, d.Z / l, out var face, out var fi, out var fj);
+                int ti = Math.Clamp((int)(fi / Tile), 0, t - 1), tj = Math.Clamp((int)(fj / Tile), 0, t - 1);
+                var k = (face * t + tj) * t + ti;
+                if (Volatile.Read(ref rt.Tiles[k]) != null)
+                {
+                    if (!make)
+                        rt.Used[k] = ++rt.Clock; // (the server's own look, on its thread: a tile the worker made counts as used, so Trim keeps it until the crater is dug)
+                    continue;
+                }
+                if (!make)
+                    return false;
+                MakeTile(rt, face, ti, tj, k);
+            }
+        return true;
+    }
+
     private TileData MakeTile(Runtime rt, int face, int ti, int tj, int k)
     {
         var p = new float[TileVerts * TileVerts * 3];
@@ -1708,12 +1756,13 @@ public sealed partial class Planetoid
         var dir = rel / d;
         if (Crust > 0 && d - (float)Radius < Inner)
             return Inner - (d - (float)Radius); // in the cavity: how far from its walls, the inside of the crust (gravity holds things to them)
-        if (Dug is { } e && e.TryColumn(dir.X, dir.Y, dir.Z, out var spans, out var top))
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        if (Dug is { } e && e.TrySkin(dir.X, dir.Y, dir.Z, skin, out var spans))
         {
-            // Dug ground: over the span the point is in (negative, inside it), else over the highest span below it (whose
-            // top slopes: GroundTops).
+            // Dug ground: over the span the point is in (negative, inside it), else over the highest span below it (every
+            // end slopes: GroundSkin).
             var a = d - (float)Radius;
-            return a - GroundTops.GroundBelow(spans, a, top);
+            return a - TerrainEdits.GroundBelow(spans, a);
         }
         return d - SurfaceRadius(dir, out _);
     }
@@ -1758,8 +1807,9 @@ public sealed partial class Planetoid
         var dir = d > 1e-3f ? rel / d : Vector3.UnitY;
         if (Crust > 0 && d - (float)Radius < Inner)
             return Center + dir * (float)InnerRadius; // the cavity: its wall straight "under" (outwards)
-        if (Dug is { } e && e.TryColumn(dir.X, dir.Y, dir.Z, out var spans, out var top))
-            return Center + dir * ((float)Radius + GroundTops.GroundBelow(spans, d - (float)Radius, top));
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        if (Dug is { } e && e.TrySkin(dir.X, dir.Y, dir.Z, skin, out var spans))
+            return Center + dir * ((float)Radius + TerrainEdits.GroundBelow(spans, d - (float)Radius));
         return Center + dir * SurfaceRadius(dir, out _);
     }
 
@@ -1809,9 +1859,10 @@ public sealed partial class Planetoid
                 {
                     // A dug cell: its columns' faces, two-sided (PlanetEdits.cs).
                     var dugCell = (f * N + j) * N + i;
-                    if (DugFacesCached(dug, f, i, j, dugCell, out var start, out var count))
+                    if (DugFacesCached(dug, f, i, j, dugCell, out var start, out var count, out var clo, out var chi))
                     {
-                        EmitDugFaces(start, count, dugCell, min, max, into);
+                        if (!(chi.X < min.X || clo.X > max.X || chi.Y < min.Y || clo.Y > max.Y || chi.Z < min.Z || clo.Z > max.Z))
+                            EmitDugFaces(start, count, dugCell, min, max, into); // (a cell the box misses, often the ring of cells round its own, is passed whole)
                         continue;
                     }
                     var sink = new DugContacts { Into = into, Min = min, Max = max, Cell = dugCell };
@@ -1857,37 +1908,84 @@ public sealed partial class Planetoid
     }
 
     private PlanetEdits? _dfEdits;
-    private int _dfVersion = -1, _dfGeneration = -1, _dfThread = -1;
-    private readonly Dictionary<int, (int Start, int Count)> _dfCells = new();
+    private int _dfGeneration = -1, _dfThread = -1;
+    private readonly Dictionary<int, (int Start, int Count, int Stamp, int Room, Vector3 Lo, Vector3 Hi)> _dfCells = new();
     private readonly List<DugPrim> _dfPrims = new();
 
-    /// <summary>The cell's faces from the cache (worked out and kept the first time). False: not this thread's cache, use the plain path.</summary>
-    private bool DugFacesCached(PlanetEdits dug, int f, int i, int j, int cell, out int start, out int count)
+    /// <summary>
+    /// The change counts of the chunks round a cell (2 cells either way), summed: they only grow, so a cell's faces are
+    /// still good while it is the same. Kept per cell, not the edits' whole version: a slump or a rig digging a few columns
+    /// a tick elsewhere used to throw every mover's cached faces away each time (terrain brief J: a horde at a ditch).
+    /// </summary>
+    private static int DugStamp(PlanetEdits dug, int f, int i, int j)
+    {
+        var per = dug.ChunksPerSide;
+        int n = dug.ChunksPerSide * PlanetEdits.ChunkCells;
+        int a0 = Math.Max(0, i - 2) / PlanetEdits.ChunkCells, a1 = Math.Min(n - 1, i + 2) / PlanetEdits.ChunkCells;
+        int b0 = Math.Max(0, j - 2) / PlanetEdits.ChunkCells, b1 = Math.Min(n - 1, j + 2) / PlanetEdits.ChunkCells;
+        var stamp = 0;
+        for (var b = b0; b <= b1; b++)
+            for (var a = a0; a <= a1; a++)
+                stamp += dug.ChunkVersion((f * per + b) * per + a);
+        return stamp;
+    }
+
+    /// <summary>
+    /// The cell's faces from the cache (worked out and kept the first time, again when the ground round it changes), and their
+    /// bounds. Worked out again, they go back where they were if they fit (a slumping ditch changes the same cells over and
+    /// over: appended each time, the store grew, and the tick allocated). False: not this thread's cache, use the plain path.
+    /// </summary>
+    private bool DugFacesCached(PlanetEdits dug, int f, int i, int j, int cell, out int start, out int count, out Vector3 lo, out Vector3 hi)
     {
         start = count = 0;
+        lo = hi = default;
         var me = Environment.CurrentManagedThreadId;
+        if (dug.ChunkThread != 0 && dug.ChunkThread != me)
+            return false; // (the chunk counts are the editing thread's: another thread takes the plain path)
         if (_dfThread == -1)
             _dfThread = me;
         else if (_dfThread != me)
             return false;
-        if (!ReferenceEquals(_dfEdits, dug) || _dfVersion != dug.Version || _dfGeneration != dug.Generation || _dfPrims.Count > 1 << 18)
+        if (i < 2 || j < 2 || i >= N - 2 || j >= N - 2)
+            return false; // (by a face's seam the ground across it counts too: the plain path)
+        if (!ReferenceEquals(_dfEdits, dug) || _dfGeneration != dug.Generation || _dfPrims.Count > 1 << 18)
         {
             _dfEdits = dug;
-            _dfVersion = dug.Version;
             _dfGeneration = dug.Generation;
             _dfCells.Clear();
             _dfPrims.Clear();
         }
-        if (_dfCells.TryGetValue(cell, out var at))
+        var stamp = DugStamp(dug, f, i, j);
+        var had = _dfCells.TryGetValue(cell, out var at);
+        if (had && at.Stamp == stamp)
         {
-            (start, count) = at;
+            (start, count, _, _, lo, hi) = at;
             return true;
         }
-        start = _dfPrims.Count;
+        var end = _dfPrims.Count;
         var rec = new DugRecord { Into = _dfPrims };
         dug.CellFaces(f, i, j, 0, 0, 0, ref rec);
-        count = _dfPrims.Count - start;
-        _dfCells[cell] = (start, count);
+        count = _dfPrims.Count - end;
+        var room = count;
+        if (had && count <= at.Room)
+        {
+            // Back in its old place (as many or fewer faces than it had room for), the new ones taken off the end.
+            var prims = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_dfPrims);
+            prims.Slice(end, count).CopyTo(prims.Slice(at.Start, count));
+            _dfPrims.RemoveRange(end, count);
+            start = at.Start;
+            room = at.Room;
+        }
+        else
+            start = end;
+        lo = new Vector3(float.MaxValue);
+        hi = new Vector3(float.MinValue);
+        foreach (ref readonly var p in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_dfPrims).Slice(start, count))
+        {
+            lo = Vector3.Min(lo, p.Lo);
+            hi = Vector3.Max(hi, p.Hi);
+        }
+        _dfCells[cell] = (start, count, stamp, room, lo, hi);
         return true;
     }
 

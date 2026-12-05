@@ -45,6 +45,18 @@ public sealed partial class Game
     /// <summary>Big craters still being dug.</summary>
     public int MegaDigsWaiting => _megaDigCount;
 
+    /// <summary>Ticks the waiting craters' bands take at most from now (each one's wait and its bands): a tool waits this out before its picture.</summary>
+    public int MegaDigTicksLeft
+    {
+        get
+        {
+            var n = 0;
+            for (var k = 0; k < _megaDigCount; k++)
+                n += _megaDigs[k].Wait + _megaDigs[k].Slices;
+            return n;
+        }
+    }
+
     /// <summary>Bands dug and their columns (the bench, the perf window).</summary>
     public int MegaDigBands, MegaDigColumns;
 
@@ -59,18 +71,35 @@ public sealed partial class Game
         if (!IsServer || !TerrainDigLive || !(crater > 0))
             return;
         var r = Math.Clamp(crater, CraterMin, ConstructWorld.MegaCraterMax);
+        var wait = (int)MathF.Ceiling(r * 1.2f / MegaBlasts.FrontSpeed(MathF.Max(r, ConstructWorld.MegaRadius)) * World.TickRate);
+        if (!BandCrater(at, r, wait))
+            Dig(new DigOp(DigKind.Crater, at, MathF.Min(r, BigCraterMax))); // (a ninth waiting crater: a prop bomb's at most, at once)
+    }
+
+    /// <summary>Columns a crater of radius <paramref name="r"/> digs, about (its footprint over the ground's column size).</summary>
+    private static float CraterColumns(float r)
+    {
         var size = World.Map.Terrain is { } t ? t.Edits.Size : World.Map.Planetoid is { } pl ? (float)pl.Edits.Size : TerrainEdits.TargetSize;
         var across = 2f * r / size;
-        var budget = World.Map.Terrain == null && World.Map.Planetoid != null ? MegaDigPlanetColumnsPerTick : MegaDigColumnsPerTick;
-        var slices = Math.Clamp((int)MathF.Ceiling(across * across * 0.785f / budget), 1, 255);
+        return across * across * 0.785f;
+    }
+
+    /// <summary>Columns a band of a crater digs at most on this map (<see cref="MegaDigColumnsPerTick"/>, a planetoid's <see cref="MegaDigPlanetColumnsPerTick"/>).</summary>
+    private static int BandColumns => World.Map.Terrain == null && World.Map.Planetoid != null ? MegaDigPlanetColumnsPerTick : MegaDigColumnsPerTick;
+
+    /// <summary>
+    /// Server: a crater of radius <paramref name="r"/> queued to be dug a band a tick (<see cref="MegaDigTick"/>), its first band
+    /// <paramref name="wait"/> ticks from now. False when <see cref="MaxMegaDigs"/> are already waiting.
+    /// </summary>
+    private bool BandCrater(Vector3 at, float r, int wait)
+    {
         if (_megaDigCount >= MaxMegaDigs)
-        {
-            Dig(new DigOp(DigKind.Crater, at, MathF.Min(r, BigCraterMax))); // (a ninth waiting crater: a prop bomb's at most, at once)
-            return;
-        }
-        var wait = (int)MathF.Ceiling(r * 1.2f / MegaBlasts.FrontSpeed(MathF.Max(r, ConstructWorld.MegaRadius)) * World.TickRate);
-        _megaReserve += (int)MathF.Min(across * across * 0.785f, 1_000_000f); // (its columns made over the wait, not in its first bands: MegaDigTick)
+            return false;
+        var cols = CraterColumns(r);
+        var slices = Math.Clamp((int)MathF.Ceiling(cols / BandColumns), 1, 255);
+        _megaReserve += (int)MathF.Min(cols, 1_000_000f); // (its columns made over the wait, not in its first bands: MegaDigTick)
         _megaDigs[_megaDigCount++] = new MegaDig { At = at, Radius = r, Slices = (byte)slices, Wait = wait };
+        return true;
     }
 
     /// <summary>Server, each tick after the constructs' step: the first waiting crater digs its next band.</summary>

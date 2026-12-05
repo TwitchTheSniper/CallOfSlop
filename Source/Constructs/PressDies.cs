@@ -113,6 +113,11 @@ public sealed class PressPattern
     /// geometry: a joint's base and leaf sides and pivot, a suspension's axle socket, a shaft's end ports, a reel's hose point.
     /// </summary>
     public bool LikeBody;
+    /// <summary>
+    /// "body": "module" (sized sockets, Sean 2026-12-02): the part is a Module Socket, Plug or Stand (its like part's kind) whose footprint is
+    /// the blank's across by its length, in 10 cm steps, built by the part kit's own socket generator (<c>ModuleSocketParts.SizedText</c>).
+    /// </summary>
+    public bool ModuleBody;
     public sbyte Along = -1;
     /// <summary>"dieFeatures": false: the die's own features (a housing's seams and corner bosses) are left off, for a like body whose look is its own (an engine train's round pieces, 2026-11-24).</summary>
     public bool NoDieFeatures;
@@ -404,7 +409,12 @@ internal static class PressDies
                 throw new FormatException($"{where}: a pattern's blanks are some of its die's");
         }
         if (e.TryGetProperty("body", out var body))
-            p.LikeBody = body.GetString() switch { "like" => true, "blank" => false, _ => throw new FormatException($"{where}: \"body\" is \"blank\" or \"like\"") };
+        {
+            p.LikeBody = body.GetString() switch { "like" => true, "blank" or "module" => false, _ => throw new FormatException($"{where}: \"body\" is \"blank\", \"like\" or \"module\"") };
+            p.ModuleBody = body.GetString() == "module";
+            if (p.ModuleBody && (p.Like.ModPart == ModPart.None || p.Like.ModRound || p.Like.ModCells))
+                throw new FormatException($"{where}: a \"module\" body's like part is a square Module Socket, Plug or Stand: {p.Like.Name} isn't");
+        }
         if (e.TryGetProperty("dieFeatures", out var df))
             p.NoDieFeatures = df.ValueKind switch { JsonValueKind.False => true, JsonValueKind.True => false, _ => throw new FormatException($"{where}: \"dieFeatures\" is true or false") };
         if (e.TryGetProperty("presetsOnly", out var po)) // (retiring the Assembler, phase 2: a moved catalogue part is pressed at its preset blanks only)

@@ -2206,7 +2206,7 @@ public static partial class ConstructRoutes
         {
             ref var r = ref c.Routes[k];
             var radius = Radius(r.Type) + 0.01f;
-            var hidden = DesignParts.HiddenChute(c, r); // (a design's terminal chutes run in its walls: DesignParts.Storage.cs)
+            var hidden = DesignParts.HiddenChute(c, r) || DesignParts.HiddenFeed(c, r); // (a design's terminal chutes and socket feeds run in its walls: DesignParts.Storage.cs, Turrets.cs)
             var a = WorldPoint(c, k, -1);
             for (var i = 0; i <= r.Count; i++)
             {

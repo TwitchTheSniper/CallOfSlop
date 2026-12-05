@@ -278,8 +278,9 @@ public sealed class SandboxMap
                                 foreach (var b in q.Value.EnumerateObject())
                                     w.Biomes.Add(WildBiome.Read(b.Name, b.Value, source));
                                 break;
+                            case "nests": w.Nests = WildNests.Read(q.Value, source); break;
                             default:
-                                throw new MapFileException($"{source}: sandbox.wilds: unknown key \"{q.Name}\" (zombies, near, far, gone, every, runners, danger, quiet, quietScale, slope, safe, biomes)");
+                                throw new MapFileException($"{source}: sandbox.wilds: unknown key \"{q.Name}\" (zombies, near, far, gone, every, runners, danger, quiet, quietScale, slope, safe, biomes, nests)");
                         }
                     if (w.Far < w.Near + 5 || w.Gone < w.Far + 20)
                         throw new MapFileException($"{source}: sandbox.wilds: far must be at least near + 5 and gone at least far + 20");
@@ -392,6 +393,9 @@ public sealed class SandboxWilds
     /// </summary>
     public readonly List<WildBiome> Biomes = new();
 
+    /// <summary>The nests (thread E: sources of hordes by biome, GameSandboxNests.cs); null: none.</summary>
+    public WildNests? Nests;
+
     /// <summary>The section's own values as a row (walkers only): ground no row names.</summary>
     public WildBiome Default = new() { Name = "" };
 
@@ -436,6 +440,7 @@ public sealed class SandboxWilds
                 throw new MapFileException($"{source}: sandbox.wilds.biomes: \"{b.Name}\" twice");
             RowOf[k] = i;
         }
+        Nests?.Check(p, names, source);
         if (p == null && Safe.Any(c => c.OnSphere))
             throw new MapFileException($"{source}: sandbox.wilds.safe: lat and lon need a planetoid (use x and z on a flat map)");
     }
@@ -454,6 +459,9 @@ public sealed class WildBiome
 
     /// <summary>Seconds between risings, the runners' share and the health scale (unset: the section's).</summary>
     public float Every, Runners = -1, Danger;
+
+    /// <summary>The share of the walkers risen here that lie in wait flat in the crop instead (maize, rice: the ambush, Game/ZombiesAmbush.cs); 0: none.</summary>
+    public float Crawlers;
 
     /// <summary>The cast: zombie type keys (ZombiesRules.json) and their weights. A key with no type yet rises as the walker, with a log line.</summary>
     public readonly List<string> CastKeys = new();
@@ -498,8 +506,9 @@ public sealed class WildBiome
                         throw new MapFileException($"{source}: {where}.cast: the weights add to 0");
                     break;
                 case "surge": b.Surge = WildSurge.Read(q.Value, source, where + ".surge"); break;
+                case "crawlers": b.Crawlers = SandboxMap.Num(q.Value, source, where + ".crawlers", 0, 1); break;
                 default:
-                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (zombies, every, runners, danger, cast, surge)");
+                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (zombies, every, runners, danger, cast, surge, crawlers)");
             }
         if (b.Zombies < 0)
             throw new MapFileException($"{source}: {where}: needs \"zombies\" (0: none rise here)");
@@ -582,5 +591,146 @@ public sealed class WildSafe
         else
             throw new MapFileException($"{source}: {where}: a circle needs lat and lon, or x and z");
         return c;
+    }
+}
+
+/// <summary>
+/// A map's zombie nests (thread E, Sean 2026-12-02: "sources by biome: mostly structures you destroy, rarely a matriarch you kill";
+/// GameSandboxNests.cs, docs/sandbox/WILDS.md "Nests"): sites scattered by a seed over a planetoid's land at least
+/// <see cref="Spacing"/> apart, none within <see cref="Clear"/> of a safe circle's centre (the landing), each of the kind its biome
+/// names. Only what changed (destroyed, hurt) is saved: the scatter is a function of the map.
+/// </summary>
+public sealed class WildNests
+{
+    public float Spacing = 1500, Clear = 1500, Territory = 320, Chance = 0.6f, Show = 650, Hide = 850;
+    public int Seed = 1;
+
+    /// <summary>The share of nests that are a matriarch (a zombie, the juggernaut retuned: <see cref="MatriarchType"/>, health times <see cref="MatriarchDanger"/>) instead of a structure.</summary>
+    public float Matriarch = 0.08f, MatriarchDanger = 4f;
+
+    public string MatriarchType = "juggernaut";
+
+    /// <summary>The kinds of nest (a structure part, how the territory climbs).</summary>
+    public readonly List<WildNestKind> Kinds = new();
+
+    /// <summary>Biome names and the kind (index into <see cref="Kinds"/>) a nest on that biome is; a biome not named has none.</summary>
+    public readonly List<string> BiomeNames = new();
+
+    public readonly List<int> BiomeKinds = new();
+
+    /// <summary>Each planetoid biome's kind (-1: no nests there), set by <see cref="Check"/>.</summary>
+    public int[] KindOf = [];
+
+    public static WildNests Read(JsonElement e, string source)
+    {
+        const string where = "sandbox.wilds.nests";
+        if (e.ValueKind != JsonValueKind.Object)
+            throw new MapFileException($"{source}: {where} must be an object");
+        var n = new WildNests();
+        var biomes = new List<(string Biome, string Kind)>();
+        foreach (var q in e.EnumerateObject())
+            switch (q.Name.ToLowerInvariant())
+            {
+                case "spacing": n.Spacing = SandboxMap.Num(q.Value, source, where + ".spacing", 300, 20000); break;
+                case "clear": n.Clear = SandboxMap.Num(q.Value, source, where + ".clear", 0, 20000); break;
+                case "territory": n.Territory = SandboxMap.Num(q.Value, source, where + ".territory", 50, 2000); break;
+                case "chance": n.Chance = SandboxMap.Num(q.Value, source, where + ".chance", 0, 1); break;
+                case "show": n.Show = SandboxMap.Num(q.Value, source, where + ".show", 100, 3000); break;
+                case "hide": n.Hide = SandboxMap.Num(q.Value, source, where + ".hide", 120, 4000); break;
+                case "seed": n.Seed = (int)SandboxMap.Num(q.Value, source, where + ".seed", 0, 1_000_000); break;
+                case "matriarch":
+                    if (q.Value.ValueKind != JsonValueKind.Object)
+                        throw new MapFileException($"{source}: {where}.matriarch is {{\"share\", \"type\", \"danger\"}}");
+                    foreach (var m in q.Value.EnumerateObject())
+                        switch (m.Name.ToLowerInvariant())
+                        {
+                            case "share": n.Matriarch = SandboxMap.Num(m.Value, source, where + ".matriarch.share", 0, 1); break;
+                            case "type": n.MatriarchType = m.Value.GetString() ?? ""; break;
+                            case "danger": n.MatriarchDanger = SandboxMap.Num(m.Value, source, where + ".matriarch.danger", 0.1f, 50); break;
+                            default: throw new MapFileException($"{source}: {where}.matriarch: unknown key \"{m.Name}\" (share, type, danger)");
+                        }
+                    break;
+                case "kinds":
+                    if (q.Value.ValueKind != JsonValueKind.Object)
+                        throw new MapFileException($"{source}: {where}.kinds must be an object of kinds by key");
+                    foreach (var k in q.Value.EnumerateObject())
+                        n.Kinds.Add(WildNestKind.Read(k.Name, k.Value, source, $"{where}.kinds.{k.Name}"));
+                    break;
+                case "biomes":
+                    if (q.Value.ValueKind != JsonValueKind.Object)
+                        throw new MapFileException($"{source}: {where}.biomes must be an object of biome name to kind key");
+                    foreach (var b in q.Value.EnumerateObject())
+                        biomes.Add((b.Name, b.Value.GetString() ?? ""));
+                    break;
+                default:
+                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (spacing, clear, territory, chance, show, hide, seed, matriarch, kinds, biomes)");
+            }
+        if (n.Hide < n.Show + 50)
+            throw new MapFileException($"{source}: {where}: hide must be at least show + 50");
+        if (n.Kinds.Count is 0 or > 32)
+            throw new MapFileException($"{source}: {where}: 1 to 32 kinds");
+        foreach (var (b, k) in biomes)
+        {
+            var ki = n.Kinds.FindIndex(x => x.Key.Equals(k, StringComparison.OrdinalIgnoreCase));
+            if (ki < 0)
+                throw new MapFileException($"{source}: {where}.biomes.{b}: no kind \"{k}\" ({string.Join(", ", n.Kinds.Select(x => x.Key))})");
+            n.BiomeNames.Add(b);
+            n.BiomeKinds.Add(ki);
+        }
+        return n;
+    }
+
+    /// <summary>Against the map's planetoid biomes (<paramref name="names"/>): each named biome exists.</summary>
+    public void Check(Planetoid? p, List<string> names, string source)
+    {
+        if (p == null)
+            throw new MapFileException($"{source}: sandbox.wilds.nests needs a planetoid");
+        KindOf = new int[names.Count];
+        Array.Fill(KindOf, -1);
+        for (var i = 0; i < BiomeNames.Count; i++)
+        {
+            var k = names.FindIndex(x => x.Equals(BiomeNames[i], StringComparison.OrdinalIgnoreCase));
+            if (k < 0)
+                throw new MapFileException($"{source}: sandbox.wilds.nests.biomes: no biome \"{BiomeNames[i]}\" on this map");
+            KindOf[k] = BiomeKinds[i];
+        }
+    }
+}
+
+/// <summary>A kind of nest of <see cref="WildNests.Kinds"/>: its structure and how its territory wakes.</summary>
+public sealed class WildNestKind
+{
+    public string Key = "", Part = "";
+
+    /// <summary>The count round a person in its territory: times <see cref="Base"/> at once, climbing to times <see cref="Scale"/> over <see cref="Climb"/> seconds inside.</summary>
+    public float Base = 1.5f, Scale = 3f, Climb = 180;
+
+    /// <summary>How many the crowd tier masses behind the individuals at full climb (endless: refilled as they die, until the nest is destroyed).</summary>
+    public int Horde = 600;
+
+    /// <summary>Seconds its alarm (a surge's "alarm" trigger, a full climb) lasts after it is hurt or a person is at its door.</summary>
+    public float Alarm = 60;
+
+    public static WildNestKind Read(string key, JsonElement e, string source, string where)
+    {
+        if (e.ValueKind != JsonValueKind.Object)
+            throw new MapFileException($"{source}: {where} must be an object");
+        var k = new WildNestKind { Key = key };
+        foreach (var q in e.EnumerateObject())
+            switch (q.Name.ToLowerInvariant())
+            {
+                case "part": k.Part = q.Value.GetString() ?? ""; break;
+                case "base": k.Base = SandboxMap.Num(q.Value, source, where + ".base", 1, 20); break;
+                case "scale": k.Scale = SandboxMap.Num(q.Value, source, where + ".scale", 1, 20); break;
+                case "climb": k.Climb = SandboxMap.Num(q.Value, source, where + ".climb", 1, 3600); break;
+                case "horde": k.Horde = (int)SandboxMap.Num(q.Value, source, where + ".horde", 0, WildSurge.MaxZombies); break;
+                case "alarm": k.Alarm = SandboxMap.Num(q.Value, source, where + ".alarm", 1, 3600); break;
+                default: throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (part, base, scale, climb, horde, alarm)");
+            }
+        if (k.Part == "")
+            throw new MapFileException($"{source}: {where}: needs \"part\" (a structure part, Constructs/Parts/Nests)");
+        if (k.Scale < k.Base)
+            throw new MapFileException($"{source}: {where}: scale must be at least base");
+        return k;
     }
 }

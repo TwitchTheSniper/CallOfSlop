@@ -17,6 +17,11 @@ public sealed unsafe partial class PlanetRenderer
     public const double DugRebuildMs = 2.0;
 
     private const int DugSide = PageCells + 2;
+    /// <summary>--no-dug-strata: dug walls take no rock layers or bedding (a before picture).</summary>
+    public static bool DugStrataOff;
+    /// <summary>--no-dug-dark: dug ground takes the open sky everywhere, as before mining brief K2 (a before picture, a bench).</summary>
+    public static bool DugSkyOff;
+
     private const int DugUnit = 8; // (0: the box texture array, 5-7 and 9: other renderers, 10-11: the pages, 12-14: the light grid)
 
     private const string DugVertexSrc = """
@@ -24,6 +29,8 @@ public sealed unsafe partial class PlanetRenderer
         layout(location = 0) in vec3 aPos;   // from the chunk's origin
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor; // colour, rockiness
+        layout(location = 3) in float aLoose; // 1: a fill or an ore face (no rock layers)
+        layout(location = 4) in float aSky;   // the share of the sky that reaches it (PlanetEdits.SkyAt)
         uniform mat4 uViewProj;
         uniform vec3 uCenter;
         uniform vec3 uTexOrigin;
@@ -33,6 +40,8 @@ public sealed unsafe partial class PlanetRenderer
         out vec3 vNormal;
         out vec3 vUp;
         out vec4 vColor;
+        out float vLoose;
+        out float vSky;
 
         void main()
         {
@@ -42,6 +51,8 @@ public sealed unsafe partial class PlanetRenderer
             vNormal = aNormal;
             vUp = normalize(world - uCenter);
             vColor = aColor;
+            vLoose = aLoose;
+            vSky = aSky;
             gl_Position = uViewProj * vec4(world, 1.0);
         }
         """;
@@ -52,6 +63,7 @@ public sealed unsafe partial class PlanetRenderer
     private uint _dugTex;
 
     private GlProgram _dugProgram;
+    private int _dlStrata, _dlStrataP, _dlStrataM, _dlStrataR, _dlDugWalls;
     private int _dlViewProj, _dlCenter, _dlTexOrigin, _dlOrigin, _dlTex, _dlGround, _dlRock, _dlFog, _dlFogRange, _dlToLocal, _dlDip, _dlCam;
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -59,6 +71,15 @@ public sealed unsafe partial class PlanetRenderer
     {
         public Vector3 Pos, Normal;
         public Vector4 Color;
+        public float Loose; // 1: a fill or an ore face, which takes no rock layers (PlanetEdits.LooseShade, decoded per vertex: Of)
+        public float Sky; // the share of the sky that reaches it (PlanetEdits.SkyAt; mining brief K2: mines are dark)
+
+        /// <summary>A dug vertex from a face's colour, whose rockiness over 1.5 carries <see cref="PlanetEdits.LooseShade"/>: split into the two.</summary>
+        public static DugVertex Of(Vector3 pos, Vector3 normal, Vector4 c, float sky)
+        {
+            var loose = c.W > 1.5f;
+            return new DugVertex { Pos = pos, Normal = normal, Color = new Vector4(c.X, c.Y, c.Z, Math.Clamp(loose ? c.W - PlanetEdits.LooseShade : c.W, 0f, 1f)), Loose = loose ? 1 : 0, Sky = sky };
+        }
     }
 
     private sealed class DugMesh
@@ -66,6 +87,7 @@ public sealed unsafe partial class PlanetRenderer
         public GlVertexArray Vao;
         public GlBuffer Vbo, Ibo;
         public int IndexCount;
+        public int Made; // (DugStamp when it was made: LampShadows' DugNearStamp)
         public Vector3 Origin, Min, Max;
     }
 
@@ -73,6 +95,7 @@ public sealed unsafe partial class PlanetRenderer
     private readonly Dictionary<int, int> _dugSeen = new();
     private int _dugVersion = -1, _dugGeneration = -1, _maskVersion = -1, _maskMade = -1;
     private bool _dugLeft;
+    private int _dugNext; // (the block list's place the next frame's making starts at: UpdateDug)
     private readonly List<DugVertex> _dugVerts = new();
     private readonly List<uint> _dugIdx = new();
 
@@ -130,8 +153,13 @@ public sealed unsafe partial class PlanetRenderer
         var built = 0;
         _dugLeft = false;
         var keys = e.Blocks.Keys;
-        for (var k = 0; k < keys.Count; k++)
+        // From where the last frame stopped, round the list: a block that changes every tick (a slumping wall, a flood's edge) can't take
+        // every frame's time and leave the blocks after it unmade (their cells already cut out of the ground: holes to the sky).
+        var count = keys.Count;
+        var from = count > 0 ? _dugNext % count : 0;
+        for (var n = 0; n < count; n++)
         {
+            var k = (from + n) % count;
             var key = keys[k];
             var v = e.Blocks.Version(key);
             if (_dugSeen.TryGetValue(key, out var seen) && seen == v)
@@ -139,6 +167,7 @@ public sealed unsafe partial class PlanetRenderer
             if (built > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= DugRebuildMs)
             {
                 _dugLeft = true;
+                _dugNext = k;
                 break;
             }
             RebuildDugBlock(pl, e, key);
@@ -194,15 +223,54 @@ public sealed unsafe partial class PlanetRenderer
         }
     }
 
+    /// <summary>Bumps whenever a dug block's mesh is made again or dropped (LampShadows draws the dug ground near a lamp again).</summary>
+    public int DugStamp { get; private set; }
+
+    /// <summary>
+    /// The drawn dug blocks within <paramref name="reach"/> of world point <paramref name="at"/> as one stamp (0: none), which changes
+    /// only when one of them is made again or the set of them changes: a lamp's maps take the ground, and a dig elsewhere leaves them be.
+    /// </summary>
+    public int DugNearStamp(Vector3 at, float reach)
+    {
+        var h = 0;
+        foreach (var (key, m) in _dug)
+            if (m.IndexCount > 0 && m.Vao.Id != 0 && SphereTouchesBox(at, reach, m.Min, m.Max))
+                h = (h * 31 + key) * 31 + m.Made;
+        return h == 0 ? 0 : h | 1;
+    }
+
+    /// <summary>
+    /// Draws the dug blocks within <paramref name="reach"/> of <paramref name="at"/> with the bound program, whose
+    /// <paramref name="offLoc"/> takes each block's origin less <paramref name="at"/> (a lamp's cube maps: LampShadows.cs). The blocks drawn.
+    /// </summary>
+    public int DrawDugNear(Vector3 at, float reach, int offLoc)
+    {
+        var n = 0;
+        foreach (var m in _dug.Values)
+        {
+            if (m.IndexCount == 0 || m.Vao.Id == 0 || !SphereTouchesBox(at, reach, m.Min, m.Max))
+                continue;
+            var off = m.Origin - at;
+            Native.glUniform3f(offLoc, off.X, off.Y, off.Z);
+            m.Vao.Bind();
+            PerfCounters.Draw(m.IndexCount);
+            Native.glDrawElements(GL_TRIANGLES, m.IndexCount, GL_UNSIGNED_INT, (void*)0);
+            n++;
+        }
+        return n;
+    }
+
     private void RebuildDugBlock(Planetoid pl, PlanetEdits e, int key)
     {
+        DugStamp++;
         e.BlockOf(key, out var face, out var i0, out var j0);
         // The block's origin: its middle on the sphere (float exactly; every vertex is worked out relative to it in doubles).
         pl.DirOf(face, i0 + DigBlocks.Cells / 2.0, j0 + DigBlocks.Cells / 2.0, out var x, out var y, out var z);
         var origin = new Vector3((float)(pl.Cx + x * pl.Radius), (float)(pl.Cy + y * pl.Radius), (float)(pl.Cz + z * pl.Radius));
         _dugVerts.Clear();
         _dugIdx.Clear();
-        var sink = new DugSink { Verts = _dugVerts, Idx = _dugIdx };
+        e.SkyBegin();
+        var sink = new DugSink { Verts = _dugVerts, Idx = _dugIdx, E = e, O = origin, Lit = !DugSkyOff };
         var n = pl.N;
         for (var j = j0; j < Math.Min(j0 + DigBlocks.Cells, n); j++)
         for (var i = i0; i < Math.Min(i0 + DigBlocks.Cells, n); i++)
@@ -211,7 +279,7 @@ public sealed unsafe partial class PlanetRenderer
             FreeDugMesh(old);
         if (_dugIdx.Count == 0)
             return;
-        var m = new DugMesh { IndexCount = _dugIdx.Count, Origin = origin, Min = new Vector3(float.MaxValue), Max = new Vector3(float.MinValue) };
+        var m = new DugMesh { IndexCount = _dugIdx.Count, Made = DugStamp, Origin = origin, Min = new Vector3(float.MaxValue), Max = new Vector3(float.MinValue) };
         foreach (var v in _dugVerts)
         {
             m.Min = Vector3.Min(m.Min, origin + v.Pos);
@@ -235,7 +303,9 @@ public sealed unsafe partial class PlanetRenderer
         Native.glVertexAttribPointer(0, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)0);
         Native.glVertexAttribPointer(1, 3, GL_FLOAT, false, sizeof(DugVertex), (void*)12);
         Native.glVertexAttribPointer(2, 4, GL_FLOAT, false, sizeof(DugVertex), (void*)24);
-        for (uint a = 0; a < 3; a++)
+        Native.glVertexAttribPointer(3, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)40);
+        Native.glVertexAttribPointer(4, 1, GL_FLOAT, false, sizeof(DugVertex), (void*)44);
+        for (uint a = 0; a < 5; a++)
             EnableVertexAttribArray(a);
         _vao.Bind();
     }
@@ -257,16 +327,35 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform1i(_dlTex, 0);
         Native.glUniform1f(_dlGround, (float)Material.Dirt);
         Native.glUniform1f(_dlRock, (float)Material.Dirt); // (dug ground is loose: the rock layer's slab lines ran across every crater)
+        // The world's rock layers run on through its dug walls (the strata, as on its cliffs), with their bedding on steep faces;
+        // fills and ore faces don't take them (PlanetEdits.LooseShade). --no-dug-strata: as before (a before picture).
+        SetStrata(pl, _dlStrata, _dlStrataP, _dlStrataM, _dlStrataR);
+        if (DugStrataOff)
+            Native.glUniform4f(_dlStrataM, 0, 0, 0, 0);
+        Native.glUniform1f(_dlDugWalls, DugStrataOff ? 0f : 1f);
         var fog = gfx.FogColor;
         Native.glUniform3f(_dlFog, fog.X, fog.Y, fog.Z);
         Native.glUniform2f(_dlFogRange, gfx.FogRange.X, gfx.FogRange.Y);
-        // Past the next level the ground over a chunk has no mask, so its blocks are under that ground (a heap on top is too
-        // small to see from there), and no chunk past the horizon shows.
+        // Only blocks under a level-0 page drawn this frame (one whose mask cuts their cells out): past those the coarse
+        // pages take the dug tops themselves (PlanetRendererFar.cs), and a block drawn there would fight them.
+        // (--no-far-dug: as before, out to level 2's range, where a heap on top of unmasked ground still shows)
+        var e = pl.EditsIfMade;
         var reach = _range[Math.Min(2, _levels - 1)];
-        foreach (var m in _dug.Values)
+        foreach (var (key, m) in _dug)
         {
-            if (m.IndexCount == 0 || !SphereTouchesBox(cam, reach, m.Min, m.Max) || !TerrainRenderer.Visible(planes, m.Min, m.Max))
+            if (m.IndexCount == 0 || e == null || !TerrainRenderer.Visible(planes, m.Min, m.Max))
                 continue;
+            if (FarDugOff)
+            {
+                if (!SphereTouchesBox(cam, reach, m.Min, m.Max))
+                    continue;
+            }
+            else
+            {
+                e.BlockOf(key, out var face, out var i0, out var j0);
+                if (!_pageOf.TryGetValue(KeyOf(face, 0, i0 / PageCells, j0 / PageCells), out var page) || _pageDrawn[page] != _frame)
+                    continue;
+            }
             Native.glUniform3f(_dlOrigin, m.Origin.X, m.Origin.Y, m.Origin.Z);
             m.Vao.Bind();
             PerfCounters.Draw(m.IndexCount);
@@ -295,7 +384,7 @@ public sealed unsafe partial class PlanetRenderer
         _maskVersion = -1;
 
         var vs = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(DugVertexSrc)).Compile();
-        var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(FragmentSrc)).Compile();
+        var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(FragmentSrc.Replace("#version 460 core\n", "#version 460 core\n#define DUG_FACES\n"))).Compile();
         _dugProgram = CreateProgram();
         Native.glAttachShader(_dugProgram, vs);
         Native.glAttachShader(_dugProgram, fs);
@@ -324,6 +413,11 @@ public sealed unsafe partial class PlanetRenderer
         _dlFogRange = Uniform(_dugProgram, "uFogRange\0"u8);
         _dlToLocal = Uniform(_dugProgram, "uToLocal\0"u8);
         _dlDip = Uniform(_dugProgram, "uDip\0"u8);
+        _dlStrata = Uniform(_dugProgram, "uStrata\0"u8);
+        _dlStrataP = Uniform(_dugProgram, "uStrataP\0"u8);
+        _dlStrataM = Uniform(_dugProgram, "uStrataM\0"u8);
+        _dlStrataR = Uniform(_dugProgram, "uStrataR\0"u8);
+        _dlDugWalls = Uniform(_dugProgram, "uDugWalls\0"u8);
         Lighting.Upload(_dugProgram);
         // Chunks built headless (before GL) are built again with buffers.
         _dugSeen.Clear();
@@ -334,6 +428,7 @@ public sealed unsafe partial class PlanetRenderer
 
     private void FreeDug()
     {
+        DugStamp++;
         foreach (var m in _dug.Values)
             FreeDugMesh(m);
         _dug.Clear();
@@ -356,15 +451,20 @@ public sealed unsafe partial class PlanetRenderer
     {
         public List<DugVertex> Verts;
         public List<uint> Idx;
+        public PlanetEdits E;
+        public Vector3 O; // the block's origin (vertices are relative to it)
+        public bool Lit;  // work out the sky (off: --no-dug-dark, every face takes the open sky)
 
         public bool Shaded => true;
+
+        private DugVertex V(Vector3 p, Vector3 n, Vector4 c) => DugVertex.Of(p, n, c, Lit ? E.SkyAt(O + p, n) : 1f);
 
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Vector4 ca, Vector4 cb, Vector4 cc)
         {
             var b0 = (uint)Verts.Count;
-            Verts.Add(new DugVertex { Pos = a, Normal = na, Color = ca });
-            Verts.Add(new DugVertex { Pos = b, Normal = nb, Color = cb });
-            Verts.Add(new DugVertex { Pos = c, Normal = nc, Color = cc });
+            Verts.Add(V(a, na, ca));
+            Verts.Add(V(b, nb, cb));
+            Verts.Add(V(c, nc, cc));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);
@@ -373,10 +473,10 @@ public sealed unsafe partial class PlanetRenderer
         public void Smooth(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Vector4 ca, Vector4 cb, Vector4 cc, Vector4 cd)
         {
             var b0 = (uint)Verts.Count;
-            Verts.Add(new DugVertex { Pos = a, Normal = na, Color = ca });
-            Verts.Add(new DugVertex { Pos = b, Normal = nb, Color = cb });
-            Verts.Add(new DugVertex { Pos = c, Normal = nc, Color = cc });
-            Verts.Add(new DugVertex { Pos = d, Normal = nd, Color = cd });
+            Verts.Add(V(a, na, ca));
+            Verts.Add(V(b, nb, cb));
+            Verts.Add(V(c, nc, cc));
+            Verts.Add(V(d, nd, cd));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);
@@ -388,11 +488,11 @@ public sealed unsafe partial class PlanetRenderer
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector3 color, float rock)
         {
             var b0 = (uint)Verts.Count;
-            var col = new Vector4(color, Math.Clamp(rock, 0f, 1f));
-            Verts.Add(new DugVertex { Pos = a, Normal = n, Color = col });
-            Verts.Add(new DugVertex { Pos = b, Normal = n, Color = col });
-            Verts.Add(new DugVertex { Pos = c, Normal = n, Color = col });
-            Verts.Add(new DugVertex { Pos = d, Normal = n, Color = col });
+            var col = new Vector4(color, rock); // (over 1.5: no rock layers: PlanetEdits.LooseShade)
+            Verts.Add(V(a, n, col));
+            Verts.Add(V(b, n, col));
+            Verts.Add(V(c, n, col));
+            Verts.Add(V(d, n, col));
             Idx.Add(b0);
             Idx.Add(b0 + 1);
             Idx.Add(b0 + 2);

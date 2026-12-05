@@ -4,7 +4,7 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]</c>: headless, a map's wild zombies (GameSandboxWilds.cs)
+/// <c>--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]</c> (<c>--nests</c>: the nests instead, SelfTestWildsNests.cs): headless, a map's wild zombies (GameSandboxWilds.cs)
 /// round a host standing still (immune) on a planetoid, at the pole, 700 m off it and at a jungle spot (or the one named), a shot at
 /// three quarters of the run (a noise surge). Per spot:
 /// the trunks (a shot meets one, a body inside one is blocked, a walk into one stops at it), then S game seconds (60
@@ -41,8 +41,11 @@ public static partial class SelfTest
             }
             map.RestoreProps();
             World.SetMap(map);
-            foreach (var (la2, lo2) in spots)
-                failed += WildsSpot(map, la2, lo2, seconds);
+            if (args.Any(a => a.Equals("--nests", StringComparison.OrdinalIgnoreCase)))
+                failed += WildsNests(map, After("--seconds") != null ? seconds : 90); // (the nests instead: SelfTestWildsNests.cs)
+            else
+                foreach (var (la2, lo2) in spots)
+                    failed += WildsSpot(map, la2, lo2, seconds);
             Line(failed == 0 ? "DONE" : $"DONE, {failed} problem(s)");
         }
         return failed;
@@ -154,7 +157,7 @@ public static partial class SelfTest
                     lastPos[z.Id] = (z.Position, now);
                 else if (now - lp.T >= 5)
                 {
-                    if (Vector3.Distance(lp.P, z.Position) < 1f && d > 6f && z.State == ZState.Chase)
+                    if (Vector3.Distance(lp.P, z.Position) < 1f && d > 6f && z.State == ZState.Chase && z.Lurk == ZombieLurk.None) // (one lying in wait stands still on purpose: ZombiesAmbush.cs)
                         stuck.Add(z.Id);
                     lastPos[z.Id] = (z.Position, now);
                 }
@@ -179,6 +182,8 @@ public static partial class SelfTest
         var quiet = string.Join(", ", g.WildQuietCount.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(WildQuiet)t.i} {t.n}"));
         Line($"  a shot at 3/4 of the run: {(g.WildSurgeWanted > 0 ? $"a surge wanted {g.WildSurgeWanted} past the individual cap, {g.WildCrowdRaised} queued into the crowd; the crowd holds {g.Crowd.Total} ({CrowdKindsLine(g)})" : "no surge past the individual cap")}");
         Line($"  risings by biome: {(byBiome == "" ? "none" : byBiome)}; by type: {(byType == "" ? "none" : byType)}; tries refused: {(quiet == "" ? "none" : quiet)}");
+        var lurked = string.Join(", ", g.WildLurked.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(ZombieLurk)t.i} {t.n} (woke {g.WildWoke[t.i]})"));
+        Line($"  lying in wait (ZombiesAmbush.cs): {(lurked == "" ? "none" : lurked)}; {g.WildDrops} drop(s) from a perch");
         var safe = WildsGround.InSafe(w, pl, dir.X, dir.Y, dir.Z);
         if (safe)
         {

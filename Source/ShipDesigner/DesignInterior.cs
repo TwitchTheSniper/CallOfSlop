@@ -3,8 +3,9 @@ namespace CallOfSlop.ShipDesigner;
 public static partial class DesignScene
 {
     /// <summary>The most triangles one room's interior cladding may add (solid and glow together); past it the rest is left bare.</summary>
-    private const double HullSideOff = 0.08; // how much further off its skin's line a side out to the hull is clad (Side; 1.2 cm left the shell showing through the panels in jags on the sloped upper and lower walls, Karl 2026-11-27)
+    internal const double HullSideOff = 0.08; // how much further off its skin's line a side out to the hull is clad (Side; 1.2 cm left the shell showing through the panels in jags on the sloped upper and lower walls, Karl 2026-11-27)
 
+    private const double HoleScrap = 0.15; // a wall piece a bore's hole cuts smaller than this both ways is left out (Sean's Grafter, 2026-12-04: trim between two engines)
     internal const double WearDepth = 0.075; // how far a worn room's panels stand off its wall (the cavity the runs lie in), m
     private const string WearBoard = "#5b6166", WearStud = "#8c9298"; // the cavity's insulation board and its galvanised studs
     private const string WearFoam = "#8b8668", WearDuct = "#a9aeb2"; // sprayed foam insulation, an air duct's galvanised sheet
@@ -161,6 +162,17 @@ public static partial class DesignScene
                 open.Add((q[ax] - half, q[ax] + half, dL0 < dL1 ? q[al] - 0.6 : q[al] - reach, dL0 < dL1 ? q[al] + reach : q[al] + 0.6, u0, u1, false));
         }
         var voids = pieceVoids ?? PieceVoids(d); // (an open hangar or airlock: no cladding across it, as no shell)
+        // A module's bore through the floor or the ceiling (DesignScene.Bores): an opening in what lies on the floor or hangs under the ceiling,
+        // as the shell's cut is (Sean, 2026-12-04: the panels ran across a hand-placed-looking hole). One through a wall: Wall's holes.
+        foreach (var v in voids)
+            if (v.Bore && Math.Abs(v.Y[up]) > 0.9)
+            {
+                var (a0, a1) = Span(v, ax);
+                var (l0, l1) = Span(v, al);
+                var (s0, s1) = Span(v, up);
+                double h0 = sg * (s0 - floor), h1 = sg * (s1 - floor);
+                open.Add((a0, a1, l0, l1, Math.Min(h0, h1), Math.Max(h0, h1), true));
+            }
         bool Clear(double[] c0, double[] c1)
         {
             double[] mid = [(c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2, (c0[2] + c1[2]) / 2];
@@ -495,6 +507,19 @@ public static partial class DesignScene
             // (a side out to the hull is clad on the skin's line, but its doors are cut where its box's wall is: plane)
             var holes = DoorHoles(d, own, across ? ax : al, plane ?? at - inward * wt / 2, across ? al : ax, floor, sg);
             holes.AddRange(extra);
+            // (and each module's bore square through it: the panels cut round the shell's hole, DesignScene.BoreFrames)
+            int wn = across ? ax : al, ws = across ? al : ax;
+            var wp = plane ?? at - inward * wt / 2;
+            var bored = new List<(double S0, double S1, double H0, double H1)>();
+            foreach (var v in voids)
+                if (v.Bore && Math.Abs(v.Y[wn]) > 0.9 && Span(v, wn) is var (n0, n1) && n0 < wp + 0.1 && n1 > wp - 0.1)
+                {
+                    var (b0, b1) = Span(v, ws);
+                    var (u0, u1) = Span(v, up);
+                    double h0 = sg * (u0 - floor), h1 = sg * (u1 - floor);
+                    holes.Add((b0, b1, Math.Min(h0, h1), Math.Max(h0, h1)));
+                    bored.Add((b0, b1, Math.Min(h0, h1), Math.Max(h0, h1)));
+                }
             var framed = DoorHoles(d, own, across ? ax : al, plane ?? at - inward * wt / 2, across ? al : ax, floor, sg, framedOnly: true);
             framed.AddRange(extra);
             bool WBox1(DesignMesh into, double sa, double sb, double o0, double o1, double u0, double u1, string col)
@@ -509,7 +534,14 @@ public static partial class DesignScene
             bool WBox(DesignMesh into, double sa, double sb, double o0, double o1, double u0, double u1, string col)
             {
                 var any = false;
-                AroundHoles(sa, sb, u0, u1, holes, 0, (a, b2, c, e) => any |= WBox1(into, a, b2, o0, o1, c, e, col));
+                // (a piece two bores' holes cut down to a scrap between them, under HoleScrap both ways, is left out: trim between two bores close together)
+                AroundHoles(sa, sb, u0, u1, holes, 0, (a, b2, c, e) =>
+                {
+                    if (b2 - a < HoleScrap && e - c < HoleScrap && (b2 - a < sb - sa - 1e-6 || e - c < u1 - u0 - 1e-6)
+                        && bored.Count(o => a < o.S1 + 0.01 && b2 > o.S0 - 0.01 && c < o.H1 + 0.01 && e > o.H0 - 0.01) >= 2)
+                        return;
+                    any |= WBox1(into, a, b2, o0, o1, c, e, col);
+                });
                 return any;
             }
             (double, double) Clip(double sa, double sb, double u0, double u1)

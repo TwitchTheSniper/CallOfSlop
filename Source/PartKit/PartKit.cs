@@ -71,6 +71,7 @@ public static class PartKit
         new Generators.LinearParts(),
         new Generators.ScoopParts(),
         new Generators.RigParts(), // (the ore extraction kit's dragline, shovel and grab pieces: before the press, which presses them)
+        new Generators.ShaftParts(), // (a mine shaft's Skip, Cage and Shaft Guide, terrain brief K5: after the scoops, before the press)
         new Generators.BigDriveParts(),
         new Generators.FluidTankParts(),
         new Generators.AirParts(),
@@ -91,7 +92,10 @@ public static class PartKit
         new Generators.BulkBeltParts(), // (the bulk belt's pieces: idler sets, pulleys, the drive, the Surge Hopper and the Belt Sorter; before the press, whose patterns name them)
         new Generators.TrencherParts(), // (the trencher's pieces: sprocket, boom, idler, cutter chain, spoil auger, crumber, pick; before the press, whose patterns name them)
         new Generators.BucketWheelParts(), // (the bucket wheel's and ladder's pieces; before the press, whose patterns name them)
+        new Generators.BoringMachineParts(), // (the boring machine's pieces, terrain brief K4: before the press, whose patterns name them)
+        new Generators.RoadHeaderParts(), // (the road header's Cutter Drum and Gathering Apron, terrain brief K3; before the press, whose Bit and Bucket dies name them)
         new Generators.StockpileParts(), // (the stockpile's pieces: the Stockpile Pad and the Stacker Head; before the press, whose patterns name them)
+        new Generators.MineParts(), // (the mine's supports and lights: Arch Set, Mine Prop, Mine Lamp, Cap Lamp; before the press, whose patterns name them)
         new Generators.DrillKitParts(), // (the drill kit's pieces, ore extraction brief E: before PressParts, whose Bit die and drill patterns name them)
         new Generators.PressParts(),
         new Generators.ExtrusionParts(),
@@ -132,12 +136,15 @@ public static class PartKit
         new Generators.TurretModuleParts(), // (turret modules: a ring, its gun and its works whole on one round plug; blueprints only)
         new Generators.MissileModuleParts(), // (missile batteries: a launcher box or a well of cells, its hoist and magazine whole on one plug)
         new Generators.CrewFittingsParts(), // (the couches, the gunnery console, the coffee station and the robot cradle the ships hang: before them)
+        new Generators.NestParts(), // (the Tangle's zombie nests: one structure part each, group Nests, unlisted; GameSandboxNests.cs)
         new Generators.StyleSheetParts(), // (the style grading sheet's drafts: several looks of one item, group Style, unlisted)
         new Generators.CommonerFittingParts(), // (ship fittings in the commoners' worn camper look, kept from the Commoner Style Sheet)
         new Generators.FittingLookParts(), // (the style sheet's liked looks made real: Service and Pressure Lockers, Ship Battery Module)
         new Generators.EvaParts(), // (spacewalk gear: the suit locker, the MMU and its dock)
         new Generators.ServiceKitParts(), // (machine service hatches: the service levels and the Filter Cassette, docs/sandbox/design/service-hatches.md)
         new Generators.ShipBatteryParts(), // (ship batteries XS to Bank: a ship's circuit store)
+        new Generators.ReactorKitParts(), // (the modular reactor kit: cores, domes, injectors, turbines, alternators, converters, exchangers S to L)
+        new Generators.ShipFittingParts(), // (Ship Designer pieces made real parts: fuel tanks, air scrubber, sensor mast, retro pod, crew console and bench)
         new Generators.LegPodParts(), // (landing leg pods S to L: a housing, two canopy leaves and a gantry with its leg)
         new Generators.WallBayParts(), // (in-wall bays: a bay in the lining, an insert, its pull-outs; ship systems; the hull airlock)
         new Generators.ModuleSocketParts(), // (module sockets: plates, plugs and stands, docs/sandbox/design/module-sockets.md)

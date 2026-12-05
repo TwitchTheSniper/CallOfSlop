@@ -154,7 +154,11 @@ public static class ConstructLogic
             var d = p.D;
             float next;
             if (p.Broken || !ConstructPower.On(c, i))
+            {
                 next = 0; // (wrecked, or an electrical part with no power: milestone 3)
+                if (d.Logic == CLogic.Utilities)
+                    LogicInputs.UtilitiesOff(c, i, ref p); // (its other seven outputs too)
+            }
             else if (d.Role == PartRole.Seat)
             {
                 if (c.TurretModCount > 1)
@@ -191,6 +195,11 @@ public static class ConstructLogic
                 next = ConstructWorks.SensorPort(c, i, 0); // (level; a Sensor Ring's buffer on its second output, health and heat read as wired: ConstructModules.Output)
                 if (d.TrainFn == TrainFunction.Sensor)
                     p.Out1 = ConstructWorks.SensorPort(c, i, 1);
+            }
+            else if (d.ReactorKind == ReactorPiece.Sensor)
+            {
+                next = ConstructReactor.SensorPort(c, i, 0); // (level; heat on its second output, health and state read as wired: ConstructModules.Output)
+                p.Out1 = ConstructReactor.SensorPort(c, i, 1);
             }
             else if (d.Rig is { Kind: RigKind.Grab })
                 next = ConstructRigs.GrabOut(world, c, i, ref p, high[i] > 0); // (shut 1, open -1: changes over each time it is set down; a high wire holds it open)
@@ -255,6 +264,9 @@ public static class ConstructLogic
                     case CLogic.PlannerConsole:
                         next = PlannerConsoleRows.GapCount(c, i); // (how many gaps the works check found on its network)
                         break;
+                    case CLogic.Utilities:
+                        next = LogicInputs.Utilities(c, i, ref p, d);
+                        break;
                     case CLogic.Cipher:
                         next = p.Mem; // (a data centre terminal's carrier: the server sets it, GameStoryFragments.cs)
                         break;
@@ -317,6 +329,10 @@ public static class ConstructLogic
                         break;
                     case CLogic.BombRack:
                         next = ConstructOrdnance.StepRack(world, c, i, ref p, on);
+                        break;
+                    case CLogic.BlastCharge:
+                        ConstructBlastCharges.Step(world, c, i, ref p, on); // (a rising input fires it: after the logic, ConstructBlastCharges.Fire)
+                        next = 0;
                         break;
                     case CLogic.AntiGrav:
                         next = count[i] == 0 || on ? 1 : 0;
@@ -503,7 +519,7 @@ public static class ConstructLogic
         for (var i = 0; i < c.PartCount; i++)
         {
             ref var p = ref c.Parts[i];
-            if (p.Out != p.OutNext && !p.D.Logic.IsReadout() && p.D.TrainFn is not (TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector))
+            if (p.Out != p.OutNext && !p.D.Logic.IsReadout() && p.D.TrainFn is not (TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector) && p.D.ReactorKind != ReactorPiece.Sensor)
                 changed = true; // (a gauge's dial moving doesn't wake the body: a battery bank charging kept a 1 km ship's physics awake for minutes; what reads it wakes it by its own change)
             p.Out = p.OutNext;
             p.Keys = 0;

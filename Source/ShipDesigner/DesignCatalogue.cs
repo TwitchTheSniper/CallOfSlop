@@ -80,6 +80,14 @@ public static class DesignCatalogue
             return true;
         }
         var f = Foot(s);
+        // (in the game, the part as the game draws it: its own shapes, Sean 2026-12-02; the page draws its boxes)
+        if (DesignEngines.GameMesh is not null)
+        {
+            var drawn = false;
+            m.Within(-f[0], -f[1], -f[2], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => drawn = DesignEngines.DrawGame(m, p.Part));
+            if (drawn)
+                return true;
+        }
         if (s.Boxes.Count == 0) // (a part drawn by hidden boxes only: its bounds, so the piece is never dropped for want of a drawing)
             m.Box(s.Min[0] - f[0], s.Min[1] - f[1], s.Min[2] - f[2], s.Max[0] - f[0], s.Max[1] - f[1], s.Max[2] - f[2], PieceKinds.Gun);
         var n = 0;
@@ -120,8 +128,8 @@ public static class DesignCatalogue
     /// <summary>The page's setPiece field "part"; an error text, or empty.</summary>
     public static string Set(Piece p, JsonObject o)
     {
-        if ((string?)o["part"] is not { } part)
-            return "";
+        if ((string?)o["part"] is not { } part || DesignRealParts.Is(p.Kind))
+            return ""; // (a piece built as a game part picks its size by "part": DesignRealParts.Set)
         if (!Is(p.Kind))
             return "only a catalogue part piece takes a part";
         part = part.Trim();

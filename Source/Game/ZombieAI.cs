@@ -327,6 +327,8 @@ public sealed partial class Game
             {
                 if (now - z.StateAt > 1.5)
                 {
+                    if (z.SbNest != 0)
+                        NestQueenDied(z); // (a nest's matriarch: GameSandboxNests.cs)
                     Horde.RemoveAt(i);
                     _zById.Remove(z.Id);
                     FreeZombieSlot(z);
@@ -358,7 +360,8 @@ public sealed partial class Game
             }
             z.PrevPos = z.Sim.Position;
             ThinkZombie(zm, z, now);
-            ZombieBashDoors(z, now); // a shut building door in the way: swipe it down (Bots/Doors/BotDoors.cs)
+            if (z.Lurk == ZombieLurk.None)
+                ZombieBashDoors(z, now); // a shut building door in the way: swipe it down (Bots/Doors/BotDoors.cs)
             if (z.BurnUntil > 0)
                 BurnTick(z, now); // a burn or bleed ticking (ZombiesAmmoEffects.cs)
             z.FxBurning = z.BurnUntil > now;
@@ -398,7 +401,7 @@ public sealed partial class Game
                 continue;
             var near = false;
             foreach (var z in Horde)
-                if (z.State != ZState.Dead && Vector3.DistanceSquared(z.Position, p.Position) < 160f * 160f)
+                if (z.State != ZState.Dead && z.Lurk == ZombieLurk.None && Vector3.DistanceSquared(z.Position, p.Position) < 160f * 160f) // (a lurker needs no field until it wakes)
                 {
                     near = true;
                     break;
@@ -409,7 +412,7 @@ public sealed partial class Game
             _zFlowFeet[n] = p.Position;
             n++;
         }
-        ZFlow.Tick(planet, _zFlowIds, _zFlowFeet, n);
+        ZFlow.Tick(planet, _zFlowIds, _zFlowFeet, n, DugNotes);
     }
 
     private float SpeedOf(Zombie z) => z.Slug ? SlugSpeedOf(z) : (z.Speed switch
@@ -421,6 +424,8 @@ public sealed partial class Game
 
     private void ThinkZombie(ZombiesMap zm, Zombie z, double now)
     {
+        if (z.Lurk != ZombieLurk.None && LurkTick(z, now))
+            return; // lying in wait: no think, no steering, not moved (ZombiesAmbush.cs)
         HordeFrame.At = z.Position; // (the ground plane its sums use: a planet's local one, HordeFrame.cs)
         if (ZFlowOn)
             ZWaterTick(z); // a planetoid's water where it stands: its pace, deep water (ZombiesWater.cs)
@@ -707,7 +712,10 @@ public sealed partial class Game
             return;
         }
         var jump = false;
-        var p = ZFlowOn ? ZFlow.Steer(z.Position, goal) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
+        var flowStep = FlowStep.Walk;
+        var p = ZFlowOn ? ZFlow.Steer(z.Position, goal, ZMoveOf(z), out flowStep) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
+        if (ZFlowOn && flowStep != FlowStep.Walk && ZEarthworksStep(z, flowStep, p, now))
+            return; // (a drop or a wall its type can't pass: it waits at the edge; a pouncer's leap over a trench: GameZombieEarthworks.cs)
         if (ZFlowOn && !ZWaterWay(z, ref p, now))
         {
             MoveZombie(z, HordeFrame.Yaw(p - z.Position), false, false); // deep water ahead: it stands at the edge, facing the way it is sent (ZombiesWater.cs)

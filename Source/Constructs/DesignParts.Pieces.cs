@@ -19,7 +19,7 @@ public static partial class DesignParts
             var p = d.Pieces[pi];
             if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is null || DesignSwitchPieces.Is(p.Kind))
                 continue; // (a light switch is its room's: DesignParts.Switches.cs)
-            var one = DesignScene.PieceMesh(d, p, copies: false, shut: true); // (its doors shut, each leaf its own element: DesignParts.Doors.cs)
+            var one = DesignScene.PieceMesh(d, p, copies: false, shut: true, blanks: false, square: true); // (its doors shut, each leaf its own element: DesignParts.Doors.cs; an empty module socket's cover drawn while empty, ConstructRender.DrawSocketBlanks)
             if (one.Tris == 0)
                 continue;
             var w0 = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);
@@ -38,7 +38,6 @@ public static partial class DesignParts
                     sets.Add((Mirror(sets[k].M, 0), 1 - sets[k].Copy, Mirror(sets[k].W, 0))); // (the same on the other body of the pair, across the ship)
                     flips.Add((-flips[k].S, -flips[k].O));
                 }
-            var trunk = PieceWeapons.MountOf(p.Kind) is { } mk ? -DesignScene.TrunkDepth(d, p, w0, -mk.Base) : double.NaN; // (a mount's trunk, short of a room in the way: drawn so by PieceMesh)
             var armour = DesignArmour.Is(p) ? DesignArmour.Solids(d, p) : null;
             var plateCells = armour is not null ? DesignArmour.PlateCells(d, p) : null;
             for (var k = 0; k < sets.Count; k++)
@@ -56,21 +55,26 @@ public static partial class DesignParts
                     ArmourHulls(e, armour, flips[k]); // (its sockets' hulls: one over them all would fill the space under the plate)
                 var at = els.Count;
                 els.Add(e);
-                if (st.BandAt(p.Hull, sets[k].Copy, (e.BoxMin.Z + e.BoxMax.Z) * 0.5f) is var b and >= 0)
+                var b = st.BandAt(p.Hull, sets[k].Copy, (e.BoxMin.Z + e.BoxMax.Z) * 0.5f);
+                if (b >= 0)
                     Weld(els, b, at);
-                Works(new PieceAt(p, e, at, sets[k].W, els, trunk));
+                Works(new PieceAt(p, e, at, sets[k].W, els));
+                for (var i = at + 1; i < els.Count; i++)
+                    if (els[i].Fn == SockStoreFn)
+                        StoreUnder(h, els[i], sets[k].W); // (a socket's rounds' store, laid beside it: kept in under a curved skin)
+                if (DesignSocketPads.Of(h, p, sets[k].W) is { } tilt) // (a socket plate turned onto the skin, lifted, its skirt: DesignSocketPads)
+                    TiltPlate(p, h, els, at, b, tilt, d.Stacked);
                 if (DesignLightBars.IsBar(p.Kind))
                     BarLamps(d, p, w0, sets[k].W, e); // (its lamps along its strip, moved to this copy's place)
-                if (p.Kind == "Landing leg")
-                    Leg(new PieceAt(p, e, at, sets[k].W, els), m); // (its leg is landing gear, not a door F works)
-                else if (p.Kind == DesignRamp.Kind)
+                if (p.Kind == DesignRamp.Kind)
                     RampLeaves(new PieceAt(p, e, at, sets[k].W, els), m, rampFloor); // (its ramp and extension on their joints, F lowers them)
                 else if (p.Kind == DesignArmour.Console)
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)
                 else if (armour is not null)
                     ArmourLeaf(new PieceAt(p, e, at, sets[k].W, els), m, plateCells!, flips[k]); // (its plate on its rams: DesignParts.Armour.cs)
-                else if (DesignMining.Is(p.Kind))
+                else if (DesignMining.Is(p.Kind) || DesignRealParts.Is(p.Kind))
                 {
+                    // (a skin real part's leaf is the part's drawing: the part itself is its own element, DesignParts.Real.cs)
                     // (its leaf is the bucket's drawing: the pressed bucket itself is fitted on the pad once the body is built, DesignParts.Buckets.cs)
                 }
                 else
@@ -82,6 +86,78 @@ public static partial class DesignParts
         }
         Flight(els);
     }
+
+    /// <summary>
+    /// A socket plate turned onto the skin (Sean, 2026-12-04: DesignSocketPads): the elements its piece's work laid out square about its foot
+    /// (from <paramref name="first"/> on: an engine's socket, plug, bell and train, a module socket and its rounds' store) ride one freeform
+    /// segment welded to its band (<paramref name="anchor"/>), turned and lifted as the designer draws them; and its skirt, in the skin's
+    /// colour, is an element of its own on the band. Past the body's joints or freeform welds it stands square, logged.
+    /// </summary>
+    private static void TiltPlate(Piece p, HullBody h, List<Element> els, int first, int anchor, DesignSocketPads.Tilt t, bool zup)
+    {
+        var skirt = new DesignMesh();
+        DesignSocketPads.Skirt(h, t.Pad, skirt, h.Paint(t.Foot[2] - h.Z, 0.5, 1, 0, plain: true), !DesignEngines.Socketed(p.Kind));
+        if (skirt.Tris > 0)
+        {
+            var s = new Element { Id = els[first].Id + ".pad", Kind = "piece", Name = p.Kind + " pad", Mesh = new LookBuilder(), NoCollider = true };
+            for (var tr = 0; tr < skirt.Tris; tr++)
+                s.Mesh.AddTri(skirt, tr, Vector3.One, new Vector3(float.NaN), false, zup: zup);
+            (s.BoxMin, s.BoxMax) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+            for (var i = 0; i + 2 < skirt.P.Count; i += 3)
+            {
+                var v = new Vector3((float)skirt.P[i], (float)skirt.P[i + 1], (float)skirt.P[i + 2]);
+                (s.BoxMin, s.BoxMax) = (Vector3.Min(s.BoxMin, v), Vector3.Max(s.BoxMax, v));
+            }
+            s.Area = s.Mesh.Area;
+            s.Kg = MathF.Max(0.5f, s.Area * SkinKgPerM2); // (a strip of skin)
+            els.Add(s);
+            Weld(els, anchor >= 0 ? anchor : first, els.Count - 1);
+        }
+        if (!t.Moves)
+            return;
+        var last = skirt.Tris > 0 ? els.Count - 1 : els.Count; // (the skirt stays on the band)
+        if (anchor < 0)
+        {
+            Console.WriteLine($"[design] the {p.Kind} {els[first].Id} stands square: no hull band under it to weld its turned plate to");
+            return;
+        }
+        var joints = 0;
+        var free = 0;
+        foreach (var x in els)
+            if (x.Joint != null)
+            {
+                joints++;
+                if (x.Joint.Type == JointType.Fixed)
+                    free++;
+            }
+        if (joints + 1 > Construct.MaxJoints || free + 1 > Freeform.MaxPerConstruct)
+        {
+            Console.WriteLine($"[design] the {p.Kind} {els[first].Id} stands square: the body's {(free + 1 > Freeform.MaxPerConstruct ? $"{Freeform.MaxPerConstruct} freeform welds" : $"{Construct.MaxJoints} joints")} are all used");
+            return;
+        }
+        // (R's columns are where the square frame's axes go; a Matrix4x4's rows are, as Facing builds one)
+        var r = t.R;
+        var m = new Matrix4x4((float)r[0], (float)r[3], (float)r[6], 0, (float)r[1], (float)r[4], (float)r[7], 0, (float)r[2], (float)r[5], (float)r[8], 0, 0, 0, 0, 1);
+        var frame = new FreeFrame(V(t.Foot), V(t.O), Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(m)));
+        var seg = (byte)(joints + 1);
+        for (var i = first; i < last; i++)
+            if (els[i].Fn != SockStoreFn) // (a socket's rounds' store stays in the hull: it may move to a Shell magazine, SocketMagazines)
+                (els[i].Free, els[i].Seg) = (frame, seg);
+        els[first].Joint = new JointSpec { Type = JointType.Fixed, On = anchor };
+    }
+
+    /// <summary>A socket's rounds' store moved in along the skin's normal until all of it is under the skin (it is laid along the skin's tangent beside the socket's room, which a curved hull falls away from).</summary>
+    private static void StoreUnder(HullBody h, Element s, DesignScene.Place w)
+    {
+        double[] D(Vector3 v) => [v.X, v.Y, v.Z];
+        var sink = DesignSocketPads.SinkUnder(h, D(s.BoxMin), D(s.BoxMax), w.Y, StoreSkinClear);
+        if (sink <= 0)
+            return;
+        var move = -V(w.Y) * (float)sink;
+        (s.BoxMin, s.BoxMax, s.StoreAt) = (s.BoxMin + move, s.BoxMax + move, s.StoreAt + move);
+    }
+
+    private const double StoreSkinClear = 0.05; // m: a socket's store's corners under the skin
 
     /// <summary>A ship air part (ShipAir.cs) from its part file: what it holds and does, nothing else (no power: a design carries no plant yet).</summary>
     private static ConstructPartDef AirStart(string part)
@@ -112,18 +188,11 @@ public static partial class DesignParts
         return hulls;
     }
 
-    /// <summary>This file's kinds: the drives, the RCS quads and the seat (by piece kind), and the thrust, seat and flight functions.</summary>
+    /// <summary>This file's kinds: the drives and the RCS quads (by piece kind), and the thrust and flight functions.</summary>
     private static void RegisterPieces(KindTable k)
     {
-        k.Piece("Main drive", Drive);
-        k.Piece("Small drive", Drive);
-        k.Piece("Lift drive", Drive);
-        k.Piece("Retro drive", Retro);
-        k.Piece("RCS quad", Rcs);
-        k.Piece("Heavy RCS", Rcs);
-        k.Piece(DesignSeats.Kind, Seat);
-        k.Piece("Life support unit", (in PieceAt a) => a.E.Fn = "air"); // (pressurised rooms: the designer's unit is the game's Life Support Unit, and its tanks Oxygen Tanks)
-        k.Piece("Oxygen tanks", (in PieceAt a) => a.E.Fn = "airtank");
+        // (the drives are the game's engines, DesignParts.Engines.cs; the RCS quads and Landing legs its parts, DesignParts.Real.cs: brief E)
+        // (the seat, the Life support unit, its Oxygen tanks and the Suit locker are the game's own parts: DesignRealParts, DesignParts.Real.cs)
         foreach (var f in DesignFurnishings.All)
             if (DesignFurnishings.Oxygen(f.Name) > 0)
                 k.Piece(f.Name, (in PieceAt a) => (a.E.Fn, a.E.Oxygen) = ("garden", (float)(DesignFurnishings.Oxygen(a.P.Kind) * a.P.Size * a.P.Size))); // (its plants make oxygen: ShipAir.cs)
@@ -133,80 +202,20 @@ public static partial class DesignParts
             (d.Air, d.AirHolds, d.AirMakes) = (AirPart.Garden, 0, e.Oxygen * ShipAir.PerPersonMinute);
             return d;
         });
-        k.Fn("air", _ =>
-        {
-            var d = AirStart("Life Support Unit");
-            d.ServiceAs = "Life Support Unit"; // (a serviced machine: its Tune, the network's shells' rounds, its spares by tube; ServiceTable.MachineOf)
-            d.PowerDraw = UnitWatts; // (on a ship with a reactor or batteries it runs on their charge, and stops with them: DesignParts.Power.cs)
-            return d;
-        });
-        k.Fn("airtank", _ => AirStart("Oxygen Tank"));
-        k.Piece("Suit locker", (in PieceAt a) => a.E.Fn = "suits"); // (a locker of space suits: F puts one on, filled from the ship's air)
-        k.Fn("suits", _ => AirStart("Space Suit Locker"));
-        k.Fn("thrust", ThrustStart, ThrustFinish);
-        k.Fn("seat", _ => SeatTemplate.ShallowCopy(), SeatFinish);
         k.Fn("flight", FlightStart);
-        k.Fn("gear", GearStart);
     }
 
     // ---- Landing legs and the boarding ladder's drop ---------------------------------------------------------------------------
 
-    // The Landing leg's drawing (PieceKinds "Landing leg", its frame's +Y out of the skin): the pod 0 to 0.9, the strut to 3.0, the pad to 3.25, 0.85 across.
-    private const float PodDepth = 0.9f, PadTop = 3.0f, PadSole = 3.25f, PadRadius = 0.85f;
-    public const float LegSeconds = 3.5f; // a leg's way up or down (a leg pod's: LegPodParts)
-    // Its foot's spring (the XL leg pod's, whose keel stands about as high: LegPodParts), the travel by the piece's size.
-    private const float FootTravel = 0.1375f, FootHz = 2.283f, FootDamping = 0.6f;
+    // A Landing leg is the game's leg pod kit (DesignParts.Real.cs, brief E): its gear key, legs and feet are a leg pod's (ConstructDoors).
     // The boarding hatch's ladder as the piece draws it: up to 2.2 m of well, to the floor over it (PieceKinds.BoardingHatch); its drop's rails just outside the well's
     // ladder's (x 0.25-0.3) and its rungs a half step off theirs, so nothing lies on a face of the fixed ladder; its foot this high over the ground;
     // each section's run (s).
     private const float DropFootClear = 0.35f, DropSeconds = 1.5f;
     private const int MaxDropSections = 6; // (past the piece's 1 to 3 when its well is too shallow for them to reach the ground)
 
-    /// <summary>
-    /// A Landing leg's leg (its leaf 0: strut and pad) as landing gear (ConstructDoors "Landing gear"): a held door that slides along the
-    /// piece's +Y, worked by the helm's gear key (<see cref="CDoorDef.Gear"/> 2) with every other leg. It is made as drawn, down, and starts
-    /// settled open (its DoorOpen setting's default, <see cref="GearStart"/>), so a design stands on its legs as the designer shows it; up, it
-    /// draws in until its pad meets the pod. Its one solid box is its pad (its foot box: what stands on the ground, sprung as a leg pod's foot,
-    /// ConstructPhysics.GearFeet, and what GearLift lifts the craft by as the legs come down on the ground); the strut is drawn only. Welded to its pod.
-    /// </summary>
-    private static void Leg(in PieceAt a, DesignMesh m)
-    {
-        if (m.Leaves?.Find(l => l.Leaf == 0) is not { } l || l.To <= l.From)
-            return;
-        var (s, o, x, y, z) = (a.S, a.O, a.X, a.Y, a.Z);
-        var e = new Element { Id = $"{a.E.Id}.leg", Kind = "gear", Name = "Landing leg", Fn = "gear", Mesh = new LookBuilder() };
-        for (var t = l.From; t < l.To; t++)
-            e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN));
-        // The pad's box, in the ship's frame (its part stands square to the ship: a keel's slant is a few degrees).
-        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
-        for (var i = 0; i < 8; i++)
-        {
-            var q = o + s * (x * ((i & 1) != 0 ? PadRadius : -PadRadius) + y * ((i & 2) != 0 ? PadSole : PadTop) + z * ((i & 4) != 0 ? PadRadius : -PadRadius));
-            (lo, hi) = (Vector3.Min(lo, q), Vector3.Max(hi, q));
-        }
-        e.Boxes = [new ElementBox(lo, hi)];
-        (e.BoxMin, e.BoxMax) = (lo, hi);
-        e.Area = e.Mesh.Area;
-        e.Kg = MathF.Max(20f, e.Area * PieceKgPerM2);
-        a.E.Kg = MathF.Max(1f, a.E.Kg - e.Kg);
-        var dir = NearestDir(y);
-        var travel = Math.Clamp((PadSole - PodDepth) * s, 0.05f, 20f); // (up, its sole at the pod's underside)
-        e.Door = new CDoorDef
-        {
-            Slide = true, Held = true, Axis = dir, Travel = travel, Shift = ConstructParts.DirVector(dir) * travel, Seconds = LegSeconds, Hang = 0, Gear = 2,
-            SpringTravel = Math.Clamp(FootTravel * s, 0.02f, 0.9f), SpringHz = Math.Clamp(FootHz / MathF.Sqrt(MathF.Max(0.1f, s)), 0.3f, 10f), SpringDamp = FootDamping,
-        };
-        a.Els.Add(e);
-        Weld(a.Els, a.At, a.Els.Count - 1);
-    }
-
-    /// <summary>A landing leg's part: the door template's, settled open from the start (its legs down, as drawn).</summary>
-    private static ConstructPartDef GearStart(Element e)
-    {
-        var d = DoorTemplate.ShallowCopy();
-        d.Config = [.. d.Config.Select(c => c.Id == CfgKey.DoorOpen ? c.Copy(dflt: 1f) : c)];
-        return d;
-    }
+    /// <summary>A leg pod's legs' way up or down (the part kit's LegPodParts: its strut's and carriage's "seconds").</summary>
+    public const float LegSeconds = 3.5f;
 
     /// <summary>
     /// Where a design's lowest landing pad's sole is (the ship's Y, its legs down: what it stands on), or null with no legs; from the pieces as
@@ -218,8 +227,13 @@ public static partial class DesignParts
         foreach (var p in d.Pieces)
             if (p.Kind == "Landing leg" && d.Hull(p.Hull) is { } h)
             {
+                // (the pod's top on its pad, the pad's top as DesignParts.Real.cs stands it: on a slope a deep pad's under the skin's lowest point;
+                // its foot's sole the kit's standing reach under that: DesignRealParts.LegReach)
                 var w = DesignScene.Where(h, p);
-                var y = (float)(w.O[1] - w.Y[1] * p.Recess + w.Y[1] * PadSole * p.Size);
+                if (DesignRealParts.Of(p.Kind) is not { } r || DesignRealParts.PartOf(p) is not { } part || DesignRealParts.Bounds(part) is not { } b)
+                    continue;
+                var top = DesignRealParts.Stand(r, w, b.Min, b.Max).Lift;
+                var y = (float)(w.O[1] - w.Y[1] * p.Recess + DesignCatalogue.Axes(w).Y[1] * (top + DesignRealParts.LegReach(p)));
                 low = low is { } v ? MathF.Min(v, y) : y;
             }
         return low;
@@ -321,74 +335,6 @@ public static partial class DesignParts
         return false;
     }
 
-    /// <summary>A drive pushes along its bell's axis, away from its exhaust.</summary>
-    private static void Drive(in PieceAt a)
-    {
-        var (p, e, s) = (a.P, a.E, a.S);
-        var (bell, force, mouth) = DesignStats.DriveOf(p.Kind) ?? DesignStats.DriveOf("Small drive")!.Value; // (the designer's stats push the same: DesignStats.cs)
-        e.Fn = "thrust";
-        e.Exhaust = Vector3.Normalize(a.Y);
-        e.ThrustAt = a.O + a.Y * (bell * s);
-        e.Force = force * s * s;
-        e.Mouth = mouth * s; // (the bell's mouth in PieceKinds' drawing)
-    }
-
-    /// <summary>A retro drive pushes astern from its pod's bell, which faces ahead along its frame's Z (PieceKinds' drawing).</summary>
-    private static void Retro(in PieceAt a)
-    {
-        var (e, s) = (a.E, a.S);
-        e.Fn = "thrust";
-        e.Exhaust = Vector3.Normalize(a.Z);
-        e.ThrustAt = a.O + a.Y * (0.45f * s) + a.Z * (RetroDriveBell * s);
-        e.Force = RetroDriveN * s * s;
-        e.Mouth = 0.96f * s;
-    }
-
-    /// <summary>An RCS quad gets an element for each of its four nozzles, welded to it.</summary>
-    private static void Rcs(in PieceAt a)
-    {
-        var (p, e, s, els, o, x, y, z) = (a.P, a.E, a.S, a.Els, a.O, a.X, a.Y, a.Z);
-        var k = DesignStats.RcsScale(p.Kind, p.Size);
-        // The four nozzles as the drawing has them (DesignFittings.Rcs): along its X at 0.55, along its Z at 0.6, 0.3 out.
-        var outs = DesignStats.RcsNozzleOut;
-        Span<(Vector3 Dir, float Out)> nozzles = [(x, outs[0]), (-x, outs[1]), (z, outs[2]), (-z, outs[3])];
-        for (var n = 0; n < nozzles.Length; n++)
-        {
-            var dir = Vector3.Normalize(nozzles[n].Dir);
-            var mid = o + y * (0.3f * k) + dir * (0.2f * k); // (its box inside the quad's block, under its hull)
-            var ne = new Element
-            {
-                Id = $"{e.Id}.n{n}", Kind = "nozzle", Name = $"{p.Kind} nozzle", Fn = "thrust", Exhaust = dir, ThrustAt = o + y * (0.3f * k) + dir * (nozzles[n].Out * k),
-                Force = RcsNozzleN * k * k, Mouth = (n < 2 ? 0.08f : 0.1f) * k, Kg = e.Kg * NozzleShare, BoxMin = mid - new Vector3(0.06f * k), BoxMax = mid + new Vector3(0.06f * k),
-            };
-            e.Kg -= ne.Kg;
-            els.Add(ne);
-            Weld(els, a.At, els.Count - 1);
-        }
-    }
-
-    /// <summary>A seat is sat in, facing the way its place faces.</summary>
-    private static void Seat(in PieceAt a)
-    {
-        var (p, e, s) = (a.P, a.E, a.S);
-        e.Fn = "seat";
-        e.Role = p.Role;
-        e.Kg = SeatKg * s;
-        e.SeatAt = a.O + a.Z * (0.3f * s) + a.Y * 0.004f; // (the sitter's feet, at the seat pan's front edge)
-        e.Rot = Facing(-a.Z, a.Y); // (a seat's sitter faces its part's -z: Construct.SeatForward)
-        e.SeatTurn = TurnPast(e.Rot, a.Z); // (and the rest of the designer's free turn, about its up: ConstructPartDef.SeatTurn)
-    }
-
-    /// <summary>
-    /// The yaw (radians, about the part's +y) that turns a part already turned by <paramref name="rot"/> so its -z points along
-    /// <paramref name="ahead"/> (the ship's frame), as near as a turn about its up can: within 45 degrees, since Rot24 is the nearest.
-    /// </summary>
-    private static float TurnPast(byte rot, Vector3 ahead)
-    {
-        var v = Vector3.Transform(Vector3.Normalize(ahead), Quaternion.Conjugate(Rot24.Quat(rot))); // (where its sitter should look, in the part's frame)
-        return v.X * v.X + v.Z * v.Z < 1e-8f ? 0 : MathF.Atan2(-v.X, -v.Z); // (a turn of t about +y takes -z to (-sin t, 0, -cos t))
-    }
-
     /// <summary>
     /// The flight computer: a design with thrust and a seat gets one Flight Stabilizer of its own (a hidden element inside its helm, else its
     /// first seat), so the helm flies it with nothing wired: it finds the drives and the nozzles as it finds any thrusters.
@@ -397,9 +343,6 @@ public static partial class DesignParts
     {
         if (!els.Any(x => x.Fn == "thrust" || x.RealThrust)) // (a design's drives, or an engine's bell: DesignParts.Engines.cs)
             return;
-        if (els.Any(x => x.Fn == "fuel")) // (fuel tanks aboard: its drives burn from them; DesignParts.Power.cs)
-            foreach (var x in els)
-                x.Burns |= x.Fn == "thrust";
         var seat = els.FindIndex(x => x.Fn == "seat" && x.Role == "Helm");
         if (seat < 0)
             seat = els.FindIndex(x => x.Fn == "seat");
@@ -408,41 +351,6 @@ public static partial class DesignParts
         var at = ((els[seat].BoxMin + els[seat].BoxMax) * 0.5f) with { Y = els[seat].BoxMin.Y + 0.2f };
         els.Add(new Element { Id = "flight", Kind = "flight", Name = "flight computer", Fn = "flight", Kg = FlightKg, BoxMin = at - new Vector3(0.08f), BoxMax = at + new Vector3(0.08f) });
         Weld(els, seat, els.Count - 1);
-    }
-
-    private static ConstructPartDef ThrustStart(Element e)
-    {
-        var d = ThrustTemplate.ShallowCopy();
-        // A design with fuel tanks burns from them, all plumbed (DesignParts.Power.cs); one with none flies unfed (ConstructPhysics.ThrusterLive).
-        d.ThrustFuel = e.Burns ? EngineFuel.Fuel : EngineFuel.None;
-        d.ThrustBurn = e.Burns ? MathF.Max(0.01f, e.Force / 1e6f * BurnPerMn) : 0;
-        d.ShipPlumbed = e.Burns;
-        d.ThrustPower = 0;
-        return d;
-    }
-
-    private static void ThrustFinish(Element e, ConstructPartDef def)
-    {
-        // Pushes away from its exhaust, exactly (Construct.BuildThrusters reads ThrustExhaust); its flame along the nearest axis.
-        def.ThrustExhaust = Vector3.Normalize(e.Exhaust);
-        def.ThrustDir = NearestDir(def.ThrustExhaust);
-        def.ThrustAt = e.ThrustAt;
-        def.ThrustForce = e.Force;
-        def.ThrustSpool = e.Kind == "nozzle" ? 0.15f : 0.5f;
-        def.ThrustRcs = e.Kind == "nozzle";
-        // Its flame from its mouth, not its force (a part file's sqrt(F) rule made a 5 MN nozzle's jet 4.5 m wide and 29 m long
-        // from a 12 cm nozzle): a drive's a long plume, a nozzle's a short puff.
-        var r = 0.9f * e.Mouth;
-        def.Flames = [new FlameDef { At = e.ThrustAt, Dir = def.ThrustDir, Radius = r, Length = r * (e.Kind == "nozzle" ? 5f : 4f), Kind = FxKind.Rocket, Source = FlameSource.Thrust }];
-    }
-
-    private static void SeatFinish(Element e, ConstructPartDef def)
-    {
-        def.SeatAt = e.SeatAt;
-        def.SeatTurn = e.SeatTurn == 0 ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.UnitY, e.SeatTurn);
-        var (station, helm) = DesignSeats.StationOf(e.Role);
-        def.Helm = helm;
-        def.DefaultSetting = (byte)station; // (its Station setting: CockpitStations)
     }
 
     private static ConstructPartDef FlightStart(Element e)

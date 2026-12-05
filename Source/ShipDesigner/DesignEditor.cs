@@ -527,8 +527,9 @@ public sealed class DesignEditor
                 DesignSeats.Init(d, p);
                 DesignLightBars.Init(p);
                 if (DesignArmour.Is(p)) DesignArmour.Plain(p);
-                PieceWeapons.Init(p); // a weapon socket's weapon (Karl, 2026-11-27)
+                PieceWeapons.Init(p); // the spinal socket's gun (brief F, 2026-12-02)
                 DesignEngines.Init(p); // an engine's working train (Karl, 2026-12-01)
+                DesignRealParts.Init(p); // a piece built as a game part: its own size (brief A, 2026-12-02)
                 o["id"] = p.Id;
                 return "";
             }
@@ -639,15 +640,41 @@ public sealed class DesignEditor
                 o["id"] = k.Id;
                 return "";
             }
+            case "setWindowShape":
+            {
+                // A Hull window's own corners (Sean, 2026-12-02): "pts" [x, z, ...] in metres in its frame (x up its height, z along its
+                // width) and "bends" one per edge from each corner to the next (DesignWindowCorners). Refused when it would fold in.
+                var p = P();
+                if (!DesignWindowPieces.Is(p))
+                    return "only a hull window has corners to move";
+                var pts = (o["pts"] as JsonArray)?.Select(v => (double)v!).ToList() ?? [];
+                var bends = (o["bends"] as JsonArray)?.Select(v => (double)v!).ToList() ?? [];
+                if (pts.Count % 2 != 0)
+                    return "corners come in pairs";
+                var c = new List<(double X, double Z)>();
+                for (var i = 0; i + 1 < pts.Count; i += 2)
+                    c.Add((pts[i], pts[i + 1]));
+                return DesignWindowCorners.Set(p, c, bends);
+            }
             case "setPiece":
             {
                 var p = P();
                 if (o["mirror"] is not null) p.Mirror = (bool)o["mirror"]!;
                 if (o["pair"] is not null) p.Pair = (bool)o["pair"]!;
-                if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
-                if (o["glassW"] is not null) p.GlassW = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
-                if (o["glassH"] is not null) p.GlassH = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
-                if (o["shape"] is not null && WindowShapes.All.Contains(Str(o, "shape"))) p.Shape = Str(o, "shape");
+                if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind) && !DesignRealParts.Is(p.Kind) && !DesignReactors.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
+                var (gw, gh) = (p.GlassW, p.GlassH);
+                if (o["glassW"] is not null) gw = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
+                if (o["glassH"] is not null) gh = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
+                if (DesignWindowCorners.CheckSize(p, gw, gh) is { Length: > 0 } sizeErr)
+                    return sizeErr; // (a Custom window's corners scale with it: one squashed until it folds in is refused, as a corner's drag is)
+                (p.GlassW, p.GlassH) = (gw, gh);
+                if (o["shape"] is not null && WindowShapes.All.Contains(Str(o, "shape")))
+                {
+                    if (Str(o, "shape") == DesignWindowCorners.Shape)
+                        DesignWindowCorners.Start(p); // (from a rectangle of its size, or the corners it had last time it was Custom)
+                    else
+                        p.Shape = Str(o, "shape");
+                }
                 if (o["recess"] is not null) p.Recess = Math.Clamp(Snap(D(o, "recess"), 0.05), 0, 2);
                 if (o["clad"] is not null) p.Clad = Math.Clamp(Snap(D(o, "clad"), 0.05), 0, 2);
                 if (o["recessClad"] is not null) p.RecessClad = (bool)o["recessClad"]!;
@@ -658,21 +685,21 @@ public sealed class DesignEditor
                 if (o["hole"] is not null) p.Hole = Math.Clamp(Snap(D(o, "hole"), 0.05), 0.5, 2.5);
                 if (o["depth"] is not null) p.Depth = Math.Clamp(Snap(D(o, "depth"), 0.01), 0.05, 1);
                 if (o["double"] is not null) p.Double = (bool)o["double"]!;
-                if ((string?)o["fit"] is { } fit)
-                {
-                    if (fit.Length > 0 && !PieceWeapons.Fits(p.Kind, fit))
-                        return "that weapon doesn't fit this mount";
-                    p.Fit = fit.Length == 0 && PieceWeapons.MountOf(p.Kind)?.Only is { } only ? only : fit; // (a weapon socket keeps its weapon)
-                }
-                if ((string?)o["module"] is { } module)
+                if (o["wrap"] is not null) p.Wrap = DesignWindowPieces.Is(p) && (bool)o["wrap"]!;
+                if (o["mullions"] is not null) p.Mullions = (bool)o["mullions"]!;
+                if (o["frameW"] is not null) p.FrameW = Math.Clamp((double)o["frameW"]!, DesignWindowPieces.MinFrameW, DesignWindowPieces.MaxFrameW);
+                if (o["mullionW"] is not null) p.MullionW = Math.Clamp((double)o["mullionW"]!, DesignWindowPieces.MinFrameW, DesignWindowPieces.MaxFrameW);
+                if (DesignReactors.Set(p, o) is { Length: > 0 } xerr)
+                    return xerr;
+                if ((string?)o["module"] is { } module && !DesignReactors.Is(p.Kind))
                 {
                     if (module.Length > 0 && !PieceWeapons.IsModuleSocket(p.Kind))
-                        return "only a module socket takes a turret design";
+                        return "only a module socket takes a weapon design";
                     if (module.Length > Piece.MaxModuleName)
-                        return "that turret design's name is too long";
+                        return "that weapon design's name is too long";
                     var md = (string?)o["moduleDesign"] ?? "";
                     if (md.Length > Piece.MaxModuleDesign)
-                        return "that turret design is too big";
+                        return "that weapon design is too big";
                     (p.Module, p.ModuleDesign) = (module, module.Length > 0 ? md : ""); // (a shipped turret: no design text; a player's: its JSON)
                 }
                 if (o["feed"] is not null)
@@ -688,6 +715,8 @@ public sealed class DesignEditor
                     return ferr;
                 if (DesignCatalogue.Set(p, o) is { Length: > 0 } cerr)
                     return cerr;
+                if (DesignRealParts.Set(p, o) is { Length: > 0 } rperr)
+                    return rperr; // (a piece built as a game part: its size picked from the game's, no mirror of a one-sided part)
                 if (DesignEngines.Set(p, o) is { Length: > 0 } eerr)
                     return eerr;
                 if (p.Kind is DesignRamp.Kind or DesignRamp.HatchKind && DesignRamp.Set(p, o) is { Length: > 0 } rerr)
@@ -855,7 +884,7 @@ public sealed class DesignEditor
                 if (i < 0 || i >= d.Decks.Count)
                     return "no such deck";
                 if (o["floor"] is not null) d.Decks[i].Floor = Snap(D(o, "floor"), 0.05);
-                if (o["height"] is not null) d.Decks[i].Height = Math.Clamp(Snap(D(o, "height"), 0.05), 2.2, 8);
+                if (o["height"] is not null) d.Decks[i].Height = Math.Clamp(Snap(D(o, "height"), 0.05), d.Ground ? DesignVehicles.MinDeck : 2.2, 8);
                 if (o["by"] is not null) d.Decks[i].Floor = Snap(d.Decks[i].Floor + D(o, "by"), 0.05);
                 DesignScene.FitDeck(d, i);
                 return "";
@@ -1063,7 +1092,7 @@ public sealed class DesignEditor
                 // Its own height, snapped to 25 cm; its deck's height (or 0) clears it.
                 if (o["height"] is not null)
                 {
-                    var hgt = Snap(Math.Clamp(D(o, "height"), 2.2, 40), 0.25);
+                    var hgt = Snap(Math.Clamp(D(o, "height"), d.Ground ? DesignVehicles.MinDeck : 2.2, 40), 0.25);
                     hgt -= r.Below; // a room merged down through the deck under it counts its height from its own deck's floor
                     r.Height = r.Below == 0 && Math.Abs(hgt - d.Decks[r.Deck].Height) < 0.01 || D(o, "height") <= 0 ? 0 : hgt;
                 }
@@ -1484,7 +1513,7 @@ public sealed class DesignEditor
         {
             var last = own.MaxBy(k => k.Floor);
             var room = bb.Y1 - bb.Y0 - 0.8;
-            nd = new Deck { Floor = last is null ? Math.Ceiling((bb.Y0 + 0.4) * 4) / 4 : last.Ceiling + 0.25, Height = last?.Height ?? Math.Clamp(Math.Floor(room * 4) / 4, 2.2, 3) };
+            nd = new Deck { Floor = last is null ? Math.Ceiling((bb.Y0 + 0.4) * 4) / 4 : last.Ceiling + 0.25, Height = last?.Height ?? Math.Clamp(Math.Floor(room * 4) / 4, d.Ground ? DesignVehicles.MinDeck : 2.2, 3) };
         }
         nd.Hull = hb.Id;
         d.Decks.Add(nd);

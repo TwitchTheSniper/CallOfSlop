@@ -216,7 +216,7 @@ stretch is an open cut into the slope. A tunnel still in the ground after 320 m 
 The scoops are the ground drill's own (`DigKind.Scoop`, `Source/Planets/PlanetCaves.cs`), dug by the server when a
 **fresh** Sandbox world starts on the map (`Game.SandboxCaves`, before anything is placed), so they save, reach a
 joiner and can be dug further like any dug ground; a saved world keeps its own ground log, so a world from before a
-cave never gets it. Inside, a tunnel is dug ground's columns: blocky, like a drilled tunnel. `--check-planetoid` lists
+cave never gets it. Inside, a tunnel is dug ground's columns, its floor and roof sloping between them (TERRAIN-DIGGING.md "Every surface slopes") and its walls rounded in plan ("Rounded walls"). `--check-planetoid` lists
 each cave: its chamber, tunnel length, scoops and mouth. Glacier's eight take 495 scoops, about 0.1 to 0.2 s at a
 world's start on the cloud box.
 
@@ -288,7 +288,9 @@ code doesn't care which ground it has.
   without gaps; an op's footprint is worked out per face from its box's corners, and a side face looks its neighbour up
   across a seam (`Neighbour`) by direction. Craters across one, two and three faces come out round.
 - **Collision.** `Altitude`, `GroundUnder` and `NormalUnder` read the spans; `Gather` gives touched cells' column faces
-  instead of their triangles; a column's highest top slopes (TERRAIN-DIGGING.md "Smooth tops", `PlanetEditsTops.cs`).
+  instead of their triangles; every span's top and underside slopes (TERRAIN-DIGGING.md "Smooth tops" and "Every surface
+  slopes", `PlanetEditsTops.cs`), across a face's seam too (`SeamCorners`), and walls round off in plan ("Rounded
+  walls": nodes on a face's edge stay put, so seams stay exact).
   Near dug cells the raycast steps by the height over the ground as built (at least 25 cm), tests each step against the
   columns exactly (`SegmentHit`) and checks untouched cells against their triangles.
 - **Drawing.** Level-0 pages with a dug cell get a mask (a texture array on unit 8) that drops those cells and their

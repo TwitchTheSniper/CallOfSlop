@@ -15,7 +15,7 @@ namespace CallOfSlop.PartKit.Generators;
 ///                    mouth. While another half's lip meets its lip the grab is shut and holds its load at any angle ("pair").
 ///   Wheel Bucket     a bucket wheel's: short and wide, a rounded back and a bolting flange for the rim; it tips out at the top of the turn.
 ///   Ladder Bucket    a bucket ladder's: a tub with a plain lip and two link lugs on its back for the chain's pins.
-/// Mass, capacity and cut force follow the scoop kit's rules (ScoopParts.Make): the fill box's volume at 10 units a cubic metre, the
+/// Mass, capacity and cut force follow the scoop kit's rules (ScoopParts.Make): the fill box's volume at a bin's 400 units a cubic metre, the
 /// plate's area at the class's weight, and the cut force by the width to the power 1.5, never under 2.5 times the bucket's weight.
 /// </summary>
 public sealed partial class ScoopParts
@@ -41,12 +41,12 @@ public sealed partial class ScoopParts
         }
     }
 
-    /// <summary>The scoop block and the store: the fill box from its corners, capacity at 10 units a cubic metre.</summary>
+    /// <summary>The scoop block and the store: the fill box from its corners, capacity at a bin's 400 units a cubic metre.</summary>
     private static void Store(Part p, double[] fmin, double[] fmax, double xl, double xh, double edgeY, double edgeZ, double[] rimA, double[] rimB, double[] mouth,
         double reach, double force, double bite, int bites, int spill, double pour, params (string Key, object? Value)[] more)
     {
         var volume = (fmax[0] - fmin[0]) * (fmax[1] - fmin[1]) * (fmax[2] - fmin[2]);
-        var capacity = Math.Max(2, Py.RoundInt(volume * Units));
+        var capacity = Math.Clamp(Py.RoundInt(volume * Units), 2, ConstructStoreVolume.MaxBulk);
         var scoop = new PyDict
         {
             ["edge"] = Py.L(Vec(xl, edgeY, edgeZ), Vec(xh, edgeY, edgeZ)),
@@ -69,6 +69,9 @@ public sealed partial class ScoopParts
     private static double MassOf(Cls c, double area, double t) => area * c.KgM2 * Math.Pow(t / c.Plate, 0.5) * 0.9;
 
     private static double ForceOf(double perM, double w, double mass) => Math.Max(perM * Math.Pow(w, 1.5), 2.5 * mass * 9.81);
+
+    /// <summary>The Dragline Bucket's drag lugs' pins: this share of its height over the floor (10 cm up: a pull high over the floor rears the bucket up on its lip).</summary>
+    private const double DragLug = 0.18;
 
     /// <summary>The Dragline Bucket: 2 m across, 2.25 m long, 1.25 m deep, an arch over its mouth carrying the hoist.</summary>
     private static Part Dragline()
@@ -100,8 +103,8 @@ public sealed partial class ScoopParts
         // The drag lugs on the sides' fronts, and the dump block's eye on the back.
         foreach (var (a, b, s) in new[] { (xl - 0.07, xl, -1), (xh, xh + 0.07, 1) })
         {
-            p.Add(Box([a, y0 + high * 0.15, z1 - 0.35], [b, y0 + high * 0.5, z1 - 0.05], Bar));
-            p.Add(PinX(s < 0 ? a - 0.02 : b - 0.006, s < 0 ? a + 0.006 : b + 0.02, y0 + high * 0.33, z1 - 0.2, 0.05));
+            p.Add(Box([a, y0 + high * 0.03, z1 - 0.35], [b, y0 + high * 0.33, z1 - 0.05], Bar)); // (low on the sides: a pull high over the floor rears the bucket up on its lip)
+            p.Add(PinX(s < 0 ? a - 0.02 : b - 0.006, s < 0 ? a + 0.006 : b + 0.02, y0 + high * DragLug, z1 - 0.2, 0.05));
             Bolts(p, s < 0 ? xl : xh, s, y0 + high * 0.8, z0 + 0.15, front - 0.1, 4);
         }
         p.Add(Box([-0.15, y1 - 0.25, z0 - 0.08], [0.15, y1 - 0.05, z0], Bar)); // the dump block's lug
@@ -110,12 +113,12 @@ public sealed partial class ScoopParts
         p.Sock("back", [0, y0 + high / 2, z0], "-z");
         p.Sock("under", [0, y0, 0], "-y");
         p.Sock("hoist", [0, y1 + 0.62, (ax0 + ax1) / 2], "+y");
-        p.Sock("dragL", [xl - 0.07, y0 + high * 0.33, z1 - 0.2], "-x");
-        p.Sock("dragR", [xh + 0.07, y0 + high * 0.33, z1 - 0.2], "+x");
+        p.Sock("dragL", [xl - 0.07, y0 + high * DragLug, z1 - 0.2], "-x");
+        p.Sock("dragR", [xh + 0.07, y0 + high * DragLug, z1 - 0.2], "+x");
         var area = w * lng + w * high + 2 * lng * high * 0.85;
         var mass = MassOf(c, area, t) + 40; // (and the arch)
         Store(p, [xl + t + 0.005, y0 + t + 0.005, z0 + t + 0.005], [xh - t - 0.005, y0 + high * 0.6, z0 + lng * 0.8], xl, xh, y0 + 0.01, z1, [xl, y1, z0], [xh, y1, z0],
-            [0, lng, high], high * 0.6, ForceOf(3000, w, mass), w * 0.15, 3, 100, 2.5);
+            [0, lng, high], high * 0.6, ForceOf(3000, w, mass), w * 0.15, 3, 100, 2.5, ("drag", true));
         p.Stats(mass, area * c.HealthM2 * 1.5, c.Armour);
         return p;
     }

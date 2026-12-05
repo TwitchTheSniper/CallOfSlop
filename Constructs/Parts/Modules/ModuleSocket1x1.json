@@ -7,6 +7,21 @@
   "role": "frame",
   "tool": "welder",
   "sizeClass": "medium",
+  "blank": {
+    "at": [
+      0.0,
+      -0.386,
+      0.0
+    ],
+    "dir": "+y",
+    "w": 0.78,
+    "l": 0.78,
+    "depth": 0.012,
+    "bolts": 6,
+    "boltR": 0.0146,
+    "socket": "module",
+    "color": "#2c3136"
+  },
   "mass": 85.0,
   "health": 300,
   "armour": 24,
@@ -137,7 +152,7 @@
         -0.383,
         -0.38
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
@@ -150,7 +165,7 @@
         -0.383,
         0.496
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
@@ -163,7 +178,7 @@
         -0.383,
         0.38
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
@@ -176,119 +191,214 @@
         -0.383,
         0.38
       ],
-      "color": "#d8a320"
+      "color": "#2c3136"
     },
     {
       "min": [
-        -0.452,
-        -0.393,
-        -0.452
+        -0.41,
+        -0.397,
+        -0.41
       ],
       "max": [
-        -0.408,
-        -0.377,
-        -0.408
+        0.41,
+        -0.381,
+        -0.39
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.452,
-        -0.393,
-        0.408
+        -0.41,
+        -0.397,
+        0.39
       ],
       "max": [
-        -0.408,
-        -0.377,
-        0.452
+        0.41,
+        -0.381,
+        0.41
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.022,
-        -0.393,
-        -0.452
+        -0.41,
+        -0.397,
+        -0.39
       ],
       "max": [
-        0.022,
-        -0.377,
-        -0.408
+        -0.39,
+        -0.381,
+        0.39
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.022,
-        -0.393,
-        0.408
+        0.39,
+        -0.397,
+        -0.39
       ],
       "max": [
-        0.022,
-        -0.377,
-        0.452
+        0.41,
+        -0.381,
+        0.39
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        0.408,
-        -0.393,
-        -0.452
+        -0.012,
+        -0.395,
+        -0.4425
       ],
       "max": [
-        0.452,
-        -0.377,
-        -0.408
+        0.012,
+        -0.379,
+        -0.3775
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        0.408,
-        -0.393,
-        0.408
+        -0.012,
+        -0.395,
+        0.3775
       ],
       "max": [
-        0.452,
-        -0.377,
-        0.452
+        0.012,
+        -0.379,
+        0.4425
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        -0.452,
-        -0.393,
-        -0.022
+        -0.4425,
+        -0.395,
+        -0.012
       ],
       "max": [
-        -0.408,
-        -0.377,
-        0.022
+        -0.3775,
+        -0.379,
+        0.012
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
     },
     {
       "min": [
-        0.408,
-        -0.393,
-        -0.022
+        0.3775,
+        -0.395,
+        -0.012
       ],
       "max": [
-        0.452,
-        -0.377,
-        0.022
+        0.4425,
+        -0.379,
+        0.012
       ],
-      "color": "#8c939b",
-      "detail": true
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.37,
+        -0.396,
+        -0.454
+      ],
+      "max": [
+        -0.342,
+        -0.38,
+        -0.426
+      ],
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.46,
+        -0.393,
+        -0.46
+      ],
+      "max": [
+        -0.42,
+        -0.377,
+        -0.42
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.46,
+        -0.393,
+        0.42
+      ],
+      "max": [
+        -0.42,
+        -0.377,
+        0.46
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.42,
+        -0.393,
+        -0.46
+      ],
+      "max": [
+        0.46,
+        -0.377,
+        -0.42
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.42,
+        -0.393,
+        0.42
+      ],
+      "max": [
+        0.46,
+        -0.377,
+        0.46
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
     },
     {
       "min": [
@@ -404,18 +514,34 @@
     },
     {
       "min": [
-        0.3,
-        -0.393,
-        -0.36
+        0.415,
+        -0.391,
+        -0.355
       ],
       "max": [
-        0.36,
-        -0.377,
-        -0.3
+        0.465,
+        -0.375,
+        -0.305
       ],
-      "color": "#39465a",
+      "color": "#222528",
       "detail": true,
-      "middle": true
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.425,
+        -0.389,
+        -0.345
+      ],
+      "max": [
+        0.455,
+        -0.373,
+        -0.315
+      ],
+      "color": "#4a3a22",
+      "detail": true,
+      "finish": "glass",
+      "paintable": false
     }
   ],
   "sockets": [

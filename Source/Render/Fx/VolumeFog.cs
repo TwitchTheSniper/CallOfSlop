@@ -377,7 +377,8 @@ public static unsafe class VolumeFog
         Native.glUniform4f(_lPlanet, centre.X, centre.Y, centre.Z, pl.Ground);
         Native.glUniform4f(_lA, air.FogDensity * Weather.Density, air.FogHeight * Weather.Height, MaxDistance, (float)(now % 100000.0));
         Native.glUniform4f(_lB, air.FogTint.X, air.FogTint.Y, air.FogTint.Z, 0.55f);
-        Native.glUniform4f(_lC, LampGain, SunGain, AmbientGain, WeatherLight);
+        var under = UnderSky.Eye; // (the eye under ground: the air round it holds no sky or sun light, only the lamps'; lighting brief L2)
+        Native.glUniform4f(_lC, LampGain, SunGain * under, AmbientGain * under, WeatherLight);
         UpdateMist(pl, gfx.CameraPosition);
         _march.Use(); // (the upload may have bound another texture unit only, but keep the program sure)
         var mistOn = _mistLive && ReferenceEquals(_mistPlanet, pl) && _mistTex != 0;

@@ -66,7 +66,7 @@ public sealed partial class Ui
         if (OnButton("Add column##sdcabadd", _cabTool))
         {
             _cabTool = !_cabTool;
-            _sdTip = _cabTool ? "Click in a room near the wall a column goes against (0.5 m, snapped to the grid or its neighbour). Click Add column again to stop." : ModeTip;
+            _sdTip = _cabTool ? "Click in a room by the wall a column goes against. [Esc] stops." : ModeTip;
         }
         Row();
         Checkbox("Filler (0.25 m)##sdcabfill", _cabFiller, v => _cabFiller = v);
@@ -86,7 +86,7 @@ public sealed partial class Ui
         if (!Found(k))
             return;
         var id = I(k, "id");
-        H2("Cabinet column", B(k, "ok") ? $"frame {D(k, "z"):0.0}" : "can't stand");
+        Subject("Cabinet column", B(k, "ok") ? $"frame {D(k, "z"):0.0}" : "can't stand", B(k, "ok"));
         if (!B(k, "ok"))
             ImGuiSafe.TextColoredWrapped(new float4(1f, 0.42f, 0.31f, 1f), Str(k, "why"));
         ImGuiSafe.TextWrapped($"Aisle {D(k, "aisle"):0.00} m, chase {D(k, "chase"):0.00} m, ledge {D(k, "ledge"):0.00} m");
@@ -129,17 +129,13 @@ public sealed partial class Ui
         }
         Checkbox("Cut to the hull##sdcabcut", B(k, "cut"), v => CabCmd(C("setCabinet", ("id", id), ("cutToHull", v))));
         Checkbox("Filler (0.25 m)##sdcabfl", B(k, "filler"), v => CabCmd(C("setCabinet", ("id", id), ("filler", v))));
-        Label("Finish");
-        foreach (var fin in new[] { "Traders", "Militia", "Salvagers" })
-        {
-            if (OnButton($"{fin}##sdcabfin{fin}", (Str(k, "finish") is { Length: > 0 } f0 ? f0 : "Traders") == fin))
-                CabCmd(C("setCabinet", ("id", id), ("finish", fin)));
-            Row();
-        }
-        ImGui.NewLine();
+        var finish = Str(k, "finish") is { Length: > 0 } f0 ? f0 : "Traders";
+        string[] fins = ["Traders", "Militia", "Salvagers"];
+        if (Choice("Finish", [.. fins.Select(fin => ($"{fin}##sdcabfin{fin}", finish == fin))]) is var hf and >= 0)
+            CabCmd(C("setCabinet", ("id", id), ("finish", fins[hf])));
         ButtonRow("Move", [("1 column aft##sdcabma", () => CabCmd(C("setCabinet", ("id", id), ("z", D(k, "z") - D(k, "w"))))), ("1 column fore##sdcabmf", () => CabCmd(C("setCabinet", ("id", id), ("z", D(k, "z") + D(k, "w"))))),
             ("Other wall##sdcabside", () => CabCmd(C("setCabinet", ("id", id), ("side", -I(k, "side")))))]);
-        if (ImGui.Button("Delete##sdcabdel"u8))
+        if (DeleteFooter("Delete", "cab"))
         {
             Cmd(C("delCabinet", ("id", id)));
             Select(null, 0);

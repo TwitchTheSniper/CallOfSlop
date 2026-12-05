@@ -60,7 +60,7 @@ public static unsafe class LampShadows
     public static bool Live { get; private set; }
 
     /// <summary>Lamps shadowed, slots drawn and their boxes, last frame (F9, checks).</summary>
-    public static int LastShadowed, LastDrawn, LastBoxes;
+    public static int LastShadowed, LastDrawn, LastBoxes, LastGround;
 
     /// <summary>Each slot's world-to-lamp turn as three rows (the body's axes in world space), for the LitFrame block.</summary>
     public static readonly Vector4[] Rows = new Vector4[MaxSlots * 3];
@@ -82,6 +82,7 @@ public static unsafe class LampShadows
         public float Store = LampShadows.Store;
         public byte Faces = 63; // (the cube faces drawn: a spot's cone reaches only some)
         public int Others;
+        public int Ground; // (the dug ground drawn in it: 0 none, else PlanetRenderer.DugNearStamp)
         public readonly int[] OtherId = new int[MaxOthers];
         public readonly long[] OtherShape = new long[MaxOthers];
         public readonly Matrix4x4[] OtherRel = new Matrix4x4[MaxOthers];
@@ -103,8 +104,9 @@ public static unsafe class LampShadows
     private static readonly Matrix4x4[] NearRel = new Matrix4x4[MaxOthers];
     private static int _wants, _frame, _size, _layers;
     private static bool _ready, _broken;
-    private static GlProgram _prog;
-    private static int _lModel, _lFace, _lSelf, _lInv, _lRev, _lClear;
+    private static GlProgram _prog, _groundProg;
+    private static bool _groundSaid;
+    private static int _lModel, _lFace, _lSelf, _lInv, _lRev, _lClear, _gTurn, _gOff, _gFace, _gInv, _gRev;
     private static GlFramebuffer _fbo;
     private static uint _tex;
 
@@ -146,11 +148,13 @@ public static unsafe class LampShadows
     /// The frame's maps for the lamps offered since the last call (after the frame's lights and before the world is drawn); names
     /// each shadowed light's slot in the dynamic lights. Leaves the main target bound with its viewport.
     /// </summary>
-    public static void Render(Renderer gfx, ConstructWorld? world, float alpha, bool blendTicks)
+    public static void Render(Renderer gfx, ConstructWorld? world, float alpha, bool blendTicks, PlanetRenderer? ground = null)
     {
+        if (UnderSky.ForcedOff)
+            ground = null; // (--no-under-dark: lamps light through the rock as before)
         _frame++;
         Live = false;
-        LastShadowed = LastDrawn = LastBoxes = 0;
+        LastShadowed = LastDrawn = LastBoxes = LastGround = 0;
         var n = _wants;
         _wants = 0;
         if (CameraFeeds.InPass)
@@ -213,7 +217,10 @@ public static unsafe class LampShadows
             ref var want = ref Wants[w];
             var sl = All[s];
             var others = Gather(world, want.Body, want.Local, want.Pos, want.Rot, want.Store, alpha, blendTicks);
-            if (drawn < Budget && Stale(sl, want.Body, others))
+            // Dug ground near the lamp casts too (lighting brief L2): a lamp in a tunnel doesn't light the next one through the rock.
+            var at = want.Pos + Vector3.Transform(want.Local, want.Rot);
+            var groundKey = ground?.DugNearStamp(at, want.Store) ?? 0; // (changes only when a block near this lamp is made again)
+            if (drawn < Budget && (Stale(sl, want.Body, others) || sl.Ground != groundKey))
             {
                 if (!bound)
                 {
@@ -236,7 +243,8 @@ public static unsafe class LampShadows
                     Native.glUniform1f(_lClear, SelfClear);
                     bound = true;
                 }
-                Draw(s, sl, want.Body, want.Local, others);
+                Draw(s, sl, want.Body, want.Local, others, groundKey != 0 ? ground : null, at, want.Rot);
+                sl.Ground = groundKey;
                 drawn++;
             }
             if (sl.Drawn < 0)
@@ -336,8 +344,9 @@ public static unsafe class LampShadows
     }
 
     /// <summary>Draws slot <paramref name="s"/>'s six faces: its own body's boxes and the near ones', round the lamp, in the body's frame.</summary>
-    private static void Draw(int s, Slot sl, Construct own, Vector3 local, int others)
+    private static void Draw(int s, Slot sl, Construct own, Vector3 local, int others, PlanetRenderer? ground, Vector3 at, Quaternion rot)
     {
+        var turn = Matrix4x4.CreateFromQuaternion(Quaternion.Conjugate(rot)); // (world to the lamp body's frame: the dug ground's casters)
         (sl.Shape, sl.Others, sl.Drawn) = (ConstructShapeVersion.Both(own), others, _frame);
         for (var k = 0; k < others; k++)
             (sl.OtherId[k], sl.OtherShape[k], sl.OtherRel[k]) = (Near[k]!.Id, ConstructShapeVersion.Both(Near[k]!), NearRel[k]);
@@ -355,6 +364,21 @@ public static unsafe class LampShadows
             {
                 var m = NearRel[k] * toLamp;
                 DrawBody(Near[k]!, m, false, sl.Store);
+            }
+            if (ground != null && _groundProg.Id != 0)
+            {
+                _groundProg.Use();
+                Native.glUniformMatrix4fv(_gTurn, 1, false, &turn.M11);
+                Native.glUniform1i(_gFace, f);
+                Native.glUniform1f(_gInv, 1f / sl.Store);
+                Native.glUniform1f(_gRev, RenderCaps.ReversedDepth ? 1f : 0f);
+                LastGround += ground.DrawDugNear(at, sl.Store, _gOff);
+                _prog.Use();
+                if (!_groundSaid && LastGround > 0)
+                {
+                    _groundSaid = true;
+                    Console.WriteLine($"[shadows] a lamp's maps take the dug ground near it ({LastGround} blocks)");
+                }
             }
         }
     }
@@ -395,6 +419,27 @@ public static unsafe class LampShadows
                 }
             }
             vec3 r = (uModel * vec4(iCentre + aPos * iHalf, 1.0)).xyz;
+            vRel = r;
+            int a = uFace / 2;
+            float s = (uFace & 1) == 0 ? 1.0 : -1.0;
+            vec2 uv = a == 0 ? r.yz : a == 1 ? r.zx : r.xy;
+            float w = s * (a == 0 ? r.x : a == 1 ? r.y : r.z);
+            gl_Position = vec4(uv * 0.925926, 0.5 * w, w); // (Guard)
+        }
+        """;
+
+    // The dug ground (PlanetRendererDug's blocks, positions from the block's origin) into a lamp's faces: turned into the lamp body's
+    // frame round the lamp, then laid out on the face as Vs does.
+    private const string GroundVs = """
+        #version 460 core
+        layout(location = 0) in vec3 aPos;
+        uniform mat4 uTurn;
+        uniform vec3 uOff;
+        uniform int uFace;
+        out vec3 vRel;
+        void main()
+        {
+            vec3 r = (uTurn * vec4(uOff + aPos, 0.0)).xyz;
             vRel = r;
             int a = uFace / 2;
             float s = (uFace & 1) == 0 ? 1.0 : -1.0;
@@ -445,6 +490,7 @@ public static unsafe class LampShadows
                 _lInv = Loc("uInv\0"u8);
                 _lRev = Loc("uRev\0"u8);
                 _lClear = Loc("uClear\0"u8);
+                MakeGround();
                 GlFramebuffer fb;
                 Native.glGenFramebuffers(1, &fb);
                 _fbo = fb;
@@ -460,10 +506,43 @@ public static unsafe class LampShadows
         return Resize();
     }
 
-    private static int Loc(ReadOnlySpan<byte> nameZ)
+    private static int Loc(ReadOnlySpan<byte> nameZ) => Loc(_prog, nameZ);
+
+    private static int Loc(GlProgram prog, ReadOnlySpan<byte> nameZ)
     {
         fixed (byte* p = nameZ)
-            return Native.glGetUniformLocation(_prog, p);
+            return Native.glGetUniformLocation(prog, p);
+    }
+
+    /// <summary>The dug ground's caster program (lighting brief L2); a failure leaves lamps unshadowed by the ground, logged, and the rest as it was.</summary>
+    private static void MakeGround()
+    {
+        try
+        {
+            var v = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(GroundVs)).Compile();
+            var f = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(Fs)).Compile();
+            var prog = CreateProgram();
+            Native.glAttachShader(prog, v);
+            Native.glAttachShader(prog, f);
+            Native.glLinkProgram(prog);
+            int linked;
+            Native.glGetProgramiv(prog, GL_LINK_STATUS, &linked);
+            v.Dispose();
+            f.Dispose();
+            if (linked == 0)
+                throw new InvalidOperationException("the lamp ground program did not link");
+            GlDebug.Label(GL_PROGRAM, prog.Id, "LampShadows.Ground");
+            _groundProg = prog;
+            _gTurn = Loc(prog, "uTurn\0"u8);
+            _gOff = Loc(prog, "uOff\0"u8);
+            _gFace = Loc(prog, "uFace\0"u8);
+            _gInv = Loc(prog, "uInv\0"u8);
+            _gRev = Loc(prog, "uRev\0"u8);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[shadows] lamp shadows take no dug ground: {ex.Message}");
+        }
     }
 
     /// <summary>The maps at <see cref="Size"/> for <see cref="Slots"/> lamps (made again when the setting changes; every slot is drawn again).</summary>

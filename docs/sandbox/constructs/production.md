@@ -600,6 +600,7 @@ Design: `docs/sandbox/design/press-rework.md`. A die in `Pressing.json` `"dies"`
 - **Leg pods to the press** (Sean, 2026-11-22). The 28 leg pod pieces (Brace, Foot and Strut on the Bracket die, Canopy Port and Stbd on the Plate die, Carriage on the Beam die, Housing on the Housing die; S to XL) are presets of seven more patterns, pressed from steel alone: the Bearings and concrete their Assembler rows took are dropped. Each pattern's like body is the piece's own boxes and leaves, so a sized one still opens as its door does.
 - **The rows are gone** (phase 5b: the user accepted that an Assembler saved before it may read another recipe, since the setting is `1 +` the row's place in its family's list; `tools/MIGRATING.md`). What says a part is pressed reads the presets: `AssemblingTable.PressedLine(def)` (`the Gear Set is pressed now: a Gear Die and a Round 0.15 m`) and `PressedDieOf(def)`, for a preset part no Assembler builds. The plain Assembler's recipe picker lists those dimmed under "Pressed", the die in the tip; the Technologies page and its notice say "your Presses press X"; a blueprint's or mod's `"config": {"recipe": "Gear Set"}` loads with the recipe None and a `[blueprint] ... is pressed now` line; a loot table may still hold a pressed part; and a terminal's chain treats a linked press with the right die as that kit's maker, so an order for a Clutch asks it for the Gear Set.
 - **Gun parts** (sized gun and engine parts, phases 1 to 3): the Barrel die (`fit` [0.7, 1.5], its curves by calibres) and the Receiver die (`"aspect": "preset"`: a blank keeps its pattern preset's shape, each side to the 5 cm lattice, `Pressed.Proportioned`; one free dimension, its across). Their guns: `docs/sandbox/constructs/weapons.md` "Merged receivers". A gun part narrower than its die's least blank is pressed on that least blank with its bore in its key ("... 3mm bore)", `Pressed.FineBoreOf`; a Press takes the bore from its head order, `ConstructPress.OrderedKey`): weapons.md "Fine and giant bores".
+- **Sized module sockets** (Sean, 2026-12-02; `PressParts.Sockets.cs`): the Plate die's `modsocket`, `modplug` and `modstand` patterns (never Auto's) press a steel, metal or bronze plate into a Module Socket, Plug or Stand whose footprint is the blank's across by its length in 10 cm steps (`Pressed.ModuleRefusal`, `BuildModule`: the socket generator's own part). Feed a plate cut to the size you want: module-sockets.md 2.1.
 - **The drill kit** (ore extraction, brief E, 2026-12-01): a Bit die (round or pipe, steel or metal, 0.10-3 m across) presses the Tricone Bit, Drag Bit, Auger Head, Core Crown and Cutter Pick; the Shaft die's drillrod, the Drive die's rotaryhead (rate across^2, power and shaft torque across^1.8), the Beam die's drillmast and the Tank die's collarhopper (bin with volume) are appended patterns, never Auto's: gathering-and-salvage.md "The drill kit".
 - **Not yet:** a pipe shaft's bore in its torque, lift cells, lamps and screens (a like body drops lamps and panels).
 
@@ -651,7 +652,7 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
 
   | Word | What | Range |
   | --- | --- | --- |
-  | `KIND` | the preset: `curve`, `sbend`, `hood`, `fender`, `door`, `roofbow`, `cowl` (and `bend`, `loft`, whose keys differ: [Panel Designer](#panel-designer)) | |
+  | `KIND` | the preset: `curve`, `sbend`, `hood`, `fender`, `door`, `roofbow`, `cowl`, `lining` (and `bend`, `loft`, whose keys differ: [Panel Designer](#panel-designer)) | |
   | `LxW` | length and width, cm | 20 to 600, 5 cm steps |
   | `c` | crown: how far the middle stands proud across the width, cm | 0 to 80, at most half the width |
   | `r` | rake, the kind's second number, cm: a curve's or a roof bow's arch along its length, an S-bend's step, a hood's nose drop, a fender's arch height, a door's turn-in at the top, a cowl's rise | -200 to 200, within its length |
@@ -666,7 +667,7 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
   box's face at the surface's height (whole centimetres), and `back` under its middle, at most 25. A welder part, never in the menus
   (`"stage"`). Mass is area by thickness at the material's `unitsPerM3` and weight; health and armour from its row.
 - **Presets** (`HullLoft.PanelPresets`, defaults in cm): Curved panel 150x100 c10; S-bend 200x100 r30; Hood 160x150 c14 r18 (narrower at
-  the nose); Fender 140x45 c6 r45; Door skin 110x120 c6 r8; Roof bow 200x180 c22 r6; Cowl 60x150 c30 r12.
+  the nose); Fender 140x45 c6 r45; Door skin 110x120 c6 r8; Roof bow 200x180 c22 r6; Cowl 60x150 c30 r12. Lining segment 150x240 c40 t20 (a boring machine's lining: a ring of them each 1.5 m, gathering-and-salvage.md "Boring machines").
   `--form-panel PRESET [length=cm] [width=cm] [crown=cm] [rake=cm] [thick=mm] [material=NAME]` (or a whole name in quotes; `list` for the
   presets) prints the key, facets, boxes, sockets, mass, cost, the former that takes it, a hash of its geometry and the time its first
   make took, and makes it a second time as a running game does (a first part, then its facets in slices), which must give the same part;
