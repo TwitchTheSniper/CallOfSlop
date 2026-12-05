@@ -25,6 +25,22 @@ public static unsafe class WeaponPreview
     private static readonly List<TileBox> Boxes = new(1024);
     private static readonly List<TileBox> Turned = new(1024);
     private static readonly List<TileBox> RealBoxes = new(1024), TrialBoxes = new(1024); // (the real design's and the last trial's boxes)
+    private static readonly List<byte> Roles = new(1024), RealRoles = new(1024), TrialRoles = new(1024); // (each box's role: RoleHouse, RoleAbove or 0)
+    private const byte RoleHouse = 1, RoleAbove = 2;
+
+    /// <summary>How the picture is drawn (Weapon Designer brief 4: the view follows the step): solid, the gunhouse ghosted, or what stands above the turret's floor dimmed (the works below it bright).</summary>
+    public enum Look : byte { Solid, GhostHouse, DimAbove }
+
+    private static Look _look;
+
+    /// <summary>Sets how the picture is drawn; it is drawn again only when this changes.</summary>
+    public static void SetLook(Look look)
+    {
+        if (look == _look)
+            return;
+        _look = look;
+        _dirty = true;
+    }
     private static object? _realKey, _trialKey;
     private static string? _realWhy, _trialWhy;
     private static object? _builtFor; // (what the boxes were built for: the designer's check result, made again whenever a choice changes)
@@ -61,21 +77,30 @@ public static unsafe class WeaponPreview
             // The real design and the last trial keep their boxes, so a piece dragged in and out over the picture swaps them, not builds them.
             _builtFor = key;
             var (kept, keptKey) = trial ? (TrialBoxes, _trialKey) : (RealBoxes, _realKey);
+            var keptRoles = trial ? TrialRoles : RealRoles;
             if (ReferenceEquals(key, keptKey))
             {
                 Boxes.Clear();
                 Boxes.AddRange(kept);
+                Roles.Clear();
+                Roles.AddRange(keptRoles);
                 _why = trial ? _trialWhy : _realWhy;
             }
             else
             {
                 Build(design, !trial);
                 if (_why != null && Boxes.Count == 0 && kept.Count > 0)
+                {
                     Boxes.AddRange(kept); // (a refused design: the last good picture stays, drawn dimmed with the reason over it, never a blank view)
+                    Roles.Clear();
+                    Roles.AddRange(keptRoles);
+                }
                 else
                 {
                     kept.Clear();
                     kept.AddRange(Boxes);
+                    keptRoles.Clear();
+                    keptRoles.AddRange(Roles);
                 }
                 if (trial)
                     (_trialKey, _trialWhy) = (key, _why);
@@ -134,6 +159,9 @@ public static unsafe class WeaponPreview
         RealBoxes.Clear();
         TrialBoxes.Clear();
         Boxes.Clear();
+        Roles.Clear();
+        RealRoles.Clear();
+        TrialRoles.Clear();
         Turned.Clear();
         _drawn = false;
     }
@@ -141,6 +169,7 @@ public static unsafe class WeaponPreview
     private static void Build(IPreviewDesign d, bool real)
     {
         Boxes.Clear();
+        Roles.Clear();
         _why = null;
         if (real)
             Array.Clear(SlotOn);
@@ -160,6 +189,7 @@ public static unsafe class WeaponPreview
                 return;
             }
             SandboxTiles.CollectBuilt(c, Boxes);
+            MarkRoles(c);
             if (Boxes.Count > 0 && (real || _radius <= 0))
                 FrameBoxes(); // (a trial piece on the gun is drawn in the real design's frame, so the view and the places don't jump)
             if (real && d is WeaponDesign wd)
@@ -171,6 +201,7 @@ public static unsafe class WeaponPreview
             _why = $"no picture: {ex.Message}";
             Console.WriteLine($"[weapon preview] {d.Name}: {ex.GetType().Name}: {ex.Message}");
             Boxes.Clear();
+            Roles.Clear();
             return;
         }
         if (Boxes.Count == 0)
@@ -178,6 +209,38 @@ public static unsafe class WeaponPreview
             _why = "no picture: nothing to draw";
             return;
         }
+    }
+
+    /// <summary>
+    /// Each box's role, in <see cref="SandboxTiles.CollectBuilt"/>'s order (a part's drawn boxes, part by part): the gunhouse's
+    /// (a made-to-gun house or the catalogue Gunhouse), or standing above the turret floor's deck (what turns over the plate), else 0.
+    /// </summary>
+    private static void MarkRoles(Construct c)
+    {
+        var floorY = float.MaxValue;
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            var n = c.DefOf(i).Name;
+            if (n.StartsWith("Turret Piece (floor", StringComparison.Ordinal) || n.StartsWith("Turret Floor", StringComparison.Ordinal))
+            {
+                PartBounds(c, i, out var mn, out var mx);
+                floorY = MathF.Min(floorY, mx.Y - 0.08f);
+            }
+        }
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            var d = c.DefOf(i);
+            var house = d.Name.StartsWith("Turret Piece (house", StringComparison.Ordinal) || d.Name.StartsWith("Gunhouse", StringComparison.Ordinal);
+            foreach (var b in d.Boxes)
+            {
+                if (b.Hidden)
+                    continue;
+                var at = Roles.Count < Boxes.Count ? Boxes[Roles.Count].Model.Translation.Y : 0;
+                Roles.Add(house ? RoleHouse : at > floorY ? RoleAbove : (byte)0);
+            }
+        }
+        while (Roles.Count < Boxes.Count)
+            Roles.Add(0);
     }
 
     /// <summary>The middle of the boxes' bounds and a sphere round them: the view turns about it and keeps one scale as it turns.</summary>
@@ -318,8 +381,16 @@ public static unsafe class WeaponPreview
             // The model turned about its middle (yaw round up, then pitch round across), the eye fixed in front of it.
             var turn = Matrix4x4.CreateTranslation(-_centre) * Matrix4x4.CreateRotationY(_yaw) * Matrix4x4.CreateRotationX(_pitch);
             Turned.Clear();
-            foreach (var b in Boxes)
+            for (var i = 0; i < Boxes.Count; i++)
+            {
+                var b = Boxes[i];
+                var role = i < Roles.Count ? Roles[i] : (byte)0;
+                if (_look == Look.GhostHouse && role == RoleHouse)
+                    b = b with { Color = new Vector3(0.62f, 0.72f, 0.8f), Glass = 0.06f }; // (the gunhouse a pale ghost: the gun inside shows)
+                else if (_look == Look.DimAbove && role != 0)
+                    b = b with { Color = b.Color * 0.3f + Backdrop * 0.5f }; // (what turns above the plate dimmed: the works under it stand out)
                 Turned.Add(b with { Model = b.Model * turn });
+            }
             var view = Matrix4x4.CreateLookAt(Eye * (_radius * 3 + 1), Vector3.Zero, Vector3.UnitY);
             var half = _radius * 0.9f / _zoom; // (the bounds' half diagonal over-frames most turns: a little tighter, a corner may touch the edge)
             var aspect = Width / (float)Height;

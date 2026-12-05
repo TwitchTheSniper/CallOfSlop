@@ -22,15 +22,18 @@ public sealed partial class Ui
         public ushort Def = ConstructParts.None;
         public List<string> Patterns = []; // (the receiver patterns that take it)
         public string? WhyFor, Why; // (why it doesn't fit a receiver of pattern WhyFor: made once per pattern, not every frame)
-        public string SubShown = ""; // (Sub cut to the row's width with "...", made again only when the width changes)
-        public float SubFor = -1;
+        public string SubShown = "", NameShown = ""; // (cut to the tile's width with "...", made again only when the width or the line changes)
+        public float SubFor = -1, NameFor = -1;
+        public string? SubOf;
+        public object? TrialFor; // (the check result its trial numbers were made against: brief 4's sort)
+        public float TrialDamage, TrialRpm;
+        public string NumText = ""; // ("26 dmg, 600 rpm": the gun with it on)
     }
 
     private static readonly string[] WdGroups = ["Receivers", "Barrels", "Splitters", "Actions", "Feeds", "Muzzle devices", "Optics", "Ammo", "Fittings", "Whole guns"];
     private static readonly string[] WdGroupHeads = [.. WdGroups.Select(g => g.ToUpperInvariant())];
     private static List<WdPieceRow>? _wdRows;
     private int _wdGroup = -1;
-    private bool _wdShowAll;
     private ImInputString? _wdSearchInput;
     private string _wdSearch = "";
     private readonly int[] _wdGroupCount = new int[WdGroups.Length];
@@ -117,34 +120,48 @@ public sealed partial class Ui
         return p.Why;
     }
 
+    private static readonly string[] WdSorts = ["Name", "Damage", "Fire rate"];
+    private int _wdSort;
+    private bool _wdUnfitOpen;
+    private readonly List<WdPieceRow> _wdShown = [], _wdUnfit = [];
+    private object? _wdNumbersFor; // (the check result the pieces' trial numbers were made against)
+
+    /// <summary>
+    /// The Gun step's pieces (brief 4): a search, group chips, a sort (by name, or by the damage or fire rate the gun would have with the
+    /// piece on: worked out one piece a frame and kept until the design changes), then the pieces as two-column picture tiles. The pieces
+    /// this gun doesn't take are behind one fold at the bottom, each with why.
+    /// </summary>
     private void WdPieces()
     {
-        ImGui.TextColored(ThAmber, "PIECES"u8);
+        WdHead("PIECES"u8);
         _wdSearchInput ??= new ImInputString(48);
-        ImGui.SetNextItemWidth(-1);
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 110 * _scale);
         if (ImGui.InputTextWithHint("##wdsearch"u8, "Search pieces..."u8, _wdSearchInput))
             _wdSearch = ImGuiSafe.Text(_wdSearchInput).Trim();
-        ImGui.Checkbox("Show pieces that don't fit"u8, ref _wdShowAll);
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##wdsort"u8, WdSorts[_wdSort]))
+        {
+            for (var i = 0; i < WdSorts.Length; i++)
+                if (ImGui.Selectable(WdSorts[i], i == _wdSort))
+                    _wdSort = i;
+            ImGui.EndCombo();
+        }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Off: only pieces this gun takes. On: every piece, the rest dimmed (hover one for why)."u8);
+            WdTip("Sort the pieces by name, or by the gun's damage or fire rate with the piece on (worked out a piece at a time)."u8);
         var rows = WdRowsAll();
         Array.Clear(_wdGroupCount);
-        var hidden = 0;
+        _wdUnfit.Clear();
         foreach (var p in rows)
         {
             if (_wdSearch.Length > 0 && !p.Name.Contains(_wdSearch, StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (!_wdShowAll && WdRowWhy(p) != null)
+            if (WdRowWhy(p) != null)
             {
-                hidden++;
+                _wdUnfit.Add(p);
                 continue;
             }
             _wdGroupCount[p.Group]++;
-        }
-        if (hidden > 0)
-        {
-            ImGui.SameLine();
-            ImGuiSafe.TextColored(ThDim, WdHiddenText(hidden));
         }
         // Group chips with counts (a chosen group that empties falls back to all).
         if (_wdGroup >= 0 && _wdGroupCount[_wdGroup] == 0)
@@ -152,7 +169,6 @@ public sealed partial class Ui
         var total = 0;
         foreach (var n in _wdGroupCount)
             total += n;
-        var x = 0f;
         var right = ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - 8 * _scale;
         for (var g = -1; g < WdGroups.Length; g++)
         {
@@ -161,76 +177,154 @@ public sealed partial class Ui
                 continue;
             var label = WdChipLabel(g, n);
             var w = ImGui.CalcTextSize(label).X + 14 * _scale;
-            if (g >= 0 && x + w < right)
+            if (g >= 0 && ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + w < right)
                 ImGui.SameLine();
             if (WbChip(label, _wdGroup == g))
                 _wdGroup = _wdGroup == g && g >= 0 ? -1 : g;
-            x = ImGui.GetItemRectMax().X;
         }
-        ImGui.Separator();
+        ImGui.Spacing();
         if (!ImGui.BeginChild("##wdpiecelist"u8, new float2(0, 0), ImGuiChildFlags.None))
         {
             ImGui.EndChild();
             return;
         }
         SandboxTiles.WantFew(); // (the pieces' pictures, made over a few frames if they aren't yet)
-        var dl = ImGui.GetWindowDrawList();
-        var rowH = 46 * _scale;
-        var rowW = ImGui.GetContentRegionAvail().X;
-        var group = -1;
-        var any = false;
-        for (var i = 0; i < rows.Count; i++)
+        _wdShown.Clear();
+        foreach (var p in rows)
+            if ((_wdGroup < 0 || p.Group == _wdGroup) && (_wdSearch.Length == 0 || p.Name.Contains(_wdSearch, StringComparison.OrdinalIgnoreCase)) && WdRowWhy(p) == null)
+                _wdShown.Add(p);
+        WdPieceNumbers(); // (each shown piece's numbers on the gun: its tile's line, and the sort)
+        if (_wdSort > 0)
         {
-            var p = rows[i];
-            if (_wdGroup >= 0 && p.Group != _wdGroup || _wdSearch.Length > 0 && !p.Name.Contains(_wdSearch, StringComparison.OrdinalIgnoreCase))
-                continue;
-            var why = WdRowWhy(p);
-            if (why != null && !_wdShowAll)
-                continue;
-            any = true;
-            if (p.Group != group)
+            var byDamage = _wdSort == 1;
+            _wdShown.Sort((a, b) =>
             {
+                var (va, vb) = byDamage ? (a.TrialDamage, b.TrialDamage) : (a.TrialRpm, b.TrialRpm);
+                var c = vb.CompareTo(va);
+                return c != 0 ? c : string.CompareOrdinal(a.Name, b.Name);
+            });
+        }
+        var col = 0;
+        var group = -1;
+        for (var i = 0; i < _wdShown.Count; i++)
+        {
+            var p = _wdShown[i];
+            if (_wdSort == 0 && p.Group != group)
+            {
+                if (col == 1)
+                    ImGui.NewLine();
+                col = 0;
                 group = p.Group;
                 ImGui.Spacing();
                 ImGuiSafe.TextColored(ThDim, WdGroupHeads[group]);
             }
-            ImGui.PushID(i);
-            var p0 = ImGui.GetCursorScreenPos();
-            ImGui.InvisibleButton("##wdrow"u8, new float2(rowW, rowH));
-            ImGui.PopID();
-            var hot = ImGui.IsItemHovered();
-            var p1 = p0 + new float2(rowW, rowH - 2 * _scale);
-            var on = WdRowOn(p);
-            var dragged = _wdDragging && _wdDrag == p;
-            dl.AddRectFilled(p0, p1, dragged ? new ImColor8(40, 60, 44, 240) : hot ? Hover8 : Card8, 4 * _scale);
-            if (on)
-                dl.AddRect(p0, p1, new ImColor8(96, 225, 120, 160), 4 * _scale, ImDrawFlags.None, 1.5f * _scale);
-            WdPieceIcon(dl, p.Def, p0 + new float2(3 * _scale, 3 * _scale), new float2(p0.X + 60 * _scale, p1.Y - 3 * _scale), why != null);
-            DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 4 * _scale), why != null ? new ImColor8(120, 122, 130, 255) : on ? Green8 : White8, p.Name);
-            var subW = rowW - 72 * _scale;
-            if (p.SubFor != subW)
-                (p.SubFor, p.SubShown) = (subW, WdCut(p.Sub, subW));
-            DlText(dl, new float2(p0.X + 66 * _scale, p0.Y + 23 * _scale), why != null ? new ImColor8(105, 106, 114, 255) : Dim8, p.SubShown);
-            if (!hot || _wdDragging)
-                continue;
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGuiSafe.SetTooltip(why != null ? $"{p.Name}: it {why}." : on ? $"{p.Name}: on the gun now." : $"{p.Name}: {p.Sub}.\nDrag it onto the gun, or double-click to fit it.");
-            if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            WdPieceTile(p, null, ref col);
+        }
+        if (col == 1)
+            ImGui.NewLine();
+        if (_wdShown.Count == 0)
+            ImGuiSafe.TextColoredWrapped(ThDim, _wdUnfit.Count > 0 ? "None of these fit this gun: see the ones that don't below." : "Nothing matches.");
+        // The pieces that don't fit, behind one fold, each with why.
+        if (_wdUnfit.Count > 0)
+        {
+            ImGui.Spacing();
+            if (WdFold(95, WdHiddenText(_wdUnfit.Count), ThDim, _wdUnfitOpen))
+                _wdUnfitOpen = !_wdUnfitOpen;
+            if (_wdUnfitOpen)
             {
-                _wdDragArmed = false;
-                WdFit(p);
-            }
-            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-            {
-                _wdDragArmed = true;
-                _wdDrag = p;
-                _wdDragStart = ImGui.GetMousePos();
+                col = 0;
+                foreach (var p in _wdUnfit)
+                    if (_wdGroup < 0 || p.Group == _wdGroup)
+                        WdPieceTile(p, WdRowWhy(p), ref col);
+                if (col == 1)
+                    ImGui.NewLine();
             }
         }
-        if (!any)
-            ImGuiSafe.TextColoredWrapped(ThDim, _wd.Mount == WeaponMount.Launcher ? "A launcher fires missiles: choose them on the right."
-                : hidden > 0 ? "None of these fit this gun. Tick \"Show pieces that don't fit\" to see them anyway." : "Nothing matches.");
         ImGui.EndChild();
+    }
+
+    /// <summary>One piece as a tile in the two-column grid: its picture, name and line (its number when sorted), dimmed with why when it doesn't fit.</summary>
+    private void WdPieceTile(WdPieceRow p, string? why, ref int col)
+    {
+        var avail = ImGui.GetContentRegionAvail().X;
+        var gap = 6 * _scale;
+        var w = (avail - gap) / 2;
+        var h = 92 * _scale;
+        if (col == 1)
+            ImGui.SameLine(0, gap);
+        col = 1 - col;
+        ImGui.PushID(p.GetHashCode());
+        var p0 = ImGui.GetCursorScreenPos();
+        ImGui.InvisibleButton("##wdtile"u8, new float2(w, h));
+        ImGui.PopID();
+        var hot = ImGui.IsItemHovered();
+        var dl = ImGui.GetWindowDrawList();
+        var p1 = p0 + new float2(w, h);
+        var on = WdRowOn(p);
+        var dragged = _wdDragging && _wdDrag == p;
+        dl.AddRectFilled(p0, p1, dragged ? new ImColor8(40, 60, 44, 240) : hot ? new ImColor8(56, 66, 80, 255) : new ImColor8(40, 48, 58, 255), 4 * _scale);
+        if (on)
+            dl.AddRect(p0, p1, Green8, 4 * _scale, ImDrawFlags.None, 1.6f * _scale);
+        WdPieceIcon(dl, p.Def, p0 + new float2(6 * _scale, 5 * _scale), new float2(p1.X - 6 * _scale, p0.Y + 50 * _scale), why != null);
+        dl.PushClipRect(p0, p1, true);
+        if (p.NameFor != w)
+            (p.NameFor, p.NameShown) = (w, WdCut(p.Name, w - 12 * _scale));
+        DlText(dl, new float2(p0.X + 6 * _scale, p0.Y + 54 * _scale), why != null ? new ImColor8(120, 122, 130, 255) : on ? Green8 : White8, p.NameShown);
+        var line = why ?? (ReferenceEquals(p.TrialFor, _wdNumbersFor) && p.NumText.Length > 0 ? p.NumText : p.Sub);
+        var lw = w - 12 * _scale;
+        if (p.SubFor != lw || !ReferenceEquals(p.SubOf, line))
+            (p.SubFor, p.SubOf, p.SubShown) = (lw, line, WdCut(line, lw));
+        DlText(dl, new float2(p0.X + 6 * _scale, p0.Y + 72 * _scale), why != null ? new ImColor8(150, 110, 105, 255) : Dim8, p.SubShown);
+        dl.PopClipRect();
+        if (!hot || _wdDragging)
+            return;
+        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        WdTip(why != null ? $"{p.Name}: it {why}." : on ? $"{p.Name}: on the gun now. {p.Sub}." : $"{p.Name}: {p.Sub}.{(p.NumText.Length > 0 ? $" With it on: {p.NumText}." : "")}\nDrag it onto the gun, or double-click to fit it.");
+        if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        {
+            _wdDragArmed = false;
+            WdFit(p);
+        }
+        else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            _wdDragArmed = true;
+            _wdDrag = p;
+            _wdDragStart = ImGui.GetMousePos();
+        }
+    }
+
+    /// <summary>The sort's numbers: the gun's damage and fire rate with each shown piece on, one piece a frame, kept until the design changes.</summary>
+    private void WdPieceNumbers()
+    {
+        var key = _wdCheck;
+        if (key == null)
+            return;
+        if (!ReferenceEquals(_wdNumbersFor, key))
+        {
+            _wdNumbersFor = key;
+            foreach (var r in WdRowsAll())
+                r.TrialFor = null;
+        }
+        foreach (var p in _wdShown)
+        {
+            if (ReferenceEquals(p.TrialFor, key))
+                continue;
+            p.TrialFor = key;
+            var d = _wd.Copy();
+            var res = WdApply(d, p) == null ? WeaponDesignCheck.Run(d) : null;
+            if (res is { Refused: null, Guns.Count: > 0 })
+            {
+                var g = res.Guns[0];
+                (p.TrialDamage, p.TrialRpm) = (g.Damage * res.Guns.Count, g.Rpm);
+                p.NumText = $"{p.TrialDamage:0} dmg, {p.TrialRpm:0} rpm";
+            }
+            else
+            {
+                (p.TrialDamage, p.TrialRpm) = (-1, -1);
+                p.NumText = res?.Refused != null ? "can't be built with it" : "";
+            }
+            return; // (one a frame)
+        }
     }
 
     /// <summary>A line cut to <paramref name="w"/> pixels, ending "..." when it was cut.</summary>
@@ -261,7 +355,7 @@ public sealed partial class Ui
     private string WdHiddenText(int n)
     {
         if (n != _wdHiddenN || _wdHidden == null)
-            (_wdHiddenN, _wdHidden) = (n, $"({n} hidden)");
+            (_wdHiddenN, _wdHidden) = (n, $"{n} pieces don't fit this gun");
         return _wdHidden;
     }
 
