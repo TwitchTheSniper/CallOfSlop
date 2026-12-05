@@ -101,6 +101,7 @@ public sealed partial class TangleDepot : IPartGenerator
             s.LaySleepers();
             s.LayButtresses();
             s.LayStack();
+            s.LayCache();
             s.Note($"{s.Live.PartCount} parts, {s.Live.LinkCount} links");
             return s;
         }
@@ -568,6 +569,37 @@ public sealed partial class TangleDepot : IPartGenerator
                     Slab(i, j, i == 4 && j == -3 ? PadMark : PadPaint);
         }
 
+
+        // ---------------------------------------------------------------- the cache (brief W step 2)
+
+        /// <summary>The kits crated in each floor bay, in <see cref="Bays"/>' order (Constructs/Kits.json): the machine the bay's paint is for, and its blocks.</summary>
+        public static readonly string[] BayKits = ["Extruder kit", "Building Station kit", "Bake Oven kit", "Panel Former kit"];
+
+        /// <summary>
+        /// The cache (Sean, 2026-12-05: the warehouse is a cache of materials and parts, the pieces to build a line that makes a whole
+        /// shuttle): a Kit Crate of each floor bay's machine in its bay (F unpacks it beside the crate; the player builds the machine on
+        /// the paint), a Pallet Rack Row along the east bay, the Depot Wall Map on the east wall by the staff door, the Stockpile Pad on its
+        /// own slabs in the west yard (Sean's pick, 12-05), and the half-finished Depot Flatbed in the east bay (brief V), its missing parts
+        /// beside it.
+        /// </summary>
+        private void LayCache()
+        {
+            for (var k = 0; k < Bays.Length; k++)
+            {
+                var c = SlabAt(Bays[k].I, Bays[k].J);
+                var crate = On("Kit Crate 2 m", c.X + 2, c.Z - 3, Front, "-y.0.0");
+                Text(crate, BayKits[k]);
+            }
+            Loose.Add(("Pallet Rack Row", ToRest(V(12.5f, FloorY, 25.5f)), 0));
+            if (_blank.Count > 0)
+                Onto(_blank[0], "k8_5", "Depot Wall Map", "back"); // (the east end's first plain wall, inside, by the staff door)
+            // The stockpile's slabs, two by two off the apron's west end, and the pad on them.
+            for (var j = -2; j >= -3; j--)
+                for (var i = 0; i <= 1; i++)
+                    Slab(i, j, PadPaint);
+            Weld("Stockpile Pad", _slabs[(0, -3)], V(-26f, FloorY + 0.204f, -17f), Front, 0, 0, 0); // (medium on the slabs' small sockets: welded, its foot 4 mm over the slab's top)
+            PartBuilt.Add(("Depot Flatbed (half-finished)", ToRest(V(18f, FloorY + 0.02f, 12f)), 0)); // (the spot is where its wheels stand: the site start sets its lowest point there)
+        }
 
         // ---------------------------------------------------------------- the sentries (brief T)
 

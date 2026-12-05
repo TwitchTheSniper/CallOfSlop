@@ -98,6 +98,8 @@ public sealed partial class Game
             _siteSleepers.Add((c.ToWorld(at), type)); // (laid when a person first comes near: SiteSleepersTick)
         if (script.Shuttle.Length > 0)
             OpeningShuttle(script, c, bp);
+        foreach (var (name, at, turn) in bp.PartBuilt)
+            SitePartBuilt(c, name, at, turn);
         int stores = 0, full = 0;
         for (var i = 0; i < c.PartCount; i++)
             if (ConstructStoreVolume.HasContents(c.Parts[i].D) && Constructs.StoreOf(c, i) is { } st)
@@ -194,6 +196,34 @@ public sealed partial class Game
         }
         Constructs.Events.Add($"opening: the shuttle ({spec.Name}) as construct {wreck.Id}");
         Log($"[opening] the shuttle {spec.Name} is construct {wreck.Id} at {script.ShuttleAt}, {Vector3.Distance(wreck.WorldCom, site.WorldCom):0} m from the site: {left} part(s) left off, {modules} whole module(s), {laid} laid in the site");
+    }
+
+    /// <summary>
+    /// Server, a site start: one of its blueprint's <c>"partBuilt"</c> bodies (the Tangle Depot's half-finished flatbed, brief V): the
+    /// entry's design built at its spot in the site's frame, then its parts left off as the entry says (loose beside it, or gone).
+    /// </summary>
+    private void SitePartBuilt(Construct site, string name, Vector3 at, int turn)
+    {
+        if (ConstructPlans.FindShipped(name) is not { } spec || OpeningDesign(spec.Design) is not { } bp)
+        {
+            Log($"[opening] the site's part-built {name}: no such entry in Constructs/PartBuilt.json or its design doesn't read");
+            return;
+        }
+        var b = ConstructBuild.Build(Constructs, bp, site.ToWorld(at), Quaternion.Normalize(site.Rot * Rot24.Quat((byte)turn)), out var why);
+        if (b == null)
+        {
+            Log($"[opening] the site's part-built {name} didn't build: {why}");
+            return;
+        }
+        if (b.Dirty)
+            b.Rebuild();
+        b.Pos -= Vector3.Transform(Vector3.UnitY, b.Rot) * b.LocalMin.Y; // (its lowest point, the wheels, on the spot: the spot is the floor's top)
+        b.PrevPos = b.NetPos = b.NetFromPos = b.Pos;
+        b.NetHistReset();
+        b.Rebuild();
+        var left = ConstructPlans.Apply(Constructs, b, spec);
+        Constructs.Events.Add($"opening: the site's part-built {name} as construct {b.Id}");
+        Log($"[opening] the site's part-built {name} is construct {b.Id}: {left} part(s) left off");
     }
 
     /// <summary>
