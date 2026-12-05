@@ -318,6 +318,7 @@ public static unsafe partial class Program
                 {
                     _ when h.Tool == ConstructTool.Hands && (hit.Body.Loose || ConstructEdits.WreckedAlone(hit.Body)) => HandsLook(hit.Body, d, near, h.Held != ConstructParts.None, carriedIn),
                     PartRole.Frame or PartRole.Thruster or PartRole.Logic when bare && near && DesignParts.BoardFrom(hit.Body, hit.Part, eye) is var boardSeat and >= 0 => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, hit.Body.DefOf(boardSeat).Helm ? "board: sit at the helm" : "board: sit down")), // (a ship design's solid hull: ConstructEdits.Use)
+                    PartRole.Frame when near && DesignParts.IsSkip(d) => SandboxKeys.Line("Tipping skip", null, null, SandboxKeys.Do(use, "tip the skip or set it down")), // (a vehicle design's tipping skip: DesignParts.Skips.cs)
                     PartRole.Frame when near && DesignParts.IsRamp(d) => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, "ramp: lower or raise")), // (a ship design's boarding ramp: DesignParts.Systems.cs)
                     PartRole.Frame when near && DesignParts.IsLift(d) => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, d.Name.EndsWith(".car", StringComparison.Ordinal) ? "lift: on to the next deck" : "lift: call it to this deck")), // (a ship design's lift: DesignParts.Risers.cs)
                     PartRole.Suspension when ConstructRoutes.HalfShaftLook(hit.Body, hit.Part) is { } halfLook => SandboxKeys.Line(d.Name, halfLook),
@@ -386,6 +387,8 @@ public static unsafe partial class Program
                     _sbLookText = _sbLookText.Replace(d.Name, HullHoles.Shown(d)); // (a cut or sealed part: its file part's name, not its key)
                 if (g.CrewLook(hit.Body.Id) is { } crewNote)
                     _sbLookText = $"{_sbLookText}  ({crewNote})"; // (a crewed body: its faction kind and crew, GameCrew.cs)
+                if (ConstructPlans.Note(hit.Body) is { } missing)
+                    _sbLookText = $"{_sbLookText}  ({missing})"; // (a part-built body: what it still needs fitted, ConstructPlans.cs)
                 if (aim.Verdict == AimVerdict.Refused)
                     _sbAimRefusedText = SandboxKeys.Line(d.Name, null, aim.Why); // (red outline: why the tool can't)
                 _sbAimRefusedKey = key;

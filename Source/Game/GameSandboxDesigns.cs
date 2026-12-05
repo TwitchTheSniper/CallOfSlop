@@ -10,8 +10,8 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Game
 {
-    /// <summary>Client: a design from the Designs tab, placed with a ghost.</summary>
-    public void SandboxPrepareDesign(string json, string name)
+    /// <summary>Client: a design from the Designs tab, placed with a ghost; <paramref name="partBuilt"/> names a part-built entry (Constructs/PartBuilt.json) to place it as ("" whole).</summary>
+    public void SandboxPrepareDesign(string json, string name, string partBuilt = "")
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         if (bytes.Length > DesignParts.MaxText)
@@ -22,6 +22,7 @@ public sealed partial class Game
         var w = new PacketWriter(bytes.Length + 64); // (a rare message, sized for its design)
         w.Begin(Msg.CAct).U8((byte)CActKind.SpawnDesign);
         w.U32((uint)bytes.Length).Bytes(bytes);
+        w.Str(partBuilt); // (protocol 573)
         SpawnPrepareSend(w, name);
     }
 
@@ -32,6 +33,10 @@ public sealed partial class Game
         if (n > DesignParts.MaxText)
             return "that design is too big";
         var json = Encoding.UTF8.GetString(r.Take((int)n));
+        var partBuilt = r.Remaining > 0 ? r.Str() : "";
+        ConstructPlans.Spec? spec = null;
+        if (partBuilt.Length > 0 && (spec = ConstructPlans.FindShipped(partBuilt)) is null)
+            return $"there is no part-built \"{partBuilt}\" (Constructs/PartBuilt.json)";
         if (SandboxMenuSpawnRefusal(p) is { } no)
             return no;
         if (!SandboxInfiniteParts)
@@ -42,11 +47,20 @@ public sealed partial class Game
         Constructs.KeepShipDesign(hash); // (to everyone with the next flush, before the body)
         var bp = DesignParts.BlueprintOf(hash, name);
         var ground = ConstructWorld.Ground(World.Query, p.Position + GravityFrames.FlatForward(p.Position, p.Yaw) * 6f);
-        if (VehicleSpawn.RequestBlueprint(bp, ground, p.Yaw, p.Id, p.Id, _blueprintSpawned ??= BlueprintSpawned) is { } busy)
+        var done = spec is null ? _blueprintSpawned ??= BlueprintSpawned : PartBuiltSpawned(spec);
+        if (VehicleSpawn.RequestBlueprint(bp, ground, p.Yaw, p.Id, p.Id, done) is { } busy)
             return busy;
         if (VehicleSpawn.HoldFor != p.Id)
             SandboxHands.Notices.Add((p.Id, $"placing the {name}"));
-        Console.WriteLine($"[design] player {p.Id} asked for \"{name}\" ({hash}, {text.Length} bytes)");
+        Console.WriteLine($"[design] player {p.Id} asked for \"{name}\" ({hash}, {text.Length} bytes){(spec is null ? "" : $" part-built as \"{spec.Name}\"")}");
         return null;
     }
+
+    /// <summary>A held spawn's end for a part-built placing: as any spawn's, then its parts left off (ConstructPlans.Apply).</summary>
+    private VehicleSpawner.Finished PartBuiltSpawned(ConstructPlans.Spec spec) => (c, name, why, who) =>
+    {
+        BlueprintSpawned(c, name, why, who);
+        if (c != null && Constructs.Get(c.Id) == c)
+            ConstructPlans.Apply(Constructs, c, spec);
+    };
 }

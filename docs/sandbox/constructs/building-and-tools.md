@@ -938,3 +938,22 @@ gearbox by clicked points drives the buggy like the blueprint's. "Interaction sw
 "change the default connection" was about the linking tool). Points snap to the 1 cm grid like the socket attach's face
 points. Sockets "line up" within 2 cm and 3 degrees (an axle 0.35 m); only the two clicked parts' sockets are looked at.
 The spin starts at 0 (smart rotation's guess is the socket attach's: there is no socket to rank).
+
+## Part-built bodies (brief V, 2026-12-05)
+
+A body placed with named parts left off: each missing part is a ghost on the body (a pale blue box where it goes), and the parts
+themselves can lie loose beside it. Fitting a part by hand with the attach tool where its ghost is takes the ghost off; once every
+ghost is gone the body is whole. The starter flatbed uses it (brief V); the shuttle wreck builds on it (brief S).
+
+- **Data**: `Constructs/PartBuilt.json` (`"format": "call-of-slop-part-built/1"`, a `"partBuilt"` list). Each entry names a shipped
+  design (`Constructs/Designs`) and its `"missing"` parts by part name, `"Name xN"` for N of them (the first N in part order). Flags: `"loose"` (the missing parts dropped loose in a row on the body's +x side), `"emptyTanks"`,
+  `"flatBattery"` and `"unowned"` (owner 255 and a wreck, as a wreck is: the first part fitted to it ends its wreck state, `ConstructJoin.Merge`). A joint's part can't be left off (refused, logged). Bad entries are logged REFUSED.
+- **Placing**: Sandbox Creative's Designs menu lists the entries under "Part-built"; the spawn goes through `SpawnDesign` with the
+  entry's name (a trailing string, protocol 573) and `ConstructPlans.Apply` runs once the body is built. Code that places one
+  (a start, a site) calls `ConstructPlans.Apply(world, body, spec)` with `ConstructPlans.FindShipped(name)` or `Spec.Parse(json)`.
+- **Ghosts** (`CPlan`: the def, the rest-frame position and Rot24, the segment): `Construct.Plans`, sent in the CBody Full and saved
+  as a `PLAN` block; drawn by `ConstructRenderPlans.cs` within 80 m. A body with ghosts is never cleared as debris.
+- **Fitting**: after each rebuild the server's flush calls `ConstructPlans.Settle`: a part of the same def on the same segment within
+  5 cm of a ghost (and turned the same way, but a wheel) takes it off. A loose part merged in (`ConstructJoin.Merge`) carries its own
+  ghosts over. The look text shows what is still missing.
+- **Check**: `--part-built-check [NAME] [--range]`.
