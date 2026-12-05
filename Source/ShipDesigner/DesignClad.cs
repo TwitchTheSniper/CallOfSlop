@@ -2533,7 +2533,7 @@ public static partial class DesignScene
             var (b0, b1) = Span(v, va_);
             var (bx0, bx1) = Span(v, 0);
             var (bu0, bu1) = Span(v, up_);
-            if (b1 <= s0 || b0 >= s1 || bx1 <= rx0 || bx0 >= rx1 || bu1 <= ru0 || bu0 >= ru1)
+            if (b1 <= s0 || b0 >= s1 || bx1 <= rx0 || bx0 >= rx1 || bu1 <= ru0 - 0.1 || bu0 >= ru1 + 0.1)
                 continue; // (nowhere near this room's lining)
             foreach (var e in new[] { b0, b1 })
                 if (e > s0 + 0.002 && e < s1 - 0.002)
