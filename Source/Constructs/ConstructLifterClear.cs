@@ -25,6 +25,8 @@ public static partial class ConstructLifters
     /// <summary>The rise for a loaded carry whose ends (From, To and their turns) are set: the part's carry height setting, or more to clear the way.</summary>
     internal static float ClearRise(ConstructWorld world, Construct c, CLift l, LifterDef ld, ConstructPartDef d)
     {
+        if (ld.Stacker)
+            return 0; // (an Aisle Stacker carries down its aisle at the level it goes to: ConstructLifterStacker.cs)
         var rise = RiseOf(c, l.Part, ld);
         var mid = (d.BoundsMin + d.BoundsMax) * 0.5f;
         var half = (d.BoundsMax - d.BoundsMin) * 0.5f;

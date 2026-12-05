@@ -211,6 +211,11 @@ public static partial class ConstructLifters
         }
         if (!Run(x[..m], y[..m], z0[..m], z1[..m], 0, 0, FarRail, 0, out var n0, out var n1, out var nx, out var ny))
             return; // (not on a crane rail)
+        if (own.Stacker)
+        {
+            StackerRun(own, copy, n0, n1); // (an Aisle Stacker runs one floor rail: no far run)
+            return;
+        }
         copy.RailWhy = 2;
         var span = own.Span;
         if (own.Hall)

@@ -187,12 +187,13 @@ public static partial class ConstructLifters
     /// <summary>Server: a lifter's points again (every 2 s, or when it has none yet): what it reaches with an empty hand, 16 at most.</summary>
     private static void FindPoints(ConstructWorld world, Construct c, CLift l, LifterDef ld)
     {
-        l.Points ??= new LiftPoint[MaxPoints];
+        if (l.Points == null || l.Points.Length != PointCap(ld))
+            l.Points = new LiftPoint[PointCap(ld)]; // (an Aisle Stacker keeps every level of its aisle's racks: StackerPoints)
         l.PointsAt = world.LiftTick;
         l.PointN = 0;
         Frame(c, l.Part, ld, out _, out var lr, out var shoulder);
         var bodies = world.Bodies;
-        for (var bi = 0; bi < bodies.Count && l.PointN < MaxPoints; bi++)
+        for (var bi = 0; bi < bodies.Count && l.PointN < l.Points.Length; bi++)
         {
             var b = bodies[bi];
             if (Vector3.Distance(b.Pos, shoulder) > ld.ReachMax + ld.Travel + ld.Up + ld.Down + b.Radius)
@@ -248,7 +249,7 @@ public static partial class ConstructLifters
             if (d.IsPieceRack)
             {
                 // A rack or a pad: pick and put. A Crafting Terminal's tray (phase 5b): put only, for its orders. A station's hold: its claims only.
-                if (!d.IsBuildStation && !ConstructRackLevels.Covered(b, i) && RackSpot(b, i, ld, shoulder, lr, SafeLift, SafeLift, out _)) // (a pallet rack's level under another: by hand until the aisle stacker)
+                if (!d.IsBuildStation && (ld.Stacker || !ConstructRackLevels.Covered(b, i)) && RackSpot(b, i, ld, shoulder, lr, SafeLift, SafeLift, out _)) // (a pallet rack's level under another: an Aisle Stacker's forks reach in from the side, others reach down from above)
                     pts[n++] = new LiftPoint { Body = b.Id, Part = (ushort)i, Kind = d.IsCraftTerminal ? LiftPointKind.Tray : LiftPointKind.Rack };
                 continue;
             }

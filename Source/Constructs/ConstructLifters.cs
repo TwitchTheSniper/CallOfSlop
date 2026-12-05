@@ -32,6 +32,7 @@ public sealed class LifterDef
     public float RunLo, RunHi; // (a copy's) the rails both runs share, along +z from Base
     public float AcrossMin, AcrossMax; // (a copy's) the reach across, from the file's "reach" (ReachMin and ReachMax become the box's horizontal radius)
     public byte RailWhy = 1; // (a copy's) 0: on its rails; 1: not on a crane rail; 2: its far end has no rail; 3: a part of its body stands up into the bridge's way (Blocker)
+    public bool Stacker; // "kind": "stacker": an Aisle Stacker (storage brief B, ConstructLifterStacker.cs): a crane's family (Bridge too) whose mast runs one floor rail and whose forks reach sideways into rack levels either side
     public bool Hall; // "hall": true: a Hall Crane's Crane Core (design page drawing 24): its span, lift, drop and piece come from its rails (ConstructCraneRails.HallWalk)
     public string? Blocker; // (a copy's, RailWhy 3) the part that stands up into the bridge's way
     public LifterDef? Of; // (a copy's) the part file's own def
@@ -52,9 +53,9 @@ public sealed class LifterDef
             if (p.Name is not ("kind" or "base" or "reach" or "up" or "down" or "payload" or "piece" or "speed" or "handle" or "arm" or "ring" or "look" or "span" or "hoist" or "depth" or "fitter" or "hall" or "ramp" or "housing" or "kit"))
                 throw new ConstructPartException($"{file}: lifter.{p.Name}: no such key");
         var kind = e.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
-        if (kind is not ("arm" or "bridge"))
-            throw new ConstructPartException($"{file}: lifter.kind is \"arm\" or \"bridge\"");
-        var d = new LifterDef { Bridge = kind == "bridge", Fitter = e.TryGetProperty("fitter", out var ft) && ft.ValueKind == JsonValueKind.True, Kit = e.TryGetProperty("kit", out var kt) && kt.ValueKind == JsonValueKind.True };
+        if (kind is not ("arm" or "bridge" or "stacker"))
+            throw new ConstructPartException($"{file}: lifter.kind is \"arm\", \"bridge\" or \"stacker\"");
+        var d = new LifterDef { Bridge = kind is "bridge" or "stacker", Stacker = kind == "stacker", Fitter = e.TryGetProperty("fitter", out var ft) && ft.ValueKind == JsonValueKind.True, Kit = e.TryGetProperty("kit", out var kt) && kt.ValueKind == JsonValueKind.True };
         var b = Nums(e, "base", 3, file);
         d.Base = new Vector3(b[0], b[1], b[2]);
         var reach = Nums(e, "reach", 2, file);
@@ -66,7 +67,14 @@ public sealed class LifterDef
         (d.PieceAcross, d.PieceLong) = (piece[0], piece[1]);
         d.Speed = Num(e, "speed", 0.1f, 50, file);
         d.Handle = Num(e, "handle", 0, 10, file);
-        if (d.Bridge)
+        if (d.Stacker)
+        {
+            // An Aisle Stacker (ConstructLifterStacker.cs): its forks reach sideways either side of its rail, from reach[0] to reach[1].
+            d.Hoist = Num(e, "hoist", 0.05f, 50, file);
+            d.Ramp = e.TryGetProperty("ramp", out _) ? Num(e, "ramp", 0, 10, file) : 0.8f;
+            (d.AcrossMin, d.AcrossMax) = (d.ReachMin, d.ReachMax);
+        }
+        else if (d.Bridge)
         {
             d.Span = Num(e, "span", 1, 128, file);
             d.Hoist = Num(e, "hoist", 0.05f, 50, file);
@@ -638,6 +646,8 @@ public static partial class ConstructLifters
     {
         var d = Vector3.Transform(at - shoulder, Quaternion.Conjugate(rot));
         far = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
+        if (ld.Stacker)
+            return StackerReach(ld, d); // (an Aisle Stacker's forks lift from under the piece: its lift doesn't count)
         if (ld.Bridge)
             // A crane's box (phase 6): across between its rails, along what both runs share, under the hook's highest point.
             return ld.RailWhy == 0 && d.X >= ld.AcrossMin - 0.01f && d.X <= ld.AcrossMax + 0.01f && d.Z >= ld.RunLo - 0.01f && d.Z <= ld.RunHi + 0.01f
@@ -859,6 +869,8 @@ public static partial class ConstructLifters
             // (an empty hook goes back to a place on its rails: a piece whose origin is off its middle, picked near a run's end, left the
             // origin past the run, and the empty hand's way back read "rails no longer reach": lifters phase 7)
             to.Z = Math.Clamp(to.Z, ld.Base.Z + ld.RunLo, ld.Base.Z + ld.RunHi);
+            if (ld.Stacker)
+                to.X = ld.Base.X; // (an Aisle Stacker draws its empty forks back into the aisle)
         }
         l.From = from;
         l.To = to;
@@ -1034,7 +1046,7 @@ public static partial class ConstructLifters
     // ---- The path (both peers) ---------------------------------------------------------------------------------------------
 
     /// <summary>Where a hand rests before its first move: an arm's a little out and down; a crane's on its hook, a metre under its top.</summary>
-    public static Vector3 RestOf(LifterDef ld) => ld.Bridge
+    public static Vector3 RestOf(LifterDef ld) => ld.Stacker ? StackerRest(ld) : ld.Bridge
         ? ld.Base + new Vector3(ld.AcrossMin + 1f, -ld.Depth - 1f, Math.Clamp(0, ld.RunLo, MathF.Max(ld.RunLo, ld.RunHi)))
         : ld.Base + new Vector3(ld.ReachMin + 0.9f, -0.9f, 0);
 
@@ -1049,7 +1061,9 @@ public static partial class ConstructLifters
     public static int Ticks(LifterDef ld, Vector3 from, Vector3 to, bool loaded, float lift, float rise)
     {
         float sec;
-        if (ld.Bridge)
+        if (ld.Stacker)
+            sec = (loaded ? ld.Handle : ld.Handle * 0.25f) + StackerSeconds(ld, from, to);
+        else if (ld.Bridge)
         {
             BridgeLegs(ld, from, to, lift, rise, out _, out var up, out var across, out var down);
             sec = (loaded ? ld.Handle : ld.Handle * 0.25f) + LegTime(across, ld.Speed, ld.Ramp) + LegTime(up, ld.Hoist, ld.Ramp) + LegTime(down, ld.Hoist, ld.Ramp);
@@ -1152,6 +1166,11 @@ public static partial class ConstructLifters
     /// <summary>Straight up to the carry height, round the base in angle and radius (never through the mast), straight down.</summary>
     public static float PathLength(LifterDef ld, Vector3 from, Vector3 to, float lift, float rise)
     {
+        if (ld.Stacker)
+        {
+            StackerLegs(ld, from, to, out var fi, out var ru, out var li, out var fo, out _, out _);
+            return fi + MathF.Max(ru, li) + fo;
+        }
         if (ld.Bridge)
         {
             BridgeLegs(ld, from, to, lift, rise, out _, out var u, out var a, out var dn);
@@ -1198,6 +1217,8 @@ public static partial class ConstructLifters
         rot = l.FromRot;
         if (sec <= 0)
             return from;
+        if (ld.Stacker)
+            return StackerAt(ld, l, from, to, sec, out rot); // (forks in, travel and hoist together, forks out: ConstructLifterStacker.cs)
         if (ld.Bridge)
         {
             // A crane: hoist, travel and traverse together in a straight line at the carry height, lower (arms-and-cranes.md 3.3).
@@ -1285,7 +1306,7 @@ public static partial class ConstructLifters
     {
         if (ld.Kit && l.Def != 0 && ConstructParts.Get(l.Def) is { } piece)
             ArmKit.SwapFor(ld, l, piece); // (an arm kit wears the head its piece needs: a swap first, part 2)
-        var grip = GripOf(l);
+        var grip = GripOf(ld, l);
         if (l.Steered || Vector3.DistanceSquared(hand, grip) < 0.0025f)
             return;
         l.Hand0 = hand;
@@ -1297,11 +1318,11 @@ public static partial class ConstructLifters
     public static bool Fetching(CLift l, float age) => l.Fetch > 0 && !l.Steered && l.State == LiftState.Carry && age < l.Fetch;
 
     /// <summary>Where the empty hand takes hold of the piece: over its top middle at the pick (an empty move's point, as <see cref="Back"/> starts from).</summary>
-    private static Vector3 GripOf(CLift l)
+    private static Vector3 GripOf(LifterDef ld, CLift l)
     {
         if (l.Def == 0 || ConstructParts.Get(l.Def) is not { } d)
             return l.From;
-        return l.From + TopOf(d, l.FromRot);
+        return l.From + HandOn(ld, d, l.FromRot); // (an Aisle Stacker's forks under it)
     }
 
     /// <summary>
@@ -1320,11 +1341,11 @@ public static partial class ConstructLifters
     public static Vector3 HandPose(LifterDef ld, CLift l, float age)
     {
         if (Fetching(l, age))
-            return PoseMiddle(ld, l, age, null, false, l.Hand0, GripOf(l), out _);
+            return PoseMiddle(ld, l, age, null, false, l.Hand0, GripOf(ld, l), out _);
         var o = Pose(ld, l, age, out var rot);
         if (l.Def == 0 || ConstructParts.Get(l.Def) is not { } d)
             return o;
-        return o + TopOf(d, rot);
+        return o + HandOn(ld, d, rot);
     }
 
     /// <summary>Server: the move stops where it is (a player in the way, no power); sent.</summary>
@@ -1394,7 +1415,7 @@ public static partial class ConstructLifters
                 if (!HoldPick(sc, t, ld, shoulder, lr, SafeLift, SafeLift, out var hold))
                     continue;
                 n++;
-                tiers.Append(tiers.Length > 0 ? ", " : "").Append(ld.Bridge ? "Bridge Crane" : ld.Grade ?? TierName(ld.Tier));
+                tiers.Append(tiers.Length > 0 ? ", " : "").Append(ld.Stacker ? "Aisle Stacker" : ld.Bridge ? "Bridge Crane" : ld.Grade ?? TierName(ld.Tier));
                 rate += 1f / (ld.Handle * 1.25f + 2 * Vector3.Distance(hold, middle) / (ld.Bridge ? MathF.Min(ld.Speed, ld.Hoist) : ld.Speed)); // (a crane: its slower of travel and hoist)
             }
         }
@@ -1506,7 +1527,7 @@ public static partial class ConstructLifters
         if (ld.Bridge && ld.RailWhy != 0)
             what += ld.RailWhy switch
             {
-                1 => ld.Hall ? " - stopped: bolt it beside a Crane Rail Block" : " - stopped: it is not on a Crane Rail",
+                1 => ld.Hall ? " - stopped: bolt it beside a Crane Rail Block" : ld.Stacker ? " - stopped: weld a run of Small Crane Rails along the floor to its rail socket" : " - stopped: it is not on a Crane Rail",
                 3 => $" - stopped: the {ld.Blocker} stands up into the bridge's way: the rails must clear every machine under them",
                 _ => ld.Hall ? " - stopped: no second run of Crane Rail Blocks within 32 m across" : " - stopped: its far end has no rail",
             };
@@ -1533,7 +1554,7 @@ public static partial class ConstructLifters
         var d = c.DefOf(part);
         if (d.Lifter is not { } ld)
             return;
-        card.Add(0, ld.Hall ? "HALL CRANE" : ld.Bridge ? "BRIDGE CRANE" : ld.Screen ?? ScreenName[Math.Clamp(ld.Tier, 1, 5)]);
+        card.Add(0, ld.Hall ? "HALL CRANE" : ld.Stacker ? "AISLE STACKER" : ld.Bridge ? "BRIDGE CRANE" : ld.Screen ?? ScreenName[Math.Clamp(ld.Tier, 1, 5)]);
         if (c.Parts[part].Broken)
         {
             card.State = PanelState.Fault;

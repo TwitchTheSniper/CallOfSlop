@@ -49,7 +49,7 @@ public static partial class ConstructLifters
 {
     public const int MaxEdges = 128; // a body's lifter edges on its map
     public const ushort PadClaim = 0xFFFE; // the OwnerId of a station's claims on its pick pads (its tray's handle is the Owner)
-    private static readonly LiftPoint[] EdgePts = new LiftPoint[MaxPoints];
+    private static readonly LiftPoint[] EdgePts = new LiftPoint[StackerPoints]; // (the most any lifter keeps: PointCap)
 
     // ---- The map's edges (either peer) -------------------------------------------------------------------------------------
 
@@ -430,10 +430,10 @@ public static partial class ConstructLifters
     /// <summary>
     /// Can lifter <paramref name="ld"/> (its shoulder and turn) work over a station's bay (<paramref name="floor"/>, <paramref name="bayRot"/>,
     /// <paramref name="bay"/>: ConstructStation.Bay)? A crane when its box covers part of the bay (<see cref="CraneOverBay"/>), an arm by its
-    /// reach. Every count of what serves a station asks this one test (ServesPad, PadCounts). Allocates nothing.
+    /// reach; an Aisle Stacker never (it serves its aisle's racks, not a bay). Every count of what serves a station asks this one test (ServesPad, PadCounts). Allocates nothing.
     /// </summary>
     public static bool NearBay(LifterDef ld, Vector3 shoulder, Quaternion lr, Vector3 floor, Quaternion bayRot, Vector3 bay)
-        => ld.Bridge ? CraneOverBay(ld, shoulder, lr, floor, bayRot, bay) : Vector3.Distance(floor, shoulder) <= ld.ReachMax + ld.Travel + ConstructStation.FloorRadius(bay) + ld.Down;
+        => ld.Stacker ? false : ld.Bridge ? CraneOverBay(ld, shoulder, lr, floor, bayRot, bay) : Vector3.Distance(floor, shoulder) <= ld.ReachMax + ld.Travel + ConstructStation.FloorRadius(bay) + ld.Down;
 
     /// <summary>
     /// Does a crane's box (across between its rails, along what both runs share) reach over any of a station's bay floor? A crane's
