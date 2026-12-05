@@ -170,6 +170,7 @@ public sealed class WorldPlayer
     public ushort BunkBody; // their checkpoint: the bunk they last lay in (its construct, stable in a save; 0: none), segment and place in its rest frame
     public byte BunkSeg;
     public Vector3 BunkPos;
+    public byte Locator; // their locator marks, two bits each (GameLocator.cs; saved in the Locator section)
     public ushort Firsts; // their milestones for firsts, a bit each (GameMilestones.cs; saved in the Firsts section)
     public byte[] Upgrades = []; // their tool upgrade levels, a byte a ToolStat (ConstructEditsUpgrades.cs; saved in the Tools section)
     public (string Power, long Owed)[] Tabs = []; // what each NPC power owes them, by power name (Game/GameTabs.cs; saved in the Crew section)

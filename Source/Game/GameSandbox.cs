@@ -193,6 +193,7 @@ public sealed partial class Game
         Constructs.Removed.Clear();
         Constructs.Events.Clear();
         SandboxHands.Reset();
+        LocatorReset(); // (the locator's marks: GameLocator.cs)
         FirstsReset(); // (milestones for firsts: a world's records bring theirs back, GameMilestones.cs)
         SandboxHands.Notices.Clear(); // (nothing said about the last match)
         SandboxHands.ResetPacks(); // (backpacks empty with the match)
@@ -264,6 +265,7 @@ public sealed partial class Game
     {
         SandboxHands.ResetPlayer(p.Id);
         FirstsResetPlayer(p.Id);
+        LocatorResetPlayer(p.Id);
         SandboxInv.Clear(p.Id);
         SandboxBeaconReset(p.Id);
         SandboxTerminalReset(p.Id);
@@ -549,6 +551,7 @@ public sealed partial class Game
         PodTick(); // (shell pods' folds, and their docked shells' charge: GameShellPod.cs)
         ShellWearTick(); // (...and wear a little: GameShellWear.cs)
         SpiderCutTick(); // (Spiders' cutters at work: GameSpiderCutter.cs)
+        LocatorTick(); // (the start's locator marks: GameLocator.cs)
         FirstsTick(); // (a first flight in a craft of your own: GameMilestones.cs)
         perf.Dispose();
         WorldTickPlaying(now); // (the autosave, on a finished tick: GameWorldSave.cs)

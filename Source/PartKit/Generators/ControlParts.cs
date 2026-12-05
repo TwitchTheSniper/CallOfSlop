@@ -284,6 +284,24 @@ public sealed class ControlParts : IPartGenerator
         return ("", p);
     }
 
+    /// <summary>
+    /// The Depot Wall Map (survival start brief L, 2026-12-05): a painted map of the planetoid's start district on a framed board, hung by
+    /// its back on a wall: the old tracks, the iron bed, both copper sources, the nest, the shuttle wreck and where it hangs
+    /// (DistrictMap.cs). Needs no power or wiring; a map with no start district says so.
+    /// </summary>
+    private static (string, Part) WallMap()
+    {
+        double w = 2.4, h = 1.6, t = 0.03;
+        var p = new Part("Depot Wall Map", Small, "Displays", "A painted map of the district round the old depot: the tracks, the iron bed, both copper sources, the nest and the shuttle wreck.",
+            role: "panel", tool: "wrench", color: "#cbbf9c", group: "Logic");
+        p.Add(Box([-w / 2, -h / 2, -t], [w / 2, h / 2, t]));
+        p.Add(Box([-w / 2 - 0.03, -h / 2 - 0.03, -t - 0.004], [w / 2 + 0.03, h / 2 + 0.03, -t + 0.014], "#3a2c20", detail: true)); // (the timber frame behind it)
+        FrontSockets(p, w / 2, h / 2, t);
+        p.Stats(2 + 4 * w * h, 40, 0, SmallSeconds(Small));
+        p.Set(("panels", Py.L(D(("source", "district.map"), ("at", Py.L(0, 0, t + 0.003)), ("size", Py.L(Py.Round(w - 0.01, 3), Py.Round(h - 0.01, 3))), ("face", "+z"), ("up", "+y"), ("rows", 1), ("range", 25)))));
+        return ("", p);
+    }
+
     private static List<(string, Part)> Displays()
     {
         var o = new List<(string, Part)>
@@ -291,6 +309,7 @@ public sealed class ControlParts : IPartGenerator
             SignBoard("Sign Board 2 m", "A painted board: one line of words, signwritten to fit. Paint it for its colour.", 2.0, 0.4, 1),
             SignBoard("Sign Board 3 m", "A painted board: one line of words, signwritten to fit. Paint it for its colour.", 3.0, 0.5, 1),
             SignBoard("Notice Board", "A painted board of rules: three lines of words. Paint it for its colour.", 1.2, 0.8, 3),
+            WallMap(),
         };
         List<object?> Readout() => Py.L(Decimals, Unit);
         List<object?> Scale() => Py.L(Decimals, Unit, Low, High);

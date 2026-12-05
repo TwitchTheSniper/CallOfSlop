@@ -177,6 +177,17 @@ Signwritten boards, not screens, where a place has no power to light a Text Sign
 `Sign Board 2 m` and `Notice Board` (`ControlParts.cs`), whose painted colour is the board and whose words are drawn in
 cream on a dark board, black on a light one, shrunk to fit and wrapped on the notice.
 
+### The Depot Wall Map
+
+`Depot Wall Map` (`ControlParts.cs`, 2.4 x 1.6 m on a timber frame, hung by its back like a sign board; survival start brief L)
+is a painted map of the planetoid's start district: every `"start.*"` place of the map (brief D's district, `Planetoid.Places`),
+flattened round `start.warehouse`, north up. Tracks (places with more than one point) are brown dashes; spots are symbols by
+name (DEPOT square, CRASH X, IRON and COPPER dots, NEST red ring, SHUTTLE wedge, STONE, SAND) with their names placed where they
+overlap nothing; "you are here" in red where the map's body stands, a north mark and a 1 km bar. It needs no power or wiring and
+nothing goes on the wire: each side draws it from its own map file (`Source/Constructs/DistrictMap.cs`,
+`Source/Render/PanelRender.District.cs`, panel source `district.map`). Off a map with a district it says "No district here".
+Brief W hangs it in the depot.
+
 ### Not done
 
 - No storm porch: a door opens straight to the weather (a canopy and steps only). An inner lobby needs a wall piece that

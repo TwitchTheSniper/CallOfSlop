@@ -18,7 +18,7 @@ public static partial class Program
     private static long _wsPerfLast;
     private static readonly List<double> _wsPerfMs = [];
 
-    private static bool WsTourKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "places" or "view" or "lookat" or "perf" or "rec" or "skip" or "open" or "what";
+    private static bool WsTourKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "places" or "goplace" or "locator" or "view" or "lookat" or "perf" or "rec" or "skip" or "open" or "what";
 
     private static void WsTourSettings(string[] args)
     {
@@ -121,6 +121,25 @@ public static partial class Program
                     : $"[what] {arg}: no construct within 200 m");
                 return true;
             }
+            case "goplace" when g.IsServer: // "goplace NAME [M]": the local player stood on the map's named place (planetoid.places), M metres south of it (default 0)
+            {
+                var o = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (World.Map.Planetoid is not { } gp || o.Length == 0 || !gp.PlaceOnGround(o[0], out var at))
+                {
+                    WsFail($"goplace: no place \"{arg}\" on this map");
+                    return true;
+                }
+                var up = Vector3.Normalize(at - gp.Center);
+                var south = Vector3.Normalize(Vector3.Cross(up, Vector3.Cross(Vector3.UnitY, up))) * -1f;
+                if (o.Length > 1 && float.TryParse(o[1], System.Globalization.CultureInfo.InvariantCulture, out var back))
+                    at += south * back;
+                me.Teleport(ConstructWorld.Ground(World.Query, at + up * 3f) + up * 0.1f);
+                WsSay($"[place] {me.Name} to {o[0]}");
+                return true;
+            }
+            case "locator": // "locator": the locator's mark this side is shown (GameLocator.cs)
+                WsSay(g.LocatorOn ? $"[locator] {g.LocatorLabel} at {Vector3.Distance(me.Eye, g.LocatorAt):0} m" : "[locator] none");
+                return true;
             case "places":
             {
                 var pl = World.Map.Planetoid;
