@@ -291,6 +291,8 @@ public sealed class SandboxMap
                             case "quiet": w.Quiet = Number(q.Value, source, "sandbox.wilds.quiet", 0, 0.95f); break;
                             case "quietscale": w.QuietScale = Number(q.Value, source, "sandbox.wilds.quietScale", 50, 20000); break;
                             case "slope": w.Slope = Number(q.Value, source, "sandbox.wilds.slope", 5, 90); break;
+                            case "held": w.Held = Number(q.Value, source, "sandbox.wilds.held", 0, 400); break;
+                            case "heldsight": w.HeldSight = Number(q.Value, source, "sandbox.wilds.heldSight", 20, 600); break;
                             case "safe":
                                 if (q.Value.ValueKind != JsonValueKind.Array)
                                     throw new MapFileException($"{source}: sandbox.wilds.safe must be an array of circles");
@@ -305,7 +307,7 @@ public sealed class SandboxMap
                                 break;
                             case "nests": w.Nests = WildNests.Read(q.Value, source); break;
                             default:
-                                throw new MapFileException($"{source}: sandbox.wilds: unknown key \"{q.Name}\" (zombies, near, far, gone, every, runners, danger, quiet, quietScale, slope, safe, biomes, nests)");
+                                throw new MapFileException($"{source}: sandbox.wilds: unknown key \"{q.Name}\" (zombies, near, far, gone, every, runners, danger, quiet, quietScale, slope, held, heldSight, safe, biomes, nests)");
                         }
                     if (w.Far < w.Near + 5 || w.Gone < w.Far + 20)
                         throw new MapFileException($"{source}: sandbox.wilds: far must be at least near + 5 and gone at least far + 20");
@@ -408,6 +410,16 @@ public sealed class SandboxWilds
 
     /// <summary>Nothing rises on ground steeper than this (degrees; a planetoid's ground).</summary>
     public float Slope = 42;
+
+    /// <summary>
+    /// Held ground (survival start brief B, Sean 2026-12-05: the player never sees a zombie rise): nothing rises within this many
+    /// metres of a standing structure once a person has taken it (GameSandboxHeld.cs); 0 turns held ground off. Sean has not
+    /// fixed the number: 60 is the design doc's.
+    /// </summary>
+    public float Held = 60;
+
+    /// <summary>A rising moved out of held ground goes where no person within this many metres sees it (past it, the jungle hides it).</summary>
+    public float HeldSight = 120;
 
     /// <summary>Circles where nothing rises (the landing: Sean 2026-12-02, 300 m). Zombies may still follow a person in.</summary>
     public readonly List<WildSafe> Safe = new();

@@ -400,7 +400,7 @@ public static unsafe partial class Program
         var storeNear = aimed && hit.Distance <= ConstructBuild.UseReach;
         var slotted = storage != null && storeNear && ConstructParts.Get(h.Held) is { } carried && StorageSlots(g, hit, storage, carried, eye, dir);
         if (storage != null)
-            g.SandboxLookText = DesignStoreNamed(hit, StorageLook(g, me, hit, storage, storeNear, ConstructParts.Get(h.Held)));
+            g.SandboxLookText = DesignStoreNamed(hit, NoiseLook(g, hit, StorageLook(g, me, hit, storage, storeNear, ConstructParts.Get(h.Held))));
         var inMachine = aimed && ConstructPress.MachineOf(hit.Body, hit.Part) >= 0;
         if (inMachine && storeNear)
         {
@@ -1205,6 +1205,24 @@ public static unsafe partial class Program
     private static string _sbRouterText = "";
     private static long _sbLifterKey = -1;
     private static string _sbLifterText = "";
+
+    private static string? _sbNoiseBase, _sbNoiseText;
+    private static float _sbNoiseN;
+
+    /// <summary>A running machine's look line ends with the noise it makes (machine noise, survival brief C: MachineNoise.cs); cached by its text and number.</summary>
+    private static string NoiseLook(Game g, in ConstructHit hit, string look)
+    {
+        var n = MachineNoise.PartNoise(hit.Body, hit.Part);
+        if (n <= 0 || !MachineNoise.Running(g.Constructs, hit.Body, hit.Part, ConstructRender.Now))
+            return look;
+        if (!ReferenceEquals(look, _sbNoiseBase) || n != _sbNoiseN)
+        {
+            _sbNoiseBase = look;
+            _sbNoiseN = n;
+            _sbNoiseText = $"{look} - noise {n:0.#} ({MachineNoise.Word(n)})";
+        }
+        return _sbNoiseText!;
+    }
 
     private static string StorageLook(Game g, Player me, in ConstructHit hit, CStore st, bool near, ConstructPartDef? held)
     {
