@@ -6,17 +6,18 @@ namespace CallOfSlop.PartKit.Generators;
 /// The modular shelves and the Smart Terminal: Constructs/Parts/Shelves, and the Smart Depot blueprint (docs/sandbox/CONSTRUCTS.md,
 /// "Modular shelves" and "The Smart Terminal"). Was tools/constructs/shelf_parts.py.
 ///
-/// A Shelf Bay is a cabinet (two sides, a back, a top board) with one or two tiers of boards, open at the front, on its class's lattice,
-/// so bays snap on each other up, along and back to back. Its room is "rack" slots: a slot takes as many of one part as really fit, in
-/// rows and layers, and holds them in place on anything that moves. Items are parts a hand can carry (40 kg at most,
-/// ConstructParts.HandCarryLimit), so shelves stop at the medium class: a Large bay (8 m) would stand a person's parts on a floor no one
-/// can reach, and physics-only pieces don't go on shelves.
+/// A Shelf Bay is open racking (four corner posts, side beams, boards, a low back rail; Hexkey's bays stay cabinets) with one or two tiers
+/// of boards, open at the front, on its class's lattice, so bays snap on each other up, along and back to back. Its room is "rack" slots: a
+/// slot takes as many of one part as really fit, in rows and layers, and holds them in place on anything that moves. Its slots are "heavy"
+/// (storage brief D, Sean 2026-12-05): physics-only parts go on too, by the physics gun or a chute, never by hand. The Large Shelf Bay 4
+/// is on the medium lattice (4 x 4 x 2 m), its 2 m slots for engines and gearboxes.
 /// </summary>
 public sealed class ShelfParts : IPartGenerator
 {
     public string Name => "shelf_parts";
 
     private const string Out = "Constructs/Parts/Shelves";
+    public const string LargeBay = "Large Shelf Bay 4"; // (Assembling's Tail and AfterCloche name it)
     private const string BoardC = "#8a6b45", PostC = "#46525e", Brace = "#5a6672", Lip = "#c9a21c";
     private const string Case = "#3f4c5a", Dark = "#2a3036", Screen = "#14323a", Lamp = "#39465a";
     private const double Gap = 0.015; // slots stand this clear of the boxes round them
@@ -47,29 +48,55 @@ public sealed class ShelfParts : IPartGenerator
         p.Stats(32, 150, 3, seconds: 3.0);
         double floor = deck1 + 0.024 + Gap, roof = 1.04; // (inside the part: its handle is its top)
         p.Set(("storage", Kw(("slots", Py.L(
-            Kw(("min", Py.L(-hx + 0.03, floor, -hz + 0.03)), ("max", Py.L(-0.01, roof, hz - 0.03)), ("rack", true), ("label", "bed")),
-            Kw(("min", Py.L(0.01, floor, -hz + 0.03)), ("max", Py.L(hx - 0.09, roof, hz - 0.03)), ("rack", true), ("label", "bed")))))));
+            Kw(("min", Py.L(-hx + 0.03, floor, -hz + 0.03)), ("max", Py.L(-0.01, roof, hz - 0.03)), ("rack", true), ("heavy", true), ("label", "bed")),
+            Kw(("min", Py.L(0.01, floor, -hz + 0.03)), ("max", Py.L(hx - 0.09, roof, hz - 0.03)), ("rack", true), ("heavy", true), ("label", "bed")))))));
         return p;
     }
 
     /// <summary>
-    /// One bay: nx x ny x nz cells of its class, a cabinet of two sides, a back and a top, with tiers boards inside. Each tier has slots
-    /// split evenly across it; the bottom tier's slots come first, so a save from before the tiers keeps its stacks where they were.
+    /// One bay: nx x ny x nz cells of its class, with tiers boards inside. Each tier has slots split evenly across it; the bottom tier's slots
+    /// come first, so a save from before the tiers keeps its stacks where they were.
+    ///
+    /// Open (storage brief D, Sean 2026-12-05): warehouse racking, four corner posts with a beam along each side at every board, the boards
+    /// between them and a low rail along each board's back, no back or side panels, so what stands on it is seen from three sides. Closed
+    /// (Hexkey's own look): a cabinet of two sides, a back and a top. Either way the slots are the same boxes in the same places (the posts
+    /// stand where the sides stood, the back rail where the back stood), so saves and blueprints keep their stacks. Every slot is "heavy":
+    /// it takes physics-only parts too (ConstructStorage.RackHolds), set on with the physics gun or by chute.
     /// </summary>
     private static Part Bay(string name, Cls cls, int nx, int ny, int nz, int slots, string desc, int tiers = 1,
-        string postC = PostC, string boardC = BoardC, string braceC = Brace, string lipC = Lip)
+        string postC = PostC, string boardC = BoardC, string braceC = Brace, string lipC = Lip, bool open = true, bool big = false)
     {
         var p = new Part(name, cls, "Shelves", desc, role: "storage", tool: "welder", color: postC, group: "Storage");
         double x0 = cls.Lo(), x1 = cls.Hi(nx), y0 = cls.Lo(), y1 = cls.Hi(ny), z0 = cls.Lo(), z1 = cls.Hi(nz);
         var small = cls == Small;
-        var board = small ? 0.03 : 0.05;
-        var side = small ? 0.03 : 0.05; // the side panels
-        var back = small ? 0.015 : 0.025; // the back panel
+        var board = big ? 0.06 : small ? 0.03 : 0.05;
+        var side = big ? 0.08 : small ? 0.03 : 0.05; // the side panels, or the posts' width across
+        var back = small ? 0.015 : 0.025; // the back panel, or the back rail's depth
         var inset = small ? 0.01 : 0.02; // boards stand this far behind the sides' front edge, so the sides frame them
-        // The carcass: two sides the full height and depth, a back between them, open only at the front.
-        p.Add(Box([x0, y0, z0], [x0 + side, y1, z1]));
-        p.Add(Box([x1 - side, y0, z0], [x1, y1, z1]));
-        p.Add(Box([x0 + side, y0, z0], [x1 - side, y1, z0 + back], braceC));
+        if (!open)
+        {
+            // The carcass: two sides the full height and depth, a back between them, open only at the front.
+            p.Add(Box([x0, y0, z0], [x0 + side, y1, z1]));
+            p.Add(Box([x1 - side, y0, z0], [x1, y1, z1]));
+            p.Add(Box([x0 + side, y0, z0], [x1 - side, y1, z0 + back], braceC));
+        }
+        else
+        {
+            // Four corner posts the full height, each with a foot plate (a detail on the post's outer faces, so it never leaves the part).
+            var pd = big ? 0.12 : small ? 0.04 : 0.07; // a post's depth front to back
+            foreach (var (xa, xb) in new[] { (x0, x0 + side), (x1 - side, x1) })
+                foreach (var front in new[] { false, true })
+                {
+                    // (the post stands 5 mm in from the bay's face, and a darker punched strip down its outer face stands 4 mm proud of it,
+                    // still inside the part: bays back to back never overlap)
+                    double za = front ? z1 - pd : z0 + 0.005, zb = front ? z1 - 0.005 : z0 + pd;
+                    p.Add(Box([xa, y0, za], [xb, y1, zb]));
+                    if (!small)
+                        p.Add(front
+                            ? Box([xa + side * 0.3, y0 + 0.1, zb - 0.01], [xb - side * 0.3, y1 - 0.1, z1 - 0.001], Dark, detail: true)
+                            : Box([xa + side * 0.3, y0 + 0.1, z0 + 0.001], [xb - side * 0.3, y1 - 0.1, za + 0.01], Dark, detail: true));
+                }
+        }
         double bx0 = x0 + side, bx1 = x1 - side, bz0 = z0 + back, bz1 = z1 - inset;
         // Boards: one at the bottom, one under the top, and one between each pair of tiers.
         var floors = new List<(double Lo, double Hi)>(); // (top of the board under a tier, bottom of the board over it)
@@ -78,9 +105,17 @@ public sealed class ShelfParts : IPartGenerator
             var y = y0 + (y1 - y0) * k / tiers;
             var lo0 = k == 0 ? y : (k == tiers ? y - board : y - board / 2);
             var hi0 = lo0 + board;
-            p.Add(Box([bx0, lo0, bz0], [bx1, hi0, bz1], boardC));
+            p.Add(Box([bx0, lo0, open ? z0 + 0.004 : bz0], [bx1, hi0, bz1], boardC));
             if (k < tiers) // a lip along the board's front that a stack sits behind
                 p.Add(Box([bx0, hi0, bz1 - 0.02], [bx1, hi0 + 0.03, bz1 - 0.005], lipC, detail: true));
+            if (open)
+            {
+                // A beam along each open side at the board (the racking's yellow), its ends in the posts; under the top board too.
+                foreach (var (xa, xb) in new[] { (x0 + 0.004, bx0 - 0.004), (bx1 + 0.004, x1 - 0.004) })
+                    p.Add(Box([xa, lo0 + 0.004, z0 + 0.01], [xb, hi0 - 0.004, z1 - 0.01], lipC));
+                if (k < tiers) // a low rail along the board's back, where the back panel stood (behind the slots)
+                    p.Add(Box([bx0, hi0 + 0.003, z0 + 0.006], [bx1, hi0 + (small ? 0.05 : big ? 0.14 : 0.09), bz0 - 0.004], braceC));
+            }
             floors.Add((lo0, hi0));
         }
         BlockSockets(p, nx, ny, nz, skip: ["+z"], limit: new() { ["-y"] = (4, 2), ["+y"] = (4, 2), ["-x"] = (2, 2), ["+x"] = (2, 2), ["-z"] = (4, 2) });
@@ -96,6 +131,7 @@ public sealed class ShelfParts : IPartGenerator
                     ["min"] = Vec(lo + k * each + (k != 0 ? Gap : 0), floor + Gap, bz0 + Gap),
                     ["max"] = Vec(lo + (k + 1) * each - (k < slots - 1 ? Gap : 0), roof - Gap, bz1 - 0.025),
                     ["rack"] = true,
+                    ["heavy"] = true,
                     ["label"] = "shelf",
                 });
         }
@@ -157,15 +193,17 @@ public sealed class ShelfParts : IPartGenerator
         ];
         var parts = new List<(string, Part)>();
         foreach (var (name, nx, ny, nz, slots, tiers) in small)
-            parts.Add(("Small", Bay(name, Small, nx, ny, nz, slots, $"Snaps to more bays. {Say(slots, tiers)}: parts stack as they fit.", tiers)));
+            parts.Add(("Small", Bay(name, Small, nx, ny, nz, slots, $"Snaps to more bays. {Say(slots, tiers)}: parts stack as they fit, heavy ones by physics gun.", tiers)));
         foreach (var (name, nx, ny, nz, slots, tiers) in medium)
-            parts.Add(("Medium", Bay(name, Medium, nx, ny, nz, slots, $"Rack for a store room. {Say(slots, tiers)}: parts stack as they fit.", tiers)));
+            parts.Add(("Medium", Bay(name, Medium, nx, ny, nz, slots, $"Rack for a store room. {Say(slots, tiers)}: parts stack as they fit, heavy ones by physics gun.", tiers)));
+        // The warehouse's big bay (storage brief D): 4 x 4 x 2 m on the medium lattice, two 2 m slots a tier, for engines, gearboxes and wheels.
+        parts.Add(("Medium", Bay(LargeBay, Medium, 4, 4, 2, 2, $"Warehouse rack for engines, gearboxes, wheels. {Say(2, 2)}: set on by physics gun or chute.", 2, big: true)));
         parts.Add(("", Terminal()));
         // Hexkey Orbital's own (the Traders' flat-pack store, phase 5): white gondolas in the market hall, charcoal racks in the warehouse, the trolley
         parts.Add(("Hexkey", Bay("Hexkey Gondola Bay", Small, 4, 4, 2, 2, "Hexkey Orbital's market-hall shelf: white, birch boards. 4 shelf slots on 2 tiers: parts stack as they fit.", 2,
-            postC: HexWhite, boardC: HexBirch, braceC: HexAsh, lipC: HexPine)));
+            postC: HexWhite, boardC: HexBirch, braceC: HexAsh, lipC: HexPine, open: false)));
         parts.Add(("Hexkey", Bay("Hexkey Rack Bay", Medium, 4, 2, 1, 4, "Hexkey Orbital's warehouse rack: charcoal uprights, birch boards. 8 shelf slots on 2 tiers: parts stack as they fit.", 2,
-            postC: HexChar, boardC: HexBirch, braceC: HexAsh, lipC: HexPine)));
+            postC: HexChar, boardC: HexBirch, braceC: HexAsh, lipC: HexPine, open: false)));
         parts.Add(("Hexkey", Trolley()));
         return parts;
     }

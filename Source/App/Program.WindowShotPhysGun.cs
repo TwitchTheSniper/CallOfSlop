@@ -20,7 +20,7 @@ public static partial class Program
     private static Quaternion _wsSwingRel0;
     private static float _wsSwingDrift, _wsSwingDriftRest;
 
-    private static bool WsHeldKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "swing" or "waitpeer" or "beside" or "pitch" or "aimat" or "bodies" or "loose" or "framewatch" or "cshell" or "aimsock";
+    private static bool WsHeldKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "swing" or "waitpeer" or "shelve" or "takeslot" or "beside" or "pitch" or "aimat" or "bodies" or "loose" or "framewatch" or "cshell" or "aimsock";
 
     private static bool WsHeldVerb(Game g, string verb, string arg)
     {
@@ -34,6 +34,51 @@ public static partial class Program
             }
             else
                 _wsWaitPeerFrames = 0;
+            return true;
+        }
+        if (verb == "shelve" && g.IsServer)
+        {
+            // "shelve NAME @ SHELF[#n]" (host, a test state then the real rule): a loose NAME 0.3 m over the shelf's first slot that takes it,
+            // let go as the physics gun lets go (ConstructEdits.Shelve): it goes on, or stays a body on the board (storage brief D)
+            var sw = arg.Split('@', 2, StringSplitOptions.TrimEntries);
+            var (sc, sp) = sw.Length == 2 ? WsFind(g, sw[1]) : (null, 0);
+            if (ConstructParts.Find(sw[0]) is not { } sd || sc == null || g.Constructs.StoreOf(sc, sp) is not { } sst)
+            {
+                WsFail($"shelve: \"{arg}\"");
+                return true;
+            }
+            var cd = sc.DefOf(sp);
+            var k = 0;
+            while (k < cd.Slots.Length && ConstructStorage.Check(cd, sst, k, sd, out _) != SlotCheck.Ok)
+                k++;
+            var slot = cd.Slots[Math.Min(k, cd.Slots.Length - 1)];
+            ref var scp = ref sc.Parts[sp];
+            sc.WorldFrame(scp.Seg, out var sq, out var st);
+            var over = st + Vector3.Transform(scp.Pos + Rot24.Apply(scp.Rot, new Vector3((slot.Min.X + slot.Max.X) * 0.5f, slot.Min.Y + 0.3f, (slot.Min.Z + slot.Max.Z) * 0.5f)), sq);
+            if (ConstructBuild.PlaceNew(g.Constructs, sd, over, 0) is not { } loose)
+            {
+                WsFail("shelve: no room for a body");
+                return true;
+            }
+            static int Held(CStore x) { var n = 0; for (var j = 0; j < x.SlotCount; j++) n += x.Count[j]; return n; }
+            var had = Held(sst);
+            g.SandboxHands.Shelve(g.Constructs, loose, g.LocalId);
+            WsSay($"shelve: {sd.Name} ({sd.Mass:0} kg{(sd.PhysicsOnly ? ", physics-only" : "")}) over {cd.Name} slot {k}: {(g.Constructs.Get(loose.Id) == null ? "on the shelf" : "stays a body")}; the shelf holds {Held(sst)} (was {had})");
+            return true;
+        }
+        if (verb == "takeslot")
+        {
+            // "takeslot SHELF[#n] K": F on slot K of a store, the request the look's F sends (CActKind.TakeStored), from this peer
+            var at = arg.LastIndexOf(' ');
+            var (tc, tp) = at > 0 ? WsFind(g, arg[..at]) : (null, 0);
+            if (tc == null || !byte.TryParse(arg[(at + 1)..], out var ts))
+            {
+                WsFail($"takeslot: \"{arg}\"");
+                return true;
+            }
+            g.SandboxSend(CActKind.TakeStored, body: tc.Id, part: (ushort)tp, socket: ts);
+            WsSay($"takeslot: F on slot {ts} of {tc.DefOf(tp).Name} (construct {tc.Id})");
+            _wsWait = 30;
             return true;
         }
         if (verb == "aimat" && g.Local is { } eyeOf)
