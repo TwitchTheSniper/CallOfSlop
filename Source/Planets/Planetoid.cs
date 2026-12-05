@@ -2195,6 +2195,7 @@ public sealed partial class Planetoid
                 case "cavity": ParseCavity(p, kv.Value, where + ".cavity"); break;
                 case "landing": ParseLanding(p, kv.Value, where + ".landing"); break;
                 case "biomes": p.Biomes = PlanetBiomes.Parse(kv.Value, where + ".biomes"); p.BiomesJson = kv.Value.GetRawText(); break;
+                case "places": ParsePlaces(p, kv.Value, where + ".places"); break;
                 case "features":
                     if (kv.Value.ValueKind != JsonValueKind.Array)
                         throw new MapFileException($"{where}.features should be a list");
@@ -2203,7 +2204,7 @@ public sealed partial class Planetoid
                         p.Features.Add(ParseFeature(fe, $"{where}.features[{k++}]"));
                     break;
                 default:
-                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: radius, cell, strength, base, surface, cavity, landing, biomes, features)");
+                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: radius, cell, strength, base, surface, cavity, landing, biomes, places, features)");
             }
         }
         var arc = p.Radius * Math.PI / 2;
@@ -2397,6 +2398,7 @@ public sealed partial class Planetoid
                + (Base != 0 ? $"{i2}\"base\": {Base.ToString("R", System.Globalization.CultureInfo.InvariantCulture)},\n" : "")
                + $"{i2}\"surface\": {TerrainSpec.SurfaceJson(Surface)},\n"
                + (BiomesJson != null ? $"{i2}\"biomes\": {BiomesJson},\n" : "")
+               + PlacesJson(i2)
                + (Crust > 0 ? $"{i2}\"cavity\": {{ \"crust\": {Js(Crust)}, \"glow\": [{Js(Glow.X)}, {Js(Glow.Y)}, {Js(Glow.Z)}], \"core\": {Js(CoreRadius)} }},\n" : "")
                + TerrainSpec.FeaturesJson(Features, i2) + $"\n{indent}}}";
 
