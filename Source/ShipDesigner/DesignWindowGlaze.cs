@@ -826,8 +826,9 @@ public static partial class DesignScene
             // closing the cut edges of the lining round the glass, which showed open as dark hairlines and slits, Sean's Grafter S 2026-12-05)
             var emb = p.Opens is { Q: not null, Room: { ToHull: true } er } ? er : null;
             var gw = emb is null ? pw : Back(p, l.Depth);
-            var ew = emb is null ? 0 : Cap(p) + (emb.Interior != "Off" ? EmbrasurePanels : 0.004);
-            var ec = emb is null ? gun : DesignMesh.Hex(DesignRecess.RevealColour(emb));
+            var ew = emb is null ? 0 : Cap(p) + (emb.Interior != "Off" ? Math.Min(EmbrasurePanels + (emb.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0), LiningUnder) : 0.004);
+            // (a shade under the panels' own colour: the sill caught the cabin lights as a white line across the front wall, 2026-12-05)
+            var ec = emb is null ? gun : DesignMesh.Tone(DesignMesh.Hex(DesignRecess.RevealColour(emb)), EmbrasureTone);
             foreach (var (a, b) in Edges(p.Poly, t => OnRim(t) || t == GlazeKeep)) // (and where it gives way to a flat window: no slit beside it)
             {
                 m.Quad(Out(b, 0.02 - rc), Out(a, 0.02 - rc), Out(a, -rc - gw), Out(b, -rc - gw), gun, false);
@@ -1048,8 +1049,12 @@ public static partial class DesignScene
     private const double CutInset = 0.003;
 
     /// <summary>How far past the lining's face a glazed pane's embrasure reaches in a room with interior panels: through the panels to
-    /// their faces (<see cref="LayGlazed"/>).</summary>
-    private const double EmbrasurePanels = 0.03;
+    /// their faces (<see cref="LayGlazed"/>), which stand <see cref="DesignScene.HullSideOff"/> off a side out to the hull (3 cm left
+    /// their cut edges open as a dark step round the windscreen, Sean's Grafter S 2026-12-05). A worn room's panels stand further off.</summary>
+    private const double EmbrasurePanels = DesignScene.HullSideOff + 0.012;
+
+    /// <summary>The embrasure's shade against the room's panel colour.</summary>
+    private const double EmbrasureTone = 0.8;
 
     /// <summary>How far under a room's shell its interior panels reach, at most (InteriorInset and the panels' own depth): a pane's
     /// cut goes no deeper (<see cref="GlazeCut"/>).</summary>
