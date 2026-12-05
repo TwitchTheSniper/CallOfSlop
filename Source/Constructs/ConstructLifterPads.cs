@@ -39,11 +39,17 @@ public static partial class ConstructLifters
                 world.PadBodies.RemoveAt(k);
                 continue;
             }
+            var near = NearRest(world, c); // (the bodies at rest round this one, once for all its pads: a warehouse of rack levels is hundreds of pads)
             for (var i = 0; i < c.PartCount && taken < PadTakesAStep; i++)
                 if (c.DefOf(i).IsLayDownPad && !c.Parts[i].Broken)
                 {
+                    if (c.DefOf(i).IsRackLevel && world.StoreOf(c, i) is { ItemCount: > 0 } ls)
+                        ConstructRackLevels.SpillUnplaced(world, c, i, ls); // (a level welded over it left pieces with no room: set down loose, said)
                     if (!ConstructPads.IsMember(c, i)) // (a pad of tiles: its owner's hold spans them all)
-                        taken += PadTakeIn(world, c, i, PadTakesAStep - taken);
+                    {
+                        if (near.Length > 0)
+                            taken += PadTakeIn(world, c, i, PadTakesAStep - taken, near);
+                    }
                     else if (world.StoreOf(c, i) is { ItemCount: > 0 } own)
                         JoinOwner(world, c, i, own);
                 }
@@ -156,8 +162,31 @@ public static partial class ConstructLifters
         return null;
     }
 
+    private const int NearMost = 256; // bodies at rest round a pad body looked at in one take-in (the rest wait for the next second)
+    private static readonly ushort[] _near = new ushort[NearMost];
+
+    /// <summary>
+    /// The ids of the bodies other than <paramref name="c"/> that may rest on one of its pads: slow, and within its sphere's reach of
+    /// any of its parts (a superset of each pad's own cut in <see cref="TakeInWhy"/>). Allocates nothing.
+    /// </summary>
+    private static ReadOnlySpan<ushort> NearRest(ConstructWorld world, Construct c)
+    {
+        var reach = 2 * c.Radius + 2f;
+        var n = 0;
+        var bodies = world.Bodies;
+        for (var bi = bodies.Count - 1; bi >= 0 && n < NearMost; bi--)
+        {
+            var lo = bodies[bi];
+            if (lo != c && lo.Vel.LengthSquared() <= 0.25f && Vector3.DistanceSquared(lo.Pos, c.Pos) <= reach * reach)
+                _near[n++] = lo.Id;
+        }
+        return _near.AsSpan(0, n);
+    }
+
     /// <summary>One pad: up to <paramref name="most"/> loose pieces over its hold go in. How many did.</summary>
-    private static int PadTakeIn(ConstructWorld world, Construct c, int part, int most)
+    private static int PadTakeIn(ConstructWorld world, Construct c, int part, int most) => PadTakeIn(world, c, part, most, NearRest(world, c));
+
+    private static int PadTakeIn(ConstructWorld world, Construct c, int part, int most, ReadOnlySpan<ushort> near)
     {
         if (world.StoreOf(c, part) is not { } st)
             return 0;
@@ -166,10 +195,10 @@ public static partial class ConstructLifters
         var inv = Quaternion.Conjugate(pr);
         var reach = c.Radius + Vector3.Distance(c.Pos, pp) + 2f; // (a cheap first cut: the pad's body's sphere)
         var n = 0;
-        var bodies = world.Bodies;
-        for (var bi = bodies.Count - 1; bi >= 0 && n < most; bi--)
+        for (var bi = 0; bi < near.Length && n < most; bi++)
         {
-            var lo = bodies[bi];
+            if (world.Get(near[bi]) is not { } lo)
+                continue; // (taken in by another pad of this body this second)
             if (TakeInWhy(world, c, part, st, pp, inv, reach, lo) is { } why)
             {
                 if (ReferenceEquals(why, LoadedWhy) && _loadedSaid != lo.Id)

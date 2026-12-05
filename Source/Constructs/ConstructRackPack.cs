@@ -63,7 +63,7 @@ public static partial class ConstructRackPack
     /// </summary>
     public static bool Turned(ConstructPartDef rd, ConstructPartDef d)
     {
-        if (!rd.BlockSeed || rd.BlockCell <= 0)
+        if (!TilePad(rd)) // (a pad of tiles or a pallet rack's level: ConstructRackLevels.cs, where a 3 m piece lies across a 1 m deep level)
             return false;
         var s = d.BoundsMax - d.BoundsMin;
         return MathF.Abs(s.X - s.Z) > 1e-3f && !FitAs(rd, s, out _, out _, out _) && FitAs(rd, new Vector3(s.Z, s.Y, s.X), out _, out _, out _);
@@ -249,7 +249,7 @@ public static partial class ConstructRackPack
     public static uint PlaceKey(in RackSlab sl) => sl.Z0Mm | (uint)sl.X0Mm << 16;
 
     /// <summary>Is <paramref name="rd"/> a Pad Tile pad's hold (flat and open)? Its columns lie side by side as well as along it.</summary>
-    public static bool TilePad(ConstructPartDef rd) => rd.BlockSeed && rd.BlockCell > 0;
+    public static bool TilePad(ConstructPartDef rd) => rd.BlockSeed && rd.BlockCell > 0 || rd.IsRackLevel; // (a pallet rack's level packs as a pad does: ConstructRackLevels.cs)
 
     /// <summary>A column's footprint on a pad, mm from the hold's -x side and -z end.</summary>
     private struct Foot
