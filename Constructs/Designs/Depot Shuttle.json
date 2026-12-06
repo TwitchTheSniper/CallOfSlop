@@ -1314,6 +1314,32 @@
       ],
       "hull": 0,
       "id": 103
+    },
+    {
+      "kind": "Catalogue part",
+      "surface": "skin",
+      "z": 10,
+      "t": 0.6,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "part": "Fluid Hose Inlet",
+      "hull": 0,
+      "id": 104
     }
   ],
   "doors": [

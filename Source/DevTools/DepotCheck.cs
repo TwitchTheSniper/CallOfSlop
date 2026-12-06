@@ -67,6 +67,18 @@ public static class DepotCheck
         Say(packed == crates.Length && crates.Length == TangleDepot.BayCount + 1, $"{packed} of {crates.Length} Kit Crates on the depot packed (a bay each and the Life Support spares)");
         Say(One("Planner Console") >= 0, "a Planner Console in the hall");
         Say(One("Power Lead Reel") >= 0, "a Power Lead Reel for the flatbed");
+        Say(All("Fluid Hose Reel").Length == TangleDepot.FuelReels, $"{All("Fluid Hose Reel").Length} Fluid Hose Reels on the shuttle pad");
+        var boxes = All("Ammo Container").OrderBy(i => c.Parts[i].Pos.X).ToArray(); // (the refinery's in the west bay, the locker by the east door)
+        var locker = boxes.Length > 1 ? boxes[^1] : -1;
+        Say(locker >= 0 && w.StoreOf(c, locker) is { } ls && ls.Material == table.IdOf("ammo") && ls.Amount == TangleDepot.LockerAmmo,
+            $"the ammunition locker by the door holds {Holds(locker)} ({TangleDepot.LockerAmmo} wanted: {TangleDepot.LockerAmmo * Game.RoundsPerAmmoUnit} sidearm rounds)");
+
+        // Dark until the genset's switch: its mains lamps and its sentries' gates (played proof P1).
+        int Lit() => All("Hall Floodlight").Concat(All("Bulkhead Light")).Count(i => c.Parts[i].Out >= 0.5f);
+        using (place.In())
+            for (var t = 0; t < World.TickRate; t++)
+                w.Step(q, World.TickDt);
+        var litBefore = Lit();
 
         // Run: the genset started from its switch.
         var sw = One("Bakelite Switch");
@@ -85,6 +97,9 @@ public static class DepotCheck
         var f1 = Run(60);
         var burn = (f0 - f1) * 60; // l an hour
         Say(c.PlantOut > 0, $"the genset runs from its switch: {c.PlantOut:0.0} kW out, {burn:0.0} l an hour");
+        var lamps = All("Hall Floodlight").Length + All("Bulkhead Light").Length;
+        Say(litBefore == 0 && Lit() > 0, $"the hall's lamps wait for the genset's switch: {litBefore} lit before, {Lit()} of {lamps} after");
+        Say(All("AND Gate").Length == 3, $"{All("AND Gate").Length} sentry gates on the genset's switch");
         if (burn > 0)
             Console.WriteLine($"  the depot's fuel lasts {f1 / burn:0.0} h at this load with nothing tipped");
 
@@ -121,7 +136,9 @@ public static class DepotCheck
         var before = c.Fuel;
         Run(seconds);
         Say(c.Fuel > before + 1, $"fuel made from the stored hydrogen: {before:0.0} to {c.Fuel:0.0} l over {seconds} s");
-        var box = One("Ammo Container");
+        if (c.Fuel > before + 1)
+            Console.WriteLine($"  at that rate 300 l for the shuttle takes {300 / ((c.Fuel - before) / seconds) / 60:0.0} min (while hydrogen lasts)");
+        var box = boxes.Length > 0 ? boxes[0] : -1;
         var rounds = box >= 0 ? ConstructAmmo.RoundsIn(w, c, box) : 0;
         Say(rounds > 0, $"the Foundry's rounds reached the Ammo Container: {rounds} rounds");
         var steelBunker = Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Name == "Ore Bunker 3 m" && w.StoreOf(c, i) is { } bs && bs.Material == table.IdOf("ammo")).Count();

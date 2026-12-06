@@ -19,6 +19,10 @@ public sealed partial class Game
     private const float SleeperWake = 120f; // m: a site's dormant zombies are laid when a person first comes this near (not before: nothing far from everyone is ticked for nothing)
 
     private readonly List<(Vector3 At, string Type)> _siteSleepers = new(); // world spots of the site's "sleepers" not yet laid (not saved: a world loaded before anyone went near has none)
+    private readonly List<(ushort Id, Zombie Z)> _siteSlept = new(); // the site's sleepers laid and maybe still down (the zombie is the same one while its id maps to it)
+    private ushort _siteBody; // the site's construct (0: none)
+    private double _siteNoiseSince = -1; // when the site's machines were first heard running (-1: not yet)
+    private const float SleeperRouseFirst = 12f, SleeperRouseLast = 55f; // s after the site's machines start that its first and last sleeper get up (played proof P3: within a minute, every time)
 
     /// <summary>Server, a fresh world's site start: the site built near <paramref name="from"/> and the wake spot in front of it. False: it couldn't be built.</summary>
     private bool OpeningSite(OpeningScript script, Vector3 from)
@@ -94,6 +98,9 @@ public sealed partial class Game
         c.Rebuild();
         var beside = ConstructBuild.SpawnBeside(Constructs, c, bp); // (bodies a blueprint names beside it, each on a heavy power cable; Zero Day Works II had its gensets so until 2026-12-01)
         _siteSleepers.Clear();
+        _siteSlept.Clear();
+        _siteBody = c.Id;
+        _siteNoiseSince = -1;
         foreach (var (at, type) in bp.Sleepers)
             _siteSleepers.Add((c.ToWorld(at), type)); // (laid when a person first comes near: SiteSleepersTick)
         if (script.Shuttle.Length > 0)
@@ -233,6 +240,7 @@ public sealed partial class Game
     /// </summary>
     private void SiteSleepersTick(double now)
     {
+        SiteSleepersRouse(now);
         if (_siteSleepers.Count == 0)
             return;
         var near = false;
@@ -259,12 +267,56 @@ public sealed partial class Game
         }
         var laid = 0;
         foreach (var (at, type) in _siteSleepers)
-            if (CheckSpawnLurker(at, type, ZombieLurk.Prone, now) != null)
+            if (CheckSpawnLurker(at, type, ZombieLurk.Prone, now) is { } z)
+            {
                 laid++;
+                _siteSlept.Add((z.Id, z));
+            }
             else
                 Log($"[opening] a site sleeper ({type}) couldn't be laid at {at.X:0.0},{at.Y:0.0},{at.Z:0.0}");
         Log($"[opening] the site's {laid} of {_siteSleepers.Count} dormant zombie(s) laid: someone came near");
         _siteSleepers.Clear();
+    }
+
+    /// <summary>
+    /// Server, with <see cref="SiteSleepersTick"/>: the site's sleepers still down get up once its genset runs, one after another from <see cref="SleeperRouseFirst"/> to <see cref="SleeperRouseLast"/> s after they were
+    /// first heard, each going for the nearest person. A lurker's own wake (near, loud, hurt) still comes first. Played proof P3: the
+    /// genset beside them woke them after 3 min once and not in 16 min the next time; brief W says starting it wakes them.
+    /// </summary>
+    private void SiteSleepersRouse(double now)
+    {
+        if (_siteSlept.Count == 0)
+            return;
+        if (_siteNoiseSince < 0)
+        {
+            if (Constructs.Get(_siteBody) is not { GenHeads: > 0, EngineRunning: true, Gen: GenState.Running or GenState.Overloaded or GenState.Starting })
+                return; // (its genset, not a machine at work on the batteries' charge)
+            _siteNoiseSince = now;
+            Log($"[opening] the site's genset runs: its {_siteSlept.Count} sleeper(s) get up within {SleeperRouseLast:0} s");
+        }
+        var n = _siteSlept.Count;
+        for (var k = n - 1; k >= 0; k--)
+        {
+            var (id, z) = _siteSlept[k];
+            if (!_zById.TryGetValue(id, out var live) || !ReferenceEquals(live, z) || !z.Alive || z.Lurk != ZombieLurk.Prone)
+            {
+                _siteSlept.RemoveAt(k); // (dead, or up already)
+                continue;
+            }
+            var due = _siteNoiseSince + SleeperRouseFirst + (SleeperRouseLast - SleeperRouseFirst) * k / Math.Max(1, n - 1);
+            if (now < due)
+                continue;
+            Player? best = null;
+            var bestD = float.MaxValue;
+            foreach (var p in Players.Values)
+                if (ZPrey(p) && Vector3.DistanceSquared(p.Position, z.Position) is var d && d < bestD)
+                {
+                    bestD = d;
+                    best = p;
+                }
+            LurkWake(z, best, now);
+            _siteSlept.RemoveAt(k);
+        }
     }
 
     /// <summary>
