@@ -49,8 +49,13 @@ public static unsafe class WeaponPreview
     private static readonly List<TileBox> Turned = new(1024);
     private static readonly List<TileBox> RealBoxes = new(1024), TrialBoxes = new(1024); // (the real design's and the last trial's boxes)
     private static readonly List<int> Roles = new(1024), RealRoles = new(1024), TrialRoles = new(1024); // (each box's role: RoleHouse, RoleAbove or 0, in the low byte; its part plus one above it, for the cut-away)
-    private const byte RoleHouse = 1, RoleAbove = 2, RolePlug = 3;
+    private const byte RoleHouse = 1, RoleAbove = 2, RolePlug = 3, RoleWell = 4;
     private const int RoleBody = 0x80; // (with a role: a launcher's box or well, its hoist, or the plug, which the cut-away cuts through)
+
+    /// <summary>Is the plug framed with the weapon (a fixed mount: its plate's edge is part of the picture, brief G1), and how deep a casemate's well is drawn cut away round it (0: none).</summary>
+    private static bool _framePlug;
+    private static float _wellDepth;
+    private static readonly Vector3 WellColour = new(0.30f, 0.33f, 0.36f);
     private static readonly Vector3 WorksTint = new(0.95f, 0.62f, 0.2f);
 
     /// <summary>How the picture is drawn (Weapon Designer brief 4: the view follows the step): solid, the gunhouse ghosted, or what stands above the turret's floor dimmed (the works below it bright).</summary>
@@ -346,6 +351,8 @@ public static unsafe class WeaponPreview
             Array.Clear(SlotOn);
         try
         {
+            (_framePlug, _wellDepth) = d is WeaponDesign wdf && wdf.Mount is not (WeaponMount.Turret or WeaponMount.Launcher)
+                ? (true, wdf.Mount == WeaponMount.Casemate ? wdf.CollarHeight : 0) : (false, 0f);
             if (d.Refusal() is { } refused)
             {
                 _why = refused;
@@ -433,7 +440,8 @@ public static unsafe class WeaponPreview
         for (var i = 0; i < c.PartCount; i++)
         {
             var d = c.DefOf(i);
-            var house = d.Name.StartsWith("Turret Piece (house", StringComparison.Ordinal) || d.Name.StartsWith("Gunhouse", StringComparison.Ordinal);
+            var house = d.Name.StartsWith("Turret Piece (house", StringComparison.Ordinal) || d.Name.StartsWith("Gunhouse", StringComparison.Ordinal)
+                || d.Name.StartsWith("Turret Piece (ccradle", StringComparison.Ordinal) || d.Name.StartsWith("Casemate Cradle", StringComparison.Ordinal); // (a casemate's collar is its house: ghosted on the Gun step)
             var plug = d.ModPart == ModPart.Plug; // (a catalogue plug or a pressed one: one quiet colour whatever its size)
             var body = plug || d.Name.StartsWith("Launcher Piece (box", StringComparison.Ordinal) || d.Name.StartsWith("Launcher Piece (well", StringComparison.Ordinal)
                 || d.Name is "Missile Box Shell" or "Missile Cell Well" || d.Name.StartsWith("Reload Hoist", StringComparison.Ordinal); // (a hoist cut through too: its magazine racks never float off it)
@@ -447,6 +455,44 @@ public static unsafe class WeaponPreview
         }
         while (Roles.Count < Boxes.Count)
             Roles.Add(0);
+        if (_wellDepth > 0)
+            AddWell(c);
+    }
+
+    /// <summary>
+    /// A casemate's well drawn round it, cut away on the side the view starts from (brief G1): its walls from the plug's face up to the hull
+    /// and the hull's plate round the opening, so the collar reads as sunk in the ship with its lip at the skin.
+    /// </summary>
+    private static void AddWell(Construct c)
+    {
+        var (mn, mx, face) = (new Vector3(float.MaxValue), new Vector3(float.MinValue), float.NaN);
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.DefOf(i) is var d && d.Name.StartsWith("Module Plug", StringComparison.Ordinal))
+            {
+                PartBounds(c, i, out mn, out mx);
+                foreach (var so in d.Sockets) // (its face: where the modules stand, under its corner lugs)
+                    if (so.Name.StartsWith("top", StringComparison.Ordinal))
+                        face = mn.Y + so.At.Y - d.BoundsMin.Y;
+                break;
+            }
+        if (float.IsNaN(face))
+            return;
+        const float t = 0.05f, flange = 0.45f, skin = 0.06f;
+        var (x0, x1, z0, z1) = (mn.X - 0.01f, mx.X + 0.01f, mn.Z - 0.01f, mx.Z + 0.01f); // (the well's inside, 1 cm round the plug)
+        var (y0, y1) = (face - 0.003f, face + _wellDepth); // (from the plug's face, under it by 3 mm, to the hull's skin)
+        void Box(float ax, float ay, float az, float bx, float by, float bz, float shade)
+        {
+            Boxes.Add(new TileBox(Matrix4x4.CreateScale(bx - ax, by - ay, bz - az) * Matrix4x4.CreateTranslation((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), WellColour * shade));
+            Roles.Add(RoleWell);
+        }
+        // The walls: the back (+z) and the two sides; the front (-z, towards the eye at rest) cut away.
+        Box(x0 - t, y0, z1, x1 + t, y1 - skin - 0.004f, z1 + t, 0.8f);
+        Box(x0 - t, y0, z0 + 0.25f, x0, y1 - skin - 0.004f, z1, 0.9f);
+        Box(x1, y0, z0 + 0.25f, x1 + t, y1 - skin - 0.004f, z1, 0.9f);
+        // The hull's plate round the opening, its front strip cut back the same way.
+        Box(x0 - flange, y1 - skin, z1, x1 + flange, y1, z1 + flange, 1.1f);
+        Box(x0 - flange, y1 - skin, z0 + 0.25f, x0, y1, z1, 1.1f);
+        Box(x1, y1 - skin, z0 + 0.25f, x1 + flange, y1, z1, 1.1f);
     }
 
     /// <summary>
@@ -458,7 +504,7 @@ public static unsafe class WeaponPreview
         var mn = new Vector3(float.MaxValue);
         var mx = new Vector3(float.MinValue);
         var anyOther = false;
-        for (var i = 0; i < Boxes.Count && !anyOther; i++)
+        for (var i = 0; i < Boxes.Count && !anyOther && !_framePlug; i++) // (a fixed mount frames its plate too, brief G1)
             anyOther = i >= Roles.Count || (Roles[i] & 0x7F) != RolePlug;
         for (var i = 0; i < Boxes.Count; i++)
         {

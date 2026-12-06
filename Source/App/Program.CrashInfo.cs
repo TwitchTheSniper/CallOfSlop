@@ -63,6 +63,7 @@ public static partial class Program
             If(_session != null && Ui.PauseOpen, "pause menu");
             If(_session != null && Ui.MenuOpen, "menu");
             If(Ui.ShipDesignerOpen, "Ship Designer");
+            If(Ui.BuildingDesignerOpen, "Building Designer");
             If(Ui.AppearanceOpen, "Appearance");
             If(Ui.CommandOpen, "command view");
             If(Ui.SpaceOpen, "space map");

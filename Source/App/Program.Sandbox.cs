@@ -1467,6 +1467,7 @@ public static unsafe partial class Program
         GatherModulePulls(g, now); // (a module the physics gun pulls on shakes: ModulePullLook.cs)
         ConstructRender.Draw(Gfx, g.Constructs, g.TickAlpha, blendTicks: g.IsServer);
         ConstructRender.DrawSocketBlanks(Gfx, g.Constructs); // (empty sockets' blanking covers, solid: ConstructRenderSockets.cs)
+        ConstructRender.DrawPetals(Gfx, g.Constructs); // (design engines' Petals shrouds, swung by thrust and ejects: ConstructRenderPetals.cs)
         ConstructRender.ShellRigs = false;
         var perf = Perf.Measure(PerfArea.CDrawRigs); // (the F9 window's rows under "Constructs (draw)")
         if (ConstructRender.ShellRigCount > 0)
