@@ -79,8 +79,17 @@ public static class HullHoles
 
         public const char RoundMark = 'r';
 
+        /// <summary>
+        /// A torn hole (damage look brief D, Sean 2026-12-06): a blast's or a big round's hole in a Ship Designer element, round to its colliders
+        /// as a <see cref="Round"/> one is, drawn with a ragged outline, scorch and a rim of torn metal bent the way it went (along <see cref="Dir"/>:
+        /// in where it went in, out where it came out; DesignParts.Torn.cs). The rim is drawn only. Its key entry starts with <see cref="TornMark"/>.
+        /// </summary>
+        public bool Torn { get; init; }
+
+        public const char TornMark = 't';
+
         /// <summary>The tunnel alone (no lining): what says two entries are the same cut.</summary>
-        public string TunnelText => string.Create(CultureInfo.InvariantCulture, $"{(Round ? RoundMark.ToString() : "")}{X},{Y},{Z},{Dx},{Dy},{Dz},{Ux},{Uy},{Uz},{W},{H},{L}");
+        public string TunnelText => string.Create(CultureInfo.InvariantCulture, $"{(Torn ? TornMark.ToString() : Round ? RoundMark.ToString() : "")}{X},{Y},{Z},{Dx},{Dy},{Dz},{Ux},{Uy},{Uz},{W},{H},{L}");
 
         public string Text => Lined ? string.Create(CultureInfo.InvariantCulture, $"{TunnelText},{LineFrom},{LineTo},{LineIn}") : TunnelText;
 
@@ -96,7 +105,7 @@ public static class HullHoles
 
         /// <summary>Do this and <paramref name="o"/> start at one mouth and run down one line at one size (a socket's well cut again at another depth)?</summary>
         public bool SameLine(in Hole o) =>
-            Dx == o.Dx && Dy == o.Dy && Dz == o.Dz && Ux == o.Ux && Uy == o.Uy && Uz == o.Uz && W == o.W && H == o.H && Round == o.Round
+            Dx == o.Dx && Dy == o.Dy && Dz == o.Dz && Ux == o.Ux && Uy == o.Uy && Uz == o.Uz && W == o.W && H == o.H && Round == o.Round && Torn == o.Torn
             && Math.Abs(X - o.X) <= 1 && Math.Abs(Y - o.Y) <= 1 && Math.Abs(Z - o.Z) <= 1;
 
         public static Hole Of(Vector3 origin, Vector3 dir, Vector3 up, float halfW, float halfH, float depth, bool round = false)
@@ -113,7 +122,8 @@ public static class HullHoles
         {
             h = default;
             var round = s.Length > 0 && s[0] == RoundMark;
-            var f = (round ? s[1..] : s).Split(',');
+            var torn = s.Length > 0 && s[0] == TornMark;
+            var f = (round || torn ? s[1..] : s).Split(',');
             if (f.Length is not (12 or 15))
                 return false;
             Span<int> v = stackalloc int[15];
@@ -130,7 +140,7 @@ public static class HullHoles
                     return false;
             if (Math.Abs(v[0]) > 40000 || Math.Abs(v[1]) > 40000 || Math.Abs(v[2]) > 40000)
                 return false;
-            h = new Hole(v[0], v[1], v[2], (short)v[3], (short)v[4], (short)v[5], (short)v[6], (short)v[7], (short)v[8], (ushort)v[9], (ushort)v[10], (ushort)v[11]) { Round = round };
+            h = new Hole(v[0], v[1], v[2], (short)v[3], (short)v[4], (short)v[5], (short)v[6], (short)v[7], (short)v[8], (ushort)v[9], (ushort)v[10], (ushort)v[11]) { Round = round, Torn = torn };
             if (f.Length == 15)
             {
                 if (v[12] < 0 || v[13] <= v[12] || v[13] > 4000 || v[14] < 1 || v[14] >= Math.Min(v[9], v[10]))

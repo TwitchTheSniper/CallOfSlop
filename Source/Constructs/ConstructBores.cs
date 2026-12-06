@@ -210,6 +210,8 @@ public static class ConstructBores
         if (p.Broken || body.Rides(part) || world.HolesWaiting.Count >= MaxWaiting)
             return false;
         var d = body.DefOf(part);
+        if (DesignParts.IsDesign(d))
+            return ConstructTorn.Round(world, body, part, at, dir, calibre, depth); // (Ship Designer skin: a big round tears it, entry and exit alike: ConstructTorn.cs)
         if (HullHoles.Refusal(HullHoles.BaseOf(d)) != null || HullHoles.HolesOf(d).Length >= HullHoles.MaxHoles)
             return false;
         Freeform.PartWorld(body, part, out var pos, out var rot);
@@ -221,7 +223,7 @@ public static class ConstructBores
         var lup = a == 1 ? Vector3.UnitZ : Vector3.UnitY;
         var half = calibre * HoleScale;
         var local = HullHoles.Hole.Of(Vector3.Transform(at - dir * HoleBefore - pos, iq), ld, lup, half, half, depth + HoleBefore);
-        world.HolesWaiting.Add((body.Id, part, p.Pos, local));
+        world.HolesWaiting.Add((body.Id, part, p.Pos, local, p.Def));
         return true;
     }
 
@@ -237,18 +239,29 @@ public static class ConstructBores
         {
             if (done > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= HoleBudgetMs)
                 break; // (the rest wait for the next cut: a broadside's holes all made in one tick took 8-28 ms, 2026-11-22)
-            var (id, part, key, hole) = list[done];
-            if (world.Get(id) is not { } body || part >= body.PartCount || body.Parts[part].Pos != key || body.Parts[part].Broken)
-                continue; // (it broke off or was renumbered meanwhile: no hole)
-            var d = body.DefOf(part);
-            var design = DesignParts.IsDesign(d); // (a Spider's cut in a ship design's skin: DesignParts.Cuts.cs; bores never queue one)
-            if ((design ? DesignParts.WithCut(d, hole) : HullHoles.WithHole(d, hole)) is not { } holedDef)
+            var (id, part, key, hole, def) = list[done];
+            if (hole.Torn && (world.Get(id) is not { } was || part >= was.PartCount || was.Parts[part].Pos != key))
+                (id, part) = FindAt(world, id, key, def); // (a torn hole's part renumbered or split off by the shot's own break-up: found again by its place and element)
+            if (world.Get(id) is not { } body || part < 0 || part >= body.PartCount || body.Parts[part].Pos != key || body.Parts[part].Broken)
             {
-                if (design)
+                if (Trace)
+                    Console.WriteLine($"    no hole: part {part} of body {id} broke off or moved");
+                continue; // (it broke off or was renumbered meanwhile: no hole)
+            }
+            var d = body.DefOf(part);
+            var design = DesignParts.IsDesign(d); // (a Spider's cut in a ship design's skin: DesignParts.Cuts.cs; bores and blasts queue torn ones, DesignParts.Torn.cs)
+            var made = hole;
+            if ((hole.Torn ? DesignParts.WithTear(d, hole, out made) : design ? DesignParts.WithCut(d, hole) : HullHoles.WithHole(d, hole)) is not { } holedDef)
+            {
+                if (hole.Torn && Trace)
+                    Console.WriteLine($"[holes] no tear in {DesignParts.ShownName(d) ?? d.Name}: {DesignParts.LastRefusal}");
+                if (design && !hole.Torn) // (a torn hole a part can't take is common under fire: its marks stay, nothing to log)
                     Console.WriteLine($"[holes] REFUSED a cut in {DesignParts.ShownName(d) ?? d.Name}: {DesignParts.LastRefusal}");
                 continue; // (it has all its holes, or the cut would leave nothing: the scorch mark stays)
             }
             body.Parts[part].Def = holedDef.Id;
+            if (hole.Torn && made.TunnelText != hole.TunnelText)
+                ConstructTorn.Spread(world, body, part, made); // (merged into a bigger one: the bands beside it torn to match)
             body.Dirty = true;
             world.StructureDirty.Add(body.Id);
             HolesCut++;
@@ -256,6 +269,32 @@ public static class ConstructBores
                 Console.WriteLine(FormattableString.Invariant($"    holed {HullHoles.BaseOf(d).Name}: {hole.HalfW * 200:0} cm square, {hole.Depth:0.00} m deep"));
         }
         list.RemoveRange(0, done);
+    }
+
+    /// <summary>
+    /// The part at <paramref name="key"/> (its <c>Pos</c>, which a piece split off keeps) of the same design element as <paramref name="def"/>
+    /// (cut or not): in body <paramref name="id"/> first, then in any body; (id, -1) when it is gone. Only after a break-up moved it, so the
+    /// search over every body is rare.
+    /// </summary>
+    private static (ushort Body, int Part) FindAt(ConstructWorld world, ushort id, Vector3 key, ushort def)
+    {
+        var want = ConstructParts.Get(def);
+        if (want == null)
+            return (id, -1);
+        if (world.Get(id) is { } first && Find(first) is var i0 and >= 0)
+            return (id, i0);
+        foreach (var b in world.Bodies)
+            if (b.Id != id && Find(b) is var i and >= 0)
+                return (b.Id, i);
+        return (id, -1);
+
+        int Find(Construct b)
+        {
+            for (var i = 0; i < b.PartCount; i++)
+                if (b.Parts[i].Pos == key && !b.Parts[i].Broken && DesignParts.SameElement(b.DefOf(i), want))
+                    return i;
+            return -1;
+        }
     }
 
     /// <summary>Two directions square to <paramref name="dir"/> and to each other, the same on every PC (a hole's up and across).</summary>
@@ -467,7 +506,7 @@ public sealed partial class ConstructWorld
     public const int MaxBoreMarks = 4096; // holes drawn at once, in every world (the oldest go first)
 
     public BoreMark[] BoreMarks = []; // (made with the first)
-    public readonly List<(ushort Body, int Part, Vector3 Key, HullHoles.Hole Hole)> HolesWaiting = new(); // (ConstructBores.Cut, cut by its Step)
+    public readonly List<(ushort Body, int Part, Vector3 Key, HullHoles.Hole Hole, ushort Def)> HolesWaiting = new(); // (ConstructBores.Cut, cut by its Step)
     public int BoreMarkCount;
     private int _boreNext;
 
