@@ -109,10 +109,11 @@ public static partial class DesignCheck
     /// <c>--eject</c>: every fitted module ejected by its socket at once (as its eject button does: ModuleGuide), the world stepped until
     /// their guides hold them out, and how far each came out along its face against how far it had to (ModuleGuide.ClearOut).
     /// </summary>
-    private static void Eject(ConstructWorld world, Construct c)
+    private static void Eject(ConstructWorld world, Construct c, Run? refit = null)
     {
         var edits = new ConstructEdits();
         var outs = new List<(Construct Body, Vector3 From, Vector3 N, float Need, string Name)>();
+        var sockets = new List<int>();
         for (var si = 0; si < c.ModSockets.Length; si++)
         {
             if (c.Dirty)
@@ -135,6 +136,7 @@ public static partial class DesignCheck
             if (ConstructEdits.SeatPose(c, s, body, plug, out _, out _, out var rot, out var pos) == null)
                 need = ModuleGuide.ClearOut(c, s, body, rot, pos, n);
             outs.Add((body, c.ToLocal(body.ToWorld(body.Com)), nl, need, name));
+            sockets.Add(si);
         }
         var most = outs.Count == 0 ? 0 : outs.Max(o => o.Need);
         for (var t = 0; t < (int)((most + ModuleGuide.EjectClear) / ModuleGuide.EjectSpeed * World.TickRate) + World.TickRate; t++)
@@ -146,6 +148,69 @@ public static partial class DesignCheck
         {
             var moved = Vector3.Dot(c.ToLocal(body.ToWorld(body.Com)) - from, n); // (in the ship's frame: it may move while it steps)
             Console.WriteLine($"[design] eject: {name}: out {moved:0.00} m along its face, {need:0.00} m to clear it: {(moved >= need ? "clear" : "STILL IN")}");
+        }
+        if (refit != null)
+        {
+            var hover = outs.Select(o => c.ToLocal(o.Body.ToWorld(o.Body.Com))).ToList(); // (where each hovers now: later ones fall once their guides let go)
+            for (var k = 0; k < outs.Count; k++)
+                Refit(world, c, edits, sockets[k], outs[k].Body, c.ToWorld(hover[k]), outs[k].Name, refit);
+        }
+    }
+
+    /// <summary>
+    /// <c>--refit</c> (after <c>--eject</c>; Sean, 2026-12-06: engine modules caught on the socket's plate and wouldn't go back in): a
+    /// player takes the ejected module in the physics gun where it hovers, out of its socket, and holds it still beside its mouth; the
+    /// socket's pull should catch it and draw it back onto its seat (ModuleGuide.PullIn) within a few seconds.
+    /// </summary>
+    private static void Refit(ConstructWorld world, Construct c, ConstructEdits hands, int si, Construct body, Vector3 held, string name, Run run)
+    {
+        const byte player = 0;
+        hands.Hand(player).Tool = ConstructTool.PhysicsGun;
+        var n = Vector3.Normalize(held - c.WorldCom);
+        var side = Vector3.Cross(n, Vector3.UnitY);
+        side = side.LengthSquared() < 1e-4f ? Vector3.UnitX : Vector3.Normalize(side);
+        var eye = held + side * 4f;
+        var d = Vector3.Normalize(held - eye);
+        var yaw = MathF.Atan2(d.X, -d.Z);
+        if (hands.Grab(world, player, eye, yaw, body.Id, body.Com) is { } why)
+        {
+            run.Fail($"refit: {name}: the gun can't take the ejected module: {why}");
+            return;
+        }
+        hands.SteerGrab(player, 4f, hands.Hand(player).GrabRel); // (held where it hovered after its eject, 4 m from the eye)
+        var t = 0;
+        for (; t < 10 * World.TickRate && c.ModSockets[si].Module < 0; t++)
+        {
+            hands.GrabTick(world, player, eye, d, yaw);
+            ModuleGuide.PlayerTick(world, hands, player, eye, d, yaw);
+            ModuleGuide.Step(world, hands);
+            world.Step(World.Query, World.TickDt);
+            if (c.Dirty)
+                c.Rebuild();
+        }
+        var back = c.ModSockets[si].Module >= 0;
+        foreach (var (who, said) in hands.Notices)
+            if (who == player)
+                Console.WriteLine($"[design] refit:   the player was told \"{said}\"");
+        hands.Notices.Clear();
+        Console.WriteLine($"[design] refit: {name}: held beside its mouth, {(back ? $"drawn back onto its seat in {t / (float)World.TickRate:0.0} s" : $"NOT CAUGHT in 10 s (caught {body.ModCatch:0.00})")}");
+        if (!back)
+        {
+            if (c.Dirty)
+                c.Rebuild();
+            var s = c.ModSockets[si];
+            var plug = ConstructEdits.RootPlug(body);
+            body.SocketAt(plug, body.DefOf(plug).ModSocket, out var pat, out _);
+            ModuleSockets.PlateRest(c, s.Plate, out var pr, out var faceAt, out _);
+            var face = ModuleSockets.FrameToWorld(c, s.Plate, faceAt);
+            var fn = Vector3.Normalize(ModuleSockets.FrameDirToWorld(c, s.Plate, Rot24.Apply(pr, Vector3.UnitY)));
+            var seatWhy = ConstructEdits.SeatPose(c, s, body, plug, out _, out _, out var rot, out var pos);
+            var clear = seatWhy == null ? ModuleGuide.ClearOut(c, s, body, rot, pos, fn) : 0;
+            var fit = seatWhy ?? ModuleSockets.FitRefusal(c, si, body, ModuleSockets.ModuleOfPart(body, plug), rot, pos, byHand: true, world.Creative, lift: hands.LiftOf(player, world.Creative)) ?? "fits";
+            var plugAt = body.ToWorld(pat);
+            Console.WriteLine($"[design] refit:   plug {Vector3.Distance(plugAt, face):0.00} m from the face ({Vector3.Dot(plugAt - face, fn):0.00} out), {Vector3.Distance(plugAt, face + fn * (clear - s.Seat + ModuleGuide.Approach)):0.00} m from the mouth (clear {clear:0.00}); grabbed by {body.GrabbedBy}, in use {s.InTheWay}; {fit}");
+            run.Fail($"refit: {name}: the socket's pull didn't draw the module back in");
+            hands.GrabLeave(world, player);
         }
     }
 
@@ -387,7 +452,7 @@ public static partial class DesignCheck
         if (c.WorldCom.Y < ground.Y)
             Fail("it fell through the ground");
         if (run.Has("--eject"))
-            Eject(world, c); // (it changes the body: the checks after it see it without its modules)
+            Eject(world, c, run.Has("--refit") ? run : null); // (it changes the body: the checks after it see it without its modules)
         // The design through the wire and a save.
         var e0 = DesignParts.Find(hash)!;
         var pw = new PacketWriter(text.Length + 64);
