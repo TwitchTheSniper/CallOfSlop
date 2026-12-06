@@ -156,7 +156,7 @@ public sealed partial class Ui
         var vp = ImGui.GetMainViewport();
         var width = MathF.Min(1120 * _scale, vp.WorkSize.X - 24 * _scale);
         var height = MathF.Min(820 * _scale, vp.WorkSize.Y - 64 * _scale);
-        CenterNext();
+        CenterNext(back: true); // (under the Back button's strip: UiBack.cs)
         ImGui.SetNextWindowSize(new float2(width, height), ImGuiCond.Always);
         ImGui.SetNextWindowBgAlpha(0.88f);
         if (ImGui.Begin("##musicplayer"u8, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
@@ -168,13 +168,14 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(Dim, $"{_mpShownCount} of {_mpAll.Length}");
 
             var frame = ImGui.GetFrameHeightWithSpacing();
-            var transport = 2 * frame + (64 + 62) * _scale + 3 * ImGui.GetStyle().ItemSpacing.Y;
+            var transport = 2 * frame + 64 * _scale + 2 * ImGui.GetStyle().ItemSpacing.Y; // (no BACK at the foot: it is in the top-left corner, UiBack.cs)
             MpList(music, new float2(0, ImGui.GetContentRegionAvail().Y - transport));
             MpTransport(s, music);
         }
         ImGui.End();
         MpAdvance(music);
-        if (_page == Page.Music && ImGui.IsKeyPressed(ImGuiKey.Escape, false) && !ImGui.GetIO().WantTextInput)
+        if (_page == Page.Music && (ScreenBack("Back to the main menu. Key: Esc", esc: false)
+                                    || ImGui.IsKeyPressed(ImGuiKey.Escape, false) && !ImGui.GetIO().WantTextInput))
             CloseMusicPlayer(s);
     }
 
@@ -290,10 +291,6 @@ public sealed partial class Ui
             ImGui.SetItemTooltip("The game's music volume: the same slider as Settings > Audio."u8);
 
         ImGui.TextColored(Dim, "Click a line to play it; drag the bar to seek. The next track crossfades in, as in the game."u8);
-
-        ImGui.Spacing();
-        if (BigButton("BACK"))
-            CloseMusicPlayer(s);
     }
 
     /// <summary>The progress bar: drag it to seek (on release, to the bar line under the mouse).</summary>

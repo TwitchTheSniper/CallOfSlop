@@ -412,8 +412,8 @@ internal static class PressDies
         {
             p.LikeBody = body.GetString() switch { "like" => true, "blank" or "module" => false, _ => throw new FormatException($"{where}: \"body\" is \"blank\", \"like\" or \"module\"") };
             p.ModuleBody = body.GetString() == "module";
-            if (p.ModuleBody && (p.Like.ModPart == ModPart.None || p.Like.ModRound || p.Like.ModCells))
-                throw new FormatException($"{where}: a \"module\" body's like part is a square Module Socket, Plug or Stand: {p.Like.Name} isn't");
+            if (p.ModuleBody && (p.Like.ModPart == ModPart.None || p.Like.ModCells))
+                throw new FormatException($"{where}: a \"module\" body's like part is a Module Socket, Plug or Stand, square or round: {p.Like.Name} isn't");
         }
         if (e.TryGetProperty("dieFeatures", out var df))
             p.NoDieFeatures = df.ValueKind switch { JsonValueKind.False => true, JsonValueKind.True => false, _ => throw new FormatException($"{where}: \"dieFeatures\" is true or false") };

@@ -317,6 +317,7 @@ public sealed partial class Construct
     public int ModCatchPlate = -1;
     public float ModCatch;
     public long ModCatchLook;
+    public int ModCatchTold; // server: the socket (ship id << 16 | plate) the gun's pull last said won't take this held module (ModuleGuide.PullIn): said once
     public ushort ModSkipShip; // server: the socket a gun just pulled this module out of, which won't catch it again until it has been carried out of the pull's range (ModuleGuide.FindSocket)
     public int ModSkipPlate = -1;
     public bool Asleep;

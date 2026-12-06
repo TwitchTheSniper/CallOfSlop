@@ -864,24 +864,23 @@ public sealed partial class Ui
 
     /// <summary>
     /// The top bar (Sean, 2026-12-04, UI review step 1 B): on the left Back, the title, the design's name and the tabs; on the right
-    /// Undo, Redo, a File menu (New from..., Load, Save as, Design file) and Save, the screen's main action. Docked to a ship, Back
-    /// gives way to APPLY TO SHIP and CANCEL on the right. A Planner Console's slicer keeps Undo, Redo and Back (SlicerBar).
+    /// Undo, Redo, a File menu (New from..., Load, Save as, Design file) and Save, the screen's main action. Docked to a ship, APPLY TO
+    /// SHIP joins the right. A Planner Console's slicer keeps Undo and Redo (SlicerBar). Back is always first, in the screen's top-left
+    /// corner as on every page (Sean, 2026-12-06: UiBack.cs): docked it cancels, in the slicer it keeps the slice.
     /// </summary>
     private void DrawSdBar(float width)
     {
         var docked = ShipDesignerDock != null && ShipDesignerPlanner == null;
         var barY = ImGui.GetCursorScreenPos().Y;
-        if (!docked && ShipDesignerPlanner == null)
+        if (BackButton(ShipDesignerPlanner != null ? "Keeps this slice for this works and goes back to the planner. Key: Esc"
+                : docked ? "Closes the designer and leaves the ship as it was. Key: Esc" : "Close the designer. Key: Esc"))
+            CloseShipDesigner();
+        if (MainMenu && !docked && ShipDesignerPlanner == null)
         {
-            if (ImGui.Button("< Back [Esc]##sdback"u8))
-                CloseShipDesigner();
-            if (MainMenu)
-            {
-                ImGui.SameLine();
-                DesignerSwitcher(_sdGround ? "vehicle" : "ship"); // hop to another designer (UiDesigners.cs)
-            }
-            ImGui.SameLine(0, 14 * _scale);
+            ImGui.SameLine();
+            DesignerSwitcher(_sdGround ? "vehicle" : "ship"); // hop to another designer (UiDesigners.cs)
         }
+        ImGui.SameLine(0, 14 * _scale);
         var titleY = ImGui.GetCursorPosY();
         ImGui.PushFont(FontHead, 20);
         ImGui.SetCursorPosY(titleY + 1 * _scale);
@@ -930,7 +929,7 @@ public sealed partial class Ui
         float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
         var fileW = ImGui.CalcTextSize("File").X + 3 * st.FramePadding.X + 10 * _scale;
         var groupW = Btn("Undo") + Btn("Redo") + fileW + st.ItemSpacing.X + Btn("Save")
-            + (docked ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : 0) + st.WindowPadding.X + FpsCounter.Width;
+            + (docked ? Btn("APPLY TO SHIP") : 0) + st.WindowPadding.X + FpsCounter.Width;
         var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
         ImGui.SetCursorPosY(titleY);
@@ -957,9 +956,6 @@ public sealed partial class Ui
             ShipDesignerTestApply();
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip("Rebuilds the docked ship as this design, where it lies, and closes the designer");
-        ImGui.SameLine();
-        if (ImGui.Button("CANCEL [Esc]##sdcancel"u8))
-            CloseShipDesigner();
     }
 
     /// <summary>A tab of the bar: its name in the title face, upper case, dim; the open one bright with an amber line under it at the
@@ -1084,12 +1080,12 @@ public sealed partial class Ui
         ImGui.EndPopup();
     }
 
-    /// <summary>The bar's right-hand group as a Planner Console's slicer: Undo and Redo (of cuts and slice settings), and BACK, which keeps the slice for the works.</summary>
+    /// <summary>The bar's right-hand group as a Planner Console's slicer: Undo and Redo (of cuts and slice settings); its BACK, which keeps the slice for the works, is the bar's first button.</summary>
     private void SlicerBar(float width)
     {
         var st = ImGui.GetStyle();
         float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
-        var groupW = Btn("Undo") + Btn("Redo") + Btn("BACK [Esc]") + st.WindowPadding.X + FpsCounter.Width;
+        var groupW = Btn("Undo") + Btn("Redo") + st.WindowPadding.X + FpsCounter.Width;
         var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
         if (OnButton("Undo##sdundo", false, !_canUndo))
@@ -1097,11 +1093,6 @@ public sealed partial class Ui
         ImGui.SameLine();
         if (OnButton("Redo##sdredo", false, !_canRedo))
             Take(_sd!.Redo());
-        ImGui.SameLine();
-        if (ImGui.Button("BACK [Esc]##sdback"u8))
-            CloseShipDesigner();
-        if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip("Keeps this slice for this works and goes back to the planner");
     }
 
     private static readonly (string, string)[] ShapeTabs = [("hull", "Hull"), ("pieces", "Exterior"), ("inside", "Interior")];

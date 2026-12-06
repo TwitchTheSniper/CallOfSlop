@@ -14,6 +14,10 @@ public sealed partial class PressParts
         ("modsocket", "Module Socket 1x1", "module socket"),
         ("modplug", "Module Plug 1x1", "module plug"),
         ("modstand", "Module Stand 1x1", "module stand"),
+        // (round ones of any diameter, the blank's across = its length: the Dynamic Engine's socket, Sean 2026-12-06; appended, never inserted)
+        ("roundsocket", "Round Module Socket 1 m", "round module socket"),
+        ("roundplug", "Round Module Plug 1 m", "round module plug"),
+        ("roundstand", "Round Module Stand 1 m", "round module stand"),
     ];
 
     /// <summary>The Plate die's sized sockets, to append at the end of its list.</summary>
