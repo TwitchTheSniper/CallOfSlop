@@ -113,7 +113,6 @@ public static unsafe partial class Program
                 SaveScreenshot("sd_" + w[1]);
                 break;
             case "design": Ui.ShipDesignerTestLoad(step[7..].Trim()); break; // a design file (path or a shipped name), as Load does
-            case "service": Ui.ShipDesignerTestService(w.Length < 2 || w[1] != "off"); break; // Plan's Service network layer on or off
             case "cmd": Ui.ShipDesignerTestCmd(step[4..]); break; // a designer command's JSON (no ';' in it)
             case "mode": Ui.ShipDesignerMode(w[1]); break; // a tab: hull, pieces, interior, plan, slice
             case "deck": Ui.ShipDesignerTestDeck((int)F(1)); break; // the deck shown (Interior, Plan), from 0
@@ -124,8 +123,17 @@ public static unsafe partial class Program
             case "handles": Ui.ShipDesignerTestHandles(); break; // print the picked piece's tool handles' screen points (UiShipDesignerPieceTools.cs)
             case "wstep": Ui.WeaponDesignerTestStep((int)F(1)); break; // the Weapon Designer's step tab, from 0 (Mount, Gun, Works, Armour)
             case "wdesign": Ui.WeaponDesignerTestLoad(step[8..].Trim()); break; // a Weapon Designer design file
+            case "wview" when w.Length > 2 && float.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _):
+                Ui.WeaponDesignerTestView(F(1), F(2)); break; // the Weapon Designer's picture turned from the usual side (yaw, pitch deg)
+            case "wview": Ui.WeaponDesignerTestView(w.Length > 1 ? w[1] : "frame"); break; // the Weapon Designer's view: frame, top, cut or uncut
             case "wpose": Ui.WeaponDesignerTestPose(F(1), w.Length > 2 ? F(2) : float.NaN); break; // the Weapon Designer's elevation preview (deg) and Swing at a turn (deg)
             case "page": Ui.TestMenuPage(w[1], _settings, AudioSystem); break; // a main menu page or screen (main, single, multi, settings, designers, music, appearance, maps) or a designer by id (UiBack.cs)
+            case "bstart": Ui.BuildingDesignerTestStart(step[7..].Trim()); break; // the Building Designer on a start, by name (nothing written)
+            case "bstorey": Ui.BuildingDesignerTestStorey((int)F(1)); break; // the storey drawn on, from 0 (the lowest)
+            case "btool": Ui.BuildingDesignerTestTool(w[1]); break; // select, room, solid, doorway, stair, ladder
+            case "bcut": Ui.BuildingDesignerTestCut(w[1]); break; // the cutaway: on, off, auto
+            case "bpick": Ui.BuildingDesignerTestPick(w[1], (int)F(2)); break; // pick a room, wall, solid, door or riser by id
+            case "bview": Ui.BuildingDesignerTestView(F(1), F(2), F(3)); break; // the view's turn, tilt (radians) and distance, round the building's middle
             case "quit": QuitBecause("the Ship Designer tool run's quit step"); break;
         }
     }

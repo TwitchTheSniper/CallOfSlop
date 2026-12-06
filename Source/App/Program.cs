@@ -467,6 +467,8 @@ public static unsafe partial class Program
             return PortMounts.Cli(args); // does every link port sit on something drawn? (Source/Constructs/PortMounts.cs)
         if (args.Any(a => a.Equals("--check-starts", StringComparison.OrdinalIgnoreCase)))
             return StoryStarts.Check(); // the story's starts (Story/Starts): what each holds, what's refused and why (docs/story/STARTS.md)
+        if (args.Any(a => a.Equals("--building-design-check", StringComparison.OrdinalIgnoreCase)))
+            return DesignBuildings.Cli(args.SkipWhile(a => !a.Equals("--building-design-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault(a => !a.StartsWith("--")) ?? "all"); // a Building Designer design's blocks, numbers and checks (DesignBuildings.cs)
         if (args.SkipWhile(a => !a.Equals("--check-building", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } buildingNames)
             return BuildingWalkCheck.Cli(buildingNames); // can a standing person use the building? (BuildingWalkCheck.cs)
         if (args.Any(a => a.Equals("--check-construct-parts", StringComparison.OrdinalIgnoreCase)))
@@ -587,6 +589,8 @@ public static unsafe partial class Program
             PlanetRenderer.DugStrataOff = true; // dug walls on a planet take no rock layers or bedding, as before (a before picture)
         if (args.Any(a => a.Equals("--no-dug-dark", StringComparison.OrdinalIgnoreCase)))
             PlanetRenderer.DugSkyOff = true; // dug ground on a planet takes the open sky everywhere, as before mining brief K2 (a before picture, a bench)
+        if (args.Any(a => a.Equals("--no-hit-marks", StringComparison.OrdinalIgnoreCase)))
+            HitMarks.On = false; // (no marks where rounds struck constructs: Render/HitMarks.cs)
         if (args.Any(a => a.Equals("--no-under-dark", StringComparison.OrdinalIgnoreCase)))
             UnderSky.ForcedOff = true; // bodies, players, zombies, lamps and fog under dug ground as before lighting brief L2 (a before picture, a bench)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
@@ -1096,6 +1100,8 @@ public static unsafe partial class Program
                 DrawGunsmithPreview(showcase, now);
             if (Ui.ShipDesignerOpen && (_session == null || Ui.ShipDesignerInMatch) && Ui.ShipYardFrame is { } designerFrame)
                 DrawShipDesignerYard(designerFrame); // the Ship Designer's 3D yard, behind its panels (UiShipDesigner.cs)
+            if (Ui.BuildingDesignerOpen && _session == null && Ui.BuildingYardFrame is { } buildingFrame)
+                DrawShipDesignerYard(buildingFrame); // the Building Designer's yard, on the same renderer (UiBuildingDesignerYard.cs)
             if (Ui.AppearanceOpen && _session == null && Ui.LookPreview is { } lookPreview)
                 DrawAppearancePreview(lookPreview, now); // the APPEARANCE screen's turning model (Program.Appearance.cs)
             perf.Dispose();
@@ -1209,6 +1215,10 @@ public static unsafe partial class Program
                 else if (Ui.ReactorDesignerOpen)
                 {
                     Ui.DrawReactorDesigner(); // main menu > Designer > Reactor Designer (UiReactorDesigner.cs)
+                }
+                else if (Ui.BuildingDesignerOpen)
+                {
+                    Ui.DrawBuildingDesigner(now); // main menu > Designer > Building Designer (UiBuildingDesigner.cs)
                 }
                 else if (Ui.AppearanceOpen)
                 {
@@ -1457,7 +1467,7 @@ public static unsafe partial class Program
     // Input
     // =====================================================================
 
-    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ServicesMapOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
+    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ReactorDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
 
     /// <summary>The menus that dim the scene behind them (Ui.SceneDim): a Zombies workbench too; the lobby room; the Audio mixer, weapon tweak, perf and prop editor windows.</summary>
     private static bool DimmingMenusOpen => Ui.MenuOpen || Ui.PauseOpen || Ui.BenchRun != null || Ui.InventoryOpen || InLobbyRoom || Ui.AudioMixerOpen || Ui.WeaponTweaksOpen || Ui.PerfWindowOpen || Ui.PropEditorOpen;
@@ -1522,6 +1532,11 @@ public static unsafe partial class Program
                 CloseShipDock();
             return;
         }
+        if (_session == null && key == GlfwKey.Escape && Ui.BuildingDesignerOpen)
+        {
+            Ui.BuildingDesignerEscape(); // main menu > Building Designer: Esc puts down the drag, the tool, the pick, then closes (UiBuildingDesigner.cs)
+            return;
+        }
         if (_session == null && key == GlfwKey.Escape && Ui.AppearanceOpen)
         {
             Ui.CloseAppearance(); // main menu > Appearance: Esc is its Back (UiAppearance.cs)
@@ -1556,13 +1571,6 @@ public static unsafe partial class Program
             ClosePlannerPanel(); // Esc closes the Planner Console's panel (Program.SandboxPlanner.cs)
             return;
         }
-        if (key == GlfwKey.Escape && Ui.ServicesMapOpen)
-        {
-            Ui.CloseServicesMap(); // Esc closes the Engineer's panel's Services map
-            if (!MenusOpen)
-                SetMouseCaptured(true);
-            return;
-        }
         if (key == GlfwKey.Escape && Ui.CrewMusterOpen)
         {
             Ui.CloseCrewMuster(); // Esc closes the crew console's panel
@@ -1582,11 +1590,6 @@ public static unsafe partial class Program
             Ui.CloseLinked(); // Esc closes a linked logistics part's panel
             if (!MenusOpen)
                 SetMouseCaptured(true);
-            return;
-        }
-        if (key == GlfwKey.Escape && NetDriveOn)
-        {
-            NetDriveLeave(send: true); // Esc lets go of a driven Service Shell (Program.SandboxNetDrive.cs)
             return;
         }
         if (key == GlfwKey.Escape && Ui.ShellGantryOpen)
@@ -2039,7 +2042,6 @@ public static unsafe partial class Program
             wheelOpen |= SocketWeldMouse(delta); // Sandbox: the welder's socket weld, step 3: mouse X spins the piece (Program.SandboxSocketWeld.cs)
             wheelOpen |= PointWeldMouse(delta); // ...and the point weld's (Program.SandboxPointWeld.cs)
             wheelOpen |= SelectMouse(delta); // ...and the selector's marquee (Program.SandboxSelect.cs)
-            wheelOpen |= NetDriveMouse(delta); // Sandbox: a driven Service Shell's view has the mouse (Program.SandboxNetDrive.cs)
             wheelOpen |= GantryMouse(delta); // Sandbox: the Build Gantry's camera has the mouse (Program.SandboxGantry.cs)
             wheelOpen |= LeverMouse(delta); // Sandbox: a hand on an Analog Lever: the mouse moves it (Program.SandboxLever.cs)
         }
@@ -2086,7 +2088,7 @@ public static unsafe partial class Program
         SandboxMenuInput(); // Sandbox: the inventory key opens and closes the debug parts menu (Program.Sandbox.cs)
         var sandbox = SandboxInputGuarded(now); // Sandbox: tools, parts, seats and doors take these keys (Program.Sandbox.cs)
         var buttons = Buttons.None;
-        if (_mouseCaptured && !SpectateOn && !_nsdOn) // (the spectate camera out, or driving a Service Shell: the body does nothing, Program.Spectate.cs, Program.SandboxNetDrive.cs)
+        if (_mouseCaptured && !SpectateOn) // (the spectate camera out: the body does nothing, Program.Spectate.cs)
         {
             // One-shot actions
             if (Pressed(GameAction.CrouchToggle))
@@ -2203,14 +2205,13 @@ public static unsafe partial class Program
             if (_mouseCaptured && (Down(GameAction.CrouchHold) || Down(GameAction.CrouchToggle) || Down(GameAction.Prone)))
                 buttons |= Buttons.Crouch;
         }
-        buttons = NetDriveButtons(buttons); // (driving a Service Shell: the body stays at the panel, Program.SandboxNetDrive.cs)
         buttons = GantryButtons(buttons); // (the Build Gantry's camera: the body stays parked, Program.SandboxGantry.cs)
         buttons = SpectateButtons(buttons); // (...and the spectate camera's, Program.Spectate.cs)
         _game.HeldButtons = buttons;
-        _game.AimHeld = (_mouseCaptured && Down(GameAction.Aim) && !SandboxHoldsTrigger && !SpiderCutFire && !SpectateOn && !_nsdOn) ; // (nor a Spider's cutter) // (Sandbox: aim takes parts off with a tool out)
+        _game.AimHeld = (_mouseCaptured && Down(GameAction.Aim) && !SandboxHoldsTrigger && !SpiderCutFire && !SpectateOn) ; // (nor a Spider's cutter) // (Sandbox: aim takes parts off with a tool out)
 
         // Trigger: semi-auto weapons need the press edge, autos use the held state.
-        var down = _mouseCaptured && Down(GameAction.Fire) && (!SandboxHoldsTrigger || SpiderCutFire) && !SpectateOn && !_nsdOn; // (Sandbox: fire fits parts with a tool out; drivers don't shoot; a Spider's cutter cuts)
+        var down = _mouseCaptured && Down(GameAction.Fire) && (!SandboxHoldsTrigger || SpiderCutFire) && !SpectateOn; // (Sandbox: fire fits parts with a tool out; a Spider's cutter cuts)
         if (_swallowClick)
         {
             if (!down)
@@ -2364,7 +2365,7 @@ public static unsafe partial class Program
             eye = new Vector3(MathF.Sin(a) * 26f, 14f, MathF.Cos(a) * 26f);
             fwd = Vector3.Normalize(-eye + new Vector3(0, 1, 0));
         }
-        var tp = local != null && !_nsdOn && (SpectateCamera(local, ref eye, ref fwd) || GantryCamera(ref eye, ref fwd) || ThirdPersonCamera(local, ref eye, ref fwd)); // Sandbox: the Build Gantry's camera (Program.SandboxGantry.cs), third person (Program.ThirdPerson.cs)
+        var tp = local != null && (SpectateCamera(local, ref eye, ref fwd) || GantryCamera(ref eye, ref fwd) || ThirdPersonCamera(local, ref eye, ref fwd)); // Sandbox: the Build Gantry's camera (Program.SandboxGantry.cs), third person (Program.ThirdPerson.cs)
         _game.Audio.SetListener(eye, fwd);
         var shake = Vector3.Zero;
         if (_game.Shake > 0.01f)
@@ -2411,9 +2412,7 @@ public static unsafe partial class Program
         _turretView = false;
         if (!tp)
         {
-            pilotView = NetDriveCamera(ref eye, ref fwd, ref camUp); // (driving a Service Shell: its view in the ducts, Program.SandboxNetDrive.cs)
-            if (!pilotView)
-                pilotView = PilotCamera(ref eye, ref fwd, ref camUp); // (at a console with a drone on the link: the drone's view, Program.CameraFeeds.cs)
+            pilotView = PilotCamera(ref eye, ref fwd, ref camUp); // (at a console with a drone on the link: the drone's view, Program.CameraFeeds.cs)
             if (!pilotView)
                 pilotView = TurretCamera(ref eye, ref fov); // (at a gunner's station that works a turret: the turret's camera, Program.TurretCamera.cs)
             _game.Audio.SetListener(eye, fwd);
@@ -2514,6 +2513,7 @@ public static unsafe partial class Program
         pass = Perf.Pass(PerfArea.PostFx, PerfGpuPass.Occlusion);
         PostFx.ApplyAo(Gfx, fb.X, fb.Y, Gfx.Proj); // (the projection as the GPU took it: reversed depth reads back by it; High: over the opaque world, under the effects)
         PostFx.ApplyContact(Gfx, fb.X, fb.Y, Gfx.Proj); // (the shadows under bodies near the ground: PostFx.Contact.cs)
+        HitMarks.Draw(Gfx, _game, fb.X, fb.Y, now); // (where rounds and blasts struck constructs, read off the depth: Render/HitMarks.cs); nothing until a hit
         CloudVolume.Apply(Gfx, fb.X, fb.Y); // (volumetric cumulus over the opaque world, under the near fog: Sky/CloudVolume.cs)
         CloudVolume.MainFrame = false;
         VolumeFog.Apply(Gfx, fb.X, fb.Y, now); // (a planet's lit fog over the opaque world, under the blended effects: Fx/VolumeFog.cs)
@@ -2627,7 +2627,7 @@ public static unsafe partial class Program
 
         // ---- First-person gun -----------------------------------------------
         pass = Perf.Pass(PerfArea.ViewModel, PerfGpuPass.ViewModel);
-        if (local is { Alive: true } && !tp && !_nsdOn && !Ui.CommandOpen && !_game.OpeningActive && !_wsNoHands && !SpiderRender.Draws(local) && !DrawLadderHands(now, eye, fwd, camUp) && !DrawSandboxTool(now, eye, fwd)) // (a Spider has no hands to show: its stingers and legs are drawn round the view, SpiderRender) // (_wsNoHands: the window tool's --no-hands, for pictures) // (Sandbox: the wrench or welder instead, or nothing in a seat; nothing in hand in the opening or on a ride)
+        if (local is { Alive: true } && !tp && !Ui.CommandOpen && !_game.OpeningActive && !_wsNoHands && !SpiderRender.Draws(local) && !DrawLadderHands(now, eye, fwd, camUp) && !DrawSandboxTool(now, eye, fwd)) // (a Spider has no hands to show: its stingers and legs are drawn round the view, SpiderRender) // (_wsNoHands: the window tool's --no-hands, for pictures) // (Sandbox: the wrench or welder instead, or nothing in a seat; nothing in hand in the opening or on a ride)
         {
             GunModel.AdsCutaway = SightLens.Cutaway(_game.Active.Def, _game.AimT); // reflex dots hand over to the lens pass as you aim
             DrawViewModel(now, proj);

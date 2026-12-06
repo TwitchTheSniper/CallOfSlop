@@ -95,7 +95,7 @@ if ($Step -ne "zip") {
     }
 
     # Belt and braces: no personal or debug files in the shared copy.
-    $personal = @("settings.txt", "loadout*.txt", "workbench.txt", "blueprints.txt", "ordnance.txt", "audio_mix.json", "appearance.txt", "shipdesign.json", "shipdesign.unread.json", "vehicledesign.json", "vehicledesign.unread.json", "portable.txt", "update_check.txt", "update.log", ".callofslop-build",
+    $personal = @("settings.txt", "loadout*.txt", "workbench.txt", "blueprints.txt", "ordnance.txt", "audio_mix.json", "appearance.txt", "shipdesign.json", "shipdesign.unread.json", "vehicledesign.json", "vehicledesign.unread.json", "buildingdesign.json", "buildingdesign.unread.json", "portable.txt", "update_check.txt", "update.log", ".callofslop-build",
                   "*.bak", "*.tmp", "*.corrupt", "*.log", "smoke_*.bmp", "selftest.log", "stuck-spots*.json",
                   "crash.txt", "breadcrumb*", "crash-*.dmp", "crash-*.json", # crash logs and dumps (CrashLog.cs, CrashDumps.cs)
                   "steam_appid.txt") # a developer's Steam file (Source/Platform/Steam): never shipped
@@ -106,6 +106,7 @@ if ($Step -ne "zip") {
     if (Test-Path (Join-Path $folder "ShipDesigns")) { Remove-Item -Recurse -Force (Join-Path $folder "ShipDesigns") } # the players' own ship designs (ShipDesignStore.cs)
     if (Test-Path (Join-Path $folder "Slices")) { Remove-Item -Recurse -Force (Join-Path $folder "Slices") } # each works' slices of the designs (SliceStore.cs)
     if (Test-Path (Join-Path $folder "WeaponDesigns")) { Remove-Item -Recurse -Force (Join-Path $folder "WeaponDesigns") } # the players' own weapon designs (WeaponDesignStore.cs)
+    if (Test-Path (Join-Path $folder "BuildingDesigns")) { Remove-Item -Recurse -Force (Join-Path $folder "BuildingDesigns") } # the players' own building designs (BuildingDesignStore.cs)
     if (Test-Path (Join-Path $folder "Cache")) { Remove-Item -Recurse -Force (Join-Path $folder "Cache") } # the game's own cache (portable mode: cached maps and nav graphs)
     if (Test-Path (Join-Path $folder "DevEdits")) { Remove-Item -Recurse -Force (Join-Path $folder "DevEdits") } # prop editor change packages (portable mode)
     if (Test-Path (Join-Path $folder "Logs")) { Remove-Item -Recurse -Force (Join-Path $folder "Logs") } # the game's own reports (portable mode: stuck-spot reports)

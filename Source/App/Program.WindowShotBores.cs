@@ -10,10 +10,12 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe partial class Program
 {
-    private static bool WsBoreKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "bore" or "blast";
+    private static bool WsBoreKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "bore" or "hits" or "blast";
 
     private static bool WsBoreVerb(Game g, string verb, string arg)
     {
+        if (verb == "hits")
+            return WsHits(g, arg);
         if (verb == "blast")
             return WsBlastVerb(g, arg);
         if (verb != "bore")
@@ -69,6 +71,93 @@ public static unsafe partial class Program
     }
 
     /// <summary>
+    /// <c>hits PART[#n] [N] [SIDE] [DAMAGE] [through|blast]</c> (host): N marks of the hit list (ConstructHits.cs) on that part's body, as
+    /// rounds of DAMAGE (default 60) from 80 m out on SIDE (as <c>bore</c> takes it) would leave them on this PC, a metre or two apart:
+    /// "through" marks every face each line crosses, in and out (a round through the ship); "blast" puts a blast of DAMAGE/100 m where
+    /// each line meets the body. Looks only: no damage is done.
+    /// </summary>
+    private static bool WsHits(Game g, string arg)
+    {
+        if (!g.IsServer)
+        {
+            WsFail("hits: host only");
+            return true;
+        }
+        var words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        float eyeAt = 0;
+        var eyeWord = words.FirstOrDefault(x => x.StartsWith("eye", StringComparison.Ordinal) && float.TryParse(x[3..], System.Globalization.CultureInfo.InvariantCulture, out eyeAt));
+        if (eyeWord != null)
+            words.Remove(eyeWord); // ("eyeD": the eye put D m out from the part on the side the rounds came from; negative: the far side, looking back)
+        var through = words.Remove("through");
+        var blast = words.Remove("blast");
+        var damage = 60f;
+        if (words.Count > 1 && words[^1].StartsWith('d') && float.TryParse(words[^1][1..], System.Globalization.CultureInfo.InvariantCulture, out var dd))
+        {
+            damage = dd;
+            words.RemoveAt(words.Count - 1);
+        }
+        var side = "x";
+        if (words.Count > 1 && words[^1] is "x" or "-x" or "y" or "-y" or "z" or "-z")
+        {
+            side = words[^1];
+            words.RemoveAt(words.Count - 1);
+        }
+        var n = 1;
+        if (words.Count > 1 && int.TryParse(words[^1], out var nn))
+        {
+            n = Math.Clamp(nn, 1, 200);
+            words.RemoveAt(words.Count - 1);
+        }
+        var name = string.Join(' ', words);
+        var (c, part) = WsFind(g, name);
+        if (c == null || part < 0)
+        {
+            WsFail($"hits: no part \"{name}\"");
+            return true;
+        }
+        var axis = side.TrimStart('-') switch { "y" => Vector3.UnitY, "z" => Vector3.UnitZ, _ => Vector3.UnitX } * (side[0] == '-' ? -1 : 1);
+        var dir = -Vector3.Transform(axis, c.Rot);
+        var right = Vector3.Normalize(Vector3.Cross(dir, MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX));
+        var up = Vector3.Cross(right, dir);
+        var at = ConstructRender.PartCentre(c, part);
+        var w = g.Constructs;
+        var now = ConstructRender.Now;
+        var before = w.HullHitsAdded;
+        for (var k = 0; k < n; k++)
+        {
+            var off = right * (((k + 2) % 5) - 2) * 1.3f + up * (((k / 5 + 2) % 5) - 2) * 1.3f; // (the first on the part's middle)
+            var from = at + off - dir * 80f;
+            if (blast)
+            {
+                if (w.Raycast(from, dir, 200f, out var hit))
+                    w.AddBlastHits(hit.Point - dir * 0.3f, damage / 100f, now + k * 1e-3);
+                continue;
+            }
+            var end = from + dir * 200f;
+            if (!through && w.Raycast(from, dir, 200f, out var h2))
+                end = h2.Point;
+            w.AddShotHits(from, end, through, damage, 0.2f, now + k * 1e-3);
+        }
+        if (eyeWord != null && g.Local is { } me)
+        {
+            var eye = at - dir * eyeAt + up * (MathF.Abs(eyeAt) * 0.15f);
+            g.NoclipShot = true;
+            me.NoclipWanted = g.NoclipAllowed(me);
+            WsEyeTo(g, me, eye);
+            g.LookFrame = me.Position;
+            var to = at - me.Eye;
+            (g.LookYaw, g.LookPitch) = GravityFrames.Curved ? GravityFrames.Angles(me.Position, to) : (MathF.Atan2(to.X, -to.Z), MathF.Asin(Math.Clamp(Vector3.Normalize(to).Y, -1f, 1f)));
+            _wsWait = 3;
+        }
+        int rounds = 0, exits = 0, blasts = 0, bores = 0;
+        for (var k = 0; k < w.HullHitCount; k++)
+            if (w.HullHits[k].Body != 0)
+                _ = w.HullHits[k].Kind switch { HitKind.Blast => blasts++, HitKind.Bore => bores++, _ => w.HullHits[k].Exit ? exits++ : rounds++ };
+        WsSay($"hits: {rounds} entries, {exits} exits, {blasts} blasts, {bores} bores; {w.HullHitsAdded - before} added, {w.HullHitCount} in the ring, {w.HullHitsMerged} merged, {w.HullHitWalksDropped} walks dropped");
+        return true;
+    }
+
+    /// <summary>
     /// <c>blast PART[#n] [RADIUS] [SIDE]</c> (host): a blast of RADIUS m (9 by default: a 320-damage shell's) just off the skin over that part,
     /// on SIDE of its body as <c>bore</c> takes it, through the server's own <see cref="ConstructWorld.Blast"/> (its damage and its torn hole:
     /// ConstructTorn.cs).
@@ -112,6 +201,7 @@ public static unsafe partial class Program
         var torn = ConstructTorn.Torn;
         var centre = hit.Point - dir * 0.3f;
         w.Blast(centre, radius, 320f * radius * radius / 81f);
+        w.AddBlastHits(centre, radius, ConstructRender.Now); // (its soot, as a CFire blast event lays it on every PC: ConstructHits.cs)
         WsSay($"blast: {radius:0.0} m at {hit.Body.DefOf(hit.Part).Name}, {ConstructTorn.Torn - torn} torn hole(s) queued");
         return true;
     }

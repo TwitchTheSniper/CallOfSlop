@@ -73,7 +73,7 @@ public static class ConstructTorn
             return true; // (a part on a freeform weld: its neighbours' frames differ; the hit part alone)
         }
         var local = body.ToLocal(at + dir * (depth * 0.5f));
-        var reach = new Vector3(half * DesignParts.TornScorch + depth * 0.5f); // (its scorch too: a band beside it takes the soot, its edge lined up)
+        var reach = new Vector3(half * DesignParts.TornReach + depth * 0.5f); // (its scorch too: a band beside it takes the soot, its edge lined up)
         var n = body.PartsInBox(local - reach, local + reach, Construct.PartScratch);
         var added = 0;
         for (var k = 0; k < n && added < MaxNeighbours; k++)

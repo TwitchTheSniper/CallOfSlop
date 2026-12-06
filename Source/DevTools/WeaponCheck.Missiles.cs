@@ -53,16 +53,24 @@ public static partial class WeaponCheck
 
         // The stand: the socket in Opening style on a deck, Data 1 always on, and the ship's hand-off hoist beside the socket's room.
         var s = new BlueprintScript("Missile Check Stand");
-        var deck = s.Root("Steel Floor 4x4 m", new Vector3(0, 6, 0), Orient.Upright);
+        // (the ship's store holds the battery's own missile: a design's made to its missile, on a rack made to it)
+        var shipMissile = _designs.TryGetValue(name, out var dz) ? dz.Design.Missile : PartKit.Generators.MissileModuleParts.Missile;
+        var shipRackName = _designs.TryGetValue(name, out var dz2) && dz2.Design.MissileMeasure() is { } ms && (ms.DiaMm > 250 || ms.HalfMm > 1200)
+            ? PartKit.Generators.MissileModuleParts.RackName(4, ms.PitchMm, ms.RackMm) : "Ord Rack (1x4 grid 280x2400)";
+        // (the shipped batteries' stand: a 4 m deck; a bigger socket or missile: an 8 m deck, the hand-off hoist at its far corner)
+        var small = mb.W <= 3 && mb.L <= 3 && shipRackName.EndsWith("280x2400)", StringComparison.Ordinal);
+        var deck = s.Root(small ? "Steel Floor 4x4 m" : "Steel Floor Panel 8x8 m", new Vector3(0, 6, 0), Orient.Upright);
         var (style, standDepth) = StandSocket(name, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)));
-        var plate = s.Socket(deck, "t0_0", mb.W, mb.L, ModKind.Generic, style, standDepth, by: "b00.00");
+        var cornered = mb.W <= 3 && mb.L <= 3; // (a big pressed socket has no small corner sockets: its middle on the deck's, 3.75 m in)
+        var plate = s.Socket(deck, cornered ? "t0_0" : "t15_15", mb.W, mb.L, ModKind.Generic, style, standDepth, by: cornered ? "b00.00" : "bc");
         var reloads = loose.HoistCount > 0; // (a pylon, or a battery designed without its hoist, has no reload of its own: its salvo and the lift-out are checked)
-        var gate = s.Onto(deck, "t15_15", "NOT Gate");
+        var gate = s.Onto(deck, small ? "t15_15" : "t31_0", "NOT Gate"); // (its wire to the plate's corner port clear of the hole: a launch ray meets a wire)
         s.Wire(gate, plate);
-        var hoist = s.Onto(deck, "b15_0", "Reload Hoist S", "back"); // (beside the socket's room, under the floor)
-        var rack = s.Onto(hoist, "front", "Ord Rack (1x4 grid 280x2400)", "top");
+        var hoistName = _designs.TryGetValue(name, out var dz3) && dz3.Design.MissileMeasure() is { } mh ? WeaponDesign.HoistFor(mh) : "Reload Hoist S";
+        var hoist = s.Onto(deck, small ? "b15_0" : "b31_31", hoistName, "back"); // (beside the socket's room, under the floor)
+        var rack = s.Onto(hoist, "front", shipRackName, "top");
         for (var k = 0; k < 4; k++)
-            s.Onto(rack, $"lug{k}", PartKit.Generators.MissileModuleParts.Missile, "lug");
+            s.Onto(rack, $"lug{k}", shipMissile, "lug");
         if (reloads) // (a Proud socket has no Chute A, and nothing aboard takes a hand-off)
             s.Link("chute", hoist, plate, ConstructHoists.HandPort, "Chute A");
         Construct? stand;
@@ -108,13 +116,19 @@ public static partial class WeaponCheck
         // (found again after every run: a launch or a move renumbers the parts)
         (List<int> Launchers, List<int> Magazines, int Ship) Racks()
         {
+            // (a launcher is a rack the battery's own hoist loads, or any rack of a battery with no hoist; a magazine is the rest)
+            var loaded = new HashSet<int>();
+            for (var k = 0; k < stand.HoistCount; k++)
+                if (stand.Hoists[k].Plate == CHoist.NoPlate)
+                    for (var t = 0; t < stand.Hoists[k].TargetCount; t++)
+                        loaded.Add(stand.Hoists[k].Targets[t]);
             var (l, g, ship) = (new List<int>(), new List<int>(), -1);
             for (var i = 0; i < stand.PartCount; i++)
                 if (stand.DefOf(i).Logic == CLogic.BombRack)
                 {
                     if (ModuleSockets.ModuleOfPart(stand, i) < 0)
                         ship = i;
-                    else if (stand.DefOf(i).Name.Contains("1x4", StringComparison.Ordinal))
+                    else if (loaded.Count > 0 && !loaded.Contains(i))
                         g.Add(i);
                     else
                         l.Add(i);

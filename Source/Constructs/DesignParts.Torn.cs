@@ -48,7 +48,10 @@ public static partial class DesignParts
     /// ConstructHits.cs) draw the soot and streaks over any surface as decals, seamless across facets and elements (Fable's look check,
     /// 2026-12-06): it changes every torn part's mesh, so it is the same on every PC (a constant, never a setting).
     /// </summary>
-    public const bool TornMeshSoot = true;
+    public const bool TornMeshSoot = false; // (2026-12-06: off, brief 1's marks on main: a blast's soot from AddBlastHits, a bore's from ConstructBores.Mark)
+
+    /// <summary>How far round a torn hole its mesh is cut, as a multiple of its half size: the soot's square when the mesh draws it, else the hole's own.</summary>
+    public static float TornReach => TornMeshSoot ? TornScorch : 1f;
 
     /// <summary>Holes this wide (half size, m) and over are a blast's or a big round's: broad flaps; smaller ones keep a ring of small petals.</summary>
     public const float FlapHalf = 0.4f;

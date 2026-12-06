@@ -1068,11 +1068,6 @@ public static class ConstructWeapons
             ref var p = ref c.Parts[g.Part];
             if (p.Broken || g.Def == null)
                 continue;
-            if (p.NetCut)
-            {
-                p.Cool = Math.Max(p.Cool, (ushort)1); // (a design's gun whose power or data cable is cut holds fire: ShipNetworkState.cs)
-                continue;
-            }
             if (p.Cool > 0)
                 p.Cool--;
             if (p.Reload > 0 && --p.Reload == 0)

@@ -82,7 +82,8 @@ public static partial class DesignCheck
                         var oh = Rot24.ApplyHalf(p.Rot, (mx - mn) * 0.5f);
                         ModuleSockets.SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh); // (the socket's frame: a plate turned onto the skin is in its own)
                         if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z
-                            && (c.Parts[j].Seg != 0 || HullMeetsBox(hl, p.Pos, p.Rot, lo, hi)))
+                            && (c.Parts[j].Seg != 0 || HullMeetsBox(hl, p.Pos, p.Rot, lo, hi))
+                            && (!s.Round || ModuleSockets.HullInCylinder(c, j, hl, lo, hi, n, s.Tilt))) // (a round module's path is its cylinder, not its square box: a shroud round it stands in the corners)
                         {
                             hits.Add($"{d.Name} hull {oc - oh:0.00} .. {oc + oh:0.00}");
                             break;
@@ -334,12 +335,6 @@ public static partial class DesignCheck
             if (Array.FindIndex(args, x => x.Equals("--ops-save", StringComparison.OrdinalIgnoreCase)) is var os and >= 0 && os + 1 < args.Length)
                 File.WriteAllText(args[os + 1], json);
         }
-        // The in-wall service network is shelved (DesignNetwork.Shelved, Sean 2026-12-02): its checks say so and pass, with nothing run.
-        if (DesignNetwork.Shelved && Array.Find(["--network", "--cuts", "--tubes", "--totes", "--shells"], run.Has) is { } shelvedFlag)
-        {
-            Console.WriteLine($"[design] {shelvedFlag}: the service network is shelved (DesignNetwork.Shelved): nothing to check");
-            return run.Fails;
-        }
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
         {
@@ -351,13 +346,6 @@ public static partial class DesignCheck
         Console.WriteLine($"[design] the designer's checks: {issues.Count(i => i.Level == "error")} errors, {issues.Count(i => i.Level == "warn")} warnings");
         foreach (var i in issues)
             Console.WriteLine($"[design]   {i.Level}: {i.Text}");
-        if (run.Has("--network"))
-        {
-            // (the service network alone, routed as the designer and the game route it: DesignCheck.Network.cs)
-            Network(run, ShipDesign.FromJson(text), hash);
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
         if (run.Has("--ascent"))
             return Ascent(run, what, hash); // (flown from a planetoid's ground into orbit by its helm, and the fuel to a station worked out: DesignCheck.Ascent.cs)
         if (run.Has("--gaps"))
@@ -400,6 +388,9 @@ public static partial class DesignCheck
         foreach (var ms in scratch.ModSockets)
             Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ModuleSocketTable.SizeText(ms)}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
                 (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name} ({InTheWayText(scratch, ms)}), " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]}, {ModuleReach(scratch, ms)})" : "empty"));
+        foreach (var e in els)
+            if (e.Id.EndsWith(".shroud", StringComparison.Ordinal))
+                Console.WriteLine($"[design] shroud: {e.Name} {e.Id[..^7]}: {e.Hulls.Length} collider arcs, {e.Kg:0} kg, {e.BoxMin:0.00} .. {e.BoxMax:0.00} (DesignShrouds; its engine's pull-out below)");
         PullOut(scratch);
         if (scratch.ModSockets.Length > 0)
             Console.WriteLine($"[design] {scratch.ModSockets.Length} module socket(s), {scratch.Modules.Length} module(s), {scratch.GunCount} gun(s) on the body");
@@ -539,24 +530,6 @@ public static partial class DesignCheck
         if (run.Has("--torn"))
         {
             Torn(run); // DesignCheck.Torn.cs (slugs and blasts tear the skin: torn holes in and out)
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
-        if (run.Has("--cuts"))
-        {
-            Cuts(run); // DesignCheck.Cuts.cs (the service cables cut and spliced on the spawned body)
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
-        if (run.Has("--tubes"))
-        {
-            TubesCheck(run); // DesignCheck.Tubes.cs (ship logistics' tubes on a host and a joined client)
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
-        if (run.Has("--totes"))
-        {
-            TotesCheck(run); // DesignCheck.Totes.cs (ship logistics' rail totes on a host and a joined client)
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }

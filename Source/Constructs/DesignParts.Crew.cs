@@ -18,11 +18,6 @@ public static partial class DesignParts
     /// <summary>Whether a part is a Ship Fuel Tank (ShipFittingParts): a design's tanks, plumbed to the game's own engines on it as its older tanks were (Construct.DesignTankWorking).</summary>
     public static bool IsShipTank(ConstructPartDef d) => d.Role == PartRole.FuelTank && d.Name.StartsWith("Ship Fuel Tank", StringComparison.Ordinal);
 
-    /// <summary>Whether a design part is an Engineer's panel (F opens the Services map: UiServicesMap.cs). The designer's panel is the game's Engineer's Panel since
-    /// brief B (DesignRealParts), which reads the circuit's charge as the loose part does; the Services map it opened is shelved (DesignNetwork.Shelved), so only a design
-    /// spawned before is one.</summary>
-    public static bool IsEngineersPanel(ConstructPartDef d) => ElementOf(d) is { Kind: "piece", Name: "Engineer's panel" };
-
     /// <summary>Whether a design part is a drawn bunk (a design spawned before brief B made its Bunk piece the game's Bunk).</summary>
     public static bool IsBunk(ConstructPartDef d) => ElementOf(d) is { Kind: "piece", Name: "Bunk" };
 

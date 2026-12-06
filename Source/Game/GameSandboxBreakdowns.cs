@@ -86,6 +86,14 @@ public sealed partial class Game
 
     private void BreakdownStep(Construct c, Breakdowns t)
     {
+        if (c.Plans != null && c.BdDef == 0)
+        {
+            // A part-built body still being put together (ConstructPlans.cs: the starter shuttle's wreck): its fitted parts are new, so its
+            // clock waits, and when the last part goes on the first breakdown is a full wait away (not firstMinutes, which would land
+            // in its first ascent). Survival brief Q3, P8.
+            c.BdNext = (int)(t.MaxMinutes * 60 * World.TickRate);
+            return;
+        }
         if (c.BdNext < 0)
             c.BdNext = (int)(t.FirstMinutes * 60 * World.TickRate);
         if (c.BdDef == 0)

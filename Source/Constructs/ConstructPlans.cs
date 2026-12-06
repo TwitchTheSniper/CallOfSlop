@@ -46,17 +46,20 @@ public static class ConstructPlans
         public readonly List<(string Socket, int Count)> Modules = [];
         public bool Loose = true, EmptyTanks, FlatBattery, Unowned;
 
+        /// <summary>Litres left in its tanks (<c>"fuel"</c>; negative: as built, or none with <see cref="EmptyTanks"/>): the starter shuttle's wreck keeps enough for a hop.</summary>
+        public float Fuel = -1;
+
         /// <summary>A copy, its parts left loose beside it or not.</summary>
         public Spec With(bool loose)
         {
-            var s = new Spec { Name = Name, Design = Design, Loose = loose, EmptyTanks = EmptyTanks, FlatBattery = FlatBattery, Unowned = Unowned };
+            var s = new Spec { Name = Name, Design = Design, Loose = loose, EmptyTanks = EmptyTanks, FlatBattery = FlatBattery, Unowned = Unowned, Fuel = Fuel };
             s.Missing.AddRange(Missing);
             s.Modules.AddRange(Modules);
             return s;
         }
 
         /// <summary>
-        /// <c>{"missing": ["Off-Road Wheel x2", "Battery Pack", "module p20"], "loose": true, "emptyTanks": false, "flatBattery": false, "unowned": false}</c>
+        /// <c>{"missing": ["Off-Road Wheel x2", "Battery Pack", "module p20"], "loose": true, "emptyTanks": false, "fuel": 500, "flatBattery": false, "unowned": false}</c>
         /// (and <c>"name"</c>, <c>"design"</c> in a list's entry). "module NAME" takes the module off each socket whose plate is NAME (a design
         /// socket's element id names its mirrored copies too: "p20" is "p20.0" and "p20.1"). Throws FormatException with the reason.
         /// </summary>
@@ -86,6 +89,12 @@ public static class ConstructPlans
             }
             s.Loose = (bool?)o["loose"] ?? true;
             s.EmptyTanks = (bool?)o["emptyTanks"] ?? false;
+            if (o["fuel"] is { } fuel)
+            {
+                s.Fuel = (float)fuel;
+                if (!(s.Fuel >= 0) || s.Fuel > 1e7f)
+                    throw new FormatException("\"fuel\" is litres, 0 or more");
+            }
             s.FlatBattery = (bool?)o["flatBattery"] ?? false;
             s.Unowned = (bool?)o["unowned"] ?? false;
             return s;
@@ -208,6 +217,14 @@ public static class ConstructPlans
         c.PlanNote = null;
         if (spec.EmptyTanks)
             c.Fuel = 0;
+        if (spec.Fuel >= 0)
+        {
+            var cap = c.FuelCapacity();
+            if (spec.Fuel > cap)
+                Console.WriteLine($"[partbuilt] construct {c.Id}: \"fuel\" {spec.Fuel:0} L is past its tanks' {cap:0} L: filled");
+            c.Fuel = MathF.Min(spec.Fuel, cap);
+            Console.WriteLine($"[partbuilt] construct {c.Id}: {c.Fuel:0} of {cap:0} L left in its tanks");
+        }
         if (spec.FlatBattery)
             c.Charge = 0;
         if (spec.Unowned)

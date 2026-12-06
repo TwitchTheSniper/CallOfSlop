@@ -44,8 +44,9 @@ undo, Save and Load, with its own rules in `DesignVehicles.cs`.
 
 `Constructs/Designs/Depot Flatbed.json`, written from the Flatbed start by `--design-check --write-shipped`: a depot runabout, 5.4 m,
 a two-seat cab forward on six Off-Road Wheels, a low bed with the tipping skip, two work lights at the cab's corners, a Tow Hitch on
-the bed's end for the starter drill rig, a Power Lead Socket on the bed's side (a Power Lead Reel charges it) and four Battery Packs
-(80 MJ). Built in the game it weighs 4.4 t empty.
+the bed's end for the starter drill rig, a Power Lead Socket on the bed's side (a Power Lead Reel charges it) and twelve Battery Packs
+(240 MJ, three across each row under the cab and the bed: survival brief Q3, the wreck run flat out with a fifth left). Built in the game
+it weighs 5.6 t empty and tops out at about 18.5 m/s; the designer warns each hub carries about 1.2 t of its 1 t (a mid-size hub is still missing).
 
 On 2026-12-05 (`--part-built-check --range`, the flat drive floor): at 8 m/s, 3 km out empty took 17 MJ and 3 km back with the skip
 full of iron ore (9.9 t) 53 MJ, so the round trip to the wreck fits in a charge with 10 MJ left. Flat out (20 m/s) the same charge

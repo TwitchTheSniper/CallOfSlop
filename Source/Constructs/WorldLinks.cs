@@ -57,6 +57,7 @@ public sealed partial class ConstructWorld
     public const float SupportReach = 0.15f; // a world node's surface is within its radius plus this
     public const float PipeFlow = 2f; // litres a second through a world pipe
     public const float CableFlow = 5f; // kW through a world power cable
+    public const float HoseFuelReserve = 40f; // l a fuel hose leaves in a body with a genset (its genset runs on: about 3 h of the Tangle Depot's load)
     public const float HeavyReserve = ConstructPower.StarterKJ * 2; // kJ a heavy cable leaves in its source's batteries (a genset's starter)
 
     /// <summary>kW a world power cable from part <paramref name="from"/> to part <paramref name="to"/> carries: a heavy power cable (both ends a

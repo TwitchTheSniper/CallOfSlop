@@ -26,6 +26,9 @@ Once your saves are there, every future update keeps them automatically. You onl
 | `shipdesign.unread.json` | A saved design this build could not read, kept aside (newer builds) |
 | `vehicledesign.json` | The design open in the Vehicle Designer (newer builds) |
 | `vehicledesign.unread.json` | A saved vehicle design this build could not read, kept aside (newer builds) |
+| `buildingdesign.json` | The design open in the Building Designer (newer builds) |
+| `buildingdesign.unread.json` | A saved building design this build could not read, kept aside (newer builds) |
+| The `BuildingDesigns` folder | Buildings you kept from the Building Designer (newer builds) |
 | The `ShipDesigns` folder | Ship designs you kept from the Ship Designer, which Creative can spawn (newer builds) |
 | The `Slices` folder | How each works slices your designs, set at its Planner Console (newer builds) |
 | The `WeaponDesigns` folder | Turrets you designed at a Weapon Designer Console (newer builds) |
@@ -63,11 +66,13 @@ Use this if the automatic copy didn't find your old build, for example because i
    - `appearance.txt` (if you have it)
    - `shipdesign.json` and `shipdesign.unread.json` (if you have them)
    - `vehicledesign.json` and `vehicledesign.unread.json` (if you have them)
+   - `buildingdesign.json` and `buildingdesign.unread.json` (if you have them)
    - the `AudioMixes` folder
    - the `Worlds` folder (if you have it)
    - the `ShipDesigns` folder (if you have it)
    - the `Slices` folder (if you have it)
    - the `WeaponDesigns` folder (if you have it)
+   - the `BuildingDesigns` folder (if you have it)
    - the `ConstructBlueprints` folder (with its subfolders: `.versions` holds older versions your blueprints' uses may name)
 4. Paste them into `%APPDATA%\CallOfSlop`. Create the folder if it isn't there. If Windows asks, replace the files that are already there.
 5. Start the new build and check your loadouts in the main menu.
@@ -333,3 +338,7 @@ A pressed receiver smaller than its catalogue size used to bottom out: under abo
 ### Hull cabinets removed (2026-12-06)
 
 The Ship Designer's hull cabinets (Add column in Plan, and the seventeen Cabinet fills made at an Assembler and fitted with F) are gone. A design saved with cabinets loads without them; the Courier Skiff has a life support unit, oxygen tanks, a fuel tank and a storage bin instead. Any Cabinet fill held in a world is lost with its part.
+
+### Fixed gun mounts are made to their gun (2026-12-06)
+
+A hardpoint, casemate or spinal mount whose gun is built from pieces in the Weapon Designer now builds its own mount round that gun: no S or M to pick. A hardpoint of pieces kept from before builds again on a recoil bed and on the smallest plug its guns fit, which may be smaller than the 1x3 or 2x3 it had; pin it in the designer's Fit to socket to keep a socket you've cut. Casemates and spinal mounts can now take a gun of pieces too. Designs with whole guns (a Cannon, an Autocannon) build exactly as before.

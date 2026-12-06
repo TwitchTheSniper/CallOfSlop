@@ -1839,14 +1839,5 @@
   "doors": [],
   "risers": [],
   "joins": [],
-  "passages": [],
-  "network": {
-    "overrides": [
-      {
-        "op": "rail",
-        "edgeHint": "dorsal",
-        "on": true
-      }
-    ]
-  }
+  "passages": []
 }

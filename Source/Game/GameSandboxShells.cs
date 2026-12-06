@@ -103,6 +103,8 @@ public sealed partial class Game
                 var a = i * MathF.Tau / 3f;
                 Smokes.Add(new SmokeCloud(e.At + new Vector3(MathF.Cos(a) * 3f, 0.5f, MathF.Sin(a) * 3f), now, now + Throwables.SmokeDuration));
             }
+        if (kind != ShellKind.Smoke)
+            Constructs.AddBlastHits(e.At, r, now); // (soot on the faces round it: ConstructHits.cs)
         Blasts.Add(new Blast(e.At, now, r, ThrowableKind.Frag, kind == ShellKind.Incendiary ? new Vector3(1f, 0.45f, 0.1f) : default));
         if (Blasts.Count > MaxBlasts)
             Blasts.RemoveAt(0);

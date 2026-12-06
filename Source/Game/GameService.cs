@@ -95,7 +95,7 @@ public sealed partial class Game
                 }
         }
         var d = c.DefOf(part);
-        if (ServiceTable.Current.MachineOf(d) is not { } m || !ServiceTable.HatchEnters(d) || !p.InShell || Array.IndexOf(ShellFrames.Worn(p).Jobs, "service") < 0)
+        if (ServiceTable.Current.MachineOf(d) is not { } m || !p.InShell || Array.IndexOf(ShellFrames.Worn(p).Jobs, "service") < 0)
             return false;
         why = ServiceEnter(p, eye, c, part, m);
         return true;
@@ -111,7 +111,7 @@ public sealed partial class Game
         var slots = "";
         for (var s = 0; s < m.Level.Slots.Length; s++)
             slots += (s == 0 ? "" : ", ") + ServiceTable.TuneAt(c.Parts[part], d, s) + "%";
-        var who = !ServiceTable.HatchEnters(d) ? SpareReading(c, part) : p.InShell && Array.IndexOf(ShellFrames.Worn(p).Jobs, "service") >= 0 ? "F at the hatch to go in" : "Service hatch: Service Shell only";
+        var who = p.InShell && Array.IndexOf(ShellFrames.Worn(p).Jobs, "service") >= 0 ? "F at the hatch to go in" : "Service hatch: Service Shell only";
         return $" Tune {tune:0}% ({m.Level.SlotPart}s {slots}). {who}.";
     }
 

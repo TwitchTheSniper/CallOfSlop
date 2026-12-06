@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// <item>The kerf leaks as it goes (ShipRooms); the laser heats, faster in vacuum, and pauses at full heat until it is half cooled; the
 /// cutter draws 8 times the Spider's power while it cuts.</item>
 /// <item>When the ring closes the plug blows out (towards the lower pressure; it falls in when there is none), the hole is cut through every
-/// layer (DesignParts.Cuts.cs) and any cable, tube or rail behind it is cut (ShipNetworkState). F at its mouth crawls through, in or out
+/// layer (DesignParts.Cuts.cs). F at its mouth crawls through, in or out
 /// (ConstructRide.StartCrawl), once the rush of air has eased.</item>
 /// </list>
 /// Let go and the cut waits where it was (its record, saved): Fire on the same spot goes on. The server owns it all; the cut's records go

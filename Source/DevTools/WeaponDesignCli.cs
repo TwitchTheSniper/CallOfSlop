@@ -99,17 +99,21 @@ public static class WeaponDesignCli
         }
         if (arg != null && !arg.StartsWith("--") && !arg.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            var d = WeaponDesign.FromJson(File.ReadAllText(arg), out var why);
-            if (d == null)
+            // A file, or a folder of them (each checked, its blueprint printed after it).
+            foreach (var file in Directory.Exists(arg) ? Directory.GetFiles(arg, "*.json").Order(StringComparer.Ordinal).ToArray() : [arg])
             {
-                Say(false, $"{arg}: {why}");
-                return fails;
+                var d = WeaponDesign.FromJson(File.ReadAllText(file), out var why);
+                if (d == null)
+                {
+                    Say(false, $"{file}: {why}");
+                    continue;
+                }
+                var r = WeaponDesignCheck.Run(d);
+                Show(d, r);
+                Say(r.Ok, $"{d.Name}: {(r.Ok ? "builds and passes its checks" : r.Refused ?? "a check failed")}");
+                if (r.Refused == null)
+                    Console.WriteLine(d.Text(r.Depth));
             }
-            var r = WeaponDesignCheck.Run(d);
-            Show(d, r);
-            Say(r.Ok, $"{d.Name}: {(r.Ok ? "builds and passes its checks" : r.Refused ?? "a check failed")}");
-            if (r.Refused == null)
-                Console.WriteLine(d.Text(r.Depth));
             return fails;
         }
         foreach (var s in WeaponDesign.Shipped)
@@ -244,10 +248,16 @@ public static class WeaponDesignCli
         // The laws: the same kit at a bigger bore hits harder and fires slower; at more calibres it reaches further.
         foreach (var pat in GunKit.CorePatterns)
         {
-            var bores = WeaponDesign.KitBoresMm(WeaponMount.Hardpoint, pat);
-            if (bores.Count < 2)
+            var all = WeaponDesign.KitBoresMm(WeaponMount.Hardpoint, pat);
+            if (all.Count < 2)
                 continue;
-            WeaponDesignCheck.GunLine? Line(int bore, int cal) => WeaponDesignCheck.Run(KitMm("law", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, Calibres = cal }, bore)) is { Ok: true, Guns.Count: > 0 } r ? r.Guns[0] : null;
+            var bores = KitMm("", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, Calibres = 6 }, all[0]).KitBoresTaken(); // (a hardpoint made to its gun: the bores its biggest plug takes, brief G1)
+            WeaponDesignCheck.GunLine? Line(int bore, int cal)
+            {
+                var d = KitMm("law", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, Calibres = cal }, bore);
+                d.KitClampBarrel(); // (a big bore's shortest barrel is longer than a fine one's)
+                return WeaponDesignCheck.Run(d) is { Ok: true, Guns.Count: > 0 } r ? r.Guns[0] : null;
+            }
             var (small, big) = (Line(bores[0], 6), Line(bores[^1], 6));
             Say(small is { } a && big is { } b && b.Damage > a.Damage && b.Rpm < a.Rpm, $"kit {pat}: {WeaponDesign.BoreWords(bores[0])} {small?.Damage:0} dmg {small?.Rpm:0} rpm, {WeaponDesign.BoreWords(bores[^1])} {big?.Damage:0} dmg {big?.Rpm:0} rpm: a bigger bore hits harder and fires slower");
             // (the ends of the lattice: the finest bore has a sane load, rate and damage (a fine bore's numbers keep moving: under 1 damage, past 3600 rpm), and one past every seat says it needs a larger mount)
@@ -256,7 +266,7 @@ public static class WeaponDesignCli
             if (widest > bores[^1])
             {
                 var giant = KitMm("giant", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat }, widest);
-                Say(giant.Refusal() is { } gw && gw.Contains("needs a larger mount"), $"kit {pat}: a {WeaponDesign.BoreWords(widest)} bore on a hardpoint: {giant.Refusal()}");
+                Say(giant.Refusal() is { } gw && (gw.Contains("needs a larger mount") || gw.Contains("no barrel fits") || gw.Contains("outgrows")), $"kit {pat}: a {WeaponDesign.BoreWords(widest)} bore on a hardpoint: {giant.Refusal()}");
             }
             var (lo, hi) = KitMm("", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat }, bores[0]).KitLengths();
             var (shortB, longB) = (Line(bores[0], lo), Line(bores[0], Math.Min(hi, 12)));

@@ -262,8 +262,8 @@ public static partial class DesignParts
             {
                 Torn = true;
                 Seed = TornSeed(h);
-                SW = W * TornScorch;
-                SH = H * TornScorch;
+                SW = W * TornReach;
+                SH = H * TornReach;
                 Outline = TornOutline(W, H, Seed);
                 LookFills = new List<List<Vector2>>(Outline.Count);
                 RoundHoles.Fills(Outline, new Vector2(-SW, -SH), new Vector2(SW, SH), LookFills);

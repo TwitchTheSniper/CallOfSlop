@@ -367,7 +367,10 @@ public static class ConstructBores
                 break;
             var c = hit.Body;
             if (!hit.Glass)
+            {
                 world.AddBoreMark(c, hit.Part, hit.Point, hit.Normal, radius, now);
+                world.AddHit(c, hit.Part, hit.Point, hit.Normal, d, radius * 1.1f, HitKind.Bore, exit: false, now); // (soot and bare metal round it, pushed in: ConstructHits.cs)
+            }
             var exit = ExitFace(c, hit.Part, hit.Point, d, out var normal);
             var outAt = hit.Point + d * exit;
             var gone = hit.Distance + exit;
@@ -376,7 +379,10 @@ public static class ConstructBores
             // The bounds' face is where the round flies on from, but the mark goes on the part's real far face (a pipe, a wedge,
             // a part with a gap: its bounds' face can be in the open), found by a ray back along the line; none, no mark.
             if (!hit.Glass && RealExit(c, hit.Part, hit.Point, d, exit, aside, out var realAt, out var realNormal))
+            {
                 world.AddBoreMark(c, hit.Part, realAt, realNormal, radius, now);
+                world.AddHit(c, hit.Part, realAt, realNormal, d, radius * 1.25f, HitKind.Bore, exit: true, now); // (...bulged out where it left)
+            }
             if (n < exits.Length)
                 exits[n++] = outAt;
             pos = outAt + d * 0.01f;
@@ -390,7 +396,7 @@ public static class ConstructBores
     /// bounds' exit (<paramref name="exit"/>) meets the part's far face. A second ray <paramref name="aside"/> of the line finds a face
     /// whose middle was cut away (a real hole), its point taken back onto the line. False when neither meets the part.
     /// </summary>
-    private static bool RealExit(Construct c, int part, Vector3 at, Vector3 d, float exit, Vector3 aside, out Vector3 point, out Vector3 normal)
+    internal static bool RealExit(Construct c, int part, Vector3 at, Vector3 d, float exit, Vector3 aside, out Vector3 point, out Vector3 normal)
     {
         point = normal = default;
         if (c.MergeOf[part] != 0)

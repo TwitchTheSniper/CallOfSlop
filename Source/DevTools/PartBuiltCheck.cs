@@ -217,13 +217,78 @@ public static class PartBuiltCheck
 
     /// <summary>
     /// <c>--range [--cruise M/S]</c>: the design built whole on the flat drive floor and driven a round trip as the starter flatbed runs
-    /// one (brief V: to the shuttle wreck and back, 6 km, on a charge): 3 km out empty, 3 km back with its skip full of iron ore, held at
-    /// the cruise speed (default 8 m/s: the forward key let go over it, as a driver eases off), then the same flat out. Each leg's charge
-    /// used and the distance a full charge reaches. Fails when the cruise round trip doesn't fit in a charge.
+    /// one (brief V: to the shuttle wreck and back on a charge): out empty, back with its skip full of iron ore, held at the cruise speed
+    /// (default 8 m/s: the forward key let go over it, as a driver eases off), then the same flat out. Each leg is as long as Tangle's
+    /// "start.track.wreck", or 3 km when that is shorter, and the track's climbs are paid out of the charge at each leg's start, as lifting the body
+    /// up them through the motors (mass x gravity x height / <see cref="ConstructPower.MotorEfficiency"/>; nothing back going down), since
+    /// the drive floor is flat (survival brief Q3). Each leg's charge used and what is left. Fails when the round trip at the cruise
+    /// speed leaves less than <see cref="RangeReserve"/> of a full charge.
     /// </summary>
+    public const float RangeReserve = 0.2f;
+
+    /// <summary>
+    /// Tangle's track to the shuttle wreck, from the map's places (Maps/Planetoids/Tangle.json): its length and the height climbed
+    /// going out and coming back (m, sampled every 5 m), the steepest 20 m of it (degrees) and the gravity. False without it.
+    /// </summary>
+    private static bool WreckTrack(out double length, out double upOut, out double upBack, out double steepest, out float gravity)
+    {
+        (length, upOut, upBack, steepest, gravity) = (0, 0, 0, 0, 0);
+        var file = Path.Combine(AppContext.BaseDirectory, "Maps", "Planetoids", "Tangle.json");
+        if (!File.Exists(file))
+            return false;
+        Planetoid? p;
+        try
+        {
+            p = MapFile.Load(File.ReadAllText(file), "Planetoids/Tangle.json", Path.GetDirectoryName(file)).Planetoid;
+        }
+        catch (Exception e) when (e is MapFileException or IOException or System.Text.Json.JsonException)
+        {
+            Console.WriteLine($"[partbuilt] --range: Tangle's map won't load ({e.Message}): a flat 3 km");
+            return false;
+        }
+        if (p == null || !p.Places.TryGetValue("start.track.wreck", out var ll) || ll.Length < 4)
+            return false;
+        gravity = p.Strength;
+        const double step = 5;
+        var heights = new List<double>();
+        for (var k = 0; k + 3 < ll.Length; k += 2)
+        {
+            var a = Planetoid.DirOfLatLon(ll[k], ll[k + 1]);
+            var b = Planetoid.DirOfLatLon(ll[k + 2], ll[k + 3]);
+            var angle = Math.Acos(Math.Clamp(Vector3.Dot(a, b), -1f, 1f));
+            var n = Math.Max(1, (int)Math.Ceiling(angle * p.Radius / step));
+            for (var i = k == 0 ? 0 : 1; i <= n; i++)
+            {
+                var d = Vector3.Normalize(Vector3.Lerp(a, b, i / (float)n));
+                heights.Add(p.HeightAt(d.X, d.Y, d.Z));
+            }
+            length += angle * p.Radius;
+        }
+        var each = length / Math.Max(1, heights.Count - 1);
+        for (var i = 1; i < heights.Count; i++)
+        {
+            var dh = heights[i] - heights[i - 1];
+            if (dh > 0)
+                upOut += dh;
+            else
+                upBack -= dh;
+            var span = Math.Max(1, (int)Math.Round(20 / each));
+            if (i >= span)
+                steepest = Math.Max(steepest, Math.Atan(Math.Abs(heights[i] - heights[i - span]) / (span * each)) * 180 / Math.PI);
+        }
+        return true;
+    }
+
     private static int Range(string hash, string name, float cruise)
     {
         var fails = 0;
+        var track = WreckTrack(out var length, out var upOut, out var upBack, out var steepest, out var g);
+        if (!track)
+            g = 10;
+        var each = Math.Max(3000, length); // (a driver wanders off the line: never under the 3 km each way the run was laid out as)
+        Console.WriteLine(track
+            ? $"[partbuilt] --range: Tangle's track to the wreck: {length / 1000:0.00} km, {upOut:0} m climbed going out and {upBack:0} m coming back, steepest {steepest:0} deg over 20 m, gravity {g:0.#}"
+            : "[partbuilt] --range: no Tangle track to the wreck: a flat 3 km each way");
         foreach (var limit in (ReadOnlySpan<float>)[cruise, 1000f])
         {
             var q = new SelfTest.DriveWorld();
@@ -252,8 +317,10 @@ public static class PartBuiltCheck
                 var at = c.WorldCom;
                 double dist = 0;
                 var used = c.Charge;
+                var climb = (float)(c.Mass * g * (leg == 0 ? upOut : upBack) / ConstructPower.MotorEfficiency / 1000); // kJ: the track's climbs
+                c.Charge = MathF.Max(0, c.Charge - climb);
                 var ticks = 0;
-                while (dist < 3000 && ticks < 30 * 60 * World.TickRate)
+                while (dist < each && ticks < 30 * 60 * World.TickRate)
                 {
                     var v = new Vector2(c.Vel.X, c.Vel.Z).Length();
                     var go = v < limit ? Buttons.Forward : 0;
@@ -273,13 +340,13 @@ public static class PartBuiltCheck
                     }
                 }
                 total += dist;
-                legs.Add($"{(leg == 0 ? "out empty" : "back full")} {dist / 1000:0.00} km in {ticks / (float)World.TickRate / 60:0.0} min, {(used - c.Charge) / 1000:0.0} MJ ({c.Mass:0} kg)");
+                legs.Add($"{(leg == 0 ? "out empty" : "back full")} {dist / 1000:0.00} km in {ticks / (float)World.TickRate / 60:0.0} min, {(used - c.Charge) / 1000:0.0} MJ of which {climb / 1000:0.0} climbing ({c.Mass:0} kg)");
             }
             var left = c.Charge;
-            Console.WriteLine($"[partbuilt] --range {(limit < 999 ? $"at {limit:0} m/s" : "flat out")} (top {top:0.0} m/s): {string.Join("; ", legs)}; {total / 1000:0.00} km on {full / 1000:0.0} MJ, {left / 1000:0.0} MJ left{(flat ? ": FLAT" : "")}");
-            if (limit < 999 && (flat || total < 5999))
+            Console.WriteLine($"[partbuilt] --range {(limit < 999 ? $"at {limit:0} m/s" : "flat out")} (top {top:0.0} m/s): {string.Join("; ", legs)}; {total / 1000:0.00} km on {full / 1000:0.0} MJ, {left / 1000:0.0} MJ left ({left / MathF.Max(1, full) * 100:0}%){(flat ? ": FLAT" : "")}");
+            if (limit < 999 && (flat || total < 2 * each - 1 || left < RangeReserve * full))
             {
-                Console.WriteLine($"[partbuilt] FAIL: --range: the round trip at {limit:0} m/s doesn't fit in a charge");
+                Console.WriteLine($"[partbuilt] FAIL: --range: the round trip at {limit:0} m/s leaves under {RangeReserve * 100:0}% of a charge");
                 fails++;
             }
         }
