@@ -143,7 +143,7 @@ public static unsafe partial class Program
         s.Split(',') is [var x, var y, var z] && float.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out var a)
         && float.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out var b) && float.TryParse(z, System.Globalization.CultureInfo.InvariantCulture, out var c) ? new Vector3(a, b, c) : null;
 
-    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "rain" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" or "plannertab" or "stockmark" or "ztype" or "zlurk" or "zcrowd" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action) || WsCoreKnown(action);
+    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "rain" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" or "plannertab" or "stockmark" or "ztype" or "zlurk" or "zcrowd" or "zlist" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action) || WsCoreKnown(action);
 
     private static void WsSay(string s)
     {
@@ -1110,6 +1110,45 @@ public static unsafe partial class Program
                 me.Teleport(lt + Vector3.Transform(lp.Pos + Rot24.Apply(lp.Rot, end == "top" ? ltop : lfoot), lq) + new Vector3(0, 0.05f, 0));
                 _wsQueue.EnqueueFront($"ladderclimb {arg}");
                 WsWaitTicks(30); // (on their feet, in the ship's frame, before F)
+                return;
+            }
+            case "zlist" when g.IsServer: // host: "zlist [R]": the live zombies within R m (default 150) of this player by state, the nearest three and the horde's whole count (play-proof probe)
+            {
+                var zl = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var r = zl.Length > 0 && float.TryParse(zl[0], System.Globalization.CultureInfo.InvariantCulture, out var zr) ? zr : 150f;
+                int near = 0, all = 0;
+                var states = new Dictionary<ZState, int>();
+                var closest = new List<(float D, Zombie Z)>();
+                foreach (var z in g.Horde)
+                {
+                    if (!z.Alive)
+                        continue;
+                    all++;
+                    var d = Vector3.Distance(z.Sim.Position, me.Position);
+                    if (d > r)
+                        continue;
+                    near++;
+                    states[z.State] = states.GetValueOrDefault(z.State) + 1;
+                    closest.Add((d, z));
+                }
+                WsSay($"zlist: {near} live within {r:0} m ({string.Join(", ", states.Select(kv => $"{kv.Key} {kv.Value}"))}); {all} live in all; nearest: "
+                    + string.Join("; ", closest.OrderBy(c => c.D).Take(3).Select(c => $"#{c.Z.Id} {c.D:0} m {c.Z.State} hp {c.Z.Health}/{c.Z.MaxHealth} at {c.Z.Sim.Position:0.0} v {c.Z.Sim.Velocity.Length():0.0} target {c.Z.Target}")));
+                if (zl.Length > 2 && zl[1] == "go" && closest.Count > 0 && float.TryParse(zl[2], System.Globalization.CultureInfo.InvariantCulture, out var goD))
+                {
+                    // ("zlist R go D": a test state, this player stood D m from the nearest, on the way from where they were)
+                    var zp0 = closest.MinBy(c => c.D).Z.Sim.Position;
+                    var back = me.Position - zp0;
+                    back -= Vector3.Normalize(zp0) * Vector3.Dot(back, Vector3.Normalize(zp0));
+                    me.Teleport(zp0 + Vector3.Normalize(back) * goD + Vector3.Normalize(zp0) * 0.05f);
+                    zl[1] = "look";
+                }
+                if (zl.Length > 1 && zl[1] == "look" && closest.Count > 0)
+                {
+                    // ("zlist R look": the look turned to the nearest, as a player turns to face it)
+                    var zp = closest.MinBy(c => c.D).Z.Sim.Position;
+                    var to = zp + Vector3.Normalize(zp) * 0.8f - me.Eye;
+                    (g.LookYaw, g.LookPitch) = GravityFrames.Curved ? GravityFrames.Angles(me.Position, to) : (MathF.Atan2(to.X, -to.Z), MathF.Asin(Math.Clamp(Vector3.Normalize(to).Y, -1f, 1f)));
+                }
                 return;
             }
             case "ztype" when g.IsServer: // host: "ztype KEY[,KEY...] [DIST]": one zombie of each type (ZombiesRules.json "types") rising in a row DIST m (default 4) ahead, facing the eye: a type's size, colours and dress
