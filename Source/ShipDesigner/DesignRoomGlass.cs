@@ -131,7 +131,7 @@ public static partial class DesignScene
     {
         public List<GlassPane> Panes = [];
         public List<(string Side, string Why)> Refused = [];
-        public List<double[]> Ways = [];
+        public List<Opening> Ways = [];
         public bool Canopy; // (DesignRoomCanopy.cs lays its own)
     }
 
@@ -356,26 +356,20 @@ public static partial class DesignScene
                 lay.Panes.Add(p);
             }
             // Its opening in the room's walls: a window's (DesignWindows.IsWindow), along the wall's whole band, out as far as the glass.
-            var q = new double[9];
-            q[n] = face;
-            q[a] = (s0 + s1) / 2;
-            q[up] = fl + dir * u0;
-            q[3] = (s1 - s0) / 2;
-            q[4] = u1 - u0;
-            q[5] = 2;
-            q[6] = n;
-            q[7] = far + 0.35;
-            q[8] = 1; // (IsGlassWay)
-            lay.Ways.Add(q);
+            var foot = new double[3];
+            foot[n] = face;
+            foot[a] = (s0 + s1) / 2;
+            foot[up] = fl + dir * u0;
+            lay.Ways.Add(new(foot) { Half = (s1 - s0) / 2, Top = u1 - u0, Kind = OpeningKind.Window, Wall = n, Reach = far + 0.35, GlassWay = true });
         }
         return lay;
     }
 
     /// <summary>A room's glass opening (not a hull window's): it opens a ceiling bent down onto the skin under the glass too.</summary>
-    public static bool IsGlassWay(double[] q) => q.Length > 8 && q[8] > 0.5 && IsWindow(q);
+    public static bool IsGlassWay(Opening q) => q.GlassWay && q.IsWindow;
 
     /// <summary>Every room's glass openings in the walls (with the windows': <see cref="WindowWays"/>).</summary>
-    private static IEnumerable<double[]> GlassWays(ShipDesign d)
+    private static IEnumerable<Opening> GlassWays(ShipDesign d)
     {
         foreach (var r in d.Rooms)
         {

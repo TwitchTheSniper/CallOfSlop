@@ -25,7 +25,7 @@ public static partial class DesignScene
     /// skin's own surface (the shell's slices and rows), its floor and ceiling reach out to them, its ends close where it runs on to; and a
     /// room's extensions are clad too (their walls, floor and ceiling, an up one's vault), the room's wall opened to them.
     /// </summary>
-    public static (DesignMesh Solid, DesignMesh Glow) RoomInterior(ShipDesign d, Room r, List<double[]> doors, List<double[]>? windowWays = null, List<Void>? pieceVoids = null)
+    public static (DesignMesh Solid, DesignMesh Glow) RoomInterior(ShipDesign d, Room r, List<Opening> doors, List<Opening>? windowWays = null, List<Void>? pieceVoids = null)
     {
         var m = new DesignMesh();
         var g = new DesignMesh();
@@ -118,11 +118,11 @@ public static partial class DesignScene
         foreach (var q in own)
         {
             var half = DoorHalf(q);
-            var uq = sg * (q[up] - floor);
+            var uq = sg * (q.At[up] - floor);
             if (IsHole(q))
             {
                 var atFloor = Math.Abs(uq) < DoorLevel;
-                open.Add((q[ax] - half, q[ax] + half, q[al] - half, q[al] + half, atFloor ? -0.3 : uq - 0.9, atFloor ? FloorTop(r) + 0.15 : uq + 0.3, true));
+                open.Add((q.At[ax] - half, q.At[ax] + half, q.At[al] - half, q.At[al] + half, atFloor ? -0.3 : uq - 0.9, atFloor ? FloorTop(r) + 0.15 : uq + 0.3, true));
                 continue;
             }
             if (IsCeilingWindow(d, q))
@@ -130,7 +130,7 @@ public static partial class DesignScene
                 // A window over the room (DesignWindows.CeilingWindow): what hangs under the ceiling below its glass.
                 var along = CeilingHalfAlong(q);
                 // (only the ceiling's own depth down: a skylight wider than a corridor once dropped the top 0.9 m of both walls' panels)
-                open.Add((q[ax] - half, q[ax] + half, q[al] - along, q[al] + along, uq - 0.25, uq + q[7] + 0.3, true));
+                open.Add((q.At[ax] - half, q.At[ax] + half, q.At[al] - along, q.At[al] + along, uq - 0.25, uq + q.Reach + 0.3, true));
                 continue;
             }
             if (hull && IsWindow(q))
@@ -138,28 +138,28 @@ public static partial class DesignScene
                 // A window under a ceiling that bends down onto the skin (a raked nose window: Karl's Grafter, 2026-12-01, the ceiling's
                 // panels ran across its upper half): the ceiling is open over the stretch, out from its wall, where the skin is under the
                 // glass's head, as the shell's ceiling is (DesignClad.RoomShell).
-                int wn = (int)q[6], wa = wn == ax ? al : ax;
+                int wn = q.Wall, wa = wn == ax ? al : ax;
                 double n0 = double.MaxValue, n1 = double.MinValue;
-                for (var t = -q[7]; t <= q[7] + 1e-6; t += 0.05)
+                for (var t = -q.Reach; t <= q.Reach + 1e-6; t += 0.05)
                 {
                     var head = new double[3];
-                    head[wa] = q[wa];
-                    head[wn] = q[wn] + t;
-                    head[up] = q[up] + sg * (DoorTop(q) - (IsGlassWay(q) ? 0.02 : 0.07)); // (a hull window's opening stands 5 cm over its glass)
+                    head[wa] = q.At[wa];
+                    head[wn] = q.At[wn] + t;
+                    head[up] = q.At[up] + sg * (DoorTop(q) - (IsGlassWay(q) ? 0.02 : 0.07)); // (a hull window's opening stands 5 cm over its glass)
                     if (!InHull(head))
                         (n0, n1) = (Math.Min(n0, head[wn]), Math.Max(n1, head[wn]));
                 }
                 var gh = IsGlassWay(q) ? half : half - 0.04; // (to the glass's sides, not the opening's margin round it)
                 if (n1 > n0)
-                    open.Add(wn == ax ? (n0, n1, q[al] - gh, q[al] + gh, uq + DoorTop(q), hgt + 1, true) : (q[ax] - gh, q[ax] + gh, n0, n1, uq + DoorTop(q), hgt + 1, true));
+                    open.Add(wn == ax ? (n0, n1, q.At[al] - gh, q.At[al] + gh, uq + DoorTop(q), hgt + 1, true) : (q.At[ax] - gh, q.At[ax] + gh, n0, n1, uq + DoorTop(q), hgt + 1, true));
             }
             var reach = hull ? 1.5 : 0.6;
             double u0 = Math.Max(FloorTop(r) + 0.04, uq + DoorSill(q)), u1 = uq + DoorTop(q); // (a cargo hatch high in a side: from its sill)
-            double dA0 = Math.Abs(q[ax] - lo[ax]), dA1 = Math.Abs(q[ax] - hi[ax]), dL0 = Math.Abs(q[al] - lo[al]), dL1 = Math.Abs(q[al] - hi[al]);
+            double dA0 = Math.Abs(q.At[ax] - lo[ax]), dA1 = Math.Abs(q.At[ax] - hi[ax]), dL0 = Math.Abs(q.At[al] - lo[al]), dL1 = Math.Abs(q.At[al] - hi[al]);
             if (Math.Min(dA0, dA1) <= Math.Min(dL0, dL1))
-                open.Add((dA0 < dA1 ? q[ax] - 0.6 : q[ax] - reach, dA0 < dA1 ? q[ax] + reach : q[ax] + 0.6, q[al] - half, q[al] + half, u0, u1, false));
+                open.Add((dA0 < dA1 ? q.At[ax] - 0.6 : q.At[ax] - reach, dA0 < dA1 ? q.At[ax] + reach : q.At[ax] + 0.6, q.At[al] - half, q.At[al] + half, u0, u1, false));
             else
-                open.Add((q[ax] - half, q[ax] + half, dL0 < dL1 ? q[al] - 0.6 : q[al] - reach, dL0 < dL1 ? q[al] + reach : q[al] + 0.6, u0, u1, false));
+                open.Add((q.At[ax] - half, q.At[ax] + half, dL0 < dL1 ? q.At[al] - 0.6 : q.At[al] - reach, dL0 < dL1 ? q.At[al] + reach : q.At[al] + 0.6, u0, u1, false));
         }
         var voids = pieceVoids ?? PieceVoids(d); // (an open hangar or airlock: no cladding across it, as no shell)
         // A module's bore through the floor or the ceiling (DesignScene.Bores): an opening in what lies on the floor or hangs under the ceiling,

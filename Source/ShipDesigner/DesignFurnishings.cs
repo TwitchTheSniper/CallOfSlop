@@ -132,7 +132,7 @@ public static partial class DesignFurnishings
 
     /// <summary>The doorway (a door's foot, or a hatch or shaft through the floor or ceiling) whose clearance an interior piece's footprint
     /// takes, or null: a person needs the door's width and 0.9 m in from its wall (2026-11-27: furniture blocked doors in a walk).</summary>
-    private static double[]? InDoorway(ShipDesign d, DesignScene.Check c, Piece p, Fur f, Room r, double height)
+    private static Opening? InDoorway(ShipDesign d, DesignScene.Check c, Piece p, Fur f, Room r, double height)
     {
         if (DesignSeats.PlaceOf(d, p) is not { } w)
             return null;
@@ -149,9 +149,9 @@ public static partial class DesignFurnishings
         var floor = w.O[u];
         foreach (var q in c.Doors)
         {
-            if (q.Length > 5 && q[5] > 1.5)
+            if (q.IsWindow)
                 continue; // (a window's opening)
-            var dy = d.Stacked ? floor - q[u] : q[u] - floor;
+            var dy = d.Stacked ? floor - q.At[u] : q.At[u] - floor;
             if (DesignScene.IsHole(q) ? dy < -0.5 || dy > height + 0.5 : Math.Abs(dy) > DesignScene.HoleLevel)
                 continue; // (a door in this room's walls is at its floor; a hatch or shaft opens in its floor or ceiling)
             // Along its wall, the door's own half; into the room, 0.9 m from the wall (a hole: its half every way).
@@ -159,10 +159,10 @@ public static partial class DesignFurnishings
             if (!DesignScene.IsHole(q))
             {
                 var b = d.Box(r);
-                var acrossWall = Math.Min(Math.Abs(q[a] - b[2 * a]), Math.Abs(q[a] - b[2 * a + 1])) < Math.Min(Math.Abs(q[l] - b[2 * l]), Math.Abs(q[l] - b[2 * l + 1]));
+                var acrossWall = Math.Min(Math.Abs(q.At[a] - b[2 * a]), Math.Abs(q.At[a] - b[2 * a + 1])) < Math.Min(Math.Abs(q.At[l] - b[2 * l]), Math.Abs(q.At[l] - b[2 * l + 1]));
                 if (acrossWall) ra = 0.9; else rl = 0.9;
             }
-            if (q[a] + ra > a0 && q[a] - ra < a1 && q[l] + rl > l0 && q[l] - rl < l1)
+            if (q.At[a] + ra > a0 && q.At[a] - ra < a1 && q.At[l] + rl > l0 && q.At[l] - rl < l1)
                 return q;
         }
         return null;
@@ -325,7 +325,7 @@ public static partial class DesignFurnishings
                     var sb = d.Box(sr);
                     if (InDoorway(d, c, p, SeatFoot, sr, d.Stacked ? sb[5] - sb[4] : sb[3] - sb[2]) is { } sq)
                         c.Issues.Add(new("warn", $"The {p.Role} seat stands in {(DesignScene.IsHole(sq) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(sr)}: move or turn it, nobody gets past", $"piece:{p.Id}",
-                            Fit: Fit.Region(sq, DesignScene.DoorHalf(sq))));
+                            Fit: Fit.Region(sq.At, DesignScene.DoorHalf(sq))));
                     continue;
                 }
                 if (Of(p.Kind) is not { } f || DesignSeats.RoomOf(d, p) is not { } r)
@@ -347,7 +347,7 @@ public static partial class DesignFurnishings
                         Fit: Fit.Near(2 * Math.Max(f.Hx, f.Hz) * s, Math.Max(w, l), "m long", true, at, Math.Max(f.Hx, f.Hz) * s)));
                 else if (InDoorway(d, c, p, f, r, up) is { } q)
                     c.Issues.Add(new("warn", $"{p.Kind} stands in {(DesignScene.IsHole(q) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(r)}: move or turn it, nobody gets past", $"piece:{p.Id}",
-                        Fit: Fit.Region(q, DesignScene.DoorHalf(q))));
+                        Fit: Fit.Region(q.At, DesignScene.DoorHalf(q))));
             }
         }
     }

@@ -9,14 +9,14 @@ namespace CallOfSlop.ShipDesigner;
 public static partial class DesignScene
 {
     /// <summary>
-    /// A window's opening in a room's wall, in a doorway's form (<see cref="DoorAt"/>, world frame): its foot (the sill, in the middle of the
-    /// opening along the wall), half its width, its height, the window mark (2), the wall's normal axis, and how far from that point along the
-    /// normal a wall is still cut (a room lined out to the hull has its wall on the skin, up to <see cref="WindowMaxGap"/> out).
+    /// A window's opening in a room's wall (an <see cref="Opening"/> of kind Window, world frame): its foot (the sill, in the middle of the
+    /// opening along the wall), half its width, its height, the wall's normal axis, and how far from that point along the normal a wall is
+    /// still cut (a room lined out to the hull has its wall on the skin, up to <see cref="WindowMaxGap"/> out).
     /// </summary>
-    public static double[] WindowAt(double[] foot, double half, double top, int normal, double reach) =>
-        [foot[0], foot[1], foot[2], half, top, 2, normal, reach];
+    public static Opening WindowAt(double[] foot, double half, double top, int normal, double reach) =>
+        new(foot) { Half = half, Top = top, Kind = OpeningKind.Window, Wall = normal, Reach = reach };
 
-    public static bool IsWindow(double[] q) => q.Length > 7 && q[5] > 1.5;
+    public static bool IsWindow(Opening q) => q.IsWindow;
 
     /// <summary>How far in from its glass a Window piece looks for the wall of the room it opens into, past its own depth.</summary>
     public const double WindowMaxGap = 1.0;
@@ -26,19 +26,13 @@ public static partial class DesignScene
     /// a metre or so down opened nothing, and the ceiling under it was solid). The nearest room under it is taken.</summary>
     public const double CeilingMaxGap = 8.0;
 
-    /// <summary>A window's opening mark when it has no inside frame: still a window (<see cref="IsWindow"/>), framed by nothing.</summary>
-    public const double FramelessMark = 3;
-
-    /// <summary>Is opening <paramref name="q"/> framed (a door, or a window with its inside frame)?</summary>
-    public static bool IsFramed(double[] q) => !(IsWindow(q) && q[5] > 2.5);
-
     /// <summary>How far round a window's glass its wall's opening reaches.</summary>
     private const double WindowMargin = 0.05;
 
     /// <summary>The openings every window in the design makes in the room walls behind it (<see cref="WindowAt"/>).</summary>
-    public static List<double[]> WindowWays(ShipDesign d)
+    public static List<Opening> WindowWays(ShipDesign d)
     {
-        var o = new List<double[]>();
+        var o = new List<Opening>();
         // Merged windows (DesignWindowGroups.cs): one opening a group, the box round its panel, and its twin on a pair's other body.
         var groups = WindowGroups(d);
         foreach (var g in groups)
@@ -106,7 +100,7 @@ public static partial class DesignScene
         var (cs, inward) = PieceGlass(h, p, kind);
         if (PieceWindow(d, cs, inward, true).Q is not { } q)
             return (w.Y, null, null);
-        int n = (int)q[6], up = d.Stacked ? 2 : 1, al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
+        int n = q.Wall, up = d.Stacked ? 2 : 1, al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
         var o = new double[3];
         o[n] = inward[n] > 0 ? -1 : 1;
         // A skin that slopes far from the wall (Karl, 2026-12-01: a window on a sloped nose cast flat out of the bridge's end wall ran along
@@ -239,7 +233,7 @@ public static partial class DesignScene
         public bool Double, Boxy, RevealClad;
         public List<(double U, double V)> Rim = [], Outer = [];
         public double U0, U1, V0, V1;
-        public (double[]? Q, double T, Room? Room) Opens;
+        public (Opening? Q, double T, Room? Room) Opens;
         public List<double[]> Inner = [], Corners = []; // (its well's inner end and (a merged one) its glass's box at the skin: -x -z, +x -z, +x +z, -x +z)
         public Func<double, double, bool>? Mine; // (null: all of it)
         public GlazeLay? Glaze; // (glazed into its skin, DesignWindowGlaze.cs: laid by LayGlazed, none of the rest)
@@ -758,7 +752,7 @@ public static partial class DesignScene
     }
 
     /// <summary>The windows' openings in room r's walls (those <see cref="DoorsOf"/> takes for it).</summary>
-    public static List<double[]> RoomWindows(ShipDesign d, Room r) => DoorsOf(d, r, WindowWays(d));
+    public static List<Opening> RoomWindows(ShipDesign d, Room r) => DoorsOf(d, r, WindowWays(d));
 
     private static int Axis(double[] v) => Math.Abs(v[0]) >= Math.Abs(v[1]) && Math.Abs(v[0]) >= Math.Abs(v[2]) ? 0 : Math.Abs(v[1]) >= Math.Abs(v[2]) ? 1 : 2;
 
@@ -766,7 +760,7 @@ public static partial class DesignScene
     /// A Window piece's opening in the wall of the room it looks out of: the first room's side wall its glass's middle meets going in from
     /// the skin (within <see cref="WindowMaxGap"/> past the piece's own depth), the glass's corners laid flat on that wall. Null: none.
     /// </summary>
-    private static (double[]? Q, double T, Room? Room) PieceWindow(ShipDesign d, List<double[]> corners, double[] inward, bool outer = false, bool ceilings = true)
+    private static (Opening? Q, double T, Room? Room) PieceWindow(ShipDesign d, List<double[]> corners, double[] inward, bool outer = false, bool ceilings = true)
     {
         int up = d.Stacked ? 2 : 1;
         var mid = new double[3];
@@ -775,7 +769,7 @@ public static partial class DesignScene
                 mid[k] += c[k] / corners.Count;
         // (a roof window looks as far as a ceiling may lie under it; a wall is taken only within WindowMaxGap and a little)
         double wallMax = WindowMaxGap + 1.5, best = ceilings && !d.Stacked && inward[up] < 0 ? CeilingMaxGap + 0.5 : wallMax;
-        double[]? hit = null;
+        Opening? hit = null;
         Room? room = null;
         foreach (var r in d.Rooms)
         {
@@ -926,10 +920,10 @@ public static partial class DesignScene
     /// <summary>
     /// A window over room r looking down into it: its opening in the ceiling, the glass's corners over the
     /// room's plan, out to the skin's line in a room lined out to the hull. Laid as a window's opening (<see cref="WindowAt"/>) whose normal is
-    /// up, its foot on the ceiling under the glass's middle, q[3] its half across and q[9] its half along, its top and reach up to the glass.
+    /// up, its foot on the ceiling under the glass's middle, its half across and its half along (Opening.HalfAlong), its top and reach up to the glass.
     /// Null: it lies over none of the room's ceiling, or too high over it.
     /// </summary>
-    private static double[]? CeilingWindow(ShipDesign d, Room r, List<double[]> corners, double[] mid, bool outer)
+    private static Opening? CeilingWindow(ShipDesign d, Room r, List<double[]> corners, double[] mid, bool outer)
     {
         const int up = 1, al = 2;
         var b = outer ? Outer(d, r) : d.Box(r);
@@ -951,16 +945,16 @@ public static partial class DesignScene
         foot[up] = ceiling;
         foot[al] = (l0 + l1) / 2;
         var reach = Math.Max(0.3, top - ceiling + 0.1);
-        return [.. WindowAt(foot, (a1 - a0) / 2, reach, up, reach), 0, (l1 - l0) / 2];
+        return new(foot) { Half = (a1 - a0) / 2, Top = reach, Kind = OpeningKind.Window, Wall = up, Reach = reach, HalfAlong = (l1 - l0) / 2 };
     }
 
     /// <summary>
     /// The corners of window opening q on its wall (or ceiling), one for each of the glass's four <paramref name="corners"/>, on the same side
     /// of the opening's middle as that corner is of theirs: where a sleeve from the glass meets the wall.
     /// </summary>
-    public static double[][] OpeningCorners(ShipDesign d, double[] q, List<double[]> corners)
+    public static double[][] OpeningCorners(ShipDesign d, Opening q, List<double[]> corners)
     {
-        int up = d.Stacked ? 2 : 1, n = (int)q[6], al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
+        int up = d.Stacked ? 2 : 1, n = q.Wall, al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
         var ceiling = n == up;
         if (ceiling)
             al = d.Stacked ? 1 : 2;
@@ -972,16 +966,16 @@ public static partial class DesignScene
         for (var k = 0; k < corners.Count; k++)
         {
             var (c, v) = (corners[k], new double[3]);
-            v[n] = q[n];
+            v[n] = q.At[n];
             if (ceiling)
             {
-                v[0] = q[0] + (c[0] < sx ? -1 : 1) * DoorHalf(q);
-                v[al] = q[al] + (c[al] < sm ? -1 : 1) * CeilingHalfAlong(q);
+                v[0] = q.At[0] + (c[0] < sx ? -1 : 1) * DoorHalf(q);
+                v[al] = q.At[al] + (c[al] < sm ? -1 : 1) * CeilingHalfAlong(q);
             }
             else
             {
-                v[al] = q[al] + (c[al] < sm ? -1 : 1) * DoorHalf(q);
-                v[up] = q[up] + (c[up] < um == (dir > 0) ? 0 : dir * DoorTop(q));
+                v[al] = q.At[al] + (c[al] < sm ? -1 : 1) * DoorHalf(q);
+                v[up] = q.At[up] + (c[up] < um == (dir > 0) ? 0 : dir * DoorTop(q));
             }
             o[k] = v;
         }
@@ -989,10 +983,10 @@ public static partial class DesignScene
     }
 
     /// <summary>Is q a window's opening in its room's ceiling (<see cref="CeilingWindow"/>)?</summary>
-    public static bool IsCeilingWindow(ShipDesign d, double[] q) => IsWindow(q) && (int)q[6] == (d.Stacked ? 2 : 1);
+    public static bool IsCeilingWindow(ShipDesign d, Opening q) => q.IsWindow && q.Wall == (d.Stacked ? 2 : 1);
 
-    /// <summary>A ceiling window's half along the room (q[9]).</summary>
-    public static double CeilingHalfAlong(double[] q) => q.Length > 9 ? q[9] : DoorHalf(q);
+    /// <summary>A ceiling window's half along the room.</summary>
+    public static double CeilingHalfAlong(Opening q) => q.HalfAlong;
 
     /// <summary>
     /// How deep a cargo hatch's well runs in, in its frame's units (Karl, 2026-11-27: its 1.4 m well stood out into the hold as a box): on in
@@ -1021,7 +1015,7 @@ public static partial class DesignScene
             return (flush, 0, 0);
         var well = Math.Clamp(t / size, flush, Math.Max(flush, kind.Reach / size));
         var w = Where(h, p);
-        var f = (int)q[6];
+        var f = q.Wall;
         if (Math.Abs(well - t / size) > 1e-6 || Math.Abs(w.Y[f]) < 0.2)
             return (well, 0, 0);
         // (a point x, z across the frame and its depth y in lies on the wall where its world f is the wall's: depth = well + (X[f] x + Z[f] z) / Y[f])

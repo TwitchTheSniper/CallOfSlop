@@ -92,12 +92,12 @@ public static partial class DesignCheck
                     continue;
                 var name = $"the {k.Kind.ToLowerInvariant()} {k.Id} from {DesignScene.Name(ra)} to {DesignScene.Name(rb)}";
                 var fr = DesignScene.PassageFrames(d, k, l);
-                var legs = new List<Vector3> { Local(Inside(ra, l.DoorA, 0.1)) };
+                var legs = new List<Vector3> { Local(Inside(ra, l.DoorA.At, 0.1)) };
                 for (var i = 1; i + 1 < fr.Count; i++)
                     legs.Add(Local(fr[i].Floor));
-                legs.Add(Local(Inside(rb, l.DoorB, 0.1)));
-                legs.Add(Local(Inside(rb, l.DoorB, 0.8)));
-                if (Stand(Local(Inside(ra, l.DoorA, 0.8))) is not { } s)
+                legs.Add(Local(Inside(rb, l.DoorB.At, 0.1)));
+                legs.Add(Local(Inside(rb, l.DoorB.At, 0.8)));
+                if (Stand(Local(Inside(ra, l.DoorA.At, 0.8))) is not { } s)
                 {
                     problems.Add($"{name}: can't stand in front of its first door");
                     continue;

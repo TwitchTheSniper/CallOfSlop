@@ -111,11 +111,11 @@ public static partial class DesignScene
         return o.ToJsonString();
     }
 
-    private static string Doors(List<double[]> doors)
+    private static string Doors(List<Opening> doors)
     {
         var k = new StringBuilder();
         foreach (var q in doors)
-            k.Append(string.Join(",", q.Select(v => v.ToString("R")))).Append(';'); // (a doorway's size and kind too: DesignClad.DoorAt)
+            k.Append(q.Key).Append(';'); // (a doorway's size and kind too: Opening.Key)
         return k.ToString();
     }
 }

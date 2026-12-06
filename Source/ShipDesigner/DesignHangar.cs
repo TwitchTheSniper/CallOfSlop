@@ -302,7 +302,7 @@ public static class DesignHangar
                 {
                     entries.Add(lr.Id);
                     var kind = PieceKinds.Find(p.Kind)!;
-                    double[]? sockQ = null;
+                    Opening? sockQ = null;
                     if (DesignScene.SocketDoor(d, p, kind, lr, mid) is { } way)
                     {
                         c.Doors.Add(way);
@@ -761,7 +761,7 @@ public static class DesignHangar
     /// lift went "on to the next deck" into a ceiling): squares (a hole is square) that tile the deck's plan and a gap round it, at the
     /// room's floor, kept inside the room's plan.
     /// </summary>
-    public static void LiftHoles(ShipDesign d, Piece p, Room r, List<double[]> doors)
+    public static void LiftHoles(ShipDesign d, Piece p, Room r, List<Opening> doors)
     {
         if (p.Kind != "Lift platform" || d.Hull(p.Hull) is not { } h)
             return;

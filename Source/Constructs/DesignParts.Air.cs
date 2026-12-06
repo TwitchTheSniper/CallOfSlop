@@ -360,7 +360,7 @@ public static partial class DesignParts
         {
             var bq = float.MaxValue;
             foreach (var e in els)
-                if (e.Id.StartsWith("cover", StringComparison.Ordinal) && !used.Contains(e.Id) && Vector3.DistanceSquared((e.BoxMin + e.BoxMax) * 0.5f, V(q)) is var dq && dq < bq && dq < 4f)
+                if (e.Id.StartsWith("cover", StringComparison.Ordinal) && !used.Contains(e.Id) && Vector3.DistanceSquared((e.BoxMin + e.BoxMax) * 0.5f, V(q.At)) is var dq && dq < bq && dq < 4f)
                     (bq, cover) = (dq, e.Id);
             if (cover != null)
                 used.Add(cover);

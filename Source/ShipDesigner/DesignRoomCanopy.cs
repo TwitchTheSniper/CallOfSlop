@@ -18,7 +18,7 @@ public static partial class DesignScene
         public int Nu, Nv, Hull;
         public double[][][] Dome = [];       // the dome's points [i across][j along]
         public double[][] FootSkin = [], FootCeil = []; // the rim round the footprint (port side fore to aft, then starboard aft to fore)
-        public List<double[]> Holes = [];    // its ceiling's holes (DesignClad.DoorAt with hole)
+        public List<Opening> Holes = [];    // its ceiling's holes (DesignClad.DoorAt with hole)
         public double[] Up = new double[3];
         public int UpAxis = 1;               // the ship's up axis (2 on a tower) and which way is up along it
         public double Dir = 1;

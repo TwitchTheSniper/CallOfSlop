@@ -48,7 +48,7 @@ public static partial class DesignParts
             if (placed < 0)
                 continue; // (the designer's checks say it has no wall to sit in)
             var (at, s0, s1) = (check.Placed[placed].At, check.Placed[placed].S0, check.Placed[placed].S1);
-            var q = check.Doors.Find(o => !DesignScene.IsHole(o) && Math.Abs(o[0] - at[0]) < 0.05 && Math.Abs(o[1] - at[1]) < 0.05 && Math.Abs(o[2] - at[2]) < 0.05);
+            var q = check.Doors.Find(o => !DesignScene.IsHole(o) && Math.Abs(o.At[0] - at[0]) < 0.05 && Math.Abs(o.At[1] - at[1]) < 0.05 && Math.Abs(o.At[2] - at[2]) < 0.05);
             var across0 = DesignDoors.Across(a, b);
             // How it opens (Karl, 2026-12-02): the end its hinge (or its one sliding leaf) goes to, and the room a hinged leaf swings into.
             var (hinge, into) = DesignDoors.Ways(d, k, a, b, at, s0, s1, across0);
@@ -121,7 +121,7 @@ public static partial class DesignParts
             // Into the wall on the side with more of it: the shared wall's ends (on plan), from the two rooms.
             var ax = across == 0 ? 2 : 0;
             double w0 = across == 0 ? Math.Max(a.Z0, b.Z0) : Math.Max(a.X0, b.X0), w1 = across == 0 ? Math.Min(a.Z1, b.Z1) : Math.Min(a.X1, b.X1);
-            double room0 = q[ax] - w0, room1 = w1 - q[ax];
+            double room0 = q.At[ax] - w0, room1 = w1 - q.At[ax];
             var width = MathF.Abs(Vector3.Dot(e.BoxMax - e.BoxMin, along));
             Slide(e, room1 >= room0 ? along : -along, DoorSeconds);
             if (Math.Max(room0, room1) - width / 2 < width)
@@ -143,7 +143,7 @@ public static partial class DesignParts
             var o = DesignScene.Where(h, p).O;
             foreach (var q in check.Doors)
             {
-                if (!DesignScene.IsHole(q) || !check.SocketWays.TryGetValue(q, out var cut) || cut != p || Math.Abs(q[0] - o[0]) > 1.5 || Math.Abs(q[2] - o[2]) > 1.5)
+                if (!DesignScene.IsHole(q) || !check.SocketWays.TryGetValue(q, out var cut) || cut != p || Math.Abs(q.At[0] - o[0]) > 1.5 || Math.Abs(q.At[2] - o[2]) > 1.5)
                     continue;
                 foreach (var r in d.Rooms)
                     if (DesignScene.HoleCover(d, r, q) is { } cover)
@@ -151,7 +151,7 @@ public static partial class DesignParts
                         var e = Leaf($"cover{n++}", $"Hatch cover ({p.Kind}, {DesignScene.Name(r)})", cover, 0, cover.Tris, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
                         var bx = d.Box(r);
                         var x = bx[1] - bx[0] >= bx[5] - bx[4];
-                        var mid = x ? (bx[0] + bx[1]) / 2 - q[0] : (bx[4] + bx[5]) / 2 - q[2];
+                        var mid = x ? (bx[0] + bx[1]) / 2 - q.At[0] : (bx[4] + bx[5]) / 2 - q.At[2];
                         Slide(e, (x ? Vector3.UnitX : Vector3.UnitZ) * (mid >= 0 ? 1 : -1), HatchSeconds); // (aside under the floor, towards the room's middle)
                         els.Add(e);
                         if (Shell(r) is var s and >= 0)
