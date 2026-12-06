@@ -58,11 +58,11 @@ public static partial class WeaponCheck
         var shipRackName = _designs.TryGetValue(name, out var dz2) && dz2.Design.MissileMeasure() is { } ms && (ms.DiaMm > 250 || ms.HalfMm > 1200)
             ? PartKit.Generators.MissileModuleParts.RackName(4, ms.PitchMm, ms.RackMm) : "Ord Rack (1x4 grid 280x2400)";
         // (the shipped batteries' stand: a 4 m deck; a bigger socket or missile: an 8 m deck, the hand-off hoist at its far corner)
-        var small = mb.W <= 3 && mb.L <= 3 && shipRackName.EndsWith("280x2400)", StringComparison.Ordinal);
+        var small = !mb.Round && mb.W <= 3 && mb.L <= 3 && shipRackName.EndsWith("280x2400)", StringComparison.Ordinal); // (a turreted launcher's round socket: the 8 m deck, its middle)
         var deck = s.Root(small ? "Steel Floor 4x4 m" : "Steel Floor Panel 8x8 m", new Vector3(0, 6, 0), Orient.Upright);
         var (style, standDepth) = StandSocket(name, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)));
-        var cornered = mb.W <= 3 && mb.L <= 3; // (a big pressed socket has no small corner sockets: its middle on the deck's, 3.75 m in)
-        var plate = s.Socket(deck, cornered ? "t0_0" : "t15_15", mb.W, mb.L, ModKind.Generic, style, standDepth, by: cornered ? "b00.00" : "bc");
+        var cornered = !mb.Round && mb.W <= 3 && mb.L <= 3; // (a big pressed socket has no small corner sockets: its middle on the deck's, 3.75 m in)
+        var plate = s.Socket(deck, cornered ? "t0_0" : "t15_15", mb.W, mb.L, ModKind.Generic, style, standDepth, by: cornered ? "b00.00" : "bc", round: mb.Round);
         var reloads = loose.HoistCount > 0; // (a pylon, or a battery designed without its hoist, has no reload of its own: its salvo and the lift-out are checked)
         var gate = s.Onto(deck, small ? "t15_15" : "t31_0", "NOT Gate"); // (its wire to the plate's corner port clear of the hole: a launch ray meets a wire)
         s.Wire(gate, plate);
@@ -71,6 +71,13 @@ public static partial class WeaponCheck
         var rack = s.Onto(hoist, "front", shipRackName, "top");
         for (var k = 0; k < 4; k++)
             s.Onto(rack, $"lug{k}", shipMissile, "lug");
+        if (_designs.TryGetValue(name, out var dtd) && dtd.Design.LaunchTurret) // (a turreted launcher: a gunner's seat and a fire director wired into the plate's Data 1)
+        {
+            var seatPart = s.Onto(deck, "t0_31", "Crew Station", "-y");
+            var director = s.Onto(deck, "t7_31", "Fire Director", "-y");
+            s.Wire(seatPart, director);
+            s.Wire(director, plate);
+        }
         if (reloads) // (a Proud socket has no Chute A, and nothing aboard takes a hand-off)
             s.Link("chute", hoist, plate, ConstructHoists.HandPort, "Chute A");
         Construct? stand;
@@ -95,7 +102,7 @@ public static partial class WeaponCheck
             world.Step(World.Query, World.TickDt);
         const int si = 0;
         Say(stand.ModSockets.Length == 1 && stand.ModSockets[si].InTheWay < 0 && (!reloads || stand.HoistCount == 1),
-            $"the stand: a Module Socket {mb.W}x{mb.L}, {style}, {stand.ModSockets[si].Depth:0.00} m deep (the battery needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}, {stand.HoistCount} hand-off hoist");
+            $"the stand: a {(mb.Round ? $"Round Module Socket {mb.W} m" : $"Module Socket {mb.W}x{mb.L}")}, {style}, {stand.ModSockets[si].Depth:0.00} m deep (the battery needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}, {stand.HoistCount} hand-off hoist");
 
         var strict = ConstructEdits.SeatPose(stand, stand.ModSockets[si], loose, plug, out _, out _, out var seatRot, out var seatPos)
             ?? ModuleSockets.FitRefusal(stand, si, loose, ModuleSockets.ModuleOfPart(loose, plug), seatRot, seatPos, byHand: false, creative: false);
@@ -196,6 +203,10 @@ public static partial class WeaponCheck
         Console.WriteLine($"[weapon]      {Hoists()}");
         Say(loaded1 + mag1 + launched == loaded0 + mag0 + (ship0 - ship1), $"every missile is somewhere: {loaded1} + {mag1} on the battery and {launched} launched = {loaded0} + {mag0} it had and {ship0 - ship1} handed up");
 
+        // A turreted launcher (brief L2): loaded again by hand and fired trained to three bearings, then at its highest elevation.
+        if (_designs.TryGetValue(name, out var dt) && dt.Design.LaunchTurret)
+            TurretSalvos(world, stand, dt.Design, Say);
+
         // Lifted out whole, and fitted again.
         var count0 = stand.PartCount;
         if (edits.CutModule(world, 255, stand, si, out var piece, out var count) is { } cut || piece == null)
@@ -213,6 +224,110 @@ public static partial class WeaponCheck
         Say(again == null && stand.ModSockets[si].Module >= 0 && stand.RackCount == launchers.Count + magazines.Count + 1, $"fitted again: {again ?? "seated"}, {stand.RackCount} rack(s), {Hoists()}");
         _ = shotsBefore;
         return fails;
+    }
+
+    /// <summary>
+    /// A turreted launcher on the stand: for each pose (three bearings at its lowest angle, then its highest angle), its ring and pivot
+    /// set there and held, its racks loaded again as a hand hangs a missile, and the salvo the plate's Data 1 (always on) lets go counted:
+    /// every missile leaves, so no part of its own (box, pivot, floor, ring) stands in a launch's way.
+    /// </summary>
+    private static void TurretSalvos(ConstructWorld world, Construct stand, WeaponDesign d, Action<bool, string> say)
+    {
+        int ring = -1, pivot = -1;
+        for (var i = 0; i < stand.PartCount; i++)
+            if (ModuleSockets.ModuleOfPart(stand, i) >= 0 && ConstructWorks.IsRing(stand.DefOf(i)))
+                ring = i;
+            else if (TurretPieces.IsPivot(stand.DefOf(i)))
+                pivot = i;
+        var rj = ring < 0 ? -1 : stand.JointOf(ring);
+        var pj = pivot < 0 ? -1 : stand.JointOf(pivot);
+        if (rj < 0 || pj < 0 || ConstructParts.Find(d.Missile) is not { } md)
+        {
+            say(false, $"turned: its ring ({ring}, joint {rj}) and pivot ({pivot}, joint {pj}) found");
+            return;
+        }
+        var high = d.Pivot == PivotKind.Fixed ? d.ElevMin : d.ElevMax;
+        foreach (var (bearing, elev) in new[] { (60, d.ElevMin), (180, d.ElevMin), (290, d.ElevMin), (120, high) })
+        {
+            void Hold(int j, float deg)
+            {
+                ref var jt = ref stand.Joints[j];
+                jt.Angle = jt.PrevAngle = jt.Ref = deg * MathF.PI / 180f; // (its reference too: a free motor holds where its reference is)
+                jt.RefSet = true;
+                jt.Vel = 0;
+            }
+            Hold(rj, bearing);
+            Hold(pj, elev);
+            stand.Rebuild();
+            var loaded = 0;
+            for (var r = 0; r < stand.PartCount; r++)
+                for (var guard = 0; guard < 16 && stand.DefOf(r).IsModularRack && ModuleSockets.ModuleOfPart(stand, r) >= 0
+                         && ConstructOrdnance.StationFor(stand, r, md, out var sock, out var at, out var rot); guard++)
+                {
+                    var m = world.AddPart(stand, md, at, rot, stand.Parts[r].Seg);
+                    if (m < 0)
+                        break;
+                    world.AddLink(stand, r, sock, m, ConstructOrdnance.LugOf(md));
+                    loaded++;
+                }
+            stand.Rebuild();
+            for (var r = 0; r < stand.PartCount; r++)
+                if (stand.DefOf(r).IsModularRack)
+                    stand.Parts[r].State = (byte)(stand.Parts[r].State & ~4); // (a salvo goes on its input's rising edge: the always-on gate's press, given again)
+            var launched = 0;
+            for (var t = 0; t < 3 * World.TickRate; t++)
+            {
+                Hold(rj, bearing);
+                Hold(pj, elev);
+                world.Step(World.Query, World.TickDt);
+                for (var k = 0; k < world.FireCount; k++)
+                    if (world.Fires[k].Kind == CFireKind.ShellOut && world.Fires[k].Body == stand.Id && world.Fires[k].Muzzle == (byte)ShellKind.Missile)
+                        launched++;
+            }
+            var heldB = MathF.Abs(MathF.IEEERemainder(stand.Joints[rj].Angle - bearing * MathF.PI / 180f, 2 * MathF.PI)) * 180 / MathF.PI;
+            var heldE = MathF.Abs(stand.Joints[pj].Angle * 180 / MathF.PI - elev);
+            if (launched < loaded)
+                for (var r = 0; r < stand.PartCount; r++)
+                    if (stand.DefOf(r).IsModularRack && ConstructOrdnance.Problem(world, stand, r) is { } trouble)
+                        Console.WriteLine($"[weapon]      {stand.DefOf(r).Name} (part {r}): {trouble}");
+            say(loaded > 0 && launched == loaded && heldB < 2 && heldE < 2, $"trained to {bearing} deg at {elev} deg (held to {heldB:0.0} and {heldE:0.0}): loaded {loaded} by hand, {launched} launched in 3 s");
+        }
+        // Laid by a gunner: the stand's Crew Station looks at a point 200 m off at bearing 200 deg and 25 deg up; its fire director trains the box onto it.
+        int seat = -1, dir = -1, rack = -1;
+        for (var i = 0; i < stand.PartCount; i++)
+            if (stand.DefOf(i).Name == "Crew Station")
+                seat = i;
+            else if (stand.DefOf(i).Logic == CLogic.Director)
+                dir = i;
+            else if (stand.DefOf(i).IsModularRack && ModuleSockets.ModuleOfPart(stand, i) >= 0)
+                rack = i;
+        if (seat < 0 || dir < 0 || rack < 0)
+        {
+            say(false, $"laid by a gunner: a seat ({seat}), a fire director ({dir}) and a rack ({rack}) on the stand");
+            return;
+        }
+        for (var i = 0; i < stand.PartCount; i++) // (on a ship the director alone feeds the plate's Data 1: the always-on gate's wire comes off)
+            if (stand.DefOf(i).Name == "NOT Gate")
+                world.RemoveWires(stand, i);
+        stand.Dirty = true;
+        stand.Rebuild();
+        var from = ConstructRender.PartCentre(stand, rack);
+        var wantUp = (d.Pivot == PivotKind.Fixed ? d.ElevMin : 25) * MathF.PI / 180f;
+        var wantB = 200 * MathF.PI / 180f;
+        var target = from + 200 * new Vector3(MathF.Sin(wantB) * MathF.Cos(wantUp), MathF.Sin(wantUp), -MathF.Cos(wantB) * MathF.Cos(wantUp));
+        var bore = 9f;
+        for (var t = 0; t < 8 * World.TickRate; t++)
+        {
+            stand.Parts[seat].Keys = CPart.Occupied;
+            var eye = ConstructWeapons.SeatEye(stand, seat);
+            var to = target - eye;
+            stand.Parts[seat].AimYaw = MathF.Atan2(to.X, -to.Z);
+            stand.Parts[seat].AimPitch = MathF.Asin(to.Y / to.Length());
+            world.Step(World.Query, World.TickDt);
+        }
+        var way = ConstructOrdnance.LaunchDir(stand, rack, -1);
+        bore = MathF.Acos(Math.Clamp(Vector3.Dot(way, Vector3.Normalize(target - ConstructRender.PartCentre(stand, rack))), -1, 1)) * 180 / MathF.PI;
+        say(bore < 3, $"laid by a gunner through a fire director: the box points {bore:0.0} deg off the gunner's mark at 200 deg and {wantUp * 180 / MathF.PI:0} deg up (ring {stand.Joints[rj].Angle * 180 / MathF.PI:0} deg, pivot {stand.Joints[pj].Angle * 180 / MathF.PI:0} deg)");
     }
 
     /// <summary>--parts: each part of a loose module in its plug's frame, and which ways its -z and +y face.</summary>

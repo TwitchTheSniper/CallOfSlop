@@ -1023,7 +1023,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      CBodyKind Network, NetShells, Totes and Tubes and CActKind NetworkRounds, NetworkLink and NetworkDrive (the kinds after them move).
     // 587: hull dents (damage look brief 2, 2026-12-06): CBodyKind.Dents, a design body's dents as a whole list, u16 body, u8 n and
     //      10 bytes each (HullDents.Pack), sent when they change and to a joiner after its Full.
-    public const ushort ProtocolVersion = 587;
+    // 588: pop-out and turreted launchers (Weapon Designer brief L2, 2026-12-06): a pop-out's well (Launcher Piece (pwell ...)) and
+    //      a turret pivot with no mantlet (its last number -1) a client makes from their names.
+    public const ushort ProtocolVersion = 588;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

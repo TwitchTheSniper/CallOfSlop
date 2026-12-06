@@ -275,7 +275,7 @@ public sealed partial class Ui
         _wdSummary[0] = d.Mount switch
         {
             WeaponMount.Turret => $"Turret, {d.TurretGuns} gun{(d.TurretGuns == 1 ? "" : "s")}",
-            WeaponMount.Launcher => $"Launcher, {d.Launcher}",
+            WeaponMount.Launcher => $"Launcher, {WdLaunchWord(d.Launcher)}",
             WeaponMount.Spinal => "Spinal",
             WeaponMount.Hardpoint => $"Hardpoint, {d.GunCount} gun{(d.GunCount == 1 ? "" : "s")}",
             _ => WdMounts[(int)d.Mount].Label,

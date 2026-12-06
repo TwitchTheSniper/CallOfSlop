@@ -276,6 +276,8 @@ public static unsafe partial class SandboxTiles
         {
             var d = c.DefOf(i);
             var seg = c.Parts[i].Seg > 0 && c.Parts[i].Seg <= c.JointCount ? ConstructRender.SegMatrix(c, c.Parts[i].Seg, 1f) : Matrix4x4.Identity;
+            // (a turret ring's deck and a motor hinge's leaf plate go round with what they carry, as ConstructRender draws them: the Weapon Designer's posed preview)
+            var leafSeg = d.Role == PartRole.Joint && d.JointType is JointType.Swivel or JointType.Turntable or JointType.Motor && c.JointOf(i) is var lj and >= 0 ? ConstructRender.SegMatrix(c, lj + 1, 1f) : seg;
             var drop = Matrix4x4.Identity;
             for (var k = 0; k < c.WheelCount; k++)
                 if (c.Wheels[k].Part == i)
@@ -289,9 +291,25 @@ public static unsafe partial class SandboxTiles
                 var rest = d.Boxes[b].Model(c.Parts[i].Rot, centre);
                 if (d.Boxes[b].Rig != BoxRig.None)
                     rest = rig.Model(in d.Boxes[b], in c.Parts[i], rest);
-                boxes.Add(new TileBox(rest * drop * seg, d.Boxes[b].Color, d.Boxes[b].Shape, d.Boxes[b].Glass));
+                boxes.Add(new TileBox(rest * drop * (d.Boxes[b].IsLeaf ? leafSeg : seg), d.Boxes[b].Color, d.Boxes[b].Shape, d.Boxes[b].Glass));
+            }
+            // (a piston's rod out to where its leaf slid, as ConstructRender draws it: a pop-out launcher's box raised in the preview, brief L2)
+            if (DrawsRod(c, i, out var pj))
+            {
+                ref readonly var jt = ref c.Joints[pj];
+                c.SocketAt(i, d.LeafIndex, out var leaf, out _);
+                var size = new Vector3(0.12f) + Vector3.Abs(jt.Axis) * (jt.Angle - 0.12f);
+                boxes.Add(new TileBox(Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(leaf + jt.Axis * (jt.Angle * 0.5f)) * seg, new Vector3(0.78f, 0.8f, 0.84f)));
             }
         }
+    }
+
+    /// <summary>Does part <paramref name="i"/> draw a piston's rod (one box after its own, in <see cref="CollectBuilt"/>)?</summary>
+    public static bool DrawsRod(Construct c, int i, out int joint)
+    {
+        var d = c.DefOf(i);
+        joint = d.Role == PartRole.Joint && d.JointType == JointType.Piston && !d.IsRail && !DesignParts.IsDesign(d) ? c.JointOf(i) : -1;
+        return joint >= 0 && c.Joints[joint].Angle > 0.01f;
     }
 
     private static readonly int[] GlassOrder = new int[256];

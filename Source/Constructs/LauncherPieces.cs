@@ -22,6 +22,7 @@ public static class LauncherPieces
 
     public static string BoxKey(in LaunchBoxSpec s) => Key("box", s.Cols, s.Rows, s.PitchMm, s.LenMm, s.HangMm, s.RMm, s.PlateMm, s.Doors, s.Flags);
     public static string WellKey(in LaunchWellSpec s) => Key("well", s.Cols, s.Rows, s.PitchMm, s.ColMm, s.MissileMm, s.HangMm, s.RMm, s.PlateMm, s.Hatch, s.FlangeXMm, s.FlangeZMm, s.ZoneMm, s.MinHxMm, s.MinHzMm, s.Flags);
+    public static string PopKey(in LaunchPopSpec s) => Key("pwell", s.BoxHxMm, s.BoxHzMm, s.BoxHMm, s.PistonMm, s.PlateMm, s.FlangeXMm, s.FlangeZMm, s.Flags);
     public static string DoorKey(in LaunchDoorSpec s) => s.CellsW > 0 ? Key("door", s.Kind, s.WMm, s.HMm, s.TMm, s.CellsW, s.CellsH) : Key("door", s.Kind, s.WMm, s.HMm, s.TMm);
 
     private static int[]? Ints(string body, int count)
@@ -63,6 +64,8 @@ public static class LauncherPieces
                     => LauncherPieceParts.ShellPart("Launcher Piece", new LaunchBoxSpec(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8])),
                 "well" when Ints(body, 15) is { } v && v[0] is >= 1 and <= 16 && v[1] is >= 1 and <= ModularRack.MaxSide && v[2] >= 50 && v[3] >= 100 && v[4] >= 200 && v[5] > 0 && v[6] > 0 && v[7] is >= 5 and <= 500 && v[8] is 0 or 1 && v[9] > 0 && v[10] > 0 && v[11] >= 0
                     => LauncherPieceParts.WellPart("Launcher Piece", new LaunchWellSpec(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14])),
+                "pwell" when Ints(body, 8) is { } v && v[0] >= 100 && v[1] >= 100 && v[2] >= 100 && v[3] >= 100 && v[4] is >= 5 and <= 500 && v[5] > 0 && v[6] > 0
+                    => LauncherPieceParts.PopWellPart("Launcher Piece", new LaunchPopSpec(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])),
                 "door" when Ints(body, 4) is { } v && v[0] is >= 0 and <= 4 && v[1] >= 40 && v[2] >= 40 && v[3] >= 5
                     => LauncherPieceParts.DoorPart("Launcher Piece", new LaunchDoorSpec(v[0], v[1], v[2], v[3])),
                 "door" when Ints(body, 6) is { } v && v[0] == 4 && v[1] >= 40 && v[2] >= 40 && v[3] >= 5 && v[4] is >= 1 and <= 16 && v[5] is >= 1 and <= 16

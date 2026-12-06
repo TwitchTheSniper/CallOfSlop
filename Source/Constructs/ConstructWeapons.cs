@@ -198,7 +198,7 @@ public interface IConstructTargets
 /// splash, incendiary ones set fuel, wood and ammo alight). Burning parts burn down; holed ammo boxes cook off. Fixed
 /// arrays only: nothing allocates per tick (the numbers are worked out when a construct changes).
 /// </summary>
-public static class ConstructWeapons
+public static partial class ConstructWeapons
 {
     /// <summary>What weapon builder parts go on a construct gun.</summary>
     public static readonly PartCategory[] GunPartCategories =
@@ -294,6 +294,7 @@ public static class ConstructWeapons
         if (c.GunCount > 0)
             c.Recoils ??= new CRecoil[Construct.MaxRecoils]; // (gr01: made with the guns, never at a shot)
         Autoload(c);
+        BuildAimRacks(c);
     }
 
     /// <summary>
@@ -1018,7 +1019,7 @@ public static class ConstructWeapons
             var c = bodies[bi];
             if (c.Dirty)
                 c.Rebuild();
-            if (c.GunCount > 0 && !(c.Cruise && c.CruiseDoze))
+            if ((c.GunCount > 0 || c.AimRackCount > 0) && !(c.Cruise && c.CruiseDoze))
                 StepGuns(world, c, query); // (a ship dozing on its cruise rail: its guns wait, their cooling and reloads taken when it wakes, Slept)
             if (bi < bodies.Count && bodies[bi] == c && c.Burning > 0)
                 StepBurn(world, c, dt);
@@ -1173,6 +1174,8 @@ public static class ConstructWeapons
             if (c.Dirty || !world.Bodies.Contains(c))
                 return; // (its own parts were hit: the rest fire next tick)
         }
+        if (c.AimRackCount > 0)
+            StepAimRacks(world, c, query, lastDirector, directed);
     }
 
     /// <summary>How far past a turret's muzzle its line of fire is looked along for its own hull (m; a frigate's length, and never past the gun's reach).</summary>
@@ -1532,10 +1535,18 @@ public static class ConstructWeapons
         ref var g = ref c.Guns[k];
         if (want.LengthSquared() < 1e-6f)
             return 0;
-        want = Vector3.Normalize(want);
         MuzzleWorld(c, k, out _, out var f);
+        return AimSeg(c, g.Seg, f, want, force);
+    }
+
+    /// <summary>As <see cref="Aim(Construct, int, Vector3, bool)"/> for whatever rides segment <paramref name="seg"/> pointing along <paramref name="f"/> (world): a gun's muzzle, a turreted launcher's racks (ConstructWeapons.Racks.cs).</summary>
+    public static float AimSeg(Construct c, int seg, Vector3 f, Vector3 want, bool force)
+    {
+        if (want.LengthSquared() < 1e-6f)
+            return 0;
+        want = Vector3.Normalize(want);
         var worst = 0f;
-        for (int s = g.Seg, guard = 0; s > 0 && s <= c.JointCount && guard <= Construct.MaxJoints; guard++)
+        for (int s = seg, guard = 0; s > 0 && s <= c.JointCount && guard <= Construct.MaxJoints; guard++)
         {
             ref var jt = ref c.Joints[s - 1];
             s = jt.ParentSeg;

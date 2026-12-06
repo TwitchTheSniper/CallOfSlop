@@ -126,6 +126,7 @@ public static unsafe partial class Program
             case "wview" when w.Length > 2 && float.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _):
                 Ui.WeaponDesignerTestView(F(1), F(2)); break; // the Weapon Designer's picture turned from the usual side (yaw, pitch deg)
             case "wview": Ui.WeaponDesignerTestView(w.Length > 1 ? w[1] : "frame"); break; // the Weapon Designer's view: frame, top, cut or uncut
+            case "wraise": WeaponPreview.Raised = F(1) > 0.5f; break; // the Weapon Designer's Raise (a pop-out launcher's box up on its piston)
             case "wpose": Ui.WeaponDesignerTestPose(F(1), w.Length > 2 ? F(2) : float.NaN); break; // the Weapon Designer's elevation preview (deg) and Swing at a turn (deg)
             case "page": Ui.TestMenuPage(w[1], _settings, AudioSystem); break; // a main menu page or screen (main, single, multi, settings, designers, music, appearance, maps) or a designer by id (UiBack.cs)
             case "bstart": Ui.BuildingDesignerTestStart(step[7..].Trim()); break; // the Building Designer on a start, by name (nothing written)
