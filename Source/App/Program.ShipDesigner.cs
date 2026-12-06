@@ -127,6 +127,12 @@ public static unsafe partial class Program
             case "wview": Ui.WeaponDesignerTestView(w.Length > 1 ? w[1] : "frame"); break; // the Weapon Designer's view: frame, top, cut or uncut
             case "wpose": Ui.WeaponDesignerTestPose(F(1), w.Length > 2 ? F(2) : float.NaN); break; // the Weapon Designer's elevation preview (deg) and Swing at a turn (deg)
             case "page": Ui.TestMenuPage(w[1], _settings, AudioSystem); break; // a main menu page or screen (main, single, multi, settings, designers, music, appearance, maps) or a designer by id (UiBack.cs)
+            case "bstart": Ui.BuildingDesignerTestStart(step[7..].Trim()); break; // the Building Designer on a start, by name (nothing written)
+            case "bstorey": Ui.BuildingDesignerTestStorey((int)F(1)); break; // the storey drawn on, from 0 (the lowest)
+            case "btool": Ui.BuildingDesignerTestTool(w[1]); break; // select, room, solid, doorway, stair, ladder
+            case "bcut": Ui.BuildingDesignerTestCut(w[1]); break; // the cutaway: on, off, auto
+            case "bpick": Ui.BuildingDesignerTestPick(w[1], (int)F(2)); break; // pick a room, wall, solid, door or riser by id
+            case "bview": Ui.BuildingDesignerTestView(F(1), F(2), F(3)); break; // the view's turn, tilt (radians) and distance, round the building's middle
             case "quit": QuitBecause("the Ship Designer tool run's quit step"); break;
         }
     }
