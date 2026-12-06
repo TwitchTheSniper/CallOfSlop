@@ -28,6 +28,7 @@ public struct BodySnap
     public byte[]? Crew; // its crew (CrewWorld.SaveBytes; the CREW block, last)
     public byte[]? SpiderCuts; // Spider cuts in it (ShellCutter.SaveBytes; the SPCT block, after CREW)
     public byte[]? Plans; // a part-built body's missing parts (ConstructPlans.SaveBytes; the PLAN block, after SPCT)
+    public byte[]? Dents; // a design's hull dents (HullDents.SaveBytes; the DENT block, after PLAN)
     public byte[]? SubJobs; // its stations' sub-blueprint jobs (ConstructStationTree.SaveBytes; the SUBJ block, after USES)
     public byte[]? LinkParts; // its linked logistics parts' state (LinkedLogistics.SaveBytes; the LLNK block, after SUBJ)
     public (ushort Lifter, LiftOrder Order)[]? LiftOrders; // its lifters' hand orders (ConstructLifters.SnapshotOrders; the LIFT block's second half, phase 7)

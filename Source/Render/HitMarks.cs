@@ -154,8 +154,9 @@ public static unsafe class HitMarks
                         break;
                     float h = fract(sin(seed * 12.9898 + float(i) * 78.233) * 43758.5453);
                     float a0 = (float(i) + 0.35 * (h - 0.5)) * 6.2831853 / float(n);
-                    float plen = hole + 0.5 + 1.1 * h;                   // (how far it is torn out)
-                    float pw = (0.55 + 0.35 * fract(h * 7.31)) * 3.14159 / float(n); // (its half width at the hole, as an angle)
+                    bool stub = fract(h * 3.71) < 0.3;                   // (now and then a short stub of a petal)
+                    float plen = hole + (stub ? 0.2 + 0.3 * h : 0.5 + 1.1 * h); // (how far it is torn out)
+                    float pw = (0.3 + 0.8 * fract(h * 7.31)) * 3.14159 / float(n); // (its half width at the hole, as an angle: some narrow, some broad)
                     float da = atan(sin(ang - a0), cos(ang - a0));
                     float taper = clamp((r - hole) / max(plen - hole, 1e-3), 0.0, 1.0);
                     float w = pw * (1.0 - taper * taper) * (0.85 + 0.3 * Vn(vec2(r * 6.0, float(i) * 3.1)));
@@ -311,7 +312,7 @@ public static unsafe class HitMarks
             // Under a pixel: no mark (a hand gun's at 300 m).
             if (reach * gfx.Proj.M22 * 400f < dist)
                 continue;
-            var half = 0.05f + reach * 0.25f;
+            var half = 0.05f + reach * (blast ? 0.08f : 0.25f); // (a blast's soot reaches only just behind the face: a room seen through a window stays seen)
             // The mark's x on the face: the round's way across the face (so an exit's tear leans the way it went), turned by its seed.
             var x = way - nn * Vector3.Dot(way, nn);
             if (x.LengthSquared() < 1e-4f)

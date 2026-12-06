@@ -632,6 +632,18 @@ public sealed unsafe partial class Renderer
         return m;
     }
 
+    /// <summary>Vertices <paramref name="first"/> to <paramref name="first"/> + <paramref name="count"/> of <paramref name="m"/> drawn as nothing (zeroed: their triangles fold to a point), as a dented band's are once it is drawn on its own (ConstructRenderDents.cs).</summary>
+    public void HideDesignRange(DesignGpu m, int first, int count)
+    {
+        if (m.Vao.Id == 0 || count <= 0 || first < 0 || first + count > m.Count)
+            return;
+        var zero = new float[count * 7];
+        Native.glBindBuffer(GL_ARRAY_BUFFER, m.Vbo);
+        fixed (float* p = zero)
+            Native.glBufferSubData(GL_ARRAY_BUFFER, (nint)first * 7 * sizeof(float), zero.Length * sizeof(float), p);
+        Native.glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+    }
+
     /// <summary>Its GPU buffers go (on the render thread).</summary>
     public void FreeDesign(DesignGpu m)
     {

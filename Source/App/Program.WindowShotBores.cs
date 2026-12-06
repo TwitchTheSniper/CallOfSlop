@@ -82,8 +82,10 @@ public static unsafe partial class Program
             return true;
         }
         var words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        float eyeAt = 0;
-        var eyeWord = words.FirstOrDefault(x => x.StartsWith("eye", StringComparison.Ordinal) && float.TryParse(x[3..], System.Globalization.CultureInfo.InvariantCulture, out eyeAt));
+        float eyeAt = 0, eyeSide = 0;
+        var eyeWord = words.FirstOrDefault(x => x.StartsWith("eye", StringComparison.Ordinal) && float.TryParse(x[3..].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture, out eyeAt));
+        if (eyeWord != null && eyeWord.Split(',') is { Length: 2 } es)
+            float.TryParse(es[1], System.Globalization.CultureInfo.InvariantCulture, out eyeSide); // ("eyeD,S": S m to the side as well, for a glancing look along the skin)
         if (eyeWord != null)
             words.Remove(eyeWord); // ("eyeD": the eye put D m out from the part on the side the rounds came from; negative: the far side, looking back)
         var through = words.Remove("through");
@@ -138,7 +140,7 @@ public static unsafe partial class Program
         }
         if (eyeWord != null && g.Local is { } me)
         {
-            var eye = at - dir * eyeAt + up * (MathF.Abs(eyeAt) * 0.15f);
+            var eye = at - dir * eyeAt + right * eyeSide + up * (MathF.Abs(eyeAt) * 0.15f);
             g.NoclipShot = true;
             me.NoclipWanted = g.NoclipAllowed(me);
             WsEyeTo(g, me, eye);
@@ -151,7 +153,7 @@ public static unsafe partial class Program
         for (var k = 0; k < w.HullHitCount; k++)
             if (w.HullHits[k].Body != 0)
                 _ = w.HullHits[k].Kind switch { HitKind.Blast => blasts++, HitKind.Bore => bores++, _ => w.HullHits[k].Exit ? exits++ : rounds++ };
-        WsSay($"hits: {rounds} entries, {exits} exits, {blasts} blasts, {bores} bores; {w.HullHitsAdded - before} added, {w.HullHitCount} in the ring, {w.HullHitsMerged} merged, {w.HullHitWalksDropped} walks dropped");
+        WsSay($"hits: {rounds} entries, {exits} exits, {blasts} blasts, {bores} bores; {w.HullHitsAdded - before} added, {w.HullHitCount} in the ring, {w.HullHitsMerged} merged, {w.HullHitWalksDropped} walks dropped; {w.Bodies.Sum(b => b.DentCount)} dents, {ConstructRender.DentMeshes} bands dented ({ConstructRender.LastDentMs:0.0} ms the last)");
         return true;
     }
 }
