@@ -46,7 +46,7 @@ public static class DesignEngines
     /// working engine). <paramref name="Pod"/>: the mount is a pod on the skin (the Retro Pod, brief E) whose front plate holds the bell facing
     /// along the skin, towards the bow (the piece's Z), at the pod's "mount" socket; its train goes in behind it, inside the pod.
     /// </summary>
-    private sealed record HeadSpec(string Kind, string Name, string File, string Mount, string MountFile, string[] Starts, bool Pod = false, string Plug = "", string PlugFile = "");
+    private sealed record HeadSpec(string Kind, string Name, string File, string Mount, string MountFile, string[] Starts, bool Pod = false, string Plug = "", string PlugFile = "", bool Dyn = false);
 
     /// <summary>A bell's engine socket by its diameter (m): the game's Round Module Socket and Round Module Plug of that size.</summary>
     private static HeadSpec Socketed(string kind, string file, int d, string[] starts) =>
@@ -65,7 +65,234 @@ public static class DesignEngines
         Socketed("Drive Nozzle M", "ShipWorks/DriveNozzleM.json", 3, ["Drive Core M", "Fuel Pump M"]),
         Socketed("Drive Nozzle L", "ShipWorks/DriveNozzleL.json", 4, ["Drive Core L", "Fuel Pump L", "Coolant Exchanger L"]),
         new(RetroPod, "Drive Nozzle XS", "EngineTrain/DriveNozzleXS.json", "Retro Pod", "ShipFittings/RetroPod.json", ["Reaction Chamber XS", "Fuel Injector XS", "Igniter XS"], Pod: true),
+        new(Dynamic, "Drive Nozzle XS", "EngineTrain/DriveNozzleXS.json", "Round Module Socket 1 m", "Modules/Round/RoundModuleSocket1m.json", ["Reaction Chamber", "Fuel Injector", "Igniter"],
+            Plug: "Round Module Plug 1 m", PlugFile: "Modules/Round/RoundModulePlug1m.json", Dyn: true),
     ];
+
+    // ---- the Dynamic Engine (Sean, 2026-12-06: "the user can specify the diameter of the pieces and what pieces are on the stack ... tiny
+    // engines as well as huge capital engines ... all made from the same set of parts scaled to the correct sizes using the existing systems")
+
+    /// <summary>
+    /// The Dynamic Engine: one engine of any diameter, from 0.3 m to 25 m. Its bell and every piece of its stack are the engine-train kit's
+    /// XS parts pressed to size (the Housing die's patterns, each a <c>Pressed Part (housing.PATTERN hollow WxHxL steel)</c> stretched from its
+    /// XS part: Pressed.BuildLike), all at one scale, so every piece has the one bore and welds to the next; its socket is a Round Module
+    /// Socket of its diameter (at least <see cref="SocketLeast"/>), the four files up to 4 m and a sized one pressed from plate past them
+    /// (<c>Pressed Part (plate.roundsocket plate DxH10xD steel)</c>, ModuleSocketParts.SizedRoundText). The XS kit is the 1 m socket's, so
+    /// the scale is the diameter in metres; a bell pushes by its mouth's area (240 kN a square metre of socket, under the socket's 750 kN
+    /// rating), a chamber, injector and pump serve by their volume, so a pump is needed from 2 MN (2.9 m: ShipWorks.json "torch").
+    /// </summary>
+    public const string Dynamic = "Dynamic engine";
+
+    /// <summary>A Dynamic Engine's diameter: least, most, step and a new one's (m).</summary>
+    public const double DynLeast = 0.3, DynMost = 25, DynStep = 0.1, DynNew = 2;
+
+    /// <summary>The least round socket (ModuleSocketTable.FineLeast: its side controls need the width); a smaller engine stands on it.</summary>
+    public const double SocketLeast = 0.8;
+
+    /// <summary>The Housing die's least blank side and the shortest it presses for its across (Pressing.json "across", "aspect"), cm.</summary>
+    private const int BlankLeastCm = 15, BlankStepCm = 5;
+    private const double BlankAspectLeast = 0.5, BlankAspectMost = 8;
+
+    /// <summary>A bell needs a pump in its train from this push (N): ShipWorks.json drives "torch" "pump" (ConstructWorks.TrainBellNeeds).</summary>
+    public const double PumpFrom = 2e6;
+
+    /// <summary>A piece of the kit: its name on the stack, its Housing die pattern, its XS part, and the pattern's preset blank (cm: across, across, long).</summary>
+    private sealed record KitPiece(string Name, string Pattern, string Xs, int W, int L);
+
+    /// <summary>The bell (PressParts.ToPress.cs's "drivenozzle", its preset hollow 85x85x100).</summary>
+    private static readonly KitPiece Bell = new("Drive Nozzle", "drivenozzle", "Drive Nozzle XS", 85, 100);
+
+    /// <summary>The stack's pieces (PressParts.ToPress.cs: every bored preset 70 cm across, so one scale gives one bore). No Bore Adapter: a Dynamic Engine is one bore.</summary>
+    private static readonly KitPiece[] Kit =
+    [
+        new("Reaction Chamber", "reactionchamber", "Reaction Chamber XS", 70, 110),
+        new("Fuel Injector", "fuelinjector", "Fuel Injector XS", 70, 40),
+        new("Turbopump Drive", "turbopump", "Turbopump Drive XS", 70, 50),
+        new("Cooling Jacket", "coolingjacket", "Cooling Jacket XS", 70, 60),
+        new("Reheat Ring", "reheatring", "Reheat Ring XS", 70, 40),
+        new("Gimbal Ring", "gimbalring", "Gimbal Ring XS", 70, 40),
+        new("Armour Collar", "armourcollar", "Armour Collar XS", 70, 35),
+        new("Fuel Buffer", "fuelbuffer", "Fuel Buffer XS", 70, 50),
+        new("Igniter", "igniter", "Igniter XS", 70, 35),
+        new("Throttle Valve", "throttlevalve", "Throttle Valve XS", 70, 40),
+        new("Mixture Controller", "mixture", "Mixture Controller XS", 70, 40),
+        new("Fuel Filter", "fuelfilter", "Fuel Filter XS", 70, 35),
+        new("Fuel Selector", "fuelselector", "Fuel Selector XS", 70, 40),
+        new("Sensor Ring", "sensorring", "Sensor Ring XS", 70, 35),
+        new("Train Spacer", "trainspacer", "Train Spacer XS", 70, 40),
+    ];
+
+    /// <summary>The names a Dynamic Engine's stack takes.</summary>
+    public static IEnumerable<string> KitNames => Kit.Select(k => k.Name);
+
+    public static bool IsKit(string name) => Array.Exists(Kit, k => k.Name == name);
+
+    /// <summary>Whether an engine kind is the Dynamic Engine (its diameter its own, <see cref="Piece.EngineD"/>).</summary>
+    public static bool IsDynamic(string kind) => HeadOf(kind) is { Dyn: true };
+
+    /// <summary>A Dynamic Engine's diameter, held to its range and its step.</summary>
+    public static double DiameterOf(Piece p) => Math.Clamp(Math.Round(p.EngineD / DynStep) * DynStep, DynLeast, DynMost);
+
+    /// <summary>The diameter (m) of the round socket an engine stands in: a Dynamic Engine's own (at least <see cref="SocketLeast"/>), else its kind's file's; 0 for a pod.</summary>
+    public static double SocketDiameter(Piece p)
+    {
+        if (IsDynamic(p.Kind))
+            return Math.Max(SocketLeast, DiameterOf(p));
+        return MountPart(p) is { } m && Socketed(p.Kind) ? Math.Round(m.Max[0] - m.Min[0], 1) : 0;
+    }
+
+    /// <summary>How far a socketed engine's bell's lip stands off the skin: the plate, the plug and the bell (the shroud thread's second number); 0 for a pod.</summary>
+    public static double LipOut(Piece p)
+    {
+        foreach (var (part, at, role) in Layout(p))
+            if (role == "head" && Socketed(p.Kind))
+                return at + part.Max[2];
+        return 0;
+    }
+
+    /// <summary>A blank's side on the press's 5 cm lattice, at least its least.</summary>
+    private static int Lattice(double cm) => Math.Max(BlankLeastCm, (int)Math.Round(cm / BlankStepCm, MidpointRounding.AwayFromZero) * BlankStepCm);
+
+    /// <summary>
+    /// A kit piece's blank at a scale (cm): its across and its length, kept inside the Housing die's proportions. A works piece that serves
+    /// the bell (a chamber, injector or pump) serves by its volume and the bell pushes by its mouth's area, so under 1 m it would starve
+    /// the bell: it is pressed longer there, as long as serves the bell's push with 2% to spare (a small engine's long chamber).
+    /// </summary>
+    private static (int W, int L) BlankOf(KitPiece k, double scale)
+    {
+        var w = Lattice(k.W * scale);
+        var l = Lattice(k.L * scale);
+        if (k.Pattern is "reactionchamber" or "fuelinjector")
+        {
+            var bell = Lattice(Bell.W * scale) / (double)Bell.W; // (the bell's push over the XS's: its mouth's area; a chamber's and an injector's XS serves are the XS bell's push)
+            var across = w / (double)k.W;
+            l = Math.Max(l, (int)Math.Ceiling(k.L * bell * bell / (across * across) * 1.02 / BlankStepCm - 1e-9) * BlankStepCm);
+        }
+        var lo = (int)Math.Ceiling(w * BlankAspectLeast / BlankStepCm - 1e-9) * BlankStepCm;
+        var hi = (int)Math.Floor(w * BlankAspectMost / BlankStepCm + 1e-9) * BlankStepCm;
+        return (w, Math.Clamp(l, Math.Max(BlankLeastCm, lo), hi));
+    }
+
+    /// <summary>A kit piece's pressed part's key at a scale, as a press names it (Pressed.KeyOf): the XS preset's own blank at 1, so its catalogue part.</summary>
+    private static string KeyOf(KitPiece k, double scale)
+    {
+        var (w, l) = BlankOf(k, scale);
+        return $"Pressed Part (housing.{k.Pattern} hollow {w}x{w}x{l} steel)";
+    }
+
+    /// <summary>The round socket's or plug's part name for a diameter: a file's for whole metres to 4 m, else the plate die's key (10 cm steps).</summary>
+    public static string RoundName(double d, bool plug)
+    {
+        var cm = (int)Math.Round(d * 10) * 10;
+        if (cm % 100 == 0 && cm / 100 is >= 1 and <= 4)
+            return plug ? PlugName(cm / 100) : SocketName(cm / 100);
+        return $"Pressed Part (plate.{(plug ? "roundplug" : "roundsocket")} plate {cm}x10x{cm} steel)";
+    }
+
+    /// <summary>
+    /// A kit piece pressed at a scale, as the designer reads it: its XS part stretched to its blank as the press stretches it (Pressed.BuildLike:
+    /// the XS part's solid bounds to the blank, x and y across, z along), its mass by length times across, a bell's push by its mouth's area,
+    /// a chamber's, injector's or pump's serves by its volume, its bore by its across. Named by its key, so the game draws and builds the very part.
+    /// </summary>
+    private static Part? KitPart(KitPiece k, double scale)
+    {
+        var key = KeyOf(k, scale);
+        lock (Parts)
+            if (Parts.TryGetValue(key, out var have))
+                return have;
+        if (PartOf(k.Xs) is not { Known: true } xs)
+            return PartOf(k.Xs);
+        var (w, l) = BlankOf(k, scale);
+        double[] size = [xs.SolidMax[0] - xs.SolidMin[0], xs.SolidMax[1] - xs.SolidMin[1], xs.SolidMax[2] - xs.SolidMin[2]];
+        double[] f = [w / 100.0 / Math.Max(1e-3, size[0]), w / 100.0 / Math.Max(1e-3, size[1]), l / 100.0 / Math.Max(1e-3, size[2])];
+        var p = Stretched(xs, key, f);
+        p.Label = $"{k.Name} ({scale:0.0} m)";
+        var across = w / (double)k.W;
+        p.Kg = xs.Kg * across * l / k.L;
+        p.Force = xs.Force * across * across;
+        p.Serves = xs.Serves * across * across * l / k.L;
+        p.Bore = xs.Bore * across;
+        p.BoreBack = xs.BoreBack * across;
+        p.Needs = p.Force > PumpFrom && !p.Needs.Contains("pump") ? [.. p.Needs, "pump"] : p.Needs;
+        lock (Parts)
+            Parts[key] = p;
+        return p;
+    }
+
+    /// <summary>A Dynamic Engine's round socket or plug at its diameter, as the designer reads it: the 1 m file's, its ring widened to the
+    /// diameter round the footprint's middle (the plate's thickness and the plug's top unchanged), named by its part's name.</summary>
+    private static Part? RoundPart(double d, bool plug)
+    {
+        var name = RoundName(d, plug);
+        if (!name.StartsWith("Pressed Part (", StringComparison.Ordinal))
+            return PartOf(name);
+        lock (Parts)
+            if (Parts.TryGetValue(name, out var have))
+                return have;
+        if (PartOf(plug ? PlugName(1) : SocketName(1)) is not { Known: true } one)
+            return PartOf(plug ? PlugName(1) : SocketName(1));
+        var p = Stretched(one, name, [d, 1, d]);
+        var c = (d - 1) * 0.5; // (a sized footprint's origin is its first metre cell's middle: ModuleSocketParts)
+        Shift(p, c, 0, c);
+        p.Kg = one.Kg * d * d;
+        if (one.Cover is { } b)
+            p.Cover = b with { At = [b.At[0] + c, b.At[1], b.At[2] + c], R = b.R + (d - 1) * 0.5 };
+        lock (Parts)
+            Parts[name] = p;
+        return p;
+    }
+
+    /// <summary>A copy of a part stretched by <paramref name="f"/> (x, y, z) about its origin: its boxes, sockets and bounds; the rest as the part's.</summary>
+    private static Part Stretched(Part src, string name, double[] f)
+    {
+        var p = new Part
+        {
+            Name = name, File = src.File, Known = src.Known, Kg = src.Kg, Length = src.Length * f[2], Force = src.Force, Bore = src.Bore, BoreBack = src.BoreBack,
+            Works = src.Works, Function = src.Function, Serves = src.Serves, Needs = src.Needs, MountDepth = src.MountDepth * f[2], Cover = src.Cover,
+        };
+        foreach (var b in src.Boxes)
+        {
+            double x0 = b.X0 * f[0], x1 = b.X1 * f[0], y0 = b.Y0 * f[1], y1 = b.Y1 * f[1], z0 = b.Z0 * f[2], z1 = b.Z1 * f[2];
+            p.Boxes.Add(b with { X0 = Math.Min(x0, x1), X1 = Math.Max(x0, x1), Y0 = Math.Min(y0, y1), Y1 = Math.Max(y0, y1), Z0 = Math.Min(z0, z1), Z1 = Math.Max(z0, z1) });
+        }
+        foreach (var (k, at) in src.Sockets)
+            p.Sockets[k] = [at[0] * f[0], at[1] * f[1], at[2] * f[2]];
+        p.SolidMin = [src.SolidMin[0] * f[0], src.SolidMin[1] * f[1], src.SolidMin[2] * f[2]];
+        p.SolidMax = [src.SolidMax[0] * f[0], src.SolidMax[1] * f[1], src.SolidMax[2] * f[2]];
+        Bounds(p);
+        return p;
+    }
+
+    /// <summary>Moves a part's boxes, sockets and bounds by (x, y, z).</summary>
+    private static void Shift(Part p, double x, double y, double z)
+    {
+        for (var i = 0; i < p.Boxes.Count; i++)
+        {
+            var b = p.Boxes[i];
+            p.Boxes[i] = b with { X0 = b.X0 + x, X1 = b.X1 + x, Y0 = b.Y0 + y, Y1 = b.Y1 + y, Z0 = b.Z0 + z, Z1 = b.Z1 + z };
+        }
+        foreach (var k in p.Sockets.Keys.ToList())
+            p.Sockets[k] = [p.Sockets[k][0] + x, p.Sockets[k][1] + y, p.Sockets[k][2] + z];
+        p.SolidMin = [p.SolidMin[0] + x, p.SolidMin[1] + y, p.SolidMin[2] + z];
+        p.SolidMax = [p.SolidMax[0] + x, p.SolidMax[1] + y, p.SolidMax[2] + z];
+        Bounds(p);
+    }
+
+    /// <summary>An engine's mount (its socket, or a pod), as the designer reads it.</summary>
+    public static Part? MountPart(Piece p) => HeadOf(p.Kind) is not { } h ? null : h.Dyn ? RoundPart(Math.Max(SocketLeast, DiameterOf(p)), false) : PartOf(h.Mount);
+
+    /// <summary>A socketed engine's plug (null for a pod).</summary>
+    public static Part? PlugPart(Piece p) => HeadOf(p.Kind) is not { Plug.Length: > 0 } h ? null : h.Dyn ? RoundPart(Math.Max(SocketLeast, DiameterOf(p)), true) : PartOf(h.Plug);
+
+    /// <summary>An engine's bell.</summary>
+    public static Part? BellPart(Piece p) => HeadOf(p.Kind) is not { } h ? null : h.Dyn ? KitPart(Bell, DiameterOf(p)) : PartOf(h.Name);
+
+    /// <summary>A train name's part on this engine: a kit piece at a Dynamic Engine's scale, else an add-on's file; null when it is neither.</summary>
+    public static Part? TrainPart(Piece p, string name) =>
+        IsDynamic(p.Kind) ? Array.Find(Kit, k => k.Name == name) is { } k ? KitPart(k, DiameterOf(p)) : null : IsAddOn(name) ? PartOf(name) : null;
+
+    /// <summary>Whether a name goes on this engine's train: a kit piece on a Dynamic Engine, an add-on on the rest.</summary>
+    public static bool TakesOn(Piece p, string name) => IsDynamic(p.Kind) ? IsKit(name) : IsAddOn(name);
 
     /// <summary>
     /// The stand-in drives retired by brief E (Sean, 2026-12-02), and the engine an old design's piece becomes on load: the Main drive a Drive
@@ -110,7 +337,9 @@ public static class DesignEngines
 
     public static readonly PieceKind[] Kinds = [.. Heads.Select(h => new PieceKind(h.Kind, Group, "skin", null, "", HeadDesc(h), _ => { }))];
 
-    private static string HeadDesc(HeadSpec h) => h.Pod
+    private static string HeadDesc(HeadSpec h) => h.Dyn
+        ? "An engine of any diameter, 0.3 m to 25 m: its bell and the pieces you stack behind it (chamber, injector, pump, rings and valves) are the engine kit's parts pressed to that size, all of one bore, in a Round Module Socket of its diameter (Opening style, takes engines). It ejects and swaps like any module. Its push goes with its mouth's area; from 2 MN it needs a Turbopump Drive."
+        : h.Pod
         ? $"The game's {h.Mount} on the skin with a {h.Name} on its front plate, facing the bow: a brake drive. Its add-ons go behind the bell inside the pod, in the order you list them; it comes with {string.Join(" and ", h.Starts)}."
         : $"The game's {h.Name} as an engine module in a {h.Mount} (Opening style, takes engines) through the skin, its exhaust out of the skin: in the game it ejects and swaps like any module, and your own welded engine on a {h.Plug} fits it. Its add-ons (works and engine-train pieces) go behind the bell in a line through the socket into the hull, in the order you list them; it comes with {string.Join(" and ", h.Starts)}.";
 
@@ -137,6 +366,8 @@ public static class DesignEngines
     public sealed class Part
     {
         public string Name = "", File = "";
+        public string Label = ""; // (what the designer calls it in a check: a Dynamic Engine's piece by its kit name and size; else its name)
+        public string Called => Label.Length > 0 ? Label : Name;
         public bool Known; // (its file was read; otherwise drawn as a plain cylinder of a guessed size)
         public double Kg, Length, Force; // its mass; how far its back socket is behind its front (0 for a bell or a mount: see MountDepth); a bell's push (N)
         public double Bore, BoreBack; // a train piece's flange bores (m; 0: none)
@@ -147,6 +378,7 @@ public static class DesignEngines
         public Blank? Cover; // a socket's blanking cover, its "blank" (SocketBlank): drawn on an empty one
         public readonly List<Box> Boxes = [];
         public double[] Min = [0, 0, 0], Max = [0, 0, 0];
+        public double[] SolidMin = [0, 0, 0], SolidMax = [0, 0, 0]; // (the bounds of its solid boxes, hidden ones too, as the game bounds a part: ConstructParts; what a press stretches)
         public readonly Dictionary<string, double[]> Sockets = new(StringComparer.Ordinal); // (each socket's point, part frame)
     }
 
@@ -246,9 +478,21 @@ public static class DesignEngines
                         case "in": p.MountDepth = -z; break;
                     }
                 }
+            var solidAny = false;
             if (o["boxes"] is JsonArray boxes)
                 foreach (var b in boxes.OfType<JsonObject>())
                 {
+                    if (b["min"] is JsonArray smn && b["max"] is JsonArray smx && smn.Count == 3 && smx.Count == 3 && (bool?)b["detail"] != true)
+                    {
+                        // (a solid box, drawn or hidden: the game's bounds, which a press stretches to its blank)
+                        for (var i = 0; i < 3; i++)
+                        {
+                            var (lo, hi) = (Math.Min(ShipDesign.F(smn[i], 0), ShipDesign.F(smx[i], 0)), Math.Max(ShipDesign.F(smn[i], 0), ShipDesign.F(smx[i], 0)));
+                            p.SolidMin[i] = solidAny ? Math.Min(p.SolidMin[i], lo) : lo;
+                            p.SolidMax[i] = solidAny ? Math.Max(p.SolidMax[i], hi) : hi;
+                        }
+                        solidAny = true;
+                    }
                     if ((bool?)b["hidden"] == true)
                         continue;
                     if (b["min"] is not JsonArray mn || b["max"] is not JsonArray mx)
@@ -293,6 +537,8 @@ public static class DesignEngines
     {
         if (p.Boxes.Count == 0)
             return;
+        if (p.SolidMin.SequenceEqual(p.SolidMax))
+            (p.SolidMin, p.SolidMax) = ([p.Boxes.Min(b => b.X0), p.Boxes.Min(b => b.Y0), p.Boxes.Min(b => b.Z0)], [p.Boxes.Max(b => b.X1), p.Boxes.Max(b => b.Y1), p.Boxes.Max(b => b.Z1)]);
         p.Min = [p.Boxes.Min(b => b.X0), p.Boxes.Min(b => b.Y0), p.Boxes.Min(b => b.Z0)];
         p.Max = [p.Boxes.Max(b => b.X1), p.Boxes.Max(b => b.Y1), p.Boxes.Max(b => b.Z1)];
     }
@@ -308,7 +554,7 @@ public static class DesignEngines
     public static List<(Part Part, double At, string Role)> Layout(Piece p)
     {
         var l = new List<(Part, double, string)>();
-        if (HeadOf(p.Kind) is not { } h || PartOf(h.Mount) is not { } mount || PartOf(h.Name) is not { } bell)
+        if (HeadOf(p.Kind) is not { } h || MountPart(p) is not { } mount || BellPart(p) is not { } bell)
             return l;
         var face = h.Plug.Length > 0 ? PlateThick(mount) : 0; // (a socket's plate stands on the skin, its face this far out: Sean, 2026-12-03)
         l.Add((mount, face, "mount"));
@@ -319,14 +565,14 @@ public static class DesignEngines
             l.Add((bell, front, "head"));
             var pt = front;
             foreach (var name in p.Train)
-                if (IsAddOn(name) && PartOf(name) is { } a)
+                if (TrainPart(p, name) is { } a)
                 {
                     l.Add((a, pt, "train"));
                     pt -= a.Length;
                 }
             return l;
         }
-        if (h.Plug.Length > 0 && PartOf(h.Plug) is { } plug)
+        if (h.Plug.Length > 0 && PlugPart(p) is { } plug)
         {
             // (the socket's plate on the skin, the plug's face on its face (stacked, as a fitted module is), the bell on the plug's top,
             // its train from the bell's back on through both and the hole through the skin; a mount's and a plug's place is its face's)
@@ -335,7 +581,7 @@ public static class DesignEngines
             l.Add((bell, top, "head"));
             var tp = top;
             foreach (var name in p.Train)
-                if (IsAddOn(name) && PartOf(name) is { } a)
+                if (TrainPart(p, name) is { } a)
                 {
                     l.Add((a, tp, "train"));
                     tp -= a.Length;
@@ -345,7 +591,7 @@ public static class DesignEngines
         l.Add((bell, 0, "head"));
         var at = -mount.MountDepth;
         foreach (var name in p.Train)
-            if (IsAddOn(name) && PartOf(name) is { } a) // (a name that isn't an add-on, kept from a hand-edited file, is left out, as Check says)
+            if (TrainPart(p, name) is { } a) // (a name that isn't an add-on, kept from a hand-edited file, is left out, as Check says)
             {
                 l.Add((a, at, "train"));
                 at -= a.Length;
@@ -354,7 +600,7 @@ public static class DesignEngines
     }
 
     /// <summary>How far over the skin a socketed engine's socket face (and its plug's face) is: its plate's thickness; 0 for a pod.</summary>
-    public static double SocketFace(string kind) => HeadOf(kind) is { Plug.Length: > 0 } h && PartOf(h.Mount) is { } m ? PlateThick(m) : 0;
+    public static double SocketFace(Piece p) => HeadOf(p.Kind) is { Plug.Length: > 0 } && MountPart(p) is { } m ? PlateThick(m) : 0;
 
     /// <summary>A module socket plate's thickness: its face (its "module" socket) over its back, which lies on the skin.</summary>
     public static double PlateThick(Part plate) => plate.Sockets.TryGetValue("module", out var f) ? f[1] - plate.Min[1] : 0;
@@ -401,7 +647,7 @@ public static class DesignEngines
 
     /// <summary>How far over the skin a pod's bell and train stand (its "mount" socket's height; 0 for a bell through the skin).</summary>
     public static double PodLift(Piece p) =>
-        HeadOf(p.Kind) is { Pod: true } h && PartOf(h.Mount) is { } m && m.Sockets.TryGetValue("mount", out var ms) ? ms[1] : 0;
+        HeadOf(p.Kind) is { Pod: true } && MountPart(p) is { } m && m.Sockets.TryGetValue("mount", out var ms) ? ms[1] : 0;
 
     /// <summary>The axes an engine piece stands on: a pod's are its square turn's own (part y out of the skin, z the piece's Z); the rest <see cref="PartAxes(DesignScene.Place)"/>.</summary>
     public static (double[] X, double[] Y, double[] Z) PartAxes(Piece p, DesignScene.Place w) => IsPod(p.Kind) ? DesignCatalogue.Axes(w) : PartAxes(w);
@@ -585,7 +831,11 @@ public static class DesignEngines
         }
     }
 
-    /// <summary>What keeps hull cladding clear round a head: its mount's plate.</summary>
+    /// <summary>What keeps hull cladding clear round this engine: its own socket's plate (a Dynamic Engine's by its diameter); null for any other piece.</summary>
+    public static (double Hx, double Hz, bool Round)? FootprintOf(Piece p) =>
+        !IsDynamic(p.Kind) ? Footprint(p.Kind) : MountPart(p) is { } m ? ((m.Max[0] - m.Min[0]) * 0.5, (m.Max[2] - m.Min[2]) * 0.5, true) : null;
+
+    /// <summary>What keeps hull cladding clear round a head: its mount's plate (a Dynamic Engine's kind: its 1 m socket's; FootprintOf has the piece's).</summary>
     public static (double Hx, double Hz, bool Round)? Footprint(string kind) =>
         HeadOf(kind) is { } h && PartOf(h.Mount) is { } m ? h.Pod ? (Math.Max(m.Max[0], -m.Min[0]), Math.Max(m.Max[2], -m.Min[2]), false)
             : h.Plug.Length > 0 ? ((m.Max[0] - m.Min[0]) * 0.5, (m.Max[2] - m.Min[2]) * 0.5, true) // (an engine socket: its round plate)
@@ -600,7 +850,7 @@ public static class DesignEngines
     public static (double Force, double Full, List<string> Why) Thrust(Piece p)
     {
         var why = new List<string>();
-        if (HeadOf(p.Kind) is not { } h || PartOf(h.Name) is not { } bell)
+        if (BellPart(p) is not { } bell)
             return (0, 0, why);
         var train = Kept(p, why);
         var cap = 1.0;
@@ -652,8 +902,8 @@ public static class DesignEngines
     /// </summary>
     private static List<Part> Kept(Piece p, List<string> why)
     {
-        var parts = p.Train.Select(PartOf).OfType<Part>().ToList();
-        if (HeadOf(p.Kind) is not { } h || PartOf(h.Name) is not { } bell || !bell.Needs.Contains("injector"))
+        var parts = p.Train.Select(n => TrainPart(p, n)).OfType<Part>().ToList();
+        if (BellPart(p) is not { } bell || !bell.Needs.Contains("injector"))
             return parts; // (older bells' trains aren't zoned)
         var zone = 0;
         var back = 0.0;
@@ -670,7 +920,7 @@ public static class DesignEngines
                 cut = $"its {a.Bore:0.00} m bore doesn't meet the {back:0.00} m piece in front of it (a Bore Adapter joins two bores)";
             if (cut is not null)
             {
-                why.Add($"the {a.Name} and what is behind it are out of the engine: {cut}");
+                why.Add($"the {a.Called} and what is behind it are out of the engine: {cut}");
                 return parts.GetRange(0, i);
             }
             zone = Math.Max(zone, z);
@@ -697,8 +947,18 @@ public static class DesignEngines
             var (f, full, why) = Thrust(p);
             foreach (var y in why)
                 c.Issues.Add(new("warn", $"{p.Kind}: {y}{(f < full ? $" (it pushes {Force(f)} of {Force(full)})" : "")}", $"piece:{p.Id}"));
-            foreach (var n in p.Train.Where(n => !IsAddOn(n)).Distinct())
-                c.Issues.Add(new("warn", $"{p.Kind}: \"{n}\" is no engine add-on: it is left out", $"piece:{p.Id}"));
+            foreach (var n in p.Train.Where(n => !TakesOn(p, n)).Distinct())
+                c.Issues.Add(new("warn", $"{p.Kind}: \"{n}\" is no {(IsDynamic(p.Kind) ? "piece of the engine kit" : "engine add-on")}: it is left out", $"piece:{p.Id}"));
+            if (IsDynamic(p.Kind))
+            {
+                // (its socket's ratings, ModuleSocketTable: 750 kN and 3,000 kg a square metre of footprint)
+                var sd = SocketDiameter(p);
+                if (full > SocketThrustPerM2 * sd * sd)
+                    c.Issues.Add(new("warn", $"{p.Kind}: it pushes {Force(full)}, more than its {sd:0.0} m socket's {Force(SocketThrustPerM2 * sd * sd)}: the socket won't take it", $"piece:{p.Id}"));
+                var kg = Layout(p).Where(x => x.Role is "head" or "train" or "plug").Sum(x => x.Part.Kg);
+                if (kg > SocketKgPerM2 * sd * sd)
+                    c.Issues.Add(new("warn", $"{p.Kind}: the engine weighs {kg:0} kg, more than its {sd:0.0} m socket's {SocketKgPerM2 * sd * sd:0} kg: take pieces off its stack", $"piece:{p.Id}"));
+            }
         }
         if (any && !d.Pieces.Any(p => p.Kind.StartsWith("Fuel tank", StringComparison.Ordinal)))
             c.Issues.Add(new("warn", "The engines burn fuel from the ship's tanks: add a Fuel tank, or they won't push", "", Jump: "kind:Fuel tank S"));
@@ -713,13 +973,20 @@ public static class DesignEngines
             return;
         p.Train = [.. h.Starts];
         p.Size = 1;
+        if (h.Dyn)
+            p.EngineD = DynNew;
     }
+
+    /// <summary>A socket's ratings a square metre of its footprint (Constructs/ModuleSockets.json; ModuleSocketTable.ThrustPerM2, MassPerM2).</summary>
+    public const double SocketThrustPerM2 = 750_000, SocketKgPerM2 = 3000;
 
     /// <summary>An engine's train is always written (an empty one too), so a read without one is an older file's: none.</summary>
     public static JsonObject Write(Piece p, JsonObject o)
     {
         if (Is(p.Kind))
             o["train"] = new JsonArray([.. p.Train.Select(t => (JsonNode)t)]);
+        if (IsDynamic(p.Kind))
+            o["engineD"] = ShipDesign.R(DiameterOf(p));
         return o;
     }
 
@@ -729,12 +996,24 @@ public static class DesignEngines
             Init(p); // (a retired drive come in as an engine, brief E: the train that makes it work, at the parts' own size)
         else if (Is(p.Kind) && o["train"] is JsonArray a)
             p.Train = [.. a.Select(n => (string?)n ?? "").Where(n => n.Length is > 0 and <= 64).Take(MaxTrain)];
+        if (IsDynamic(p.Kind))
+            p.EngineD = Math.Clamp(ShipDesign.F(o["engineD"], DynNew), DynLeast, DynMost);
         return p;
     }
 
     /// <summary>The page's setPiece field "train": the add-ons front to back; an error text, or empty.</summary>
     public static string Set(Piece p, JsonObject o)
     {
+        if (o["engineD"] is not null)
+        {
+            if (!IsDynamic(p.Kind))
+                return "only a Dynamic Engine takes a diameter";
+            var was = Thrust(p).Full;
+            p.EngineD = Math.Clamp(Math.Round(ShipDesign.F(o["engineD"], DynNew) / DynStep) * DynStep, DynLeast, DynMost);
+            // (grown past the push a pump serves from: a Turbopump Drive goes on the back, so the engine still works; the player may move it)
+            if (was <= PumpFrom && Thrust(p).Full > PumpFrom && !p.Train.Any(n => TrainPart(p, n) is { Works: "pump" }) && p.Train.Count < MaxTrain && o["train"] is null)
+                p.Train = [.. p.Train, "Turbopump Drive"];
+        }
         if (o["train"] is not JsonArray a)
             return "";
         if (!Is(p.Kind))
@@ -742,8 +1021,8 @@ public static class DesignEngines
         var names = a.Select(n => (string?)n ?? "").ToList();
         if (names.Count > MaxTrain)
             return $"an engine's train holds at most {MaxTrain} add-ons";
-        if (names.FirstOrDefault(n => !IsAddOn(n)) is { } bad)
-            return $"\"{bad}\" is no engine add-on";
+        if (names.FirstOrDefault(n => !TakesOn(p, n)) is { } bad)
+            return $"\"{bad}\" is no {(IsDynamic(p.Kind) ? "piece of the engine kit" : "engine add-on")}";
         p.Train = names;
         return "";
     }
@@ -756,11 +1035,26 @@ public static class DesignEngines
         var (f, full, why) = Thrust(p);
         var sb = new StringBuilder();
         sb.Append(",\"train\":[").AppendJoin(',', p.Train.Select(DesignScene.Q)).Append(']');
-        sb.Append(",\"engineMount\":").Append(DesignScene.Q(MountOf(p.Kind)));
+        sb.Append(",\"engineMount\":").Append(DesignScene.Q(IsDynamic(p.Kind) ? $"Round Module Socket {SocketDiameter(p):0.0} m" : MountOf(p.Kind)));
+        if (IsDynamic(p.Kind))
+            sb.Append(",\"engineDyn\":true,\"engineD\":").Append(ShipDesign.S(DiameterOf(p))).Append(",\"engineSocketD\":").Append(ShipDesign.S(SocketDiameter(p)))
+              .Append(",\"engineReach\":").Append(ShipDesign.S(Reach(p))).Append(",\"engineLip\":").Append(ShipDesign.S(LipOut(p)));
         sb.Append(",\"engineForce\":").Append(ShipDesign.S(f)).Append(",\"engineFull\":").Append(ShipDesign.S(full)).Append(",\"engineKg\":").Append(ShipDesign.S(Kg(p)));
         sb.Append(",\"engineWhy\":[").AppendJoin(',', why.Select(DesignScene.Q)).Append(']');
         return sb.ToString();
     }
+
+    /// <summary>The catalogue's list of a Dynamic Engine's kit pieces, for the panels: each one's name, zone, length a metre of diameter and what it is.</summary>
+    public static JsonArray KitJson() =>
+        [.. Kit.Select(k =>
+        {
+            var part = PartOf(k.Xs);
+            var zone = part is null ? -1 : ZoneOf(part);
+            return (JsonNode)new JsonObject
+            {
+                ["name"] = k.Name, ["zone"] = zone >= 0 ? ZoneNames[zone] : "any", ["length"] = ShipDesign.R(k.L / 100.0), ["works"] = part?.Works ?? "", ["function"] = part?.Function ?? "",
+            };
+        })];
 
     /// <summary>The catalogue's list of add-ons, for the panels: each one's name, zone, length, bore and what it is.</summary>
     public static JsonArray CatalogueJson() =>

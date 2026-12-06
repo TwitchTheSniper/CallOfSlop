@@ -384,7 +384,7 @@ public static partial class DesignParts
             }
             if (mb.Round != s.Round || mb.W != s.W || mb.L != s.L)
             {
-                why = $"the {name} is a {(mb.Round ? $"{mb.W} m round" : $"{mb.W}x{mb.L}")} module, for a {(s.Round ? $"{s.W} m round" : $"{s.W}x{s.L}")} socket";
+                why = $"the {name} is a {(mb.Round ? $"{mb.W} m round" : $"{mb.W}x{mb.L}")} module, for a {ModuleSocketTable.SizeText(s)} socket";
                 return null;
             }
             return shipped;
