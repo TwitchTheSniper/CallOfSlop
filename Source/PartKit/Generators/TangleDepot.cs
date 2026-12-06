@@ -42,10 +42,16 @@ public sealed partial class TangleDepot : IPartGenerator
     /// <summary>The seed parts for the shuttle's Life Support Unit (Constructs/Kits.json): 2 Circuit Boards and a Wiring Loom.</summary>
     public const string SeedKit = "Life Support spares";
 
+    /// <summary>Units of bulk ammo in the ammunition locker by the east door: 60 sidearm rounds (played proof P4).</summary>
+    public const int LockerAmmo = 6;
+
     /// <summary>What the cache holds, for --depot-check (DepotCheck.cs): the blank kinds by the press, the floor bays, the most the drill rig may weigh.</summary>
     public static int BlankKinds => Script.Blanks.Length;
 
     public static int BayCount => Script.Bays.Length;
+
+    /// <summary>The Fluid Hose Reels on the shuttle pad.</summary>
+    public static int FuelReels => Script.FuelReelAt.Length;
 
     public static float RigMostKg => Script.RigMostKg;
 
@@ -159,6 +165,7 @@ public sealed partial class TangleDepot : IPartGenerator
             s.LayYard();
             s.LaySentries();
             s.LaySentryFeeds();
+            s.LaySwitched();
             s.LaySleepers();
             s.LayButtresses();
             s.LayStack();
@@ -487,6 +494,9 @@ public sealed partial class TangleDepot : IPartGenerator
         /// <summary>The refinery's Ammo Container: the Foundry's rounds, fed to the sentries (briefs T and X).</summary>
         private VPart? Ammo;
 
+        /// <summary>The ammunition locker by the east door: an Ammo Container of bulk ammo for the sidearms (played proof P4).</summary>
+        private VPart? Locker;
+
         /// <summary>
         /// The middle bay: a bare Press at the back with a Die Rack of the basic dies beside it, the roller run along the hall, and the floor
         /// bays the line is built in, in build order from the press (step 2 lays each one's ghost machine and its crated pieces): the Extruder
@@ -642,7 +652,7 @@ public sealed partial class TangleDepot : IPartGenerator
 
         /// <summary>
         /// Power: a Small Genset inside the people's door at the east end, on its fuel tank (full), started by a Key Switch by the door (built
-        /// off: the depot is dark until someone starts it). No battery: nothing on the circuit lights until the genset runs.
+        /// off: the depot is dark until someone starts it). The same switch lights the lamps and wakes the sentries (_genSwitch).
         /// </summary>
         private void LayPower()
         {
@@ -662,10 +672,76 @@ public sealed partial class TangleDepot : IPartGenerator
                 var sw = Paint(Onto(_doorSide, "k0_5", "Bakelite Switch", "back"), Slate);
                 Config(sw, ("startOn", 0));
                 Wire(sw, genset);
+                _genSwitch = sw;
             }
         }
 
         private VPart? Genset;
+
+        /// <summary>
+        /// The genset's switch by the door. It also lights the hall and the canopy (each mains lamp wired from it) and wakes the roof
+        /// sentries (an AND Gate before each gun): played proof P1, the terminals are full batteries, so without it the lamps and guns ran
+        /// before anyone started the genset and starting it changed nothing a player sees.
+        /// </summary>
+        private VPart? _genSwitch;
+
+        /// <summary>A mains lamp lit by the genset's switch (<see cref="_genSwitch"/>): wired after the rest are laid (<see cref="LaySwitched"/>).</summary>
+        private VPart SwitchedLamp(VPart lamp)
+        {
+            _switched.Add(lamp);
+            return lamp;
+        }
+
+        private readonly List<VPart> _switched = new();
+
+        /// <summary>The upper walls holding a floodlight (a Wireless Receiver goes beside each).</summary>
+        private readonly List<VPart> _lampWalls = new();
+
+        /// <summary>The genset switch's wireless channel (none else on the depot).</summary>
+        public const int SwitchChannel = 7;
+
+        /// <summary>
+        /// The switched parts wired from the genset's switch: a wire reaches 8 m, so each from the nearest part already on it (the switch,
+        /// a receiver, a lamp on it: a lamp's output is its light), nearest first.
+        /// </summary>
+        private void LaySwitched()
+        {
+            if (_genSwitch == null || _switched.Count == 0)
+                return;
+            var on = new List<VPart> { _genSwitch };
+            // (the floodlights are 8 m apart along the walls and 36 m from row to row, the switch at the east door: a Wireless Sender by the
+            // switch and a Wireless Receiver beside each floodlight, the canopy lamps and the sentries' gates wired on from the nearest)
+            var tx = Paint(Onto(_doorSide!, "k0_10", "Wireless Sender", "-y"), Slate);
+            Config(tx, ("channel", SwitchChannel), ("radius", 70)); // (the hall is 60 m long)
+            Wire(_genSwitch, tx);
+            foreach (var w in _lampWalls)
+            {
+                var rx = Paint(Onto(w, "k15_10", "Wireless Receiver", "-y"), Slate);
+                Config(rx, ("channel", SwitchChannel));
+                on.Add(rx);
+            }
+            var left = new List<VPart>(_switched);
+            Vector3 At(VPart p) => Live.Parts[p.Index].Pos;
+            while (left.Count > 0)
+            {
+                VPart? from = null, to = null;
+                var best = float.MaxValue;
+                foreach (var t in left)
+                    foreach (var f in on)
+                        if (Vector3.DistanceSquared(At(f), At(t)) is var d && d < best && ConstructBuild.CanWire(World, C, f.Index, t.Index) == null)
+                        {
+                            best = d;
+                            from = f;
+                            to = t;
+                        }
+                if (from == null || to == null)
+                    throw new VehicleKitException($"{left.Count} switched part(s) out of a wire's reach of the genset's circuit, the first a {left[0].Name} at {At(left[0])}");
+                Wire(from, to);
+                on.Add(to);
+                left.Remove(to);
+            }
+            Note($"genset switch: {_switched.Count} lamps and gates wired lamp to lamp");
+        }
 
 
         // ---------------------------------------------------------------- lamps, the front and the yard
@@ -678,7 +754,11 @@ public sealed partial class TangleDepot : IPartGenerator
         private void LayLamps()
         {
             foreach (var w in _upper)
-                Config(Onto(w, "k8_10", "Hall Floodlight", "back"), ("colour", "#e4f2dc")); // (cold inside, amber outside: buildings.md Brutalism "Light")
+            {
+                var lamp = SwitchedLamp(Onto(w, "k8_10", "Hall Floodlight", "back"));
+                Config(lamp, ("colour", "#e4f2dc")); // (cold inside, amber outside: buildings.md Brutalism "Light")
+                _lampWalls.Add(w); // (a Wireless Receiver beside it: LaySwitched)
+            }
         }
 
         /// <summary>
@@ -696,19 +776,26 @@ public sealed partial class TangleDepot : IPartGenerator
                     base.Paint(c, Cap);
                     Finish(c, "concrete");
                     if (GarageAt.Contains(x) && sock == "f8_10")
-                        Config(Onto(c, "lamp", "Bulkhead Light", "back"), ("colour", "#ffb347"));
+                        Config(SwitchedLamp(Onto(c, "lamp", "Bulkhead Light", "back")), ("colour", "#ffb347"));
                     if (x == 0 && sock == "f0_10")
                         Text(Paint(Onto(c, "sign", "Sign Board 3 m", "back"), Navy), "SUPPLY DEPOT 7");
                 }
                 if (x == 24)
-                    Onto(w, "f8_5", "Ammo Crate", "back"); // (hung on the wall at chest height: the apron is under its foot)
+                {
+                    var crate = Onto(w, "f8_5", "Ammo Crate", "back"); // (hung on the wall at chest height: the apron is under its foot)
+                    // Its locker of sidearm rounds beside it (played proof P4: four sleepers take 32 or more of the 45 rounds a person wakes
+                    // with): bulk ammo a person takes with F and a reload turns into rounds, 10 a unit (Game.RoundsPerAmmoUnit). A 0.5 x 0.3
+                    // x 0.4 m box holds 24 units (Recycling.json binUnitsPerCubicMetre 400): a quarter full is LockerAmmo.
+                    Locker = Onto(crate, "right", "Ammo Container", "-x");
+                    Config(Locker, ("sizeX", 0.5), ("sizeY", 0.3), ("sizeZ", 0.4), ("atY", 0.4), ("material", "ammo"), ("fill", 100 * LockerAmmo / 24));
+                }
             }
             // The people's door on the east end: its own canopy, an amber lamp under it and a name on its front.
             if (_peopleDoor != null)
             {
                 var c = Paint(Onto(_peopleDoor, "f0_10", "Concrete Canopy 2 m", "back0"), Cap);
                 Finish(c, "concrete");
-                Config(Onto(c, "lamp", "Bulkhead Light", "back"), ("colour", "#ffb347"));
+                Config(SwitchedLamp(Onto(c, "lamp", "Bulkhead Light", "back")), ("colour", "#ffb347"));
                 Text(Paint(Onto(c, "sign", "Sign Board 3 m", "back"), Navy), "STAFF ONLY");
             }
         }
@@ -721,7 +808,16 @@ public sealed partial class TangleDepot : IPartGenerator
             for (var j = -2; j >= -4; j--)
                 for (var i = 3; i <= 5; i++)
                     Slab(i, j, i == 4 && j == -3 ? PadMark : PadPaint);
+            // Fuel for the shuttle (play finding P10: the wreck hops in with about 500 l and orbit needs 741): a Fluid Hose Reel at two
+            // opposite corners of the painted middle, on the depot's fuel pool (the Gas Compressor's Large Fuel Tanks). Its 12 m hose
+            // reaches the Fluid Hose Inlet on either side of a Depot Shuttle set down on the middle (Constructs/Designs/Depot Shuttle.json).
+            foreach (var (x, z) in FuelReelAt)
+                OnNear("Fluid Hose Reel", x, z, Front, "-y", Hazard);
+            Note($"shuttle pad: {FuelReelAt.Length} Fluid Hose Reels on the depot's fuel");
         }
+
+        /// <summary>The shuttle pad's fuel reels: opposite corners of its painted middle slab (x 0 to 8, z -24 to -16).</summary>
+        public static readonly (float X, float Z)[] FuelReelAt = [(1f, -17f), (7f, -23f)];
 
 
         // ---------------------------------------------------------------- the cache (brief W step 2)
@@ -836,8 +932,8 @@ public sealed partial class TangleDepot : IPartGenerator
 
         /// <summary>
         /// Three zombie sentries on the roof (brief T's: a Mounted MG on a turntable, its Ammo Box, a Proximity Sensor watching zombies
-        /// wired into it), at the two front corners over the yard and the middle of the back. On the depot's circuit, so they sleep until
-        /// the genset runs; their boxes start with <see cref="SentryRounds"/>, the reserve a gun falls back on when its feed from the
+        /// wired into it through an AND Gate with the genset's switch), at the two front corners over the yard and the middle of the back, so
+        /// they sleep until the genset is started; their boxes start with <see cref="SentryRounds"/>, the reserve a gun falls back on when its feed from the
         /// refinery's Ammo Container is dry (<see cref="LaySentryFeeds"/>).
         /// </summary>
         private void LaySentries()
@@ -854,7 +950,19 @@ public sealed partial class TangleDepot : IPartGenerator
                 Rounds(box, SentryRounds);
                 var eyeP = Onto(slab, eye, "Proximity Sensor", "-y");
                 Config(eyeP, ("radius", SentryRange), ("mode", 1));
-                Wire(eyeP, mg);
+                if (_genSwitch != null)
+                {
+                    // (asleep until the genset's switch is on: the sensor and a Wireless Receiver on the switch's channel into an AND Gate on the
+                    // gun's foot, the gate into the gun)
+                    var gate = Onto(fb, "+x", "AND Gate", "-x");
+                    var rx = Paint(Onto(gate, "+x", "Wireless Receiver", "-x"), Slate);
+                    Config(rx, ("channel", SwitchChannel));
+                    Wire(eyeP, gate);
+                    Wire(rx, gate);
+                    Wire(gate, mg);
+                }
+                else
+                    Wire(eyeP, mg);
             }
         }
     }

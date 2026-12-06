@@ -63,7 +63,8 @@ survival-start/BRIEFS.md) wakes everyone far from the site. Places are a map's n
 - `"shuttle"` with `"shuttleAt"`: a part-built entry (`Constructs/PartBuilt.json`; the Depot Shuttle wreck) built on the ground at
   that place and its parts left off (`ConstructPlans.Apply`); the whole modules cut out of it are laid at the site blueprint's
   `"modules"` spots (the depot's engine row), so each fits the ghost its socket shows. A site blueprint's `"sleepers"` are laid prone
-  when a person first comes within 120 m (power-and-links.md "Loose bodies, sleepers and module spots").
+  when a person first comes within 120 m (power-and-links.md "Loose bodies, sleepers and module spots"). Once the site's machines
+  run (its genset: what `MachineNoise.Now` counts), those still down get up one by one, 12 to 55 s after (GameSiteStart.cs).
 - A death with no bunk to wake in (any death rule but permadeath; with "Last checkpoint", until a Bunk is lain in) brings the
   person back to the crash site, not the map's spawn points.
 - `"sunsetIn"`: minutes of daylight left at the wake spot when a new world begins (Creative too). The server moves the space
@@ -139,6 +140,11 @@ a rejoin carries on. A place the map hasn't got is logged as REFUSED and its mar
   Tanks: parts Caledon Highport buys), a battery lamp on the genset. The Smelter's hydrogen goes by a Belt Sorter into a Gas
   Compressor set to Fuel and on into the genset's tanks (380 l: about 30 h idle, about 3 h with the line running flat out); the
   Foundry's rounds go by a second sorter into an Ammo Container whose feeds reach the three roof guns (their boxes are the reserve).
+  The genset's switch by the east door also lights the hall and the canopy and wakes the guns (a Wireless Sender on channel 7, a
+  Receiver by each floodlight, an AND Gate before each gun), so the depot is dark and its guns asleep until someone starts it. An
+  ammunition locker by that door (an Ammo Container) holds 6 units of bulk ammo, 60 sidearm rounds. Two Fluid Hose Reels on the shuttle
+  pad's painted middle fill a landed Depot Shuttle from the depot's fuel (an inlet on each side of its hold; the compressor makes 300 l
+  in about 3 min while hydrogen lasts).
   `--depot-check [--seconds S]` builds it as the site start does and runs it headless: fuel from tipped dirt, rounds to the guns, the cache.
 - `Ground` (the default): the map picked on the menu, the shipped start kit round its parts rack in Survival, no opening: what every
   Sandbox world was before the openings.
