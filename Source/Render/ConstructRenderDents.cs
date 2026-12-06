@@ -65,7 +65,7 @@ public static partial class ConstructRender
                 db.Hidden = true;
             }
         }
-        if (set.DentStamp == c.DentStamp || !DentsDrawn || c.DentCount == 0 || c.Dents == null || set.Gpu == null)
+        if (set.DentStamp == c.DentStamp || !DentsDrawn || c.Dents == null || set.Gpu == null)
             return;
         var all = true;
         var dents = c.Dents.AsSpan(0, c.DentCount);
@@ -82,10 +82,10 @@ public static partial class ConstructRender
                     continue;
                 any = true;
                 h = (h ^ (ulong)d.Pos.GetHashCode()) * 1099511628211ul;
-                h = (h ^ (ulong)(uint)HashCode.Combine(d.Dir, d.Radius, d.Depth, d.Out)) * 1099511628211ul;
+                h = (h ^ (ulong)(uint)HashCode.Combine(d.Dir, d.Radius, d.Depth, d.Out, d.Hits)) * 1099511628211ul;
             }
-            if (!any)
-                continue;
+            if (!any && !set.Dented.ContainsKey(i))
+                continue; // (a band once dented and now cleared, HullDents.Clear, is meshed again with none: as it was)
             if (!set.Dented.TryGetValue(i, out var db))
                 set.Dented[i] = db = new DentedBand();
             if (db.Hash == h && db.Job == null || db.Job != null && db.JobHash == h)
@@ -179,13 +179,26 @@ public static partial class ConstructRender
         for (var v = 0; v < n * 3; v++)
             pos[v] = MathF.Round(pos[v] * 10000f) / 10000f; // (to a tenth of a millimetre: a band and its neighbour cut a shared edge alike)
         var job = new DentJob(dents, gpos, gn, fixedBoxes);
+        var plates = PlateSet.Make(pos, nor, col, n, dents);
+        job.Plates = plates;
         for (var t = 0; t + 2 < n; t += 3)
         {
+            var p = plates?.Of[t / 3] ?? -1;
+            if (p >= 0 && plates!.Stage[p] == 3)
+                continue; // (gone: the frames show through)
+            job.Plate = p;
             var a = new Vector3(pos[t * 3], pos[t * 3 + 1], pos[t * 3 + 2]);
             var b = new Vector3(pos[t * 3 + 3], pos[t * 3 + 4], pos[t * 3 + 5]);
             var cc = new Vector3(pos[t * 3 + 6], pos[t * 3 + 7], pos[t * 3 + 8]);
             var nn = new Vector3(nor[t * 3], nor[t * 3 + 1], nor[t * 3 + 2]);
             job.Tri(a, b, cc, nn, col[t], 0);
+        }
+        if (plates != null)
+        {
+            job.Plate = -1;
+            for (var p = 0; p < plates.Stage.Length; p++)
+                if (plates.Stage[p] >= 2)
+                    Members(plates, p, job.Raw);
         }
         var m = job.Finish();
         LastDentMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -199,6 +212,8 @@ public static partial class ConstructRender
         private readonly List<uint> _col = new(1400);
         private readonly (Vector3 Lo, Vector3 Hi, float Still)[] _glass = [.. GlassBoxes(gpos, gn), .. fixedBoxes];
         private readonly Vector3[] _t1 = Tangent(dents, 1), _t2 = Tangent(dents, 2);
+        public PlateSet? Plates;
+        public int Plate = -1; // (the loose plate the triangles now emitted are of, or -1)
         private const int MaxDepth = 8;
         private const float MinEdge = 0.03f;
 
@@ -234,6 +249,8 @@ public static partial class ConstructRender
             var len = Vector3.Distance(a, b);
             if (len < MinEdge)
                 return false;
+            if (len > 0.3f && Plate >= 0 && Plates!.Stage[Plate] == 1 && Plates.EdgeDist(Plate, (a + b) * 0.5f) > 0.002f)
+                return true; // (inside a bowed plate: cut fine enough to bend; its outline is left as its neighbour cuts it)
             var ab = b - a;
             var l2 = MathF.Max(ab.LengthSquared(), 1e-12f);
             foreach (ref readonly var d in dents.AsSpan())
@@ -362,6 +379,14 @@ public static partial class ConstructRender
             var ma = a + Move(a, out var ba);
             var mb = b + Move(b, out var bb);
             var mc = c + Move(c, out var bc);
+            if (Plate >= 0 && Plates!.Stage[Plate] == 1)
+                (ma, mb, mc) = (ma + Plates.Bow(Plate, a), mb + Plates.Bow(Plate, b), mc + Plates.Bow(Plate, c));
+            else if (Plate >= 0 && Plates!.Stage[Plate] == 2)
+            {
+                ref readonly var sw = ref Plates.Swing[Plate];
+                (ma, mb, mc) = (Vector3.Transform(ma, sw), Vector3.Transform(mb, sw), Vector3.Transform(mc, sw));
+                n = Vector3.TransformNormal(n, sw);
+            }
             var f = Vector3.Cross(mb - ma, mc - ma);
             var fl = f.Length();
             f = fl > 1e-12f ? f / fl : n;
@@ -382,6 +407,21 @@ public static partial class ConstructRender
             var g = (uint)((col >> 8 & 0xff) * k);
             var b = (uint)((col >> 16 & 0xff) * k);
             return col & 0xff000000u | b << 16 | g << 8 | r;
+        }
+
+        /// <summary>A triangle added as it is (the members under a loose plate): flat, lit from the side it faces.</summary>
+        public void Raw(Vector3 a, Vector3 b, Vector3 c, uint col)
+        {
+            if (_col.Count > DentMaxVertices - 3)
+                return;
+            var f = Vector3.Cross(b - a, c - a);
+            var fl = f.Length();
+            if (fl < 1e-12f)
+                return;
+            f /= fl;
+            Add(a, f, col);
+            Add(b, f, col);
+            Add(c, f, col);
         }
 
         private void Add(Vector3 p, Vector3 n, uint col)

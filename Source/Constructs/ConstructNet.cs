@@ -45,7 +45,7 @@ public enum CBodyKind : byte
     Air, // protocol 503: one design body's compartments' pressures: u16 body, u8 n, u16 each in 1/40000 atm (ShipRooms.Write)
     SpiderCuts, // protocol 525: one body's Spider cuts: u16 body, u8 n, each record (ShellCutter.Write)
     Belts, // protocol 539: one body's bulk belts' runs, the whole list (BulkBelts.Write)
-    Dents, // protocol 587: one design body's hull dents, the whole list: u16 body, u8 n, 10 bytes each (HullDents.Write)
+    Dents, // protocol 587: one design body's hull dents, the whole list: u16 body, u8 n, 10 bytes each (588: 11) (HullDents.Write)
 }
 
 /// <summary>

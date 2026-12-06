@@ -13,6 +13,7 @@ public struct HullDent
     public float Radius; // m, its width out from the middle (1 cm steps)
     public float Depth; // m, how far its middle is pushed (1 mm steps)
     public bool Out; // an exit's bulge (capped at HullDents.MaxOut); false: pushed in (HullDents.MaxIn)
+    public byte Hits; // hits taken into it (a blast counts 3): how hard its plates were worked loose (ConstructRenderPlates.cs)
 }
 
 public sealed partial class Construct
@@ -37,7 +38,7 @@ public sealed partial class ConstructWorld
 public static class HullDents
 {
     public const int MaxPerBody = 64;
-    public const int Bytes = 10; // a dent on the wire and in a save: 3 x i16 place, u16 way, u8 radius, u8 depth and out
+    public const int Bytes = 11; // a dent on the wire and in a save: 3 x i16 place, u16 way, u8 radius, u8 depth and out, u8 hits
 
     /// <summary>How far a dent pushes the skin in (m) at most: less than the plate behind it (DesignParts.PlateM), so nothing reaches a room.</summary>
     public const float MaxIn = 0.045f;
@@ -80,11 +81,11 @@ public static class HullDents
         var way = Vector3.Transform(Vector3.Transform(dir, iq), sq);
         if (way.LengthSquared() < 1e-8f)
             return;
-        Add(c, pos, Vector3.Normalize(way), radius, depth, exit);
+        Add(c, pos, Vector3.Normalize(way), radius, depth, exit, kind == HitKind.Blast ? 3 : 1);
     }
 
     /// <summary>Server: a dent added to <paramref name="c"/>, merged into one close by that pushes the same way, or into the nearest when it has its fill.</summary>
-    public static void Add(Construct c, Vector3 pos, Vector3 dir, float radius, float depth, bool exit)
+    public static void Add(Construct c, Vector3 pos, Vector3 dir, float radius, float depth, bool exit, int hits = 1)
     {
         c.Dents ??= new HullDent[MaxPerBody];
         int best = -1;
@@ -103,7 +104,7 @@ public static class HullDents
                     (best, bestD) = (k, dd); // (full: the nearest that pushes the same way takes it)
         if (best < 0 && c.DentCount == MaxPerBody)
             return;
-        var dent = new HullDent { Pos = pos, Dir = dir, Radius = radius, Depth = depth, Out = exit };
+        var dent = new HullDent { Pos = pos, Dir = dir, Radius = radius, Depth = depth, Out = exit, Hits = (byte)Math.Clamp(hits, 1, 255) };
         if (best >= 0)
         {
             // Deeper and a little wider with each, as far as its caps.
@@ -111,6 +112,7 @@ public static class HullDents
             var cap = exit ? MaxOut : MaxIn;
             d.Radius = MathF.Min(MathF.Max(d.Radius, radius) * 1.08f, MathF.Max(d.Radius, radius) * 1.6f);
             d.Depth = MathF.Min(d.Depth + depth * 0.5f, MathF.Min(d.Radius * 0.2f, cap));
+            d.Hits = (byte)Math.Min(255, d.Hits + hits);
             dent = d;
             Quantise(ref dent);
             d = dent;
@@ -122,6 +124,30 @@ public static class HullDents
         }
         c.DentStamp++;
         c.DentStale = true;
+    }
+
+    /// <summary>
+    /// Server: the dents in a box (the body's rest frame) taken away, and with them the loose plates they worked (ConstructRenderPlates.cs):
+    /// the hook for a later repair (Sean, 2026-12-06: look first, repair later). Sent and saved as any change to the list. The count taken.
+    /// </summary>
+    public static int Clear(Construct c, Vector3 lo, Vector3 hi)
+    {
+        if (c.Dents == null)
+            return 0;
+        var kept = 0;
+        for (var k = 0; k < c.DentCount; k++)
+        {
+            ref readonly var d = ref c.Dents[k];
+            if (Vector3.Clamp(d.Pos, lo, hi) != d.Pos)
+                c.Dents[kept++] = d;
+        }
+        var taken = c.DentCount - kept;
+        if (taken == 0)
+            return 0;
+        c.DentCount = kept;
+        c.DentStamp++;
+        c.DentStale = true;
+        return taken;
     }
 
     /// <summary>To the wire's steps (so the server draws what its clients do).</summary>
@@ -144,6 +170,7 @@ public static class HullDents
         (b[6], b[7]) = ((byte)o, (byte)(o >> 8));
         b[8] = (byte)Math.Clamp(MathF.Round(d.Radius * 100f), 1, 255);
         b[9] = (byte)(Math.Clamp((int)MathF.Round(d.Depth * 1000f), 0, 127) | (d.Out ? 128 : 0)); // (mm, the top bit an exit's)
+        b[10] = d.Hits;
     }
 
     public static HullDent Unpack(ReadOnlySpan<byte> b) => new()
@@ -153,6 +180,7 @@ public static class HullDents
         Radius = b[8] / 100f,
         Depth = (b[9] & 127) / 1000f,
         Out = b[9] >= 128,
+        Hits = b.Length > 10 ? b[10] : (byte)1,
     };
 
     /// <summary>A unit vector in two bytes (octahedral).</summary>
@@ -182,8 +210,8 @@ public static class HullDents
     /// <summary>Server: one body's dents (the whole list): u16 body, u8 n, <see cref="Bytes"/> each. False: none, or nothing new when <paramref name="stale"/>.</summary>
     public static bool Write(PacketWriter w, Construct c, bool stale)
     {
-        if (c.DentCount == 0 || stale && !c.DentStale)
-            return false;
+        if (stale ? !c.DentStale : c.DentCount == 0)
+            return false; // (a body cleared to none is still sent once, so its clients clear too)
         if (stale)
             c.DentStale = false;
         w.Begin(Msg.CBody).U8((byte)CBodyKind.Dents).U16(c.Id).U8((byte)c.DentCount);
@@ -225,7 +253,7 @@ public static class HullDents
         if (c.DentCount == 0 || c.Dents == null)
             return null;
         var o = new byte[2 + c.DentCount * Bytes];
-        (o[0], o[1]) = (1, (byte)c.DentCount);
+        (o[0], o[1]) = (2, (byte)c.DentCount);
         for (var k = 0; k < c.DentCount; k++)
             Pack(c.Dents[k], o.AsSpan(2 + k * Bytes, Bytes));
         return o;
@@ -233,12 +261,13 @@ public static class HullDents
 
     public static void LoadBytes(Construct c, byte[]? b)
     {
-        if (b == null || b.Length < 2 || b[0] != 1)
+        if (b == null || b.Length < 2 || b[0] is not (1 or 2))
             return;
-        var n = Math.Min(Math.Min((int)b[1], MaxPerBody), (b.Length - 2) / Bytes);
+        var size = b[0] == 1 ? 10 : Bytes; // (version 1, 2026-12-06: no hits byte)
+        var n = Math.Min(Math.Min((int)b[1], MaxPerBody), (b.Length - 2) / size);
         c.Dents = new HullDent[MaxPerBody];
         for (var k = 0; k < n; k++)
-            c.Dents[k] = Unpack(b.AsSpan(2 + k * Bytes, Bytes));
+            c.Dents[k] = Unpack(b.AsSpan(2 + k * size, size));
         c.DentCount = n;
         c.DentStamp++;
         c.DentStale = true;
