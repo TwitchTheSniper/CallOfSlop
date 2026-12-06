@@ -12,7 +12,7 @@
     {
       "name": "Depot Shuttle (wreck)",
       "design": "Depot Shuttle",
-      "missing": ["module p20", "module p25", "Life Support Unit", "Oxygen Tank", "RCS Thruster x4"],
+      "missing": ["module p20", "module p25", "module p26", "Life Support Unit", "Oxygen Tank", "RCS Thruster x4"],
       "loose": false,
       "emptyTanks": true,
       "unowned": true

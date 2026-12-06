@@ -965,5 +965,5 @@ ghost is gone the body is whole. The starter flatbed uses it (brief V); the shut
   ghosts over. The look text shows what is still missing.
 - **Check**: `--part-built-check [NAME] [--range]` (an entry without `"loose"` is checked with its parts laid beside it, so each is
   fitted back; modules are seated on their empty sockets first).
-- **Shipped**: "Depot Flatbed (half-finished)" (brief V) and "Depot Shuttle (wreck)" (brief S: its belly lift modules `p20`, `p25`,
+- **Shipped**: "Depot Flatbed (half-finished)" (brief V) and "Depot Shuttle (wreck)" (brief S: its six belly lift modules `p20`, `p25`, `p26`,
   life support, oxygen tank and four RCS thrusters missing, tanks empty, unowned; the parts come from the warehouse cache).
