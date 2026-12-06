@@ -35,7 +35,7 @@ public sealed partial class Ui
         {
             h += headH + 4 + (status.Count + arcRows) * rowH;
             for (var k = 0; k < status.Count; k++)
-                w = MathF.Max(w, SpWidth(status[k].Text, 11f * s)); // (the panel widens to its longest line, up to half the screen)
+                w = MathF.Max(w, SpWidth(status[k].Text, 11f * s) + (status[k].Bar >= 0 ? SpGauge * s : 0)); // (the panel widens to its longest line, up to half the screen)
             w = MathF.Min(w, MathF.Max(300 * s, size.X * 0.5f));
         }
         for (var k = 0; k < sp.Count; k++)
@@ -66,6 +66,8 @@ public sealed partial class Ui
                 var c = status[k].Color;
                 var col = c.X > 0.85f && c.Y < 0.5f ? CmdRed : c.X > 0.85f && c.Y < 0.85f ? CmdAmber : c.Y > 0.8f && c.X < 0.6f ? CmdGreen : c.W < 0.9f || c.X < 0.8f ? CmdDim : CmdWhite;
                 CmdText(dl, new float2(p0.X + 14 * s, y + 2 * s), 11f, col, 0.92f, status[k].Text, 0, false);
+                if (status[k].Bar >= 0) // (the charge's gauge at the row's right end, survival brief Q3)
+                    Gauge(dl, new float2(p1.X - 14 * s - (SpGauge - 10) * s, y + 5 * s), new float2(p1.X - 14 * s, y + (rowH - 4) * s), status[k].Bar, new System.Numerics.Vector4(0.85f, 0.88f, 0.9f, 1));
                 y += rowH * s;
             }
             if (arcRows > 0)
@@ -112,6 +114,8 @@ public sealed partial class Ui
 
     /// <summary>The room a status line takes on the plate: its width with margins either side (Hud.TextWidth runs a few per cent short of
     /// what the small text draws at, so a little over).</summary>
+    private const float SpGauge = 100; // (room a status row's charge gauge takes, with its gap)
+
     private float SpWidth(string text, float size) => Hud.TextWidth(text, size) * 1.08f + 30 * _scale;
 
     /// <summary>An on/off setting's lamp: lit green with a glow while on, a dark lens with a faint rim while off.</summary>

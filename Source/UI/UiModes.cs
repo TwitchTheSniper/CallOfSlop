@@ -147,8 +147,14 @@ public sealed partial class Ui
         var h = ImGui.GetTextLineHeight();
         var w = 110 * _scale;
         var at = ImGui.GetCursorScreenPos() + new float2(0, h * 0.2f);
-        var end = at + new float2(w, h * 0.6f);
-        var dl = ImGui.GetWindowDrawList();
+        Gauge(ImGui.GetWindowDrawList(), at, at + new float2(w, h * 0.6f), share, color);
+        ImGui.Dummy(new float2(w, h));
+    }
+
+    /// <summary>A charge gauge in a box (the HUD line's and the seat panel's): a dark track filled to the share, its first fifth red.</summary>
+    private void Gauge(ImDrawListPtr dl, float2 at, float2 end, float share, System.Numerics.Vector4 color)
+    {
+        var w = end.X - at.X;
         var fifth = at.X + w * 0.2f;
         share = Math.Clamp(share, 0, 1);
         var fill = at.X + w * share;
@@ -160,7 +166,6 @@ public sealed partial class Ui
             dl.AddRectFilled(new float2(fifth, at.Y), new float2(fill, end.Y),
                 new ImColor8((byte)(color.X * 255), (byte)(color.Y * 255), (byte)(color.Z * 255), 255));
         dl.AddRect(at, end, new ImColor8(150, 150, 150, 160), 0, ImDrawFlags.None, _scale);
-        ImGui.Dummy(new float2(w, h));
     }
 
     /// <summary>Screen angle (0 = straight ahead, positive = to the right) and distance text to a point.</summary>
