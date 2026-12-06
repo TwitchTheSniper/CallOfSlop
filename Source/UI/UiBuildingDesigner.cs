@@ -763,6 +763,10 @@ public sealed partial class Ui
                 var dd = g.D;
                 BdSlider("Diameter##bdgd", ref dd, BdRing.MinD, BdRing.MaxD, 0.1, "%.1f m", "The ring's outer diameter, in 0.1 m steps as sized round sockets are.");
                 g.D = dd;
+                double hr = g.D / 2, gx = g.X, gz = g.Z;
+                BdSlider("Across##bdgx", ref gx, r.X0 - r.Wall(0).Thick + hr, Math.Max(r.X0 - r.Wall(0).Thick + hr, r.X1 + r.Wall(1).Thick - hr), 0.05, "%.2f m", "Where its middle is, across (x).");
+                BdSlider("Along##bdgz", ref gz, r.Z0 - r.Wall(2).Thick + hr, Math.Max(r.Z0 - r.Wall(2).Thick + hr, r.Z1 + r.Wall(3).Thick - hr), 0.05, "%.2f m", "Where its middle is, along (z).");
+                (g.X, g.Z) = (gx, gz);
                 BdDeleteButton();
                 return;
             }
@@ -1061,9 +1065,26 @@ public sealed partial class Ui
 
     public void BuildingDesignerTestTool(string name)
     {
+        // (a tool by its name, "doorway" still the Opening tool; "opening KIND" picks what it cuts)
+        var words = name.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0)
+            return;
+        if (words[0].Equals("doorway", StringComparison.OrdinalIgnoreCase) || words[0].Equals("opening", StringComparison.OrdinalIgnoreCase))
+        {
+            _bdTool = BdTool.Door;
+            if (words.Length > 1 && BdDoor.Kinds.FirstOrDefault(k => k.Equals(words[1], StringComparison.OrdinalIgnoreCase)) is { } kind)
+                _bdOpenKind = kind;
+            BdChanged();
+            return;
+        }
         foreach (var (tool, n, _, _) in BdTools)
-            if (n.Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (n.Equals(name, StringComparison.OrdinalIgnoreCase) || (tool == BdTool.Ring && words[0].Equals("ring", StringComparison.OrdinalIgnoreCase)))
+            {
                 _bdTool = tool;
+                BdChanged();
+                return;
+            }
+        Console.WriteLine($"[building designer] tool run: no tool \"{name}\" (select, room, solid, opening [KIND], stair, ladder, ring)");
     }
 
     public void BuildingDesignerTestCut(string how)

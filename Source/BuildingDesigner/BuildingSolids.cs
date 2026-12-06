@@ -258,7 +258,7 @@ public sealed partial class BuildingSolids
                         // (opened where an opening goes through it, over the opening's outer width and its height: the wedge under a
                         // window's sill and over its head stays; its ends there are square)
                         var holes = d.Doors.Where(x => x.Room == r.Id && x.Side == side && x.Storey >= r.Storey && x.Storey <= Math.Min(r.Top, top))
-                            .Select(x => (A0: x.At - x.OuterW / 2, A1: x.At + x.OuterW / 2, Y0: Floor(x.Storey) + x.Sill - (x.IsWay ? 1 : 0), Y1: Floor(x.Storey) + x.Sill + x.H))
+                            .Select(x => (A0: x.At - x.OuterW / 2, A1: x.At + x.OuterW / 2, Y0: Floor(x.Storey) + x.Sill - (x.IsWay ? 1 : SillDrop(x, w.Thick)), Y1: Floor(x.Storey) + x.Sill + x.H))
                             .ToList();
                         var marks = new SortedSet<double> { lo, hi };
                         foreach (var hh in holes)

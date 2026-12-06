@@ -168,9 +168,6 @@ public sealed partial class Ui
             if ((across - face) * sg > -0.3 && (across - face) * sg < t + 0.3 && Math.Abs(along - x.At) < Math.Max(0.2, x.CutW / 2))
                 return ("door", x.Id, 0);
         }
-        foreach (var g in _bd.Rings)
-            if (_bd.Room(g.Room) is { } gr && gr.Storey <= y && gr.Top >= y && Vector2.Distance(p, new Vector2((float)g.X, (float)g.Z)) < g.D / 2)
-                return ("ring", g.Id, 0);
         foreach (var k in _bd.Risers)
         {
             if (k.Storey != y)
@@ -179,6 +176,10 @@ public sealed partial class Ui
             if (p.X >= x0 && p.X <= x1 && p.Y >= z0 && p.Y <= z1)
                 return ("riser", k.Id, 0);
         }
+        // (a roof ring is picked on its room's top storey only, so the room under it still moves from its middle on the others)
+        foreach (var g in _bd.Rings)
+            if (_bd.Room(g.Room) is { } gr && gr.Top == y && Vector2.Distance(p, new Vector2((float)g.X, (float)g.Z)) < g.D / 2)
+                return ("ring", g.Id, 0);
         foreach (var r in _bd.RoomsOn(y))
             if (r.Contains(p.X, p.Y))
                 return ("room", r.Id, 0);
@@ -459,6 +460,9 @@ public sealed partial class Ui
                 foreach (var x in _bd.Doors)
                     if (x.Room == r.Id)
                         x.At += x.Side < 2 ? sz : sx;
+                foreach (var gg in _bd.Rings)
+                    if (gg.Room == r.Id)
+                        (gg.X, gg.Z) = (gg.X + sx, gg.Z + sz);
                 foreach (var k in _bd.Risers)
                     if (k.Storey >= r.Storey && k.Storey <= r.Top && k.X >= ox - 1e-6 && k.X <= ox + r.W + 1e-6 && k.Z >= oz - 1e-6 && k.Z <= oz + r.L + 1e-6)
                         (k.X, k.Z) = (k.X + sx, k.Z + sz);

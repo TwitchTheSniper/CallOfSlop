@@ -82,14 +82,12 @@ public sealed partial class BuildingSolids
                 {
                     CutD(-0.01, outD, a0, a1, yb, yt);
                     var g = x.Depth * t;
-                    var outer = t - g;
-                    if (x.SlopedSill && outer > 0.05)
+                    var drop = SillDrop(x, t);
+                    if (drop > 0)
                     {
-                        // The sill outside the glass falls 15 degrees to the face (rain runs off), at most 15 cm.
-                        var drop = Math.Min(Math.Min(outer * Math.Tan(15 * Math.PI / 180), 0.15), Math.Max(0, x.Sill - 0.05));
-                        if (drop > 0.005)
                         {
-                            CutD(g, outD, a0, a1, yb - drop, yb);
+                            // (cut to the wall's face only: a plinth band under a low sill keeps its own face)
+                            CutD(g, t, a0, a1, yb - drop, yb);
                             var pr = new BdPrism { Kind = BlockKind.Wall, Mat = mat, Hide = [1, 2, 3, 4] };
                             pr.P.AddRange([Pt(g, a0, yb), Pt(t, a0, yb - drop), Pt(g, a0, yb - drop), Pt(g, a1, yb), Pt(t, a1, yb - drop), Pt(g, a1, yb - drop)]);
                             pr.Faces.AddRange([[0, 1, 4, 3], [1, 2, 5, 4], [0, 3, 5, 2], [0, 2, 1], [3, 4, 5]]);
@@ -105,7 +103,7 @@ public sealed partial class BuildingSolids
                     Piece(g0, g1, a0 + e, a0 + e + f, yb + e + f, yt - e - f, MetalHex, "frame");
                     Piece(g0, g1, a1 - e - f, a1 - e, yb + e + f, yt - e - f, MetalHex, "frame");
                     var gm = (g0 + g1) / 2;
-                    Piece(gm - 0.008, gm + 0.008, a0 + e + f, a1 - e - f, yb + e + f, yt - e - f, GlassHex, "glass", true);
+                    Piece(gm - 0.008, gm + 0.008, a0 + e + f + 0.002, a1 - e - f - 0.002, yb + e + f + 0.002, yt - e - f - 0.002, GlassHex, "glass", true);
                     break;
                 }
                 case "Slit":
@@ -201,6 +199,16 @@ public sealed partial class BuildingSolids
             cuts.Add(new Cut(g.X - h, g.X + h, y - 0.01, yr + 0.01, g.Z - h, g.Z + h));
             Ring(g.X, g.Z, h * 0.85, g.D / 2, yr + 0.003, yr + 0.3);
         }
+    }
+
+    /// <summary>How far a window's sloped sill falls outside its glass: 15 degrees to the outer face (rain runs off), at most 15 cm; 0 none.</summary>
+    public static double SillDrop(BdDoor x, double t)
+    {
+        var outer = t - x.Depth * t;
+        if (x.Kind != "Window" || !x.SlopedSill || outer <= 0.05)
+            return 0;
+        var drop = Math.Min(Math.Min(outer * Math.Tan(15 * Math.PI / 180), 0.15), Math.Max(0, x.Sill - 0.05));
+        return drop > 0.005 ? drop : 0;
     }
 
     /// <summary>A lintel's height over an opening (its foot at the hole's head, at most up to the storey's ceiling).</summary>

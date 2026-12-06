@@ -40,16 +40,24 @@ public static class DesignBuildings
     /// <summary>The Weapon Designer's casemate designs by name (a casemate opening's mount), read again at most every 3 s.</summary>
     public static IReadOnlyList<string> Mounts()
     {
+        // (looked at every 3 s, read again only when the folder changed: a design kept, renamed or removed)
         var now = Environment.TickCount64;
-        if (_mounts == null || now - _mountsAt > 3000)
+        if (_mounts != null && now - _mountsAt < 3000)
+            return _mounts;
+        _mountsAt = now;
+        DateTime stamp;
+        try { stamp = Directory.Exists(WeaponDesignStore.Folder) ? Directory.GetLastWriteTimeUtc(WeaponDesignStore.Folder) : DateTime.MinValue; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stamp = DateTime.MinValue; }
+        if (_mounts == null || stamp != _mountsStamp)
         {
-            _mountsAt = now;
+            _mountsStamp = stamp;
             _mounts = [.. WeaponDesignStore.List().Where(w => w.Mount == WeaponMount.Casemate).Select(w => w.Name)];
         }
         return _mounts;
     }
     private static List<string>? _mounts;
     private static long _mountsAt;
+    private static DateTime _mountsStamp;
 
     /// <summary>A material's units of stock per cubic metre (Extrusion.json), or concrete's when it isn't there.</summary>
     public static double UnitsPerM3(string material)
