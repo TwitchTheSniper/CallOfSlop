@@ -1,20 +1,373 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
 using CallOfSlop.PartKit.Generators;
 
 namespace CallOfSlop;
 
-/// <summary>Launchers in the Weapon Designer (fixed mounts briefs L0-L3, 2026-12-06): what a launcher is, kept apart from the gun mounts.</summary>
+/// <summary>
+/// Launchers in the Weapon Designer (fixed mounts briefs L0-L3, 2026-12-06). Brief L1: a launcher is sized by its missile. A box takes cells
+/// across and rows up, a well columns across and cells along each, a pylon stations side by side; the racks, the box or well, its doors or
+/// hatches and the plug follow the missile's diameter and length (Sean: nothing asks for S, M or L). The shipped Missile Box and Missile
+/// Cells keep their catalogue parts wherever a design is their shape with a missile their racks take, so their blueprints stay the same;
+/// anything else is made of launcher pieces made to the missile (LauncherPieces.cs, LauncherPieceParts.cs).
+/// </summary>
 public sealed partial class WeaponDesign
 {
+    /// <summary>Box front styles (Armour): a flap over each cell (the shipped box's), two leaves a row, a roller door a row, an open front.</summary>
+    public static readonly string[] BoxDoorNames = ["flaps", "leaves", "roller", "open"];
+    public static readonly string[] BoxDoorWords = ["A flap a cell", "Two leaves", "Roller door", "Open front"];
+    /// <summary>Well hatch styles (Armour): a lid over each cell (the shipped well's), one sliding cover.</summary>
+    public static readonly string[] HatchNames = ["lids", "slide"];
+    public static readonly string[] HatchWords = ["A lid a cell", "Sliding cover"];
+
+    /// <summary>The most a launcher's grid holds each way (a rack's MaxSide along a well's column), a pylon's stations, missiles on a magazine rack.</summary>
+    public const int BoxAcrossMost = 8, BoxUpMost = 4, CellsAcrossMost = 6, CellsAlongMost = 8, PylonStationsMost = 8, MagazineRackMost = 8;
+    public const int PlateLeastMm = 10, PlateMostMm = 120, PlateDefaultMm = 40;
+
+    public int Across = 3, Up = 2; // a box's cells across and rows up; a well's columns across and cells along each (0: the kind's own default)
+    public int Doors; // the box's front (BoxDoorNames) or the well's hatches (HatchNames)
+    public int PlateMm = PlateDefaultMm; // the box's or well's plate
+
+    /// <summary>A kind's own grid: the shipped box's 3 by 2, the shipped well's 2 columns of 2.</summary>
+    public static (int Across, int Up) LauncherGrid(string kind) => kind == "Cells" ? (2, 2) : (3, 2);
+
+    /// <summary>The most a launcher kind's grid takes each way.</summary>
+    public static (int Across, int Up) LauncherGridMost(string kind) => kind == "Cells" ? (CellsAcrossMost, CellsAlongMost) : (BoxAcrossMost, BoxUpMost);
+
+    /// <summary>Its stations on the launcher: a salvo.</summary>
+    public int Salvo => Launcher == "Pylon" ? Count : Across * Up;
+
+    /// <summary>Missiles in the hoist's two magazine racks (none on a pylon or without a hoist).</summary>
+    public int Reloads => Launcher != "Pylon" && Hoist ? 2 * Magazine : 0;
+
+    // ---- the missile's measures --------------------------------------------------------------------------------------------------
+
+    /// <summary>A missile's measures as a launcher takes it (mm): across, a station's pitch (its diameter and 3 cm), a rack's length, half its length either side of its lug, a rack's top socket to its middle; its mass (kg).</summary>
+    public readonly record struct MissileSize(int DiaMm, int PitchMm, int RackMm, int HalfMm, int HangMm, float Kg);
+
+    /// <summary>The missile's measures, from its part (made from its key the first time: the game thread), or null when it doesn't read.</summary>
+    public MissileSize? MissileMeasure()
+    {
+        if (OrdnanceDesign.Parse(Missile, out _) is not { } od || ConstructParts.Find(Missile) is not { } d)
+            return null;
+        var dia = od.DiameterCm * 10;
+        var half = (int)MathF.Ceiling(MathF.Max(MathF.Abs(d.BoundsMin.Z), MathF.Abs(d.BoundsMax.Z)) * 1000);
+        var pitch = dia + 30;
+        var rack = (int)(MathF.Ceiling((2 * half + 250) / 10f) * 10);
+        var sc = MathF.Max(0.4f, pitch / 250f);
+        var hang = (int)MathF.Round((0.12f * sc + 0.05f) * 1000) + dia / 2;
+        return new MissileSize(dia, pitch, rack, half, hang, d.Mass);
+    }
+
+    /// <summary>Does the shipped battery's catalogue build take this design: its kind's own grid and look, and a missile its 28 cm by 2.4 m racks take?</summary>
+    public bool CatalogueLauncher(in MissileSize m) => Launcher switch
+    {
+        "Box" => Across == 3 && Up == 2 && Doors == 0 && PlateMm == PlateDefaultMm && Vents && m.DiaMm <= 250 && m.HalfMm <= 1200 && Magazine <= MissileModuleParts.MagazineMost,
+        "Cells" => Across == 2 && Up == 2 && Doors == 0 && PlateMm == PlateDefaultMm && m.DiaMm <= 250 && m.HalfMm <= 1200 && Magazine <= MissileModuleParts.MagazineMost,
+        _ => m.DiaMm <= 250 && m.HalfMm <= 1200 && Count <= PylonMost,
+    };
+
+    // ---- the pieces ------------------------------------------------------------------------------------------------------------
+
+    private LaunchBoxSpec BoxSpec(in MissileSize m) => new(Across, Up, m.PitchMm, m.RackMm, m.HangMm, m.DiaMm / 2, PlateMm, Doors, (Vents ? 1 : 0) | (Hoist ? 2 : 0));
+
+    /// <summary>A well's column pitch (mm): its spine, a rack's depth to the missile's far side, and room for the hatch's hinge bar.</summary>
+    private static int ColMm(in MissileSize m) => m.HangMm + m.DiaMm / 2 + 100 + (int)(LauncherPieceParts.SpineT * 1000);
+
+    /// <summary>The room under a well's cells for the hoist and its magazine racks (mm): the shipped well's 1.6 m, grown with the missile's rack.</summary>
+    private int ZoneMm(in MissileSize m) => Hoist ? Math.Max(1600, HoistArm + Magazine * m.PitchMm / 2 + 150) : 150;
+
+    /// <summary>The most missiles on each of the hoist's magazine racks: they stack up its side, so a rack's half height stays inside its arm (0.9 m) above the floor or under the plate.</summary>
+    public int MagazineFor(in MissileSize m) => Math.Clamp(2 * (HoistArm - 50) / m.PitchMm, 0, MagazineRackMost);
+
+    /// <summary>The Reload Hoist S's magazine sockets: 0.4 m out either side, 0.9 m along it from its back (its part file), in mm.</summary>
+    private const int HoistSide = 400, HoistArm = 900;
+
+    private LaunchWellSpec WellSpec(in MissileSize m, int plugW, int plugL)
+    {
+        var minHx = Hoist ? HoistSide + m.HangMm + m.DiaMm / 2 + 40 : 0;
+        var minHz = Hoist ? m.RackMm / 2 + 50 : 0; // (the magazine racks lie along z, centred on the hoist)
+        return new LaunchWellSpec(Across, Up, m.PitchMm, ColMm(m), 2 * m.HalfMm, m.HangMm, m.DiaMm / 2, PlateMm, Doors, plugW * 500 - 100, plugL * 500 - 100, ZoneMm(m), minHx, minHz, Hoist ? 2 : 0);
+    }
+
+    /// <summary>The plug a launcher stands on (cells across and along): the smallest whole-metre square plug its box, well or rack takes, at least the shipped one's when a hoist hangs under it.</summary>
+    public (int W, int L) LaunchPlug()
+    {
+        if (MissileMeasure() is not { } m)
+            return Launcher switch { "Cells" => (3, 3), "Pylon" => (1, 3), _ => (2, 3) };
+        if (CatalogueLauncher(m) && Launcher != "Pylon")
+            return Launcher == "Cells" ? (3, 3) : (2, 3);
+        int w, l;
+        switch (Launcher)
+        {
+            case "Pylon":
+                w = (int)Math.Ceiling((Count * m.PitchMm + 100) / 1000.0);
+                l = (int)Math.Ceiling((m.RackMm + 100) / 1000.0);
+                if (CatalogueLauncher(m) && Count <= PylonMost)
+                    (w, l) = (1, 3);
+                break;
+            case "Cells":
+            {
+                var s = WellSpec(m, 60, 60); // (its well with no flange to fit; then the plug round it)
+                var shape = LauncherPieceParts.Shape(s);
+                w = (int)Math.Ceiling(2 * shape.Hx + 0.21);
+                l = (int)Math.Ceiling(2 * shape.Hz + 0.21);
+                break;
+            }
+            default:
+            {
+                var b = LauncherPieceParts.Shape(BoxSpec(m));
+                w = (int)Math.Ceiling(2 * b.Hx + 0.1);
+                l = (int)Math.Ceiling(2 * b.Hz + 0.1);
+                if (Hoist) // (the magazine racks hang off the hoist's sides under the plate)
+                    w = Math.Max(w, (int)Math.Ceiling((2 * (HoistSide + m.HangMm + m.DiaMm / 2) + 60) / 1000.0));
+                break;
+            }
+        }
+        w = Math.Max(1, w);
+        return (w, Math.Max(w, l));
+    }
+
+    /// <summary>The socket style a launcher needs: Opening where anything hangs under the plate (a well, a hoist, the shipped box's neck), else Proud.</summary>
+    private string LaunchStyle()
+    {
+        if (Launcher == "Cells")
+            return "Opening";
+        if (Launcher == "Pylon")
+            return "Proud";
+        return Hoist || MissileMeasure() is not { } m || CatalogueLauncher(m) ? "Opening" : "Proud";
+    }
+
+    /// <summary>A square plug's part: the catalogue's for its six sizes, else one pressed to size on a Plate die (sized module sockets, PR #1085).</summary>
+    public static string SquarePlug(int w, int l) => w <= 3 && l <= 3
+        ? $"Module Plug {w}x{l}"
+        : $"{Pressed.Prefix}plate.modplug plate {w * 100}x10x{l * 100} steel)";
+
+    /// <summary>The plug's socket in its top's middle: a cell's middle where the plug has one there, else "tc" (a big pressed plug has no small cell sockets).</summary>
+    private static string PlugCentre(int w, int l)
+    {
+        var cell = ModuleSocketParts.CentreTop(w, l);
+        return ConstructParts.Find(SquarePlug(w, l)) is { } d && Array.Exists(d.Sockets, s => s.Name == cell) ? cell : "tc";
+    }
+
+    // ---- refusals, words, numbers ------------------------------------------------------------------------------------------------
+
+    /// <summary>Why a launcher can't be built (null: it can).</summary>
+    private string? LauncherRefusal()
+    {
+        if (Array.IndexOf(Launchers, Launcher) < 0)
+            return $"a launcher is a {string.Join(", ", Launchers)}";
+        if (OrdnanceDesign.Parse(Missile, out var bad) is not { } od)
+            return $"its missile doesn't read: {bad}";
+        if (od.Kind != OrdKind.Missile)
+            return "its racks take missiles, not bombs";
+        if (MissileMeasure() is not { } m)
+            return "its missile's part can't be made";
+        if (Launcher == "Pylon" && (Count < 1 || Count > PylonStationsMost))
+            return $"a pylon's rack has 1 to {PylonStationsMost} stations";
+        if (Launcher != "Pylon")
+        {
+            var (aw, uw) = LauncherGridMost(Launcher);
+            if (Across < 1 || Across > aw || Up < 1 || Up > uw)
+                return Launcher == "Cells" ? $"a well has 1 to {aw} columns of 1 to {uw} cells" : $"a box has 1 to {aw} cells across in 1 to {uw} rows";
+            if (Magazine < 0 || Magazine > MagazineRackMost)
+                return $"a magazine rack holds 0 to {MagazineRackMost} missiles";
+            if (Hoist && Magazine > MagazineFor(m))
+                return $"the hoist's magazine racks stack up its side: {MagazineFor(m)} of these missiles on each at most";
+            if (Doors < 0 || Doors >= (Launcher == "Cells" ? HatchNames.Length : BoxDoorNames.Length))
+                return "its doors are one of the designer's styles";
+            if (PlateMm < PlateLeastMm || PlateMm > PlateMostMm)
+                return $"its plate is {PlateLeastMm} to {PlateMostMm} mm";
+        }
+        if (ModularRack.Refusal(RackLayout.Grid, 1, Launcher == "Pylon" ? Count : Launcher == "Cells" ? Up : Across, m.RackMm, m.PitchMm) is { } rw)
+            return $"its racks: {rw}";
+        var (w, l) = LaunchPlug();
+        if (l > ModuleSocketTable.MostSide)
+            return $"its missile ({od.DiameterCm} cm across, {2 * m.HalfMm / 1000f:0.0#} m long) wants a {w}x{l} plug: the biggest module socket is {ModuleSocketTable.MostSide}x{ModuleSocketTable.MostSide} m";
+        return null;
+    }
+
     /// <summary>What a launcher is, for <see cref="About"/>. A launcher has no gun, so this reads nothing of <see cref="Gun"/> (brief L0: a kept launcher's file writes none).</summary>
     private string LauncherAbout()
     {
         var what = OrdnanceDesign.Parse(Missile, out _) is { } od && Missile != ShippedMissile ? $"{od.DiameterCm} cm missiles of the player's design" : "radar-guided missiles";
-        var mag = Hoist && Launcher != "Pylon" ? $", with a Reload Hoist and two magazine racks of {MissileModuleParts.MagazineMost} ({Magazine} on each) under the plate that load it again" : ", no reloads";
+        var m = MissileMeasure();
+        if (m is { } ms && CatalogueLauncher(ms) && Launcher != "Pylon" || m == null)
+        {
+            var mag = Hoist && Launcher != "Pylon" ? $", with a Reload Hoist and two magazine racks of {MissileModuleParts.MagazineMost} ({Magazine} on each) under the plate that load it again" : ", no reloads";
+            return Launcher switch
+            {
+                "Cells" => $"A 3x3 vertical-launch missile battery designed at a Weapon Designer Console: four {what} standing nose up in a deep well behind a hatch each, fired as a salvo by the plug's Data 1{mag}",
+                "Pylon" => $"A 1x3 pylon designed at a Weapon Designer Console: an open rack of {Count} {what} hanging off the plug's face, fired as a salvo by the plug's Data 1; reload it by hand",
+                _ => $"A 2x3 missile battery designed at a Weapon Designer Console: six {what} in an armoured box proud of the hull, two racks of three behind a door each, fired as a salvo by the plug's Data 1{mag}",
+            };
+        }
+        var (w, l) = LaunchPlug();
+        var reload = Hoist && Launcher != "Pylon" ? $", with a Reload Hoist and two magazine racks of {Magazine} under the plate that load it again" : ", no reloads";
         return Launcher switch
         {
-            "Cells" => $"A 3x3 vertical-launch missile battery designed at a Weapon Designer Console: four {what} standing nose up in a deep well behind a hatch each, fired as a salvo by the plug's Data 1{mag}",
-            "Pylon" => $"A 1x3 pylon designed at a Weapon Designer Console: an open rack of {Count} {what} hanging off the plug's face, fired as a salvo by the plug's Data 1; reload it by hand",
-            _ => $"A 2x3 missile battery designed at a Weapon Designer Console: six {what} in an armoured box proud of the hull, two racks of three behind a door each, fired as a salvo by the plug's Data 1{mag}",
+            "Cells" => $"A {w}x{l} vertical-launch missile battery designed at a Weapon Designer Console: {Salvo} {what} standing nose up in {Across} column{(Across == 1 ? "" : "s")} of {Up} in a deep well under {(Doors == 1 ? "a sliding cover" : "a hatch each")}, {PlateMm} mm plate, fired as a salvo by the plug's Data 1{reload}",
+            "Pylon" => $"A {w}x{l} pylon designed at a Weapon Designer Console: an open rack of {Count} {what} hanging off the plug's face, fired as a salvo by the plug's Data 1; reload it by hand",
+            _ => $"A {w}x{l} missile battery designed at a Weapon Designer Console: {Salvo} {what} in an armoured box proud of the hull, {Up} row{(Up == 1 ? "" : "s")} of {Across} behind {BoxDoorWords[Math.Clamp(Doors, 0, 3)].ToLowerInvariant()}, {PlateMm} mm plate, fired as a salvo by the plug's Data 1{reload}",
         };
+    }
+
+    /// <summary>A launcher's Works numbers: the salvo, the reloads, and the time the hoist takes to load a salvo again (s; 0 with no hoist).</summary>
+    public (int Salvo, int Reloads, float ReloadSeconds) LaunchNumbers()
+    {
+        var seconds = 0f;
+        if (Reloads > 0 && ConstructParts.Find(Missile) is { } md)
+            seconds = Math.Min(Reloads, Salvo) * ConstructHoists.Seconds(md);
+        return (Salvo, Reloads, seconds);
+    }
+
+    // ---- the blueprint ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A launcher's blueprint: the shipped box and well through the part kit's own writers (MissileModuleParts) when the catalogue takes
+    /// the design, else the plug, a box or well made to the missile, its racks and doors, the missiles, and the hoist and its magazine.
+    /// </summary>
+    private string LauncherText(double depth, string? about, string by)
+    {
+        var mag = Hoist && Launcher != "Pylon" ? " A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship." : "";
+        var m = MissileMeasure() ?? new MissileSize(250, 280, 2400, 1075, 309, 67);
+        var (w, l) = LaunchPlug();
+        var cat = CatalogueLauncher(m);
+        switch (Launcher)
+        {
+            case "Box" when cat:
+                return MissileModuleParts.BoxBlueprint(Name, Missile, Hoist, Magazine, Words(about ?? About(), $"Fit it to a Module Socket 2x3 in Opening style at least {Num(depth)} m deep, the box's front clear: it fires along the socket's -z.{mag}", ""), by);
+            case "Cells" when cat:
+                return MissileModuleParts.CellsBlueprint(Name, Missile, Hoist, Magazine, Words(about ?? About(), $"Fit it to a Module Socket 3x3 in Opening style at least {Num(depth)} m deep.{mag}", ""), by);
+        }
+        var module = $"{{ \"w\": {w}, \"l\": {l}, \"primary\": \"missile\", \"tags\": [\"missile\"] }}";
+        var plug = $"    {{ \"part\": \"{SquarePlug(w, l)}\", \"config\": {{ \"modPrimary\": {1 + (int)ModTag.Missile} }} }}";
+        var centre = PlugCentre(w, l);
+        var steps = new List<string> { plug };
+        var racks = new List<int>();
+        string Rack(int stations) => cat ? MissileModuleParts.RackName(stations) : MissileModuleParts.RackName(stations, m.PitchMm, m.RackMm);
+        const string Fire = ", \"config\": { \"fireOrder\": 1 }";
+        switch (Launcher)
+        {
+            case "Pylon":
+                steps.Add(Step(Rack(Count), 0, centre, "top", Fire));
+                racks.Add(1);
+                for (var k = 0; k < Count; k++)
+                    steps.Add(Step(Missile, 1, $"lug{k}", "lug"));
+                var text = Blueprint(Name, Words(about ?? About(), $"Fit it to a Module Socket {w}x{l} in Proud style, under a wing or the hull, its front clear: it fires along the socket's -z.", by), module, steps, racks, []);
+                return text.Replace("  \"links\": [\n\n  ]\n", "  \"links\": []\n");
+            case "Cells":
+            {
+                var s = WellSpec(m, w, l);
+                var well = steps.Count;
+                steps.Add(Step(LauncherPieces.WellKey(s), 0, centre, "base"));
+                for (var i = 0; i < Across; i++)
+                {
+                    var r = steps.Count;
+                    steps.Add(Step(Rack(Up), well, $"rack{i}", "top", $", \"spin\": {MissileModuleParts.CellRackSpinOf}" + Fire));
+                    racks.Add(r);
+                    for (var k = 0; k < Up; k++)
+                        steps.Add(Step(Missile, r, $"lug{k}", "lug", $", \"spin\": {MissileModuleParts.CellMissileSpinOf}"));
+                }
+                var hatch = LauncherPieces.DoorKey(LauncherPieceParts.WellHatch(s));
+                foreach (var (_, n) in LauncherPieceParts.HatchSockets(s))
+                    steps.Add(Step(hatch, well, $"hatch{n}", "hang", $", \"spin\": {(Doors == 1 ? MissileModuleParts.HatchSpinPlusOf : MissileModuleParts.HatchSpinPlusOf)}"));
+                if (Hoist)
+                    HoistSteps(steps, well, MissileModuleParts.CellHoistSpinOf, m, cat);
+                break;
+            }
+            default:
+            {
+                var s = BoxSpec(m);
+                var box = steps.Count;
+                steps.Add(Step(LauncherPieces.BoxKey(s), 0, centre, "base"));
+                for (var k = Up - 1; k >= 0; k--) // (the top row first, as the shipped box steps them)
+                {
+                    var r = steps.Count;
+                    steps.Add(Step(Rack(Across), box, $"rack{k}", "top", Fire));
+                    racks.Add(r);
+                    for (var i = 0; i < Across; i++)
+                        steps.Add(Step(Missile, r, $"lug{i}", "lug"));
+                }
+                if (Doors != 3)
+                {
+                    var door = LauncherPieces.DoorKey(LauncherPieceParts.BoxDoor(s));
+                    var b = LauncherPieceParts.Shape(s);
+                    foreach (var (_, n) in LauncherPieceParts.DoorSockets(s, b))
+                        steps.Add(Step(Doors == 1 ? LeafKey(s, n) : door, box, $"door{n}", "hang"));
+                }
+                if (Hoist)
+                    HoistSteps(steps, box, MissileModuleParts.BoxHoistSpinOf, m, cat);
+                break;
+            }
+        }
+        var fit = Launcher == "Cells"
+            ? $"Fit it to a Module Socket {w}x{l} in Opening style at least {Num(depth)} m deep.{mag}"
+            : $"Fit it to a Module Socket {w}x{l} in {(Hoist ? "Opening" : "Proud")} style{(Hoist ? $" at least {Num(depth)} m deep" : "")}, the box's front clear: it fires along the socket's -z.{mag}";
+        var all = Blueprint(Name, Words(about ?? About(), fit, by), module, steps, racks, []);
+        return all.Replace("  \"links\": [\n\n  ]\n", "  \"links\": []\n");
+    }
+
+    /// <summary>A box's two leaves a row: the left leaf on the even door socket, the right on the odd.</summary>
+    private static string LeafKey(in LaunchBoxSpec s, int n)
+    {
+        var d = LauncherPieceParts.BoxDoor(s);
+        return LauncherPieces.DoorKey(d with { Kind = n % 2 == 0 ? 1 : 2 });
+    }
+
+    /// <summary>The Reload Hoist on its mount and its two magazine racks of <see cref="Magazine"/>, loaded.</summary>
+    private void HoistSteps(List<string> steps, int on, int spin, in MissileSize m, bool cat)
+    {
+        var hoist = steps.Count;
+        steps.Add(Step("Reload Hoist S", on, "hoist", "back", spin != 0 ? $", \"spin\": {spin}" : ""));
+        if (Magazine <= 0)
+            return;
+        var rack = cat ? MissileModuleParts.RackName(MissileModuleParts.MagazineMost) : MissileModuleParts.RackName(Magazine, m.PitchMm, m.RackMm);
+        foreach (var side in new[] { "+x", "-x" })
+        {
+            var r = steps.Count;
+            steps.Add(Step(rack, hoist, side, "top"));
+            for (var k = 0; k < Magazine; k++)
+                steps.Add(Step(Missile, r, $"lug{k}", "lug"));
+        }
+    }
+
+    // ---- the file ----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>A launcher's own lines in its file: the grid, the doors, the plate and the vents (written only when off its kind's default, so an older file reads as it was).</summary>
+    private void LauncherToJson(JsonObject o)
+    {
+        var mount = (JsonObject)o["mount"]!;
+        var grid = LauncherGrid(Launcher);
+        if (Launcher != "Pylon" && (Across, Up) != grid)
+        {
+            mount["across"] = Across;
+            mount["up"] = Up;
+        }
+        if (Doors != 0)
+            mount["doors"] = Launcher == "Cells" ? HatchNames[Math.Clamp(Doors, 0, HatchNames.Length - 1)] : BoxDoorNames[Math.Clamp(Doors, 0, BoxDoorNames.Length - 1)];
+        if (PlateMm != PlateDefaultMm)
+            mount["plate"] = PlateMm;
+        if (!Vents)
+            mount["vents"] = false;
+    }
+
+    private void LauncherFromJson(JsonObject mount)
+    {
+        var grid = LauncherGrid(Launcher);
+        Across = (int?)mount["across"] ?? grid.Across;
+        Up = (int?)mount["up"] ?? grid.Up;
+        var doors = (string?)mount["doors"];
+        Doors = doors == null ? 0 : Array.IndexOf(Launcher == "Cells" ? HatchNames : BoxDoorNames, doors) is var di and >= 0 ? di : 255;
+        PlateMm = (int?)mount["plate"] ?? PlateDefaultMm;
+        Vents = (bool?)mount["vents"] ?? true;
+    }
+
+    /// <summary>A launcher kind chosen: its own grid and look (the designer's kind cards).</summary>
+    public void SetLauncher(string kind)
+    {
+        Launcher = kind;
+        (Across, Up) = LauncherGrid(kind);
+        Doors = 0;
     }
 }

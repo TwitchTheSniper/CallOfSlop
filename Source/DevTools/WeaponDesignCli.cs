@@ -99,17 +99,21 @@ public static class WeaponDesignCli
         }
         if (arg != null && !arg.StartsWith("--") && !arg.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            var d = WeaponDesign.FromJson(File.ReadAllText(arg), out var why);
-            if (d == null)
+            // A file, or a folder of them (each checked, its blueprint printed after it).
+            foreach (var file in Directory.Exists(arg) ? Directory.GetFiles(arg, "*.json").Order(StringComparer.Ordinal).ToArray() : [arg])
             {
-                Say(false, $"{arg}: {why}");
-                return fails;
+                var d = WeaponDesign.FromJson(File.ReadAllText(file), out var why);
+                if (d == null)
+                {
+                    Say(false, $"{file}: {why}");
+                    continue;
+                }
+                var r = WeaponDesignCheck.Run(d);
+                Show(d, r);
+                Say(r.Ok, $"{d.Name}: {(r.Ok ? "builds and passes its checks" : r.Refused ?? "a check failed")}");
+                if (r.Refused == null)
+                    Console.WriteLine(d.Text(r.Depth));
             }
-            var r = WeaponDesignCheck.Run(d);
-            Show(d, r);
-            Say(r.Ok, $"{d.Name}: {(r.Ok ? "builds and passes its checks" : r.Refused ?? "a check failed")}");
-            if (r.Refused == null)
-                Console.WriteLine(d.Text(r.Depth));
             return fails;
         }
         foreach (var s in WeaponDesign.Shipped)

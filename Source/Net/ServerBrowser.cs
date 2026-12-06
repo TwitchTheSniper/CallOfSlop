@@ -1010,7 +1010,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      the enum is full) on module socket plates with a cover, so their settings count changes.
     // 581: hull cabinets removed (Karl, 2026-12-06): the 17 Cabinet fill parts went, moving the part ids after them; a design's
     //      cabinet columns and tiers are no longer elements.
-    public const ushort ProtocolVersion = 581;
+    // 582: launcher pieces made to their missile (Launcher Piece (box|well|door ...)) go on the wire by name (HullLoft.Read: LauncherPieces),
+    //      fixed mounts brief L1, 2026-12-06.
+    public const ushort ProtocolVersion = 582;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
