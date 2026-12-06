@@ -333,3 +333,7 @@ A pressed receiver smaller than its catalogue size used to bottom out: under abo
 ### Hull cabinets removed (2026-12-06)
 
 The Ship Designer's hull cabinets (Add column in Plan, and the seventeen Cabinet fills made at an Assembler and fitted with F) are gone. A design saved with cabinets loads without them; the Courier Skiff has a life support unit, oxygen tanks, a fuel tank and a storage bin instead. Any Cabinet fill held in a world is lost with its part.
+
+### Fixed gun mounts are made to their gun (2026-12-06)
+
+A hardpoint, casemate or spinal mount whose gun is built from pieces in the Weapon Designer now builds its own mount round that gun: no S or M to pick. A hardpoint of pieces kept from before builds again on a recoil bed and on the smallest plug its guns fit, which may be smaller than the 1x3 or 2x3 it had; pin it in the designer's Fit to socket to keep a socket you've cut. Casemates and spinal mounts can now take a gun of pieces too. Designs with whole guns (a Cannon, an Autocannon) build exactly as before.
