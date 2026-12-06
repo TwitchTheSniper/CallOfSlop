@@ -25,6 +25,12 @@ public static class Tolerances
     /// <summary>The least a recess's back stays off the hull's skin.</summary>
     public const double SkinClear = 0.05;
 
+    /// <summary>How far a lining's cut stands open round a fitting's face, all round (the shadow gap).</summary>
+    public const double ShadowGap = 0.005;
+
+    /// <summary>Cuts closer than this are taken as one (no sliver of panel left between them).</summary>
+    public const double CutMerge = 0.15;
+
     /// <summary>The flatness a face of <paramref name="size"/> m (its longer side) is held to.</summary>
     public static double Flatness(double size) => FlatPerMetre * Math.Max(size, 0);
 
