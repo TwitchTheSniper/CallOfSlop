@@ -212,11 +212,11 @@ public static partial class DesignScene
                     holeCut.Add(how);
                 }
             }
-            // A hull light bar cuts the cladding along its whole line, run by run, or not at all (sat over it): DesignLightBars.Cuts.
+            // A hull light bar cuts the cladding along its whole line, run by run, or not at all (sat over it): DesignLightBars.HullBarCutter.
             if (p.Kind == DesignLightBars.Hull)
             {
-                foreach (var bc in DesignLightBars.Cuts(d, p))
-                    AddCut(bc.W, bc.Hx, bc.Hz, false, (bc.Gap, 0, true));
+                foreach (var bc in new SkinSurface(h).By(new DesignLightBars.HullBarCutter(d, p)).Cuts)
+                    AddCut(new Place(bc.Prism!.O, bc.Prism.X, bc.Prism.N, bc.Prism.Z), bc.S1, bc.H1, false, (bc.Gap, 0, bc.CladOnly));
                 continue;
             }
             var w = Where(h, p);
@@ -1868,7 +1868,7 @@ public static partial class DesignScene
                 if (p.Id != Ctx.HoleSkip && p.Hull == h.Id && PieceKinds.Find(p.Kind) is { } fk && (fk.Opening is not null || PieceDocking.FootprintOf(p, fk) is not null || p.Kind == DesignLightBars.Hull))
                 {
                     // (an opening cuts the skin; a drive's footprint only the cladding (HullMeshes' CladOnly cuts); a hull bar cuts the
-                    // cladding: DesignLightBars.Cuts. All three move the mesh, so all three are in its key.)
+                    // cladding: DesignLightBars.HullBarCutter. All three move the mesh, so all three are in its key.)
                     k.Append('#').Append(p.ToJson().ToJsonString());
                     if (PieceKinds.Find(p.Kind) is { Socket: "window" } wk) // (its cut runs out of its room's wall: a room moved moves it)
                         k.Append('>').Append(string.Join(',', PieceRay(d, h, p, wk).Out.Select(v => v.ToString("R"))));
@@ -2052,7 +2052,7 @@ public static partial class DesignScene
     {
         var c = Checks(d);
         var windowWays = WindowWays(d);
-        var doorKey = Doors(c.Doors) + "~" + Doors(windowWays) + "~" + CutsKey(LiningCuts(d)); // (a room's walls open behind its windows too, a glazed one's cut to its panes)
+        var doorKey = Doors(c.Doors) + "~" + Doors(windowWays) + "~" + CutsKey(new LiningSurface().By(new GlazedPaneCutter(d)).Cuts); // (a room's walls open behind its windows too, a glazed one's cut to its panes)
         HashSet<int>? shown = null;
         if (RoomView is { } rv && d.RoomById(rv.Room) is not null)
         {

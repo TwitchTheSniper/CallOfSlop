@@ -55,7 +55,7 @@ public static partial class DesignScene
             var sets = Glazed(p, h) ? [.. GlazeLayOf(h, p, d).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             foreach (var (cs, inward) in Placement.All(h, p, sets, Mirrored))
                 if (PieceWindow(d, cs, inward, true) is { Q: { } q } pw && !(Glazed(p, h) && pw.Room is { ToHull: true }))
-                    o.Add(q); // (a glazed pane into a room out to the hull cuts its lining to its own outline instead: LiningCuts)
+                    o.Add(q); // (a glazed pane into a room out to the hull cuts its lining to its own outline instead: GlazedPaneCutter)
         }
         o.AddRange(GlassWays(d)); // (the rooms' glass walls and canopies: DesignRoomGlass.cs)
         return o;

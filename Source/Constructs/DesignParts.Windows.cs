@@ -167,17 +167,18 @@ public static partial class DesignParts
     /// </summary>
     private static void CutGlazedColliders(ShipDesign d, Room r, List<ElementBox> solids, List<Vector3[]> hulls)
     {
-        if (!r.ToHull || DesignScene.LiningCuts(d, DesignScene.ShellInset + Math.Clamp(r.WallThick, 0, Room.WallThickMax) + DesignScene.LiningUnder) is not { Count: > 0 } cuts)
+        if (!r.ToHull || new LiningSurface().By(new GlazedPaneCutter(d, DesignScene.LiningDepth(r))).Cuts is not { Count: > 0 } cuts)
             return;
         var keeps = new List<KeepOut>(cuts.Count);
-        foreach (var c in cuts)
+        foreach (var cut in cuts)
         {
-            double a0 = double.MaxValue, a1 = double.MinValue, b0 = double.MaxValue, b1 = double.MinValue;
-            foreach (var (a, b) in c.Poly)
-                (a0, a1, b0, b1) = (Math.Min(a0, a), Math.Max(a1, a), Math.Min(b0, b), Math.Max(b1, b));
+            if (cut.Prism is not { } c)
+                continue;
+            // (its outline's bounds on its plane: the cut's box)
+            double a0 = cut.S0, a1 = cut.S1, b0 = cut.H0, b1 = cut.H1;
             static Vector3 V(double[] v) => new((float)v[0], (float)v[1], (float)v[2]);
             var (x, z, n) = (V(c.X), V(c.Z), V(c.N));
-            var (nIn, nOut) = ((float)-c.Deep, 0.1f); // (as the look's cut: from the lining's depth to a little past the pane's plane)
+            var (nIn, nOut) = ((float)-c.Deep, (float)c.Out); // (as the look's cut: from the lining's depth to a little past the pane's plane)
             var mid = V(c.O) + x * (float)((a0 + a1) / 2) + z * (float)((b0 + b1) / 2) + n * ((nIn + nOut) / 2);
             keeps.Add(new KeepOut(mid, x, n, z, new Vector3((float)(a1 - a0) / 2, (nOut - nIn) / 2, (float)(b1 - b0) / 2)));
         }

@@ -10,9 +10,9 @@ namespace CallOfSlop.ShipDesigner;
 /// <summary>A cut's outline: a rectangle (the cut's box), a round hole in it, or a polygon (<see cref="Cut.Outline"/>).</summary>
 public enum CutShape { Rect, Round, Poly }
 
-/// <summary>What made a cut: a doorway, a window's opening, a hole through a floor, a module's bore, or another opening a surface's own
-/// code adds (an extension's mouth).</summary>
-public enum CutKind { Door, Window, Hole, Bore, Other }
+/// <summary>What made a cut: a doorway, a window's opening, a hole through a floor, a module's bore, a hull light bar's channel through the
+/// cladding, or another opening a surface's own code adds (an extension's mouth).</summary>
+public enum CutKind { Door, Window, Hole, Bore, Bar, Other }
 
 /// <summary>
 /// One cut in a surface, in the surface's frame: <see cref="S0"/>..<see cref="S1"/> along it and <see cref="H0"/>..<see cref="H1"/> up it (on
@@ -22,8 +22,30 @@ public enum CutKind { Door, Window, Hole, Bore, Other }
 public sealed record Cut(double S0, double S1, double H0, double H1, CutKind Kind = CutKind.Other, bool Framed = true,
     CutShape Shape = CutShape.Rect, IReadOnlyList<(double S, double H)>? Outline = null)
 {
+    /// <summary>The plane it comes in on when that isn't its surface's own (a glazed pane's, through a room's lining meshes): then
+    /// <see cref="Outline"/> is on the prism's plane, and the box bounds it there.</summary>
+    public CutPrism? Prism { get; init; }
+
+    /// <summary>The clearance the plates keep round it on a clad skin (m; below 0: worked out from the plates' height).</summary>
+    public double Gap { get; init; } = -1;
+
+    /// <summary>Through the cladding only, the skin under it whole (a hull bar's channel).</summary>
+    public bool CladOnly { get; init; }
+
     /// <summary>Does the cut's box meet the piece s0..s1 by h0..h1 (touching edges don't)?</summary>
     public bool Meets(double s0, double s1, double h0, double h1) => s1 > S0 && s0 < S1 && h1 > H0 && h0 < H1;
+}
+
+/// <summary>
+/// A cut's own plane through a meshed surface: its outline (s along <see cref="X"/>, h along <see cref="Z"/> from <see cref="O"/>) carried
+/// in along -<see cref="N"/> to <see cref="Deep"/> and out to <see cref="Out"/>. <see cref="Sg"/> is its outline's winding, and
+/// <see cref="Lo"/>..<see cref="Hi"/> the world box round it (a little over).
+/// </summary>
+public sealed class CutPrism
+{
+    public required double[] O, X, Z, N;
+    public double Out, Deep, Sg;
+    public readonly double[] Lo = [double.MaxValue, double.MaxValue, double.MaxValue], Hi = [double.MinValue, double.MinValue, double.MinValue];
 }
 
 /// <summary>Something a cutter can cut: it keeps its cuts and lays what is left round them.</summary>
@@ -129,13 +151,6 @@ public abstract class Surface : ICuttable
         _shaped = null;
     }
 
-    /// <summary>Cut by <paramref name="cutter"/> (for a chain: <c>new FloorSurface(...).By(a).By(b)</c>).</summary>
-    public Surface By(ICutter cutter)
-    {
-        cutter.CutInto(this);
-        return this;
-    }
-
     /// <summary>Does any cut meet the piece s0..s1 by h0..h1?</summary>
     public bool Meets(double s0, double s1, double h0, double h1) => Cuts.Any(c => c.Meets(s0, s1, h0, h1));
 
@@ -176,6 +191,17 @@ public abstract class Surface : ICuttable
     }
 }
 
+/// <summary>Chains of cutters on a surface.</summary>
+public static class Surfaces
+{
+    /// <summary>Cut by <paramref name="cutter"/> (for a chain: <c>new FloorSurface(...).By(a).By(b)</c>).</summary>
+    public static T By<T>(this T s, ICutter cutter) where T : Surface
+    {
+        cutter.CutInto(s);
+        return s;
+    }
+}
+
 /// <summary>A flat wall of a room's box: its plane at <see cref="Plane"/> on axis <see cref="N"/>, s along axis <see cref="W"/>, h up from the
 /// floor at <see cref="Floor"/> (<see cref="Sign"/> the way up: -1 on a stacked ship's decks, which go up -z).</summary>
 public class WallSurface(ShipDesign d, int n, double plane, int w, double floor, double sign) : Surface
@@ -204,6 +230,44 @@ public sealed class FloorSurface(double level = 0) : Surface
 public sealed class CeilingSurface(double level = 0) : Surface
 {
     public readonly double Level = level;
+}
+
+/// <summary>
+/// A room out to the hull's lining as meshes (its shell, its interior's panels and strips), once clipped to the skin: cut by cuts that come
+/// in on planes of their own (<see cref="Cut.Prism"/>), each mesh losing what lies inside them (<see cref="Lay"/>).
+/// </summary>
+public sealed class LiningSurface(params DesignMesh[] meshes) : Surface
+{
+    public readonly DesignMesh[] Meshes = meshes;
+
+    /// <summary>Each mesh cut to its cuts.</summary>
+    public void Lay()
+    {
+        if (Cuts.Count == 0)
+            return;
+        foreach (var m in Meshes)
+            DesignScene.CutMesh(m, 0, Cuts);
+    }
+}
+
+/// <summary>Each glazed window's panes that open a room out to the hull, cut to the glass's own outline into its lining, no deeper than
+/// <paramref name="lining"/> (DesignWindowGlaze.cs, <see cref="DesignScene.PaneCuts"/>).</summary>
+public sealed class GlazedPaneCutter(ShipDesign d, double lining = double.MaxValue) : ICutter
+{
+    public void CutInto(Surface s)
+    {
+        if (s is not LiningSurface)
+            return;
+        foreach (var c in DesignScene.PaneCuts(d, lining))
+            s.Add(c);
+    }
+}
+
+/// <summary>One copy of a body's skin and its cladding (DesignScene.HullMeshes): cut in the ship's frame, each cut on its own plane
+/// (<see cref="Cut.Prism"/>, N out of the skin) and laid by the hull's own cutouts.</summary>
+public sealed class SkinSurface(HullBody h) : Surface
+{
+    public readonly HullBody Hull = h;
 }
 
 /// <summary>
