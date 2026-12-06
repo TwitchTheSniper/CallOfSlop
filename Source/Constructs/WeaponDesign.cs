@@ -50,7 +50,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public static readonly string[] MountNames = ["turret", "hardpoint", "casemate", "spinal", "launcher"];
 
     /// <summary>A launcher's kinds: the armoured box, the vertical cells, the open pylon rack.</summary>
-    public static readonly string[] Launchers = ["Box", "Cells", "Pylon"];
+    public static readonly string[] Launchers = ["Box", "Cells", "Pylon", "Popout", "Turret"]; // (Popout and Turret: brief L2, a box on a piston in a well or on a turret's ring and pivot)
 
     /// <summary>The missile the shipped batteries carry, which a new launcher starts with.</summary>
     public const string ShippedMissile = MissileModuleParts.Missile;

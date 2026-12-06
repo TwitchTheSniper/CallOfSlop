@@ -68,7 +68,7 @@ public sealed partial class Ui
             }
         }
         var (w, l) = _wd.LaunchPlug();
-        ImGuiSafe.TextColoredWrapped(ThDim, $"A salvo of {_wd.Salvo}, on a {w}x{l} plug ({_wd.Style}).");
+        ImGuiSafe.TextColoredWrapped(ThDim, $"A salvo of {_wd.Salvo}, on a {w}x{l} plug ({_wd.Style}){WdPlugSetBy(w, l)}.");
         return changed;
     }
 
@@ -205,4 +205,15 @@ public sealed partial class Ui
         "Cells" => $"{WeaponDesign.HatchWords[Math.Clamp(d.Doors, 0, WeaponDesign.HatchWords.Length - 1)]}, {d.PlateMm} mm",
         _ => $"{WeaponDesign.BoxDoorWords[Math.Clamp(d.Doors, 0, WeaponDesign.BoxDoorWords.Length - 1)]}, {d.PlateMm} mm",
     };
+
+    /// <summary>When the hoist and its magazine racks, not the cells, set the plug's size: says so, with the plug without them (look check, L1).</summary>
+    private string WdPlugSetBy(int w, int l)
+    {
+        if (!_wd.Hoist || _wd.Launcher == "Pylon")
+            return "";
+        var bare = _wd.Copy();
+        bare.Hoist = false;
+        var (bw, bl) = bare.LaunchPlug();
+        return bw * bl < w * l ? $": the plug is set by the hoist and its magazine racks (without them, {bw}x{bl})" : "";
+    }
 }

@@ -19,6 +19,12 @@ public readonly record struct LaunchBoxSpec(int Cols, int Rows, int PitchMm, int
 public readonly record struct LaunchWellSpec(int Cols, int Rows, int PitchMm, int ColMm, int MissileMm, int HangMm, int RMm, int PlateMm, int Hatch, int FlangeXMm, int FlangeZMm, int ZoneMm, int MinHxMm, int MinHzMm, int Flags);
 
 /// <summary>
+/// A pop-out launcher's well (brief L2): the box it stows (half width, half length, height), the piston under it pulled in (its closed length),
+/// the plate, the flange out to the plug's lugs (half sides), and flags (1 a socket on the floor for a latch). Millimetres.
+/// </summary>
+public readonly record struct LaunchPopSpec(int BoxHxMm, int BoxHzMm, int BoxHMm, int PistonMm, int PlateMm, int FlangeXMm, int FlangeZMm, int Flags);
+
+/// <summary>
 /// A launcher's door or hatch (brief L1): kind (0 a flap hinged on its top edge, 1 a left leaf, 2 a right leaf, 3 a roller door that slides
 /// up, 4 a cover that slides across), its width, height and plate (mm), and a cover's cells along its width and across its height (a rib
 /// between each, so the cells read through it; 0 for the other kinds).
@@ -294,6 +300,70 @@ public static class LauncherPieceParts
     public static LaunchDoorSpec WellHatch(in LaunchWellSpec s) => s.Hatch == 1
         ? new LaunchDoorSpec(4, s.Rows * s.PitchMm - 10, (int)Math.Round((ColEdge(s, s.Cols - 1) + M(s.ColMm) - 0.02 - ColEdge(s, 0)) * 1000) - 10, Math.Max(20, Math.Min(80, s.PlateMm)), s.Rows, s.Cols)
         : new LaunchDoorSpec(0, s.PitchMm - 20, s.ColMm - (int)(SpineT * 1000) - 40, Math.Max(20, Math.Min(80, s.PlateMm)));
+
+    // ---- the pop-out well --------------------------------------------------------------------------------------------------------
+
+    /// <summary>A pop-out well's measures (m): its inner half sides, the stowed box's floor, the piston's foot (the floor's top), its depth.</summary>
+    public readonly record struct PopShape(double InX, double InZ, double BoxBase, double FloorTop, double D);
+
+    /// <summary>The gap round the stowed box, and how far under the plug's face its roof stows (flush, a lid on the well's mouth).</summary>
+    public const double PopGap = 0.05, PopStow = 0.11, PopPad = 0.02; // (stowed, the roof just under the plug's plate, even a pressed plug's 10 cm: the plug's own marker in its hole stands in the way of anything higher)
+
+    public static PopShape Shape(in LaunchPopSpec s)
+    {
+        double t = M(s.PlateMm);
+        var boxBase = -PopStow - M(s.BoxHMm);
+        var floorTop = boxBase - M(s.PistonMm) - PopPad; // (the piston stands on its pad)
+        return new PopShape(M(s.BoxHxMm) + PopGap, M(s.BoxHzMm) + PopGap, boxBase, floorTop, Math.Round(-(floorTop - t), 3));
+    }
+
+    /// <summary>
+    /// A pop-out launcher's well of any size (brief L2): a deep box hanging from a flange on the plug through its hole, with guide rails in
+    /// its corners for the box to ride, and the piston's foot on its floor. Stowed, the box's roof closes the mouth just under the plug's
+    /// face. Sockets: base, lift (the piston's foot, +y), latch (a corner of the floor, when flagged).
+    /// </summary>
+    public static Part PopWellPart(string name, in LaunchPopSpec s)
+    {
+        var w = Shape(s);
+        double t = M(s.PlateMm), fx = M(s.FlangeXMm), fz = M(s.FlangeZMm);
+        var (inX, inZ) = (w.InX, w.InZ);
+        var (hx, hz) = (inX + t, inZ + t);
+        var part = new Part(name, Small, Section, $"The well of a pop-out missile launcher made to its box: the box stows in it flush with the hull and a piston lifts it clear to fire, {s.PlateMm} mm plate. A generic ship fitting: it fits any ship.",
+            role: "frame", tool: "welder", material: "steel", color: Armour, group: Group);
+        Hidden(part, -0.03, 0, -0.03, 0.03, 0.012, 0.03);
+        // The flange: four strips round the hole, out to the plug's lugs.
+        Solid(part, -fx, 0.003, -fz, fx, t, -inZ, Armour);
+        Solid(part, -fx, 0.003, inZ, fx, t, fz, Armour);
+        Solid(part, -fx, 0.003, -inZ, -inX, t, inZ, Armour);
+        Solid(part, inX, 0.003, -inZ, fx, t, inZ, Armour);
+        foreach (var sx in new[] { -1, 1 })
+        {
+            Solid(part, sx * inX, -w.D + t, -hz, sx * hx, 0.003, hz, Armour);
+            Solid(part, -inX, -w.D + t, sx * inZ, inX, 0.003, sx * hz, Armour);
+        }
+        Solid(part, -hx, -w.D, -hz, hx, -w.D + t, hz, Armour, "dirty steel"); // (the floor)
+        // The guide rails the box rides: an angle in each corner, 3 mm off the walls, from the floor to just under the mouth.
+        foreach (var sx in new[] { -1, 1 })
+            foreach (var sz in new[] { -1, 1 })
+            {
+                var (x0, x1) = (sx * (inX - 0.003), sx * (inX - 0.043));
+                var (z0, z1) = (sz * (inZ - 0.003), sz * (inZ - 0.043));
+                WeaponLook.Add(part, [Math.Min(x0, x1), w.FloorTop + 0.003, Math.Min(z0, z1)], [Math.Max(x0, x1), -0.06, Math.Max(z0, z1)], Dark, "dirty steel");
+            }
+        // The piston's foot: a pad on the floor, and hazard stripes round the mouth.
+        Solid(part, -0.3, w.FloorTop, -0.3, 0.3, w.FloorTop + PopPad, 0.3, Dark, "dirty steel");
+        foreach (var sz in new[] { -1, 1 })
+            WeaponLook.HazardStripes(part, [-inX, t - 0.004, sz > 0 ? inZ + 0.01 : -inZ - 0.05], [inX, t + 0.012, sz > 0 ? inZ + 0.05 : -inZ - 0.01], 0, 0.06);
+        WeaponLook.StatusPip(part, [Math.Min(inX + 0.08, fx - 0.06), t, 0], 1, 1, WeaponLook.PipLaser, 0.03);
+        part.Sock("base", [0, 0, 0], "-y");
+        part.Sock("lift", [0, Math.Round(w.FloorTop + PopPad, 4), 0], "+y");
+        if ((s.Flags & 1) != 0)
+            part.Sock("latch", [Math.Round(inX - 0.15, 4), Math.Round(w.FloorTop, 4), Math.Round(inZ - 0.15, 4)], "+y");
+        part.Set(("collider", "boxes"));
+        var surface = 2 * (2 * hx * w.D + 2 * hz * w.D) + 2 * hx * 2 * hz + (fx * fz * 4 - hx * hz * 4);
+        var k40 = t / 0.04;
+        return part.Stats(Math.Round(1600 * surface / 49.0 * k40), Math.Round(8000 * surface / 49.0 * Math.Sqrt(k40)), Math.Round(Math.Clamp(30 * k40, 10, 120)), 10.0);
+    }
 
     // ---- doors ------------------------------------------------------------------------------------------------------------------
 
