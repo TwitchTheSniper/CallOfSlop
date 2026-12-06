@@ -592,8 +592,16 @@ public static class ModuleGuide
             if (wg.Ticks < held.ModCatchLook)
                 return;
             held.ModCatchLook = wg.Ticks + World.TickRate / 4; // (a look four times a second while nothing is caught)
-            if (!FindSocket(world, hands, player, held, out ship, out var plate))
+            if (!FindSocket(world, hands, player, held, out ship, out var plate, out var why, out var whyKey))
+            {
+                if (why != null && held.ModCatchTold != whyKey)
+                {
+                    held.ModCatchTold = whyKey; // (once per socket while it is held near it: the pull says why it won't take it)
+                    hands.Notices.Add((player, $"that socket won't take the module: {why}"));
+                }
                 return;
+            }
+            held.ModCatchTold = 0;
             held.ModCatchShip = ship!.Id;
             held.ModCatchPlate = plate;
             held.ModCatch = 0;
@@ -609,11 +617,12 @@ public static class ModuleGuide
         }
         var s = ship.ModSockets[si];
         var seat = pos + Vector3.Transform(held.GrabLocal, rot);
-        var mouth = seat + n * (ClearOut(ship, s, held, rot, pos, n) + Approach);
+        var now = held.ToWorld(held.GrabLocal);
+        var full = ClearOut(ship, s, held, rot, pos, n) + Approach;
+        var mouth = seat + n * MouthOut(full, now - seat, n);
         var aim = held.GrabTarget; // (the player's: GrabTick set it this tick)
         var aimRot = held.GrabRot;
-        var resisting = Vector3.Distance(aim, seat) > CatchRange + 0.5f;
-        var now = held.ToWorld(held.GrabLocal);
+        var resisting = MathF.Min(Vector3.Distance(aim, seat), Vector3.Distance(aim, seat + n * full)) > CatchRange + 0.5f; // (a long module's mouth is metres out from its seat)
         Vector3 want;
         Quaternion wantRot;
         float k;
@@ -640,7 +649,7 @@ public static class ModuleGuide
             held.ModCatchLook = wg.Ticks + World.TickRate; // (pulled away: not caught again for a second)
             return;
         }
-        held.HeldNear = held.ModCatch >= 0.6f ? ship.Id : (ushort)0; // (going down its well: no contact with the frame or the liner)
+        held.HeldNear = ship.Id; // (caught: no contact with the ship, so its plate, rim or skin can't wedge it on the way to the mouth (Sean 2026-12-06), nor the frame or the liner going down its well)
         held.GrabTarget = want;
         held.GrabRot = wantRot;
         if (held.ModCatch >= 1 && Vector3.Distance(now, seat) < 0.03f && MathF.Abs(Quaternion.Dot(held.Rot, rot)) > 0.9995f)
@@ -650,6 +659,19 @@ public static class ModuleGuide
             if (hands.FitBody(world, player, ship, si, held, plug) is { } why)
                 hands.Notices.Add((player, $"it won't seat: {why}"));
         }
+    }
+
+    /// <summary>
+    /// How far out along the face <paramref name="n"/> a caught module is drawn before it goes in: <paramref name="full"/> (clear of the face
+    /// by all of it), or, when it is on the socket's axis already but can't get that far out (the ground under a landed ship's belly socket,
+    /// Sean 2026-12-06), where it is, so it goes straight in from there.
+    /// </summary>
+    private static float MouthOut(float full, Vector3 fromSeat, Vector3 n)
+    {
+        var o = Vector3.Dot(fromSeat, n);
+        if (o >= full || (fromSeat - n * o).Length() > CatchLag + 0.25f)
+            return full;
+        return MathF.Max(0, o);
     }
 
     private static float Ease(float t) => t * t * (3 - 2 * t);
@@ -674,10 +696,13 @@ public static class ModuleGuide
     }
 
     /// <summary>A free socket of another body that takes <paramref name="held"/>'s module, its plug within <see cref="CatchRange"/> of the socket's face, and the fit's rules pass at its seat.</summary>
-    private static bool FindSocket(ConstructWorld world, ConstructEdits hands, byte player, Construct held, out Construct? ship, out int plate)
+    private static bool FindSocket(ConstructWorld world, ConstructEdits hands, byte player, Construct held, out Construct? ship, out int plate, out string? why, out int whyKey)
     {
         ship = null;
         plate = -1;
+        why = null;
+        whyKey = 0;
+        var whyAt = float.MaxValue;
         var plug = ConstructEdits.RootPlug(held);
         if (plug < 0)
             return false;
@@ -688,6 +713,7 @@ public static class ModuleGuide
         held.SocketAt(plug, pd.ModSocket, out var pat, out _);
         var plugAt = held.ToWorld(pat);
         var best = CatchRange;
+        var reach = 2 * held.Radius; // (as far as any of it can reach back from its plug: the mouth's catch below)
         var mi = ModuleSockets.ModuleOfPart(held, plug);
         if (held.ModSkipShip != 0 && (world.Get(held.ModSkipShip) is not { } skip || (uint)held.ModSkipPlate >= (uint)skip.PartCount
             || Vector3.Distance(skip.SegToWorld(skip.Parts[held.ModSkipPlate].Seg, skip.Parts[held.ModSkipPlate].Pos), plugAt) > CatchRange + 0.25f))
@@ -697,21 +723,38 @@ public static class ModuleGuide
         }
         foreach (var c in world.Bodies)
         {
-            if (c == held || c.ModSockets.Length == 0 || Vector3.Distance(c.ToWorld(c.Com), plugAt) > c.Radius + CatchRange)
+            if (c == held || c.ModSockets.Length == 0 || Vector3.Distance(c.ToWorld(c.Com), plugAt) > c.Radius + CatchRange + reach)
                 continue;
             for (var si = 0; si < c.ModSockets.Length; si++)
             {
                 var s = c.ModSockets[si];
-                if (s.Stand || s.Module >= 0 || s.InTheWay >= 0 || !ModuleSockets.Matches(s, pd) || !c.Rigid(c.Parts[s.Plate].Seg)
+                if (s.Stand || s.Module >= 0 || !ModuleSockets.Matches(s, pd) || !c.Rigid(c.Parts[s.Plate].Seg)
                     || c.Id == held.ModSkipShip && s.Plate == held.ModSkipPlate)
                     continue;
-                ModuleSockets.PlateRest(c, s.Plate, out _, out var faceAt, out _);
-                var dist = Vector3.Distance(ModuleSockets.FrameToWorld(c, s.Plate, faceAt), plugAt);
-                if (dist >= best || ModuleFitters.Busy(world, c, s.Plate))
+                ModuleSockets.PlateRest(c, s.Plate, out var plateRot, out var faceAt, out _);
+                var face = ModuleSockets.FrameToWorld(c, s.Plate, faceAt);
+                var dist = Vector3.Distance(face, plugAt);
+                if (dist >= best + reach || ModuleFitters.Busy(world, c, s.Plate))
                     continue;
-                if (ConstructEdits.SeatPose(c, s, held, plug, out _, out _, out var rot, out var pos) != null
-                    || ModuleSockets.FitRefusal(c, si, held, mi, rot, pos, byHand: true, world.Creative, lift: hands.LiftOf(player, world.Creative)) != null)
+                if (ConstructEdits.SeatPose(c, s, held, plug, out _, out _, out var rot, out var pos) != null)
                     continue;
+                if (dist >= best)
+                {
+                    // A module that reaches back past its plug (an engine's train through an Opening, Sean 2026-12-06): its plug can't come
+                    // within CatchRange of the face before the train meets the plate, so it is caught as well where its plug is near the
+                    // mouth, the point the pull draws it to before it goes in (clear of the face by all of its length behind the plug).
+                    var n = Vector3.Normalize(ModuleSockets.FrameDirToWorld(c, s.Plate, Rot24.Apply(plateRot, Vector3.UnitY)));
+                    var mouthDist = Vector3.Distance(face + n * (ClearOut(c, s, held, rot, pos, n) - s.Seat + Approach), plugAt);
+                    if (mouthDist >= best)
+                        continue;
+                    dist = mouthDist;
+                }
+                if (ModuleSockets.FitRefusal(c, si, held, mi, rot, pos, byHand: true, world.Creative, lift: hands.LiftOf(player, world.Creative)) is { } no)
+                {
+                    if (dist < whyAt)
+                        (why, whyAt, whyKey) = (no, dist, c.Id << 16 | s.Plate); // (the nearest that won't take it: said once, PullIn)
+                    continue;
+                }
                 (ship, plate, best) = (c, s.Plate, dist);
             }
         }
@@ -729,13 +772,14 @@ public static class ModuleGuide
         var pd = held.DefOf(plug);
         held.SocketAt(plug, pd.ModSocket, out var pat, out _);
         var plugAt = held.ToWorld(pat);
+        var reach = 2 * held.Radius; // (a module reaching back past its plug is caught at the mouth, as far out: FindSocket)
         foreach (var c in world.Bodies)
         {
-            if (c == held || c.ModSockets.Length == 0 || Vector3.Distance(c.ToWorld(c.Com), plugAt) > c.Radius + CatchRange + 0.5f)
+            if (c == held || c.ModSockets.Length == 0 || Vector3.Distance(c.ToWorld(c.Com), plugAt) > c.Radius + CatchRange + 0.5f + reach)
                 continue;
             foreach (var s in c.ModSockets)
                 if (!s.Stand && s.Module < 0 && ModuleSockets.Matches(s, pd)
-                    && Vector3.Distance(c.SegToWorld(c.Parts[s.Plate].Seg, c.Parts[s.Plate].Pos), plugAt) < CatchRange + 0.5f + s.Wm + s.Lm)
+                    && Vector3.Distance(c.SegToWorld(c.Parts[s.Plate].Seg, c.Parts[s.Plate].Pos), plugAt) < CatchRange + 0.5f + s.Wm + s.Lm + reach)
                     return true;
         }
         return false;
