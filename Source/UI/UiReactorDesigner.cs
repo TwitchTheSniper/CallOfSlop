@@ -82,11 +82,34 @@ public sealed partial class Ui
             return false;
         var open = true;
         var vp = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X * 0.5f, vp.WorkPos.Y + vp.WorkSize.Y * 0.5f), ImGuiCond.Appearing, new float2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(new float2(MathF.Min(1320 * _scale, vp.WorkSize.X * 0.95f), MathF.Min(780 * _scale, vp.WorkSize.Y * 0.9f)), ImGuiCond.Appearing);
-        ImGui.SetNextWindowBgAlpha(0.97f);
-        if (ImGui.Begin("Reactor Designer###reactordesigner"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse))
+        // On the main menu it fills the screen as the other designers do, its Back in the top-left corner (Sean, 2026-12-06: UiBack.cs);
+        // at a console in a world it is a window, its Back still first, top left.
+        var full = MainMenu;
+        if (full)
         {
+            ImGui.SetNextWindowPos(vp.WorkPos, ImGuiCond.Always);
+            ImGui.SetNextWindowSize(vp.WorkSize, ImGuiCond.Always);
+        }
+        else
+        {
+            ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X * 0.5f, vp.WorkPos.Y + vp.WorkSize.Y * 0.5f), ImGuiCond.Appearing, new float2(0.5f, 0.5f));
+            ImGui.SetNextWindowSize(new float2(MathF.Min(1320 * _scale, vp.WorkSize.X * 0.95f), MathF.Min(780 * _scale, vp.WorkSize.Y * 0.9f)), ImGuiCond.Appearing);
+        }
+        ImGui.SetNextWindowBgAlpha(0.97f);
+        var flags = ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse
+                    | (full ? ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus : ImGuiWindowFlags.None);
+        if (ImGui.Begin("Reactor Designer###reactordesigner"u8, flags))
+        {
+            if (full)
+                ImGui.SetCursorScreenPos(BackSpot);
+            if (BackButton("Close the Reactor Designer. Your design stays here until you open another. Key: Esc"u8))
+                open = false;
+            if (MainMenu)
+            {
+                ImGui.SameLine();
+                DesignerSwitcher("reactor"); // hop to another designer (UiDesigners.cs)
+            }
+            ImGui.SameLine(0, 14 * _scale);
             ImGui.PushFont(FontHead, 22);
             ImGui.TextColored(ThText, "REACTOR DESIGNER"u8);
             ImGui.PopFont();
@@ -159,17 +182,11 @@ public sealed partial class Ui
         }
         ImGui.SameLine();
         _rdName ??= new ImInputString(ReactorDesign.MaxName + 1);
-        var dzW = MainMenu ? DesignerSwitcherWidth + ImGui.GetStyle().ItemSpacing.X : 0; // (the Designers drop-down at its end, on the main menu: UiDesigners.cs)
-        ImGui.SetNextItemWidth(MathF.Max(120 * _scale, ImGui.GetContentRegionAvail().X - dzW));
+        ImGui.SetNextItemWidth(MathF.Max(120 * _scale, ImGui.GetContentRegionAvail().X)); // (the Designers drop-down sits beside BACK, top left)
         if (ImGui.InputTextWithHint("##rdname"u8, "Design name"u8, _rdName))
         {
             _rd.Name = ImGuiSafe.Text(_rdName).Trim();
             RdChanged(numbers: false);
-        }
-        if (MainMenu)
-        {
-            ImGui.SameLine();
-            DesignerSwitcher("reactor");
         }
     }
 

@@ -38,7 +38,7 @@ public sealed partial class Ui
         _lookDraggedAt = -100;
     }
 
-    /// <summary>Back to the main menu (the footer's BACK and Esc). Everything is already saved.</summary>
+    /// <summary>Back to the main menu (the top-left BACK and Esc). Everything is already saved.</summary>
     public void CloseAppearance()
     {
         AppearanceOpen = false;
@@ -87,7 +87,7 @@ public sealed partial class Ui
         var vp = ImGui.GetMainViewport();
         var center = new float2(vp.WorkPos.X + vp.WorkSize.X / 2, vp.WorkPos.Y + vp.WorkSize.Y / 2);
         ImGui.SetNextWindowPos(center, ImGuiCond.Always, new float2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(new float2(MathF.Min(1150 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 40)));
+        ImGui.SetNextWindowSize(new float2(MathF.Min(1150 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 2 * BackBand))); // (under the Back button: UiBack.cs)
         var flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
                     | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoBackground; // Program paints it behind the model
         if (ImGui.Begin("APPEARANCE"u8, flags))
@@ -133,17 +133,15 @@ public sealed partial class Ui
 
             // ---- Footer ----
             var footerTop = contentMax.Y - 46 * _scale;
-            ImGui.SetCursorScreenPos(new float2(contentMin.X, footerTop + 3 * _scale));
-            if (ImGui.Button("< BACK###lookback"u8, new float2(200 * _scale, 40 * _scale)))
-                CloseAppearance();
-            ImGui.SameLine();
-            ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new float2(10 * _scale, 10 * _scale));
+            ImGui.SetCursorScreenPos(new float2(contentMin.X, footerTop + 13 * _scale)); // (BACK is in the top-left corner: UiBack.cs)
             if (AppearanceStore.Look.IsAuto)
                 ImGui.TextColored(Dim, "Saved automatically. All Auto: the look the game picks from your name. Everyone in your matches sees it."u8);
             else
                 ImGui.TextColored(Dim, "Saved automatically. Everyone in your matches sees this look."u8);
         }
         ImGui.End();
+        if (ScreenBack("Back to the main menu. Your look is already saved. Key: Esc"u8, esc: false)) // (Esc: Program's key chain)
+            CloseAppearance();
     }
 
     /// <summary>RANDOM and RESET, at the top of the panel.</summary>

@@ -98,7 +98,7 @@ public sealed partial class Ui
 
         var vp = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X / 2, vp.WorkPos.Y + vp.WorkSize.Y / 2), ImGuiCond.Always, new float2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(new float2(MathF.Min(1180 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 40)));
+        ImGui.SetNextWindowSize(new float2(MathF.Min(1180 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 2 * BackBand))); // (under the Back button: UiBack.cs)
         ImGui.SetNextWindowBgAlpha(0.93f);
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
                                        | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoTitleBar;
@@ -176,9 +176,6 @@ public sealed partial class Ui
                 var sel = list[_ms.Pack];
                 ImGui.SetCursorPosY(ImGui.GetWindowSize().Y - ImGui.GetStyle().WindowPadding.Y - footerH + 4 * _scale);
                 ImGui.SetCursorPosX(ImGui.GetStyle().WindowPadding.X);
-                if (ImGui.Button("BACK##msback"u8, new float2(150 * _scale, footerH - 6 * _scale)))
-                    _msOpen = false;
-                ImGui.SameLine(0, 16 * _scale);
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (footerH - 6 * _scale - ImGui.GetFontSize()) / 2);
                 ImGui.TextColored(Dim, "Click to select, double-click or Enter to choose. Up/Down: maps. Left/Right: packs. Esc: back."u8);
                 var chooseW = 300 * _scale;
@@ -197,6 +194,8 @@ public sealed partial class Ui
             }
         }
         ImGui.End();
+        if (_msOpen && ScreenBack("Back without changing the map. Key: Esc"u8, esc: false)) // (Esc and Backspace: the keyboard block above)
+            _msOpen = false;
     }
 
     /// <summary>The right side: the pack's name and description, then Random and its maps.</summary>
