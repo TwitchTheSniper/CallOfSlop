@@ -14,6 +14,7 @@ public sealed partial class Ui
     private string[] _sbDesignLabels = [];
     private bool _sbDesignsShown;
     private string[] _sbPartBuiltLabels = [];
+    private List<(string Name, string Json)>? _sbBuildings;
 
     private void SbDrawDesigns(Game game, Player me)
     {
@@ -27,6 +28,7 @@ public sealed partial class Ui
         {
             _sbDesigns = ShipDesignStore.List();
             _sbDesignLabels = _sbDesigns.Select((d, i) => $"{d.Name}  ({(d.Shipped ? "shipped" : d.Current ? "open in the Ship Designer" : "yours")})##sbd{i}").ToArray();
+            _sbBuildings = BuildingDesignStore.List();
         }
         _sbDesignsShown = true;
         ImGui.Spacing();
@@ -61,6 +63,30 @@ public sealed partial class Ui
                     {
                         game.SandboxSay("");
                         game.SandboxPrepareDesign(sd.Json, sd.Name, pb[i].Name);
+                        CloseSandboxParts();
+                        break;
+                    }
+                }
+            }
+            // Buildings kept from the Building Designer (BuildingBody.cs): whole, or as a plot whose blocks are ghosts to fit.
+            if (_sbBuildings is { Count: > 0 } bl)
+            {
+                ImGui.Spacing();
+                ImGui.TextColored(Dim, "Buildings: whole, or as a plot (every block a ghost, a peg at its corner)."u8);
+                for (var i = 0; i < bl.Count; i++)
+                {
+                    if (ImGui.Button($"{bl[i].Name}##sbbw{i}"))
+                    {
+                        game.SandboxSay("");
+                        game.SandboxPrepareDesign(bl[i].Json, bl[i].Name);
+                        CloseSandboxParts();
+                        break;
+                    }
+                    ImGui.SameLine();
+                    if (ImGui.Button($"Plot##sbbp{i}"))
+                    {
+                        game.SandboxSay("");
+                        game.SandboxPrepareDesign(bl[i].Json, bl[i].Name, Game.BuildingPlot);
                         CloseSandboxParts();
                         break;
                     }

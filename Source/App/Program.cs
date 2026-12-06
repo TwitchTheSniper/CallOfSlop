@@ -393,6 +393,8 @@ public static unsafe partial class Program
         if (args.Any(a => a.Equals("--engine-socket-check", StringComparison.OrdinalIgnoreCase)))
             return EngineSocketCheck.Cli(args); // engine modules fitted on a round engine socket in each style, and their works found through plug and plate
 
+        if (args.Any(a => a.Equals("--building-body-check", StringComparison.OrdinalIgnoreCase)))
+            return BuildingBodyCheck.Cli(args); // a building design as a body headless: anchored, its tick, a client's copy, its names, a plot of ghosts fitted, a block breached and refitted (BuildingBody.cs)
         if (args.Any(a => a.Equals("--part-built-check", StringComparison.OrdinalIgnoreCase)))
             return PartBuiltCheck.Cli(args); // a part-built placing (Constructs/PartBuilt.json) headless: parts left off as ghosts, a client's copy, the save, fitted back whole (ConstructPlans.cs)
         if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))

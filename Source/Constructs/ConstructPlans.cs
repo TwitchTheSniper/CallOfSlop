@@ -29,8 +29,8 @@ public sealed class CPlan
 /// </summary>
 public static class ConstructPlans
 {
-    /// <summary>The most plans a body keeps.</summary>
-    public const int Max = 64;
+    /// <summary>The most plans a body keeps (64 until protocol 587: a building's plot is every block a ghost, BuildingBody.cs).</summary>
+    public const int Max = 4096;
 
     /// <summary>How near a fitted part's origin must be to its plan's (m, in the segment's frame) to count as fitting it.</summary>
     public const float FitReach = 0.05f;
@@ -357,6 +357,19 @@ public static class ConstructPlans
         if (c.Plans is not { Count: > 0 } plans)
             return false;
         var took = false;
+        // (many plans, a building's plot: the parts by name, so each plan looks only at parts of its own kind)
+        Dictionary<string, List<int>>? byName = null;
+        if (plans.Count > 16)
+        {
+            byName = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            for (var i = 0; i < c.PartCount; i++)
+            {
+                var n = c.Parts[i].D.Name;
+                if (!byName.TryGetValue(n, out var l))
+                    byName[n] = l = [];
+                l.Add(i);
+            }
+        }
         for (var k = plans.Count - 1; k >= 0; k--)
         {
             var pl = plans[k];
@@ -368,8 +381,10 @@ public static class ConstructPlans
                 took = true;
                 continue;
             }
-            for (var i = 0; i < c.PartCount; i++)
+            var some = byName == null ? null : byName.TryGetValue(pl.Def.Name, out var l) ? l : [];
+            for (var j = 0; j < (some?.Count ?? c.PartCount); j++)
             {
+                var i = some?[j] ?? j;
                 ref var p = ref c.Parts[i];
                 if (p.Seg != pl.Seg || !Same(p.D, pl.Def) || Vector3.DistanceSquared(p.Pos, pl.Pos) > FitReach * FitReach)
                     continue;
@@ -419,10 +434,12 @@ public static class ConstructPlans
     public static void Write(PacketWriter w, Construct c)
     {
         var n = Math.Min(c.Plans?.Count ?? 0, Max);
-        w.U8((byte)n);
+        w.Reserve(4);
+        w.U16((ushort)n); // (a u8 until protocol 587)
         for (var k = 0; k < n; k++)
         {
             var pl = c.Plans![k];
+            w.Reserve(ConstructParts.MaxRuntimeName + 32); // (a ghost's key: a plot has thousands)
             if (pl.Def.RuntimeMade)
                 Extrusion.Write(w, pl.Def);
             else
@@ -437,7 +454,7 @@ public static class ConstructPlans
         c.PlanNote = null;
         if (r.Remaining < 1)
             return; // (an older Full)
-        int n = r.U8();
+        int n = r.U16();
         if (n > Max)
             throw new MalformedPacketException($"{n} missing parts");
         for (var k = 0; k < n; k++)
@@ -459,7 +476,10 @@ public static class ConstructPlans
     {
         if (c.Plans is not { Count: > 0 } plans)
             return null;
-        var w = new PacketWriter(16 + plans.Count * 80);
+        var size = 16;
+        for (var k = 0; k < plans.Count && k < Max; k++)
+            size += 20 + System.Text.Encoding.UTF8.GetByteCount(plans[k].Def.Name); // (a made part's key can be long: a building's block, BuildingBlocks.cs)
+        var w = new PacketWriter(size);
         w.Begin((Msg)0);
         w.U16((ushort)Math.Min(plans.Count, Max));
         for (var k = 0; k < plans.Count && k < Max; k++)
@@ -499,6 +519,14 @@ public static class ConstructPlans
 
     private static string MakeNote(List<CPlan> plans)
     {
+        if (plans.Count > 16)
+        {
+            // (a plot: its count, and the kinds most missing)
+            var count = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var pl in plans)
+                count[pl.Def.Name] = count.GetValueOrDefault(pl.Def.Name) + 1;
+            return $"missing: {plans.Count} parts ({count.Count} kinds), e.g. " + string.Join(", ", count.OrderByDescending(x => x.Value).Take(3).Select(x => x.Value > 1 ? $"{x.Key} x{x.Value}" : x.Key));
+        }
         var sb = new System.Text.StringBuilder("missing: ");
         var first = true;
         for (var k = 0; k < plans.Count; k++)

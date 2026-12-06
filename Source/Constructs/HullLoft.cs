@@ -356,6 +356,8 @@ public static partial class HullLoft
             return Pressed.Read(name); // (protocol 258: a pressed part travels as a named run-time part does)
         if (name.StartsWith(HullHoles.Prefix, StringComparison.Ordinal))
             return HullHoles.Read(name); // (protocol 352: a part a cutter holed travels the same way)
+        if (BuildingBlocks.IsName(name))
+            return BuildingBlocks.ReadWire(name); // (protocol 587: a building's block, Building Designer brief 3)
         if (TurretPieces.IsName(name))
             return TurretPieces.ReadWire(name); // (protocol 574: a turret piece made to its gun, Weapon Designer brief 1)
         if (LauncherPieces.IsName(name))

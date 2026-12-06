@@ -1126,6 +1126,16 @@ public sealed partial class ConstructWorld
         }
         // The broken part itself falls away too, as wrecked debris (scrap to salvage later), moving as it was.
         c.WorldFrame(p.Seg, out var q, out var t);
+        if (BuildingBody.Breached(c, part))
+        {
+            // A building's block shot through (Building Designer brief 3): rubble, and a ghost where it was for a new block to fill.
+            Events.Add($"construct {c.Id}: {d.Name} breached");
+            c.PartBounds(part, out var bmn, out var bmx);
+            var bc = t + Vector3.Transform((bmn + bmx) * 0.5f, q);
+            AddFire(new CFireEvent { Kind = CFireKind.Scrap, At = bc, Half = Vector3.Min((bmx - bmn) * 0.5f, new Vector3(2.5f)), To = Vector3.Zero });
+            RemovePart(c, part);
+            return true;
+        }
         if (d.HasGlass)
         {
             // Glass shatters instead: nothing big falls, small shards burst out where it was (on every PC: Shattered).

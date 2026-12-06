@@ -1021,7 +1021,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      a client makes from their names, so a host and client must agree on the generator.
     // 586: ship logistics removed (Karl, 2026-12-06): the service network, its Service Shells, rail totes and tubes went, with
     //      CBodyKind Network, NetShells, Totes and Tubes and CActKind NetworkRounds, NetworkLink and NetworkDrive (the kinds after them move).
-    public const ushort ProtocolVersion = 586;
+    // 587: buildings in the world (Building Designer brief 3, 2026-12-06): "Building Block (" parts a client makes from their names, a ship
+    //      design's spawn carrying a building design's text, and a body's ghosts counted in a u16 (a plot holds up to ConstructPlans.Max).
+    public const ushort ProtocolVersion = 587;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
