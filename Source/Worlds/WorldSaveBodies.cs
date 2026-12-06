@@ -151,6 +151,7 @@ public sealed partial class ConstructWorld
     private const uint CrewTag = 0x57455243; // "CREW": its crew (Source/Crew/CrewWorld.cs SaveBytes)
     private const uint PlanTag = 0x4E414C50; // "PLAN": a part-built body's missing parts (ConstructPlans.SaveBytes), after SPCT
     private const uint SpiderCutTag = 0x54435053; // "SPCT": Spider cuts in a body, cut or waiting (ShellCutter.SaveBytes), after CREW
+    private const uint DentTag = 0x544E4544; // "DENT": a design's hull dents (HullDents.SaveBytes), after PLAN
 
     /// <summary>A body's crew for its save (the game's crews: Game.Crew.SaveBytes); null: no crews in this world.</summary>
     public Func<ushort, byte[]?>? CrewBytes;
@@ -228,6 +229,7 @@ public sealed partial class ConstructWorld
             b.LinkParts = c.LinkParts != 0 || c.SubLine != 0 ? LinkedLogistics.SaveBytes(c) : null;
             b.Crew = CrewBytes?.Invoke(c.Id) ?? c.CrewLoad; // (a crew not yet picked up from the last load keeps its bytes)
             b.SpiderCuts = ShellCutter.SaveBytes(c); // (Spider cuts, cut or waiting: null when none)
+            b.Dents = HullDents.SaveBytes(c); // (hull dents: null when none)
             b.Plans = ConstructPlans.SaveBytes(c); // (a part-built body's missing parts: null when whole)
             b.Parts = s.PartCount;
             b.PartCount = c.PartCount;
@@ -523,7 +525,7 @@ public sealed partial class ConstructWorld
         foreach (ref readonly var cr in (b.Conveyed ?? []).AsSpan())
             logi |= cr.Dest != 0 || cr.Flags != 0;
         logi |= b.Chains != null || b.Targets != null;
-        var lift = b.Lifts != null || b.LiftOrders != null || b.Uses != null || b.SubJobs != null || b.LinkParts != null || b.Crew != null || b.SpiderCuts != null || b.Plans != null; // (a hand holding a piece: the LIFT block follows the LOGI block, so the blocks before it are written; USES and SUBJ after them)
+        var lift = b.Lifts != null || b.LiftOrders != null || b.Uses != null || b.SubJobs != null || b.LinkParts != null || b.Crew != null || b.SpiderCuts != null || b.Plans != null || b.Dents != null; // (a hand holding a piece: the LIFT block follows the LOGI block, so the blocks before it are written; USES and SUBJ after them)
         if (conveyors || b.Orders != null || b.Craft != null || b.Station != null || logi || lift)
             ConstructConveyor.WriteSave(w, routes, b.Conveyed ?? [], names); // (an empty one before the work orders: they follow it)
         // Work orders (WorkOrders.cs), after the conveyors: a body without any writes nothing.
@@ -612,6 +614,9 @@ public sealed partial class ConstructWorld
         // A part-built body's missing parts (ConstructPlans.cs): "PLAN", its length, each part by name with its place. An older build skips it.
         if (b.Plans != null)
             w.U32(PlanTag).I32(b.Plans.Length).Bytes(b.Plans);
+        // A design's hull dents (HullDents.cs): "DENT", its length, a version byte, u8 n and 10 bytes each. Looks only. An older build skips it.
+        if (b.Dents != null)
+            w.U32(DentTag).I32(b.Dents.Length).Bytes(b.Dents);
     }
 
     public static void WriteStore(SaveWriter w, CStore s, WorldNames names)
@@ -1012,6 +1017,7 @@ public sealed partial class ConstructWorld
         (ushort Lifter, LiftOrder Order)[]? lorders = null; // (and their hand orders: phase 7)
         byte[]? usesBytes = null, subJobBytes = null, linkBytes = null; // (USES and SUBJ: sub-blueprints; LLNK: linked logistics)
         byte[]? crewBytes = null; // (CREW: its crew, picked up by the game's crews: CrewWorld.Load)
+        byte[]? dentBytes = null; // (DENT: a design's hull dents, HullDents.cs)
         byte[]? planBytes = null; // (PLAN: a part-built body's missing parts, ConstructPlans.cs)
         byte[]? spiderCutBytes = null; // (SPCT: Spider cuts, ShellCutter.cs)
         while (stations != null && r.Has(8) && r.Pos + 8 <= bodyEnd) // (tagged blocks: LOGI, then LIFT; an unknown one is skipped)
@@ -1059,6 +1065,8 @@ public sealed partial class ConstructWorld
                 spiderCutBytes = r.Bytes(len);
             else if (tag == PlanTag && len <= 65536)
                 planBytes = r.Bytes(len);
+            else if (tag == DentTag && len <= 2 + HullDents.MaxPerBody * HullDents.Bytes)
+                dentBytes = r.Bytes(len);
             else if (tag == AsideTag && len >= 4)
             {
                 var m = r.I32();
@@ -1238,6 +1246,7 @@ public sealed partial class ConstructWorld
             ShellCutter.Load(c, spiderCutBytes);
         if (planBytes != null)
             ConstructPlans.LoadBytes(c, planBytes);
+        HullDents.LoadBytes(c, dentBytes);
         return c;
     }
 

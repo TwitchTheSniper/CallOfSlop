@@ -43,6 +43,11 @@ public static partial class ConstructRender
         public ulong BakeLights; // (the room switches as last baked: DesignLightSwitches.Key)
         public Matrix4x4 World; // (its rest frame to the world as last drawn: the gun's sample of its sky, EyeSky)
         public long BakeAt, BakeNext; // (when its last whole bake started, and the next may: a battle's holes bake at most half the time, FullBakeGap)
+        // Its hull dents (ConstructRenderDents.cs): each still part's vertices in Gpu (to hide a dented band there), and the dented bands
+        // drawn on their own.
+        public int[] PartFirst = [], PartLength = [];
+        public readonly Dictionary<int, DentedBand> Dented = [];
+        public int DentStamp = int.MinValue;
     }
 
     /// <summary>A mesh of a design body that moves on its own: a moving segment's parts (Part -1), or one door part (or leaf).</summary>
@@ -85,6 +90,7 @@ public static partial class ConstructRender
             }
         }
         DesignLightSwitches.Step(c, Now); // (its rooms' switches: the strips' glow eased to them)
+        StepDents(gfx, c, set);
         BakeLight(gfx, c, set);
         gfx.ShipGrid(set.Grid, body, ConstructLamps.FrameStrength);
         gfx.ShipGlow(DesignLightSwitches.Glows(c));
@@ -98,6 +104,12 @@ public static partial class ConstructRender
             LastDesignTris += gpu.Count / 3;
             n++;
         }
+        foreach (var (_, db) in set.Dented)
+            if (db.Gpu is { Count: > 0 } dg)
+            {
+                gfx.QueueDesign(dg, body); // (a dented band, in place of its range in the merged mesh: ConstructRenderDents.cs)
+                LastDesignTris += dg.Count / 3;
+            }
         if (set.GlassGpu is { Count: > 0 } glass && _designGlassCount < _designGlass.Length)
             _designGlass[_designGlassCount++] = (glass, body); // (its windows: after everything solid, DrawGlass)
         if (set.AnyDoor)
@@ -361,6 +373,7 @@ public static partial class ConstructRender
         _designFrame++;
         _designGlassCount = 0;
         LastDesignTris = 0;
+        _dentStarts = 0;
         if (_designs.Count == 0 || (_designFrame & 63) != 0)
             return;
         foreach (var (c, set) in _designs)
@@ -378,6 +391,7 @@ public static partial class ConstructRender
             if (set.Filling is { } sf)
                 gfx.FreeShipGrid(sf);
             FreeMovers(gfx, set);
+            FreeDents(gfx, set);
             _designs.Remove(c);
         }
         _designGone.Clear();
@@ -476,7 +490,11 @@ public static partial class ConstructRender
                 else if (!set.Movers.Exists(m => m.Seg == g))
                     set.Movers.Add(new DesignMover { Seg = g });
             }
-        set.Gpu = Upload(gfx, c, set.Gpu, -1, n, Glass.Solid);
+        FreeDents(gfx, set);
+        if (set.PartFirst.Length < c.PartCount)
+            (set.PartFirst, set.PartLength) = (new int[c.PartCount], new int[c.PartCount]);
+        Array.Clear(set.PartLength);
+        set.Gpu = Upload(gfx, c, set.Gpu, -1, n, Glass.Solid, set);
         set.GlassGpu = ng > 0 || set.GlassGpu != null ? Upload(gfx, c, set.GlassGpu, -1, ng, Glass.Only) : null; // (its windows, drawn blended)
         foreach (var m in set.Movers)
             if (m.Part < 0)
@@ -499,7 +517,7 @@ public static partial class ConstructRender
     private enum Glass : byte { All, Solid, Only }
 
     /// <summary>The looks of the parts in group <paramref name="group"/> (<see cref="DesignGroup"/>) as one mesh in the body's rest frame.</summary>
-    private static Renderer.DesignGpu? Upload(Renderer gfx, Construct c, Renderer.DesignGpu? into, int group, int n, Glass which = Glass.All)
+    private static Renderer.DesignGpu? Upload(Renderer gfx, Construct c, Renderer.DesignGpu? into, int group, int n, Glass which = Glass.All, DesignSet? ranges = null)
     {
         var pos = new float[n * 3];
         var nor = new float[n * 3];
@@ -509,7 +527,10 @@ public static partial class ConstructRender
         {
             if (DesignParts.LookOf(c.Parts[i].D) is not { } l || DesignGroup(c, i) != group)
                 continue;
+            var first = at;
             at = AddLook(c, i, l, pos, nor, col, at, n, which);
+            if (ranges != null)
+                (ranges.PartFirst[i], ranges.PartLength[i]) = (first, at - first); // (where its vertices are: a dented band is hidden there)
         }
         return gfx.UploadDesign(into, pos, nor, col, n);
     }

@@ -618,6 +618,8 @@ public sealed partial class Game
         Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered);
         if (ReentryHeat.WriteOne(w, c))
             Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered); // (its worn cladding, after its structure)
+        if (HullDents.Write(w, c, stale: false))
+            Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered); // (its hull dents)
         if (c.ConveyedCount > 0)
         {
             ConstructConveyor.Write(w, c); // (after its structure: the riders name its links)
@@ -848,6 +850,11 @@ public sealed partial class Game
                     break;
                 Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (worn cladding: ConstructHeat.cs)
             }
+        Constructs.DentsMade = true; // (the server's hits dent the skin and are sent; a client's world takes them from here: HullDents.cs)
+        if (ServerTick % HullDents.SendEvery == 7)
+            foreach (var c in Constructs.Bodies)
+                if (c.DentStale && HullDents.Write(w, c, stale: true))
+                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (hull dents that changed: HullDents.cs)
         if (ServerTick % ShipRooms.SendTicks == 5)
             foreach (var c in Constructs.Bodies)
                 if (c.RoomAir != null && ShipRooms.Write(w, c))

@@ -35,7 +35,7 @@ public sealed partial class Game
         var json = Encoding.UTF8.GetString(r.Take((int)n));
         var partBuilt = r.Remaining > 0 ? r.Str() : "";
         if (BuildingDesign.IsBuilding(json))
-            return SandboxSpawnBuilding(p, json, partBuilt == BuildingPlot); // (protocol 587: a building design, BuildingBody.cs)
+            return SandboxSpawnBuilding(p, json, partBuilt == BuildingPlot); // (protocol 588: a building design, BuildingBody.cs)
         ConstructPlans.Spec? spec = null;
         if (partBuilt.Length > 0 && (spec = ConstructPlans.FindShipped(partBuilt)) is null)
             return $"there is no part-built \"{partBuilt}\" (Constructs/PartBuilt.json)";

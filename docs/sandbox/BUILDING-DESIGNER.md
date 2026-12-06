@@ -73,7 +73,7 @@ that draws only the faces that don't lie on the grid's mass (`BdPrism.Hide`).
   every two parts whose bounds touch (within 6 mm); one touching nothing is welded to the nearest. The held spawn builds it in slices and
   sets the ground storey's floor (y 0) on the ground: slab and footings go below it (`ConstructBuild.LowOf`).
 - **Plots** (`BuildingBody.ToPlot`): the built body's parts all become ghosts (`ConstructPlans`, up to `ConstructPlans.Max` = 4096 since
-  protocol 587, a u16 on the wire) and a peg at its corner holds it. A block fitted where its ghost is takes the ghost off (Settle).
+  protocol 588, a u16 on the wire) and a peg at its corner holds it. A block fitted where its ghost is takes the ghost off (Settle).
 - **Breaches**: a block shot to nothing on an anchored building leaves rubble and a ghost where it was (`BuildingBody.Breached`, from
   `ConstructWorld.DamagePart`); fitting a new block repairs it. Damaged blocks show the hit marks every part does.
 - **Creative**: the Designs tab lists the saved buildings under Buildings: the name places it whole, Plot as a plot. The client sends

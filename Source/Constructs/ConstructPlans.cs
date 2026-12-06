@@ -29,7 +29,7 @@ public sealed class CPlan
 /// </summary>
 public static class ConstructPlans
 {
-    /// <summary>The most plans a body keeps (64 until protocol 587: a building's plot is every block a ghost, BuildingBody.cs).</summary>
+    /// <summary>The most plans a body keeps (64 until protocol 588: a building's plot is every block a ghost, BuildingBody.cs).</summary>
     public const int Max = 4096;
 
     /// <summary>How near a fitted part's origin must be to its plan's (m, in the segment's frame) to count as fitting it.</summary>
@@ -435,7 +435,7 @@ public static class ConstructPlans
     {
         var n = Math.Min(c.Plans?.Count ?? 0, Max);
         w.Reserve(4);
-        w.U16((ushort)n); // (a u8 until protocol 587)
+        w.U16((ushort)n); // (a u8 until protocol 588)
         for (var k = 0; k < n; k++)
         {
             var pl = c.Plans![k];
