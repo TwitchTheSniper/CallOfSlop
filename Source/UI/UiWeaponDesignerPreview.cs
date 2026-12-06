@@ -203,7 +203,7 @@ public sealed partial class Ui
     /// </summary>
     private bool WdElevation(ImDrawListPtr dl, float2 at, float2 p1, bool shown)
     {
-        if (!shown || !WeaponPreview.Elevates)
+        if (!shown || !WeaponPreview.Elevates || WeaponPreview.ElevMaxDeg - WeaponPreview.ElevMinDeg < 1) // (a fixed elevation has nothing to preview)
         {
             _wdElevDrag = false;
             return false;
@@ -221,7 +221,7 @@ public sealed partial class Ui
         DlText(dl, new float2(box0.X + 10 * _scale, t0.Y - 6 * _scale), Dim8, label);
         dl.AddRectFilled(t0, t1, new ImColor8(40, 43, 52, 255), 3 * _scale);
         var f = (_wdElevDeg - lo) / MathF.Max(1e-3f, hi - lo);
-        var zero = t0.X + (0 - lo) / MathF.Max(1e-3f, hi - lo) * tw;
+        var zero = t0.X + Math.Clamp((0 - lo) / MathF.Max(1e-3f, hi - lo), 0, 1) * tw; // (level, or the track's end nearest it when the range doesn't hold it)
         var kx = t0.X + f * tw;
         dl.AddRectFilled(new float2(MathF.Min(zero, kx), t0.Y), new float2(MathF.Max(zero, kx), t1.Y), Sd8(ThAmber with { W = 0.55f }), 3 * _scale);
         dl.AddLine(new float2(zero, t0.Y - 3 * _scale), new float2(zero, t1.Y + 3 * _scale), Dim8, 1.2f * _scale); // (level)

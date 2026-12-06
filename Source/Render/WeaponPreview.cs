@@ -380,21 +380,20 @@ public static unsafe class WeaponPreview
             {
                 // Framed at rest and at the guns' highest (so the elevation preview stays in view), never on a pose or a swing: the view never moves.
                 KeepBoxes.Clear();
-                if (real && Elevates)
+                if (real && (Elevates || Lifts))
                 {
-                    var e = _elevRad;
-                    _elevRad = ElevMaxDeg * MathF.PI / 180;
-                    var t = _traverse;
-                    _traverse = 0;
+                    // (and a pop-out's box up on its piston, so Raise stays in view too)
+                    var (e, t, r) = (_elevRad, _traverse, _raisedNow);
+                    (_elevRad, _traverse, _raisedNow) = (Elevates ? ElevMaxDeg * MathF.PI / 180 : 0, 0, true);
                     ApplyPose(c);
                     SandboxTiles.CollectBuilt(c, KeepBoxes);
-                    (_elevRad, _traverse) = (e, t);
+                    (_elevRad, _traverse, _raisedNow) = (e, t, r);
                     ApplyPose(c);
                 }
                 FrameBoxes();
             }
             ApplyPose(c);
-            if (_elevRad != 0 || _traverse != 0)
+            if (_elevRad != 0 || _traverse != 0 || _raisedNow)
             {
                 Boxes.Clear();
                 Roles.Clear();

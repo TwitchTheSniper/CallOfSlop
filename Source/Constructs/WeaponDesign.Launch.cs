@@ -463,6 +463,14 @@ public sealed partial class WeaponDesign
         steps.Add(Step(LauncherPieces.BoxKey(s), 3, "leaf", "base"));
         var racks = new List<int>();
         BoxSteps(steps, box, s, rack, racks);
+        // (the trunk down the ring's bore to over its rotary coupling, as a gun turret's: bare, it carries nothing yet, but the Ammo in's
+        // coupling hung alone under the plate without it: L2's look check)
+        var trunk = $"Turret Trunk {"SML"[Trunk]}";
+        for (int k = 0, n = MostSegments(Trunk), last = 2; k < n; k++)
+        {
+            steps.Add($"    {{ \"part\": \"{trunk}\", \"on\": {last}, \"socket\": \"{(k == 0 ? "under" : "bottom")}\", \"by\": \"top\" }}");
+            last = steps.Count - 1;
+        }
         var fit = $"Fit it to a Round Module Socket {d} m in Opening style at least {Num(depth)} m deep, and wire the ship's fire director into the plate's Data 1: its gunner trains the box and fires the salvo.";
         var text = Blueprint(Name, Words(about ?? About(), fit, by), $"{{ \"w\": {d}, \"l\": {d}, \"round\": true, \"primary\": \"missile\", \"tags\": [\"missile\"] }}", steps, racks, []);
         return text.Replace("  \"links\": [\n\n  ]\n", "  \"links\": []\n");
