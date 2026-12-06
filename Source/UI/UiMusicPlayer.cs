@@ -174,7 +174,7 @@ public sealed partial class Ui
         }
         ImGui.End();
         MpAdvance(music);
-        if (_page == Page.Music && (ScreenBack("Back to the main menu. Key: Esc"u8, esc: false)
+        if (_page == Page.Music && (ScreenBack("Back to the main menu. Key: Esc", esc: false)
                                     || ImGui.IsKeyPressed(ImGuiKey.Escape, false) && !ImGui.GetIO().WantTextInput))
             CloseMusicPlayer(s);
     }

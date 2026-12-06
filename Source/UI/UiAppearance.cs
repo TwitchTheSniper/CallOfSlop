@@ -140,7 +140,7 @@ public sealed partial class Ui
                 ImGui.TextColored(Dim, "Saved automatically. Everyone in your matches sees this look."u8);
         }
         ImGui.End();
-        if (ScreenBack("Back to the main menu. Your look is already saved. Key: Esc"u8, esc: false)) // (Esc: Program's key chain)
+        if (ScreenBack("Back to the main menu. Your look is already saved. Key: Esc", esc: false)) // (Esc: Program's key chain)
             CloseAppearance();
     }
 

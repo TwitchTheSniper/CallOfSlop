@@ -115,7 +115,7 @@ public sealed partial class Ui
             DrawRoomFooter(game, footerH, ref action);
         }
         ImGui.End();
-        if (!_roomConfirmClose && ScreenBack(game.IsServer ? "Closes the server and goes back to the main menu."u8 : "Leaves this lobby for the main menu."u8, esc: false,
+        if (!_roomConfirmClose && ScreenBack(game.IsServer ? "Closes the server and goes back to the main menu." : "Leaves this lobby for the main menu.", esc: false,
                 game.IsServer ? "< CLOSE SERVER###uiback"u8 : "< LEAVE###uiback"u8, danger: true))
         {
             if (game.IsServer && game.HumanCount > 1)

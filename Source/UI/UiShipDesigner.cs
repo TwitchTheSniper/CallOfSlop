@@ -874,8 +874,8 @@ public sealed partial class Ui
     {
         var docked = ShipDesignerDock != null && ShipDesignerPlanner == null;
         var barY = ImGui.GetCursorScreenPos().Y;
-        if (BackButton(ShipDesignerPlanner != null ? "Keeps this slice for this works and goes back to the planner. Key: Esc"u8
-                : docked ? "Closes the designer and leaves the ship as it was. Key: Esc"u8 : "Close the designer. Key: Esc"u8))
+        if (BackButton(ShipDesignerPlanner != null ? "Keeps this slice for this works and goes back to the planner. Key: Esc"
+                : docked ? "Closes the designer and leaves the ship as it was. Key: Esc" : "Close the designer. Key: Esc"))
             CloseShipDesigner();
         if (MainMenu && !docked && ShipDesignerPlanner == null)
         {

@@ -350,7 +350,7 @@ public sealed partial class Ui
         // Back to the main menu from the top-left corner, as on every page and designer (UiBack.cs). Settings saves on the way out,
         // and keeps Esc for itself (a key being bound).
         if (_page != Page.Main && action == LobbyAction.None
-            && ScreenBack(_page == Page.Settings ? "Saves your settings and goes back to the main menu."u8 : "Back to the main menu. Key: Esc"u8, esc: _page != Page.Settings))
+            && ScreenBack(_page == Page.Settings ? "Saves your settings and goes back to the main menu." : "Back to the main menu. Key: Esc", esc: _page != Page.Settings))
         {
             if (_page == Page.Settings)
                 s.Save();

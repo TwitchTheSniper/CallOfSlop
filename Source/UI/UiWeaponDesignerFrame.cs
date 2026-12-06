@@ -126,7 +126,7 @@ public sealed partial class Ui
     private void WdTopBar(WeaponDesignCheck.Result r, float w)
     {
         var x0 = ImGui.GetCursorScreenPos().X;
-        if (BackButton(default)) // (the one Back button, top left as on every page: UiBack.cs)
+        if (BackButton(null)) // (the one Back button, top left as on every page: UiBack.cs)
             _wdBack = true;
         if (ImGui.IsItemHovered())
             WdTip("Close the Weapon Designer. Your design stays here until you open another (Keep it to find it again later). Key: Esc"u8);

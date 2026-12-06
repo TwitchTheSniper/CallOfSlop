@@ -102,7 +102,7 @@ public sealed partial class Ui
         {
             if (full)
                 ImGui.SetCursorScreenPos(BackSpot);
-            if (BackButton("Close the Reactor Designer. Your design stays here until you open another. Key: Esc"u8))
+            if (BackButton("Close the Reactor Designer. Your design stays here until you open another. Key: Esc"))
                 open = false;
             if (MainMenu)
             {

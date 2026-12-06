@@ -23,7 +23,7 @@ public sealed partial class Ui
     /// the title face, a surface fill with the theme's edge. <paramref name="label"/> replaces the word for a page whose way back
     /// does more (LEAVE, CLOSE SERVER), <paramref name="danger"/> draws it red. True when clicked.
     /// </summary>
-    internal bool BackButton(ReadOnlySpan<byte> tip, ReadOnlySpan<byte> label = default, bool danger = false)
+    internal bool BackButton(string? tip, ReadOnlySpan<byte> label = default, bool danger = false)
     {
         ImGui.PushFont(FontHead, 18);
         if (danger)
@@ -37,8 +37,8 @@ public sealed partial class Ui
         if (danger)
             ImGui.PopStyleColor(4);
         ImGui.PopFont();
-        if (!tip.IsEmpty && ImGui.IsItemHovered())
-            ImGui.SetTooltip(tip);
+        if (tip != null && ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip(tip);
         return hit;
     }
 
@@ -47,7 +47,7 @@ public sealed partial class Ui
     /// <see cref="BackBand"/>). <paramref name="esc"/>: Esc does it too (off where the page handles Esc itself, or uses it, as
     /// Settings does to cancel a key being bound). True when clicked or Esc'd.
     /// </summary>
-    internal bool ScreenBack(ReadOnlySpan<byte> tip, bool esc, ReadOnlySpan<byte> label = default, bool danger = false)
+    internal bool ScreenBack(string? tip, bool esc, ReadOnlySpan<byte> label = default, bool danger = false)
     {
         ImGui.SetNextWindowPos(BackSpot, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new float2(0, 0));

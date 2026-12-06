@@ -194,7 +194,7 @@ public sealed partial class Ui
             }
         }
         ImGui.End();
-        if (_msOpen && ScreenBack("Back without changing the map. Key: Esc"u8, esc: false)) // (Esc and Backspace: the keyboard block above)
+        if (_msOpen && ScreenBack("Back without changing the map. Key: Esc", esc: false)) // (Esc and Backspace: the keyboard block above)
             _msOpen = false;
     }
 
