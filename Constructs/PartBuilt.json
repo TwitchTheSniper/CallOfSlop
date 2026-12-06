@@ -1,6 +1,6 @@
 {
   "format": "call-of-slop-part-built/1",
-  "about": "Part-built placings of shipped designs (ConstructPlans.cs, docs/sandbox/constructs/building-and-tools.md 'Part-built bodies'): each names a design in Constructs/Designs and the parts left off it ('Name' every match, 'Name xN' the first N, 'module NAME' the whole module on each socket whose plate is NAME), shown as ghosts on the body and supplied loose beside it ('loose'); 'emptyTanks' and 'flatBattery' empty its fuel and charge; 'unowned' makes it a wreck nobody owns that the first fitted part claims. Creative's Designs tab lists them; openings and sites name them.",
+  "about": "Part-built placings of shipped designs (ConstructPlans.cs, docs/sandbox/constructs/building-and-tools.md 'Part-built bodies'): each names a design in Constructs/Designs and the parts left off it ('Name' every match, 'Name xN' the first N, 'module NAME' the whole module on each socket whose plate is NAME), shown as ghosts on the body and supplied loose beside it ('loose'); 'emptyTanks' and 'flatBattery' empty its fuel and charge, 'fuel' leaves that many litres in its tanks (the shuttle wreck: about twice the hop from its pad to the depot, at the 2 L/s its lift jets burn hovering, and short of the 741 L to Caledon Highport, survival brief Q3); 'unowned' makes it a wreck nobody owns that the first fitted part claims. Creative's Designs tab lists them; openings and sites name them.",
   "partBuilt": [
     {
       "name": "Depot Flatbed (half-finished)",
@@ -14,7 +14,7 @@
       "design": "Depot Shuttle",
       "missing": ["module p20", "module p25", "module p26", "Life Support Unit", "Oxygen Tank", "RCS Thruster x4"],
       "loose": false,
-      "emptyTanks": true,
+      "fuel": 500,
       "unowned": true
     }
   ]

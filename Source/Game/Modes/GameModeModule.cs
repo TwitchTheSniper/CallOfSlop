@@ -349,5 +349,8 @@ public abstract class GameModeModule
     }
 }
 
-/// <summary>One line of a mode's HUD panel: ASCII text in a colour.</summary>
-public readonly record struct HudLine(string Text, Vector4 Color);
+/// <summary>
+/// One line of a mode's HUD panel: ASCII text in a colour, and a gauge after it when <see cref="Bar"/> is 0..1 (a vehicle's charge:
+/// its last fifth red, survival brief Q3; UiModes.cs draws it).
+/// </summary>
+public readonly record struct HudLine(string Text, Vector4 Color, float Bar = -1f);

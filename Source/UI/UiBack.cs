@@ -4,19 +4,15 @@ using Brutal.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// The one Back button (Sean, 2026-12-06: "unify the back button to always be in the top left, so navigation is consistent").
-/// Every menu page and every designer puts it in the same spot, the screen's top-left corner, in the A2 look (UiTheme.cs):
-/// the full-screen designers draw it first in their top bar with <see cref="BackButton"/>, and the menu pages, whose panels sit in
-/// the middle of the screen, draw it over the corner with <see cref="ScreenBack"/> and keep their panels below
-/// <see cref="BackBand"/>. Esc does the same where the page has no other use for it.
+/// The one Back button (Sean, 2026-12-06: "unify the back button to always be in the top left, so navigation is consistent"; then
+/// "it should be in the top left of every UI window"). Every menu page and every designer puts it first in its window, at the
+/// window's top-left, in the A2 look (UiTheme.cs): the full-screen designers in their top bar with <see cref="BackButton"/>, the
+/// menu panels with <see cref="PanelBack"/>, which adds Esc where the page has no other use for it.
 /// </summary>
 public sealed partial class Ui
 {
-    /// <summary>Where the button's top-left corner goes: the screen's corner, as the designers' bars start (10, 9 px in).</summary>
+    /// <summary>Where a full-screen window's Back goes: its top-left corner, as the designers' bars start (10, 9 px in).</summary>
     internal float2 BackSpot => ImGui.GetMainViewport().WorkPos + new float2(10 * _scale, 9 * _scale);
-
-    /// <summary>The strip across the top of the screen the button stands in (a designer's bar is this tall); a menu panel stays under it.</summary>
-    internal float BackBand => 48 * _scale;
 
     /// <summary>
     /// The Back button where the cursor is (a designer's bar draws it first, so it lands on <see cref="BackSpot"/>): "&lt; BACK" in
@@ -43,21 +39,13 @@ public sealed partial class Ui
     }
 
     /// <summary>
-    /// The Back button of a menu page, in its own small window over the screen's corner (the page's panel is centred under
-    /// <see cref="BackBand"/>). <paramref name="esc"/>: Esc does it too (off where the page handles Esc itself, or uses it, as
-    /// Settings does to cancel a key being bound). True when clicked or Esc'd.
+    /// The Back button of a menu page's window, drawn first, at the window's top-left (the page's title follows on its own row or
+    /// beside it). <paramref name="esc"/>: Esc does it too (off where the page handles Esc itself, or uses it, as Settings does to
+    /// cancel a key being bound). True when clicked or Esc'd; the caller acts on it after its drawing.
     /// </summary>
-    internal bool ScreenBack(string? tip, bool esc, ReadOnlySpan<byte> label = default, bool danger = false)
+    internal bool PanelBack(string? tip, bool esc, ReadOnlySpan<byte> label = default, bool danger = false)
     {
-        ImGui.SetNextWindowPos(BackSpot, ImGuiCond.Always);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new float2(0, 0));
-        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
-                                       | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing;
-        var hit = false;
-        if (ImGui.Begin("##screenback"u8, flags))
-            hit = BackButton(tip, label, danger);
-        ImGui.End();
-        ImGui.PopStyleVar();
+        var hit = BackButton(tip, label, danger);
         if (esc && !hit && ImGui.IsKeyPressed(ImGuiKey.Escape, false) && !ImGui.GetIO().WantTextInput
             && !ImGui.IsPopupOpen(""u8, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel))
             hit = true;

@@ -87,6 +87,9 @@ public sealed partial class Game
         Array.Clear(_opDone);
         _opOn = false;
         _siteSleepers.Clear();
+        _siteSlept.Clear();
+        _siteBody = 0;
+        _siteNoiseSince = -1;
         _opClockDue = false;
         Array.Clear(_opGearDue);
         _opShip = 0;

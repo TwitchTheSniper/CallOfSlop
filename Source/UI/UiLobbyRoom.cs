@@ -58,22 +58,26 @@ public sealed partial class Ui
         var action = LobbyRoomAction.None;
         _room.Refresh(game);
         var vp = ImGui.GetMainViewport();
-        var size = new float2(MathF.Min(1260 * _scale, vp.WorkSize.X - 24), MathF.Min(800 * _scale, vp.WorkSize.Y - 2 * BackBand)); // (under the corner's LEAVE: UiBack.cs)
+        var size = new float2(MathF.Min(1260 * _scale, vp.WorkSize.X - 24), MathF.Min(800 * _scale, vp.WorkSize.Y - 24));
         ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X / 2, vp.WorkPos.Y + vp.WorkSize.Y / 2), ImGuiCond.Always, new float2(0.5f, 0.5f));
         ImGui.SetNextWindowSize(size);
         ImGui.SetNextWindowBgAlpha(0.9f);
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoScrollbar
                                        | ImGuiWindowFlags.NoScrollWithMouse;
+        var leave = false;
         if (ImGui.Begin("##lobbyroom"u8, flags))
         {
             // ---- Header ---------------------------------------------------------------------------------------
+            // LEAVE (CLOSE SERVER for the host) is the way back: first, at the top left, as on every page (UiBack.cs).
+            leave = !_roomConfirmClose && PanelBack(game.IsServer ? "Closes the server and goes back to the main menu." : "Leaves this lobby for the main menu.", esc: false,
+                game.IsServer ? "< CLOSE SERVER###uiback"u8 : "< LEAVE###uiback"u8, danger: true);
+            ImGui.SameLine(0, 14 * _scale);
             ImGui.PushFont(default, 30);
             ImGui.TextColored(Orange, "LOBBY"u8);
             ImGui.PopFont();
             ImGui.SameLine(0, 18 * _scale);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 8 * _scale);
             ImGuiSafe.TextColored(Dim, game.IsServer ? game.ServerName : game.Status);
-            // (LEAVE, or CLOSE SERVER, is the way back: in the screen's top-left corner, as on every page. UiBack.cs, after the window)
             if (address.Length > 0)
             {
                 ImGuiSafe.TextColored(Dim, address);
@@ -115,8 +119,7 @@ public sealed partial class Ui
             DrawRoomFooter(game, footerH, ref action);
         }
         ImGui.End();
-        if (!_roomConfirmClose && ScreenBack(game.IsServer ? "Closes the server and goes back to the main menu." : "Leaves this lobby for the main menu.", esc: false,
-                game.IsServer ? "< CLOSE SERVER###uiback"u8 : "< LEAVE###uiback"u8, danger: true))
+        if (leave)
         {
             if (game.IsServer && game.HumanCount > 1)
                 _roomConfirmClose = true; // the others would be disconnected: ask first
