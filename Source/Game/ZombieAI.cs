@@ -394,6 +394,12 @@ public sealed partial class Game
         if (!ZFlowOn)
             return;
         using var perf = Perf.Measure(PerfArea.Horde);
+        if (ZFlow.Ray == null)
+        {
+            // (the fields see buildings: their floors and the walls between cells, survival brief Q2; set once, nothing allocated a tick)
+            ZFlow.Ray = ZFlowRay;
+            ZFlow.BodiesNear = ZFlowBodies;
+        }
         var n = 0;
         foreach (var p in Players.Values)
         {
@@ -413,6 +419,33 @@ public sealed partial class Game
             n++;
         }
         ZFlow.Tick(planet, _zFlowIds, _zFlowFeet, n, DugNotes);
+    }
+
+    /// <summary>The zombie fields' construct ray (CurvedFlow.LayConstructs): any body's solid part along the way.</summary>
+    private bool ZFlowRay(Vector3 from, Vector3 dir, float length, out Vector3 point, out Vector3 normal)
+    {
+        if (Constructs.Raycast(from, dir, length, out var hit))
+        {
+            point = hit.Point;
+            normal = hit.Normal;
+            return true;
+        }
+        point = normal = default;
+        return false;
+    }
+
+    /// <summary>The bodies a zombie field reaches (CurvedFlow.LayConstructs): their bounding spheres within <paramref name="reach"/> of <paramref name="at"/>.</summary>
+    private void ZFlowBodies(Vector3 at, float reach, List<Vector4> into)
+    {
+        foreach (var c in Constructs.Bodies)
+        {
+            if (c.PartCount == 0 || c.CarriedBy != 0)
+                continue;
+            var r = c.Radius;
+            var com = c.WorldCom;
+            if (Vector3.DistanceSquared(com, at) < (reach + r) * (reach + r))
+                into.Add(new Vector4(com, r));
+        }
     }
 
     private float SpeedOf(Zombie z) => z.Slug ? SlugSpeedOf(z) : (z.Speed switch
