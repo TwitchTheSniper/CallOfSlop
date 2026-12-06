@@ -224,7 +224,14 @@ public sealed partial class ConstructWorld
                     case HoseCarry.Ammo:
                         break; // (nothing flows: a gun past the socket looks back through it at its reload, ConstructAmmo.cs)
                     case HoseCarry.Fluid:
-                        if (MoveFuel(rc, -1, ic, rd.HoseFlow * dt) <= 0) // (whatever the tanks hold, into tanks that hold the same)
+                        var give = rd.HoseFlow * dt;
+                        if (rc.GenHeads > 0 && TankFluid(rc) == Fluid.Fuel)
+                        {
+                            give = MathF.Min(give, rc.Fuel - HoseFuelReserve); // (a body with a genset keeps its own fuel: the Tangle Depot's pad reels, review of #1224)
+                            if (give <= 0)
+                                break;
+                        }
+                        if (MoveFuel(rc, -1, ic, give) <= 0) // (whatever the tanks hold, into tanks that hold the same)
                             ConstructFluid.MoveAny(rc, ic, rd.HoseFlow * dt);
                         break;
                     case HoseCarry.Power:

@@ -279,8 +279,7 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// Server, with <see cref="SiteSleepersTick"/>: the site's sleepers still down get up once its machines run (its genset: the noise
-    /// MachineNoise counts), one after another from <see cref="SleeperRouseFirst"/> to <see cref="SleeperRouseLast"/> s after they were
+    /// Server, with <see cref="SiteSleepersTick"/>: the site's sleepers still down get up once its genset runs, one after another from <see cref="SleeperRouseFirst"/> to <see cref="SleeperRouseLast"/> s after they were
     /// first heard, each going for the nearest person. A lurker's own wake (near, loud, hurt) still comes first. Played proof P3: the
     /// genset beside them woke them after 3 min once and not in 16 min the next time; brief W says starting it wakes them.
     /// </summary>
@@ -290,10 +289,10 @@ public sealed partial class Game
             return;
         if (_siteNoiseSince < 0)
         {
-            if (Constructs.Get(_siteBody) is not { } site || MachineNoise.Now(Constructs, site, now) <= 0)
-                return;
+            if (Constructs.Get(_siteBody) is not { GenHeads: > 0, EngineRunning: true, Gen: GenState.Running or GenState.Overloaded or GenState.Starting })
+                return; // (its genset, not a machine at work on the batteries' charge)
             _siteNoiseSince = now;
-            Log($"[opening] the site's machines run: its {_siteSlept.Count} sleeper(s) get up within {SleeperRouseLast:0} s");
+            Log($"[opening] the site's genset runs: its {_siteSlept.Count} sleeper(s) get up within {SleeperRouseLast:0} s");
         }
         var n = _siteSlept.Count;
         for (var k = n - 1; k >= 0; k--)

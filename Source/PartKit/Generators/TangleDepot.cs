@@ -698,7 +698,7 @@ public sealed partial class TangleDepot : IPartGenerator
         private readonly List<VPart> _lampWalls = new();
 
         /// <summary>The genset switch's wireless channel (none else on the depot).</summary>
-        public const int SwitchChannel = 7;
+        public const int SwitchChannel = 93; // (channels are world-wide: a rare one, so players' radios and fuses on the usual low channels are untouched)
 
         /// <summary>
         /// The switched parts wired from the genset's switch: a wire reaches 8 m, so each from the nearest part already on it (the switch,
@@ -809,7 +809,8 @@ public sealed partial class TangleDepot : IPartGenerator
                 for (var i = 3; i <= 5; i++)
                     Slab(i, j, i == 4 && j == -3 ? PadMark : PadPaint);
             // Fuel for the shuttle (play finding P10: the wreck hops in with about 500 l and orbit needs 741): a Fluid Hose Reel at two
-            // opposite corners of the painted middle, on the depot's fuel pool (the Gas Compressor's Large Fuel Tanks). Its 12 m hose
+            // opposite corners of the painted middle, on the depot's fuel pool (the Gas Compressor fills it; a hose leaves the genset 40 l,
+            // WorldLinks.HoseFuelReserve). Its 12 m hose
             // reaches the Fluid Hose Inlet on either side of a Depot Shuttle set down on the middle (Constructs/Designs/Depot Shuttle.json).
             foreach (var (x, z) in FuelReelAt)
                 OnNear("Fluid Hose Reel", x, z, Front, "-y", Hazard);
