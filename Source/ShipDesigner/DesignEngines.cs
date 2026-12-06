@@ -958,6 +958,10 @@ public static class DesignEngines
                 var kg = Layout(p).Where(x => x.Role is "head" or "train" or "plug").Sum(x => x.Part.Kg);
                 if (kg > SocketKgPerM2 * sd * sd)
                     c.Issues.Add(new("warn", $"{p.Kind}: the engine weighs {kg:0} kg, more than its {sd:0.0} m socket's {SocketKgPerM2 * sd * sd:0} kg: take pieces off its stack", $"piece:{p.Id}"));
+                // (an Opening socket goes at most 8 m deep a metre of width, 8 m to 200 m: ModuleSocketTable.MostThrough; a deeper train won't refit)
+                var deep = Math.Min(SocketDeepest, Math.Max(SocketDeepLeast, SocketDeepPerM * sd));
+                if (Reach(p) + 0.1 > deep)
+                    c.Issues.Add(new("warn", $"{p.Kind}: its stack reaches {Reach(p):0.0} m in, deeper than its {sd:0.0} m socket's {deep:0} m: take pieces off its stack", $"piece:{p.Id}"));
             }
         }
         if (any && !d.Pieces.Any(p => p.Kind.StartsWith("Fuel tank", StringComparison.Ordinal)))
@@ -979,6 +983,8 @@ public static class DesignEngines
 
     /// <summary>A socket's ratings a square metre of its footprint (Constructs/ModuleSockets.json; ModuleSocketTable.ThrustPerM2, MassPerM2).</summary>
     public const double SocketThrustPerM2 = 750_000, SocketKgPerM2 = 3000;
+    /// <summary>An Opening socket's deepest (ModuleSocketTable ThroughLeast, ThroughMost, ThroughCap).</summary>
+    public const double SocketDeepLeast = 8, SocketDeepPerM = 8, SocketDeepest = 200;
 
     /// <summary>An engine's train is always written (an empty one too), so a read without one is an older file's: none.</summary>
     public static JsonObject Write(Piece p, JsonObject o)
