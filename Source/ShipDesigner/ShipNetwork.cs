@@ -23,9 +23,6 @@ public enum NetEdgeClass : byte
     SoffitDuct = 3,   // 0.30 x 0.30 m over a corridor's dropped ceiling, with grilles
     DorsalDuct = 4,   // 0.30 x 0.30 m over the top deck (a spine crawlway with a rail where there is room and a gun to feed)
     Riser = 5,        // a shaft between levels, rungs every 0.25 m
-    Chase = 6,        // behind a cabinet run's base tier, about 0.29 m (hull cabinets, B3)
-    Ledge = 7,        // behind shallower cabinets, 0.15 m (B3)
-    SillDuct = 8,     // under a doorway, 0.30 x 0.22 m, with a flap valve
     PortBranch = 9,   // a short spur into a hatch, a port or a nook
 }
 

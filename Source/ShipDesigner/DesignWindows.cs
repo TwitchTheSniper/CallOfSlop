@@ -21,6 +21,11 @@ public static partial class DesignScene
     /// <summary>How far in from its glass a Window piece looks for the wall of the room it opens into, past its own depth.</summary>
     public const double WindowMaxGap = 1.0;
 
+    /// <summary>How far in from its glass a roof window looks for the ceiling of the room under it (m): through whatever lies between the
+    /// skin and the room, a raised roof or a deep hull, its sleeve lining the way (Sean, 2026-12-06: a roof window over a ceiling more than
+    /// a metre or so down opened nothing, and the ceiling under it was solid). The nearest room under it is taken.</summary>
+    public const double CeilingMaxGap = 8.0;
+
     /// <summary>A window's opening mark when it has no inside frame: still a window (<see cref="IsWindow"/>), framed by nothing.</summary>
     public const double FramelessMark = 3;
 
@@ -207,7 +212,7 @@ public static partial class DesignScene
                 Recess = p.Recess, Depth = Math.Max(0.05, p.Depth), Proud = 0.12 * p.Size, Double = p.Double, Boxy = p.Shape == "Rect", RevealClad = p.RevealClad,
                 Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, p.FrameW / p.Size),
                 U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
-                Own = [p],
+                Own = [p], InnerW = p.InnerFrame ? p.FrameW : 0,
             };
             return LayWindow(d, wl, m);
         }
@@ -219,7 +224,7 @@ public static partial class DesignScene
             U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
             Opens = PieceWindow(d, skin, inward, true),
             Inner = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C,
-            Own = [p],
+            Own = [p], InnerW = p.InnerFrame ? p.FrameW : 0,
         };
         return LayWindow(d, lay, m);
     }
@@ -237,6 +242,7 @@ public static partial class DesignScene
         public HullBody? Hull;
         public Place W;
         public double S = 1, Recess, Depth, Proud, Ext, Reach = 0.8;
+        public double InnerW; // (its inner frame's width on the room's side, m; 0: none)
         public double[] Ray = [];
         public double[]? Along, Up; // (the cut's frame when laid straight out of a room's wall: PieceRay)
         public bool Double, Boxy, RevealClad;
@@ -253,7 +259,7 @@ public static partial class DesignScene
     /// <summary>A window's skin grid (<see cref="LayWindow"/>): its rings' and its frame's distances out to the skin, once found.</summary>
     internal sealed class WindowLaid
     {
-        public double[]? Grid, OutT;
+        public double[]? Grid, OutT, InT;
         public int Rings;
         public bool Any;
     }
@@ -701,6 +707,43 @@ public static partial class DesignScene
                     }
             }
         }
+        // The inner frame (Sean, 2026-12-06): into a room out to the hull, a band round the glass on the room's side, from its rim out past
+        // the box the lining is opened to (a shaped window's, 6 cm round its glass), standing InnerProud off the room's inside face (its
+        // panels', or its bare lining's), so the panels' cut edge round the opening is covered as the frame covers the hole outside.
+        if (l.InnerW > 0 && opens is { Q: not null, Room: { ToHull: true } ir })
+        {
+            var ic = armour;
+            var face = ShellInset + Math.Clamp(ir.WallThick, 0, Room.WallThickMax) + InnerFace(ir); // (in from the skin, m)
+            var bm = (l.Boxy ? 0 : 0.06 / S) + l.InnerW / S;
+            double bu0 = l.U0 - bm, bu1 = l.U1 + bm, bv0 = l.V0 - bm, bv1 = l.V1 + bm;
+            (double U, double V) Box((double U, double V) r) { var f = 1 / Math.Max(r.U > 0 ? r.U / bu1 : r.U / bu0, r.V > 0 ? r.V / bv1 : r.V / bv0); return (r.U * f, r.V * f); }
+            if (laid.InT is null)
+            {
+                var i0 = new double[rim.Count];
+                for (var k = 0; k < rim.Count; k++)
+                {
+                    var (bu, bv) = Box(rim[k]);
+                    i0[k] = Fill(Skin(bu, bv), rimT[k]);
+                }
+                laid.InT = i0;
+            }
+            var inT = laid.InT;
+            // (a point's t at a depth in from the skin there: At carries every point in by the recess as well)
+            double T(double skinT, double dd) => skinT + l.Recess - dd;
+            var wellIn = well + l.Recess; // (where the reveal ends: its inner side runs back to there, or to the face, whichever is nearer)
+            for (var k = 0; k < rim.Count; k++)
+            {
+                var k1 = (k + 1) % rim.Count;
+                if (!Seg(k, k1))
+                    continue;
+                var (o0, o1) = (Box(rim[k]), Box(rim[k1]));
+                double fr0 = T(rimT[k], face + InnerProud), fr1 = T(rimT[k1], face + InnerProud), fo0 = T(inT[k], face + InnerProud), fo1 = T(inT[k1], face + InnerProud);
+                m.Quad(At(o0.U, o0.V, fo0), At(o1.U, o1.V, fo1), At(rim[k1].U, rim[k1].V, fr1), At(rim[k].U, rim[k].V, fr0), ic, false);
+                double nr = Math.Min(face, wellIn);
+                m.Quad(At(rim[k1].U, rim[k1].V, T(rimT[k1], nr)), At(rim[k].U, rim[k].V, T(rimT[k], nr)), At(rim[k].U, rim[k].V, fr0), At(rim[k1].U, rim[k1].V, fr1), ic, false);
+                m.Quad(At(o0.U, o0.V, T(inT[k], face - InnerTuck)), At(o1.U, o1.V, T(inT[k1], face - InnerTuck)), At(o1.U, o1.V, fo1), At(o0.U, o0.V, fo0), ic, false);
+            }
+        }
         if (opens is { Q: { } q, Room.ToHull: false } pw)
         {
             var wall = OpeningCorners(d, q, l.Inner);
@@ -739,7 +782,8 @@ public static partial class DesignScene
         foreach (var c in corners)
             for (var k = 0; k < 3; k++)
                 mid[k] += c[k] / corners.Count;
-        double best = WindowMaxGap + 1.5;
+        // (a roof window looks as far as a ceiling may lie under it; a wall is taken only within WindowMaxGap and a little)
+        double wallMax = WindowMaxGap + 1.5, best = ceilings && !d.Stacked && inward[up] < 0 ? CeilingMaxGap + 0.5 : wallMax;
         double[]? hit = null;
         Room? room = null;
         foreach (var r in d.Rooms)
@@ -792,6 +836,8 @@ public static partial class DesignScene
                 (best, hit, room) = (t0, cq, r);
                 continue;
             }
+            if (t0 >= wallMax)
+                continue;
             best = t0;
             b = d.Box(r); // (the opening is cut at its box's wall, reaching out to the glass: DoorsOf takes a room's openings by its box)
             var al = face == 0 ? (d.Stacked ? 1 : 2) : 0; // (along the wall)
@@ -907,7 +953,7 @@ public static partial class DesignScene
         (a0, a1) = (Math.Max(a0, b[0]), Math.Min(a1, b[1]));
         (l0, l1) = (Math.Max(l0, b[4]), Math.Min(l1, b[5]));
         var ceiling = b[3];
-        if (a1 - a0 < 0.1 || l1 - l0 < 0.1 || mid[up] < ceiling - 0.5 || top - ceiling > WindowMaxGap + 0.5)
+        if (a1 - a0 < 0.1 || l1 - l0 < 0.1 || mid[up] < ceiling - 0.5 || top - ceiling > CeilingMaxGap)
             return null;
         var foot = new double[3];
         foot[0] = (a0 + a1) / 2;

@@ -81,8 +81,6 @@ public sealed class ShipDesign
     public List<Passage> Passages = [];
     /// <summary>The service network's player overrides (ShipNetwork.cs); the network itself is routed from the design (DesignNetwork.Route.cs). Saved only when not the default.</summary>
     public NetworkSpec Network = new();
-    /// <summary>Hull cabinet columns (DesignCabinets.cs); saved only when there are any.</summary>
-    public List<Cabinet> Cabinets = [];
     private int _next = 1;
 
     public int NewId() => _next++;
@@ -148,8 +146,6 @@ public sealed class ShipDesign
             o["kind"] = DesignVehicles.KindName; // (a ground vehicle: written only when set, so a ship's file and hash are unchanged)
         if (!Network.IsDefault)
             o["network"] = Network.ToJson();
-        if (Cabinets.Count > 0)
-            o["cabinets"] = new JsonArray([.. Cabinets.Select(k => (JsonNode)k.ToJson(this))]);
         if (!Slice.IsDefault)
             o["slice"] = Slice.ToJson(this);
         return indented ? o.ToJsonString(IndentedJson) : o.ToJsonString();
@@ -231,9 +227,6 @@ public sealed class ShipDesign
         DesignHangar.Fit(d); // (a bay on its room's floor: its height as the room has it)
         d.Slice = SliceSettings.FromJson(o["slice"] as JsonObject, d);
         d.Network = NetworkSpec.FromJson(o["network"] as JsonObject);
-        foreach (var j in o["cabinets"]?.AsArray() ?? [])
-            if (j is JsonObject co && d.Cabinets.Count < DesignCabinets.MaxCabinets && Cabinet.FromJson(d, co, d.Take(co)) is { } cab)
-                d.Cabinets.Add(cab);
         return d;
     }
 
@@ -241,7 +234,7 @@ public sealed class ShipDesign
     private int Take(JsonObject o)
     {
         var id = (int?)o["id"] ?? 0;
-        if (id <= 0 || Hulls.Any(h => h.Id == id) || Rooms.Any(r => r.Id == id) || Pieces.Any(p => p.Id == id) || Joins.Any(j => j.Id == id) || Risers.Any(k => k.Id == id) || Doors.Any(k => k.Id == id) || Passages.Any(k => k.Id == id) || Cabinets.Any(k => k.Id == id))
+        if (id <= 0 || Hulls.Any(h => h.Id == id) || Rooms.Any(r => r.Id == id) || Pieces.Any(p => p.Id == id) || Joins.Any(j => j.Id == id) || Risers.Any(k => k.Id == id) || Doors.Any(k => k.Id == id) || Passages.Any(k => k.Id == id))
             return NewId();
         _next = Math.Max(_next, id + 1);
         return id;
@@ -421,6 +414,7 @@ public sealed class Piece
     public bool Mullions = true; // a glazed window's: a strip on every crease inside it (DesignWindowGlaze, Sean 2026-12-04)
     public double FrameW = DesignWindowPieces.FrameBand; // a hull window's frame (bezel) width, metres (Sean, 2026-12-04; window wrap step 3)
     public double MullionW = DesignWindowPieces.FrameBand / 2; // a glazed window's mullions' width, metres
+    public bool InnerFrame = true; // a hull window's frame (bezel) on the room's side too, FrameW wide (Sean, 2026-12-06)
     public List<double> Pts = [], Bends = []; // a Custom window's corners (X, Z as shares of its half height and width) and its edges' bends (DesignWindowCorners, Sean 2026-12-02)
     public int Feed; // an ammo socket's gun (a piece id; 0: the nearest weapon)
     // Hangar pieces' own (DesignHangar, Karl 2026-11-26): a bay's door size and type; a lift's or ramp deck's size and travel; a fitting's bay and spot in it.

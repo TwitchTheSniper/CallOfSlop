@@ -826,7 +826,7 @@ public static partial class DesignScene
             // closing the cut edges of the lining round the glass, which showed open as dark hairlines and slits, Sean's Grafter S 2026-12-05)
             var emb = p.Opens is { Q: not null, Room: { ToHull: true } er } ? er : null;
             var gw = emb is null ? pw : Back(p, l.Depth);
-            var ew = emb is null ? 0 : Cap(p) + (emb.Interior != "Off" ? Math.Min(EmbrasurePanels + (emb.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0), LiningUnder) : 0.004);
+            var ew = emb is null ? 0 : Cap(p) + InnerFace(emb);
             // (a shade under the panels' own colour: the sill caught the cabin lights as a white line across the front wall, 2026-12-05)
             var ec = emb is null ? gun : DesignMesh.Tone(DesignMesh.Hex(DesignRecess.RevealColour(emb)), EmbrasureTone);
             foreach (var (a, b) in Edges(p.Poly, t => OnRim(t) || t == GlazeKeep)) // (and where it gives way to a flat window: no slit beside it)
@@ -834,6 +834,24 @@ public static partial class DesignScene
                 m.Quad(Out(b, 0.02 - rc), Out(a, 0.02 - rc), Out(a, -rc - gw), Out(b, -rc - gw), gun, false);
                 if (emb is not null && ew > gw)
                     m.Quad(Out(b, -rc - gw), Out(a, -rc - gw), Out(a, -rc - ew), Out(b, -rc - ew), ec, false);
+            }
+        }
+        // The inner frame (Sean, 2026-12-06: "an interior bezel similar to the exterior one, so windows have a clean interior"): the
+        // frame's band again on the room's side, standing InnerProud off the face of the room's panels (or its lining) round the glass,
+        // over the cut edge where the panels end at the glass's outline. Its inner side runs back to the panels' face, where the
+        // embrasure ends; its outer side tucks behind that face.
+        if (l.InnerW > 0 && g.Panes.FirstOrDefault(q => q.Opens is { Q: not null, Room: { ToHull: true } }) is { } ip)
+        {
+            var face = -rc - Cap(ip) - InnerFace(ip.Opens.Room!);
+            var far = face - InnerProud;
+            var ic = DesignMesh.Hex(PieceKinds.Armour);
+            foreach (var p in g.Band)
+            {
+                Poly(p, far, ic, true);
+                foreach (var (a, b) in Edges(p, OnRim))
+                    m.Quad(Out(a, face), Out(b, face), Out(b, far), Out(a, far), ic, false);
+                foreach (var (a, b) in Edges(p, t => OnOuter(t) || t == GlazeKeep))
+                    m.Quad(Out(a, face + InnerTuck), Out(b, face + InnerTuck), Out(b, far), Out(a, far), ic, false);
             }
         }
         // The frame: a strip round the glass on the skin, standing proud of it (as PieceKinds.WindowFrame's armour), its top mitred over
@@ -1060,12 +1078,24 @@ public static partial class DesignScene
     /// their cut edges open as a dark step round the windscreen, Sean's Grafter S 2026-12-05). A worn room's panels stand further off.</summary>
     private const double EmbrasurePanels = DesignScene.HullSideOff + 0.012;
 
+    /// <summary>How far past its lining's face a room out to the hull shows its inside face (m): its interior panels' face, through the
+    /// panels (<see cref="EmbrasurePanels"/>, a worn room's further), or just past the bare lining. A glazed pane's embrasure ends there.</summary>
+    internal static double InnerFace(Room r) =>
+        r.Interior != "Off" ? Math.Min(EmbrasurePanels + (r.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0), LiningUnder) : 0.004;
+
+    /// <summary>How far a window's inner frame stands off the room's inside face (m).</summary>
+    internal const double InnerProud = 0.02;
+
+    /// <summary>How far behind the room's inside face a window's inner frame tucks its outer side (m), so no slit shows where it meets
+    /// the panels.</summary>
+    internal const double InnerTuck = 0.01;
+
     /// <summary>The embrasure's shade against the room's panel colour.</summary>
     private const double EmbrasureTone = 0.8;
 
     /// <summary>How far under a room's shell its interior panels reach, at most (InteriorInset and the panels' own depth): a pane's
     /// cut goes no deeper (<see cref="GlazeCut"/>).</summary>
-    private const double LiningUnder = 0.15;
+    internal const double LiningUnder = 0.15;
 
     /// <summary>A pane's outline (ship frame) with its rim's edges moved in by e on its plane, and its creases and seams by
     /// <paramref name="crease"/>: a pane's cut, square to its own face, reaches past a crease into the lining under the next face where

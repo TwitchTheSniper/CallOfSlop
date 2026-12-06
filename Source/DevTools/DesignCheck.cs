@@ -446,8 +446,6 @@ public static partial class DesignCheck
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }
-        if (run.Has("--cabinets"))
-            Cabinets(run); // DesignCheck.Cabinets.cs
         if (run.Has("--stores"))
         {
             Stores(run); // DesignCheck.Stores.cs
@@ -481,6 +479,12 @@ public static partial class DesignCheck
         if (run.Has("--berths"))
         {
             Berths(run); // DesignCheck.Berths.cs
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
+        if (run.Has("--windows"))
+        {
+            Windows(run); // DesignCheck.Windows.cs
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }

@@ -204,9 +204,6 @@ public static partial class DesignNetwork
         NetEdgeClass.SoffitDuct => "corridor soffit",
         NetEdgeClass.DorsalDuct => "dorsal duct",
         NetEdgeClass.Riser => "riser",
-        NetEdgeClass.Chase => "cabinet chase",
-        NetEdgeClass.Ledge => "cabinet ledge",
-        NetEdgeClass.SillDuct => "sill duct",
         _ => "spur",
     };
 }

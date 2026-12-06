@@ -154,7 +154,6 @@ public static partial class DesignNetwork
         Soffits(d, f, runs);
         Rails(d, runs);
         Risers(d, f, runs, links);
-        CabinetRuns(d, f, runs, links); // (hull cabinets' chases, ledges and sill ducts: DesignNetwork.Cabinets.cs)
         // The runs into nodes (each stop a node) and edges; then the links between them.
         foreach (var r in runs)
         {
@@ -180,7 +179,6 @@ public static partial class DesignNetwork
                 g.Edge(na, nb, c, w, h, rail, true); // (the double bottom's lightening holes take the 3 kg tube too: on a ship with no keel crawlway it is the only way fore and aft, B5 step 2)
         }
         Stitch(g);
-        CabinetNooks(d, g); // (each Shell bay column: DesignNetwork.Cabinets.cs)
         Nooks(d, f, g, runs, net);
         Ports(d, f, g, net.Doorways);
         Hatches(d, g);

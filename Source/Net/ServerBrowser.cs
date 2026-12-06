@@ -1006,7 +1006,15 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      pivot build other boxes from the same name, so a host and client must agree on the generator.
     // 579: generated receivers' kick and mass follow their round (Sean, 2026-12-05; ConstructWeaponParts.KickAndMass): the same part
     //      weighs and kicks differently, so a host and client must agree on the rule.
-    public const ushort ProtocolVersion = 579;
+    // 580: a module socket's Blanking cover setting (Sean, 2026-12-06): a new last setting (CfgKey.Walls, borrowed:
+    //      the enum is full) on module socket plates with a cover, so their settings count changes.
+    // 581: hull cabinets removed (Karl, 2026-12-06): the 17 Cabinet fill parts went, moving the part ids after them; a design's
+    //      cabinet columns and tiers are no longer elements.
+    // 582: solid hull windows (Sean, 2026-12-06; DesignParts.Windows.cs): a design's hull window copy is two elements, its glass (its own id,
+    //      slab hulls on its panes) and its frame (id.frame), and glazed panes cut a room's shell colliders, so a host and client must agree.
+    // 583: fixed mounts made to their guns (Weapon Designer brief G1, 2026-12-06): new Turret Piece kinds (bed, ccradle, cyoke, spinal)
+    //      a client makes from their names, so a host and client must agree on the generator.
+    public const ushort ProtocolVersion = 583;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

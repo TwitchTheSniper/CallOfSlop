@@ -502,6 +502,126 @@
       "shape": "Round",
       "hull": 0,
       "id": 17
+    },
+    {
+      "kind": "Life support unit",
+      "surface": "skin",
+      "z": 10.5,
+      "t": 0,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 7,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "at": [
+        0.55,
+        0.25,
+        10.5
+      ],
+      "hull": 0,
+      "id": 50
+    },
+    {
+      "kind": "Oxygen tanks",
+      "surface": "skin",
+      "z": 9.3,
+      "t": 0,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 7,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "at": [
+        0.55,
+        0.25,
+        9.3
+      ],
+      "hull": 0,
+      "id": 51
+    },
+    {
+      "kind": "Fuel tank S",
+      "surface": "skin",
+      "z": 10.5,
+      "t": 0,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 7,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "at": [
+        -0.35,
+        0.25,
+        10.5
+      ],
+      "hull": 0,
+      "id": 52
+    },
+    {
+      "kind": "Storage bin",
+      "surface": "skin",
+      "z": 9.3,
+      "t": 0,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 0.6,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 7,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "at": [
+        -0.35,
+        0.25,
+        9.3
+      ],
+      "hull": 0,
+      "id": 53
     }
   ],
   "doors": [],
@@ -565,334 +685,5 @@
       "id": 19
     }
   ],
-  "passages": [],
-  "cabinets": [
-    {
-      "id": 20,
-      "room": 0,
-      "side": 1,
-      "z": 3.354,
-      "base": {
-        "key": "AVX"
-      },
-      "mid": {
-        "key": "COM"
-      }
-    },
-    {
-      "id": 21,
-      "room": 0,
-      "side": 1,
-      "z": 3.854,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "COM"
-      }
-    },
-    {
-      "id": 22,
-      "room": 0,
-      "side": 1,
-      "z": 4.354,
-      "base": {
-        "key": "SBY"
-      },
-      "mid": {
-        "key": "PDB"
-      }
-    },
-    {
-      "id": 23,
-      "room": 0,
-      "side": 1,
-      "z": 4.854,
-      "base": {
-        "key": "BAT"
-      }
-    },
-    {
-      "id": 24,
-      "room": 0,
-      "side": 1,
-      "z": 5.354,
-      "base": {
-        "key": "BAT"
-      }
-    },
-    {
-      "id": 25,
-      "room": 0,
-      "side": 1,
-      "z": 5.854,
-      "base": {
-        "key": "BAT"
-      }
-    },
-    {
-      "id": 26,
-      "room": 0,
-      "side": 1,
-      "z": 6.354,
-      "base": {
-        "key": "BAT"
-      },
-      "mid": {
-        "key": "MED"
-      }
-    },
-    {
-      "id": 27,
-      "room": 0,
-      "side": 1,
-      "z": 6.854,
-      "base": {
-        "key": "H2O"
-      }
-    },
-    {
-      "id": 28,
-      "room": 0,
-      "side": 1,
-      "z": 7.354,
-      "base": {
-        "key": "H2O"
-      }
-    },
-    {
-      "id": 29,
-      "room": 0,
-      "side": 1,
-      "z": 7.854,
-      "base": {
-        "key": "H2O"
-      }
-    },
-    {
-      "id": 30,
-      "room": 0,
-      "side": 1,
-      "z": 8.354,
-      "base": {
-        "key": "FUL"
-      }
-    },
-    {
-      "id": 31,
-      "room": 0,
-      "side": 1,
-      "z": 8.854,
-      "base": {
-        "key": "FUL"
-      }
-    },
-    {
-      "id": 32,
-      "room": 0,
-      "side": 1,
-      "z": 9.354,
-      "base": {
-        "key": "FUL"
-      }
-    },
-    {
-      "id": 33,
-      "room": 0,
-      "side": 1,
-      "z": 9.854,
-      "base": {
-        "key": "FUL"
-      }
-    },
-    {
-      "id": 34,
-      "room": 0,
-      "side": 1,
-      "z": 10.354,
-      "base": {
-        "key": "COL"
-      }
-    },
-    {
-      "id": 35,
-      "room": 0,
-      "side": 1,
-      "z": 10.854,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "PDB"
-      }
-    },
-    {
-      "id": 36,
-      "room": 0,
-      "side": -1,
-      "z": 3.354,
-      "base": {
-        "key": "O2"
-      },
-      "mid": {
-        "key": "SCR"
-      }
-    },
-    {
-      "id": 37,
-      "room": 0,
-      "side": -1,
-      "z": 3.854,
-      "base": {
-        "key": "O2"
-      },
-      "mid": {
-        "key": "SCR"
-      }
-    },
-    {
-      "id": 38,
-      "room": 0,
-      "side": -1,
-      "z": 4.354,
-      "base": {
-        "key": "O2"
-      },
-      "mid": {
-        "key": "SCR"
-      }
-    },
-    {
-      "id": 39,
-      "room": 0,
-      "side": -1,
-      "z": 4.854,
-      "base": {
-        "key": "FOD"
-      },
-      "mid": {
-        "key": "FAN"
-      }
-    },
-    {
-      "id": 40,
-      "room": 0,
-      "side": -1,
-      "z": 5.354,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "H2F"
-      }
-    },
-    {
-      "id": 41,
-      "room": 0,
-      "side": -1,
-      "z": 5.854,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 42,
-      "room": 0,
-      "side": -1,
-      "z": 6.354,
-      "base": {
-        "key": "TLS"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 43,
-      "room": 0,
-      "side": -1,
-      "z": 6.854,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 44,
-      "room": 0,
-      "side": -1,
-      "z": 8.354,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 45,
-      "room": 0,
-      "side": -1,
-      "z": 8.854,
-      "base": {
-        "key": "TLS"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 46,
-      "room": 0,
-      "side": -1,
-      "z": 9.354,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 47,
-      "room": 0,
-      "side": -1,
-      "z": 9.854,
-      "base": {
-        "key": "STO"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 48,
-      "room": 0,
-      "side": -1,
-      "z": 10.354,
-      "base": {
-        "key": "TLS"
-      },
-      "mid": {
-        "key": "STO"
-      }
-    },
-    {
-      "id": 49,
-      "room": 0,
-      "side": -1,
-      "z": 10.854,
-      "base": {
-        "key": "FOD"
-      },
-      "mid": {
-        "key": "PDB"
-      }
-    }
-  ]
+  "passages": []
 }

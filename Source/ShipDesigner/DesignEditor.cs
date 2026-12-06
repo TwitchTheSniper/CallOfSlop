@@ -689,6 +689,7 @@ public sealed class DesignEditor
                 if (o["double"] is not null) p.Double = (bool)o["double"]!;
                 if (o["wrap"] is not null) p.Wrap = DesignWindowPieces.Is(p) && (bool)o["wrap"]!;
                 if (o["mullions"] is not null) p.Mullions = (bool)o["mullions"]!;
+                if (o["innerFrame"] is not null) p.InnerFrame = (bool)o["innerFrame"]!;
                 if (o["frameW"] is not null) p.FrameW = Math.Clamp((double)o["frameW"]!, DesignWindowPieces.MinFrameW, DesignWindowPieces.MaxFrameW);
                 if (o["mullionW"] is not null) p.MullionW = Math.Clamp((double)o["mullionW"]!, DesignWindowPieces.MinFrameW, DesignWindowPieces.MaxFrameW);
                 if (DesignReactors.Set(p, o) is { Length: > 0 } xerr)
@@ -1307,7 +1308,6 @@ public sealed class DesignEditor
                 d.Rooms.Remove(r);
                 d.Doors.RemoveAll(q => q.A == r.Id || q.B == r.Id);
                 d.Passages.RemoveAll(q => q.A == r.Id || q.B == r.Id);
-                d.Cabinets.RemoveAll(q => q.Room == r.Id); // (its hull cabinets go with it)
                 foreach (var p in d.Pieces)
                     if (p.Room == r.Id)
                         p.Room = 0;
@@ -1357,8 +1357,6 @@ public sealed class DesignEditor
                 return "";
             case "netNook" or "netRiser" or "netCrawlway" or "netRail" or "netShells": // the Service layer (DesignNetwork.Service.cs)
                 return DesignNetwork.Edit(d, o);
-            case "addCabinet" or "setCabinet" or "delCabinet": // hull cabinets (DesignCabinets.cs)
-                return DesignCabinets.Edit(d, o);
             default:
                 return "unknown command " + op;
         }
