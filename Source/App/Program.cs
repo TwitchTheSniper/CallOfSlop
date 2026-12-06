@@ -587,6 +587,8 @@ public static unsafe partial class Program
             PlanetRenderer.DugStrataOff = true; // dug walls on a planet take no rock layers or bedding, as before (a before picture)
         if (args.Any(a => a.Equals("--no-dug-dark", StringComparison.OrdinalIgnoreCase)))
             PlanetRenderer.DugSkyOff = true; // dug ground on a planet takes the open sky everywhere, as before mining brief K2 (a before picture, a bench)
+        if (args.Any(a => a.Equals("--no-hit-marks", StringComparison.OrdinalIgnoreCase)))
+            HitMarks.On = false; // (no marks where rounds struck constructs: Render/HitMarks.cs)
         if (args.Any(a => a.Equals("--no-under-dark", StringComparison.OrdinalIgnoreCase)))
             UnderSky.ForcedOff = true; // bodies, players, zombies, lamps and fog under dug ground as before lighting brief L2 (a before picture, a bench)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
@@ -2514,6 +2516,7 @@ public static unsafe partial class Program
         pass = Perf.Pass(PerfArea.PostFx, PerfGpuPass.Occlusion);
         PostFx.ApplyAo(Gfx, fb.X, fb.Y, Gfx.Proj); // (the projection as the GPU took it: reversed depth reads back by it; High: over the opaque world, under the effects)
         PostFx.ApplyContact(Gfx, fb.X, fb.Y, Gfx.Proj); // (the shadows under bodies near the ground: PostFx.Contact.cs)
+        HitMarks.Draw(Gfx, _game, fb.X, fb.Y, now); // (where rounds and blasts struck constructs, read off the depth: Render/HitMarks.cs); nothing until a hit
         CloudVolume.Apply(Gfx, fb.X, fb.Y); // (volumetric cumulus over the opaque world, under the near fog: Sky/CloudVolume.cs)
         CloudVolume.MainFrame = false;
         VolumeFog.Apply(Gfx, fb.X, fb.Y, now); // (a planet's lit fog over the opaque world, under the blended effects: Fx/VolumeFog.cs)
