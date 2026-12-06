@@ -169,10 +169,6 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
 
 **Shelved since 2026-12-02 (Sean): the tick and the Service pieces are hidden and no network is routed (`DesignNetwork.Shelved`, SERVICE-NETWORK.md).** Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
 
-## Hull cabinets (phase B3, 2026-11-30)
-
-Interior in Plan, the Hull cabinets section: Add column, then a click in a room puts a 0.5 m column against its nearer wall, sized to the hull (standard depths, trim, cut to the hull); a picked column sets each tier's fill and front, its finish and filler. In play each tier is a working part (battery, fuel, oxygen, scrubber, stores) and a held Cabinet fill is fitted or swapped with F. See `CABINETS.md`.
-
 ## Spider cuts in the skin (phase A3, 2026-11-30)
 
 A Spider's cutter (`Game/GameSpiderCutter.cs`; design in `four-concepts/sections/04-spider-cutter-holes-crawl.md`) cuts real holes in a
@@ -180,7 +176,7 @@ design's elements. A cut element is a variant part, its key the element's with t
 hole a `HullHoles.Hole` tunnel, at most 4 an element and within `MaxRuntimeName`), made the first time its key is asked for
 (`DesignParts.Cuts.cs`): its look clipped out of the tunnel with a dark rim round the opening (never in another face's plane), its hulls
 clipped, its boxes split round the tunnel. Glass (it shatters), joints, working parts and ladders are refused. The element's id stays its
-name to the air (`ShipRooms`), the service network and the cabinets, so a cut skin is still its room's shell. The cut goes through every
+name to the air (`ShipRooms`) and the service network, so a cut skin is still its room's shell. The cut goes through every
 plate within 8 cm behind the face and on into a room's lining within 40 cm, and stops there; New Horizon's rooms stand about a metre in
 from its skin, so a Spider cuts the skin, crawls into the space between, and cuts the room's wall. Check: `--design-check NAME
 --spider-cut [--net]` (a room's wall cut, the hole's meshes and rays, its venting, a save, the crawl; `--net` the whole thing played on a

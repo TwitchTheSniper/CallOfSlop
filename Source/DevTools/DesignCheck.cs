@@ -530,8 +530,6 @@ public static partial class DesignCheck
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }
-        if (run.Has("--cabinets"))
-            Cabinets(run); // DesignCheck.Cabinets.cs
         if (run.Has("--stores"))
         {
             Stores(run); // DesignCheck.Stores.cs
