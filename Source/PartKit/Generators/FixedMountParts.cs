@@ -2,6 +2,9 @@ using static CallOfSlop.PartKit.PartKitMath;
 
 namespace CallOfSlop.PartKit.Generators;
 
+/// <summary>A casemate's geometry (m, deg, kg): its guns, the collar's inner half side, the pivot over the cradle's base, the cradle's leaf socket and the yoke's post, the ball's radius, the lip over the pivot, the swing either way, the guns' pitch (two in one ball), and the joints' numbers.</summary>
+public readonly record struct CasemateGeom(int N, double CollarIn, double PivotH, double Sock, double Post, double BallR, double LipOver, int Swing, double Pitch, double CradleKg, double CradleHp, double YokeKg, double YokeHp, double Power, int Speed, int Torque);
+
 /// <summary>
 /// Fixed gun mounts (weapon assemblies sheet 08 and 11, the Weapon Designer's fixed mounts, 2026-12-01): the casemate's ball mount. A
 /// casemate is a gun on a square Module Plug, pointing straight out of the plug's face (the socket's normal), in an armoured collar that
@@ -17,7 +20,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// Mounted MG), M on a 3x3 (a Cannon). Pressed from Bracket blanks at their catalogue sizes (PressParts.ToPress.cs LatePatterns). The
 /// Weapon Designer writes the casemate modules from them (WeaponDesign.cs).
 /// </summary>
-public sealed class FixedMountParts : IPartGenerator
+public sealed partial class FixedMountParts : IPartGenerator
 {
     public string Name => "fixed_mount";
 
@@ -52,9 +55,9 @@ public sealed class FixedMountParts : IPartGenerator
         p.Add(b);
     }
 
-    private static List<object?> Limits(int speed, int torque) => Py.L(
-        Kw(("key", "min"), ("label", "Lowest angle"), ("group", "Limits"), ("unit", "deg"), ("min", (double)-Swing), ("max", (double)Swing), ("step", 1), ("tooltip", "The far end a signal of -1 turns it to.")),
-        Kw(("key", "max"), ("label", "Highest angle"), ("group", "Limits"), ("unit", "deg"), ("min", (double)-Swing), ("max", (double)Swing), ("step", 1), ("tooltip", "The far end a signal of 1 turns it to.")),
+    private static List<object?> Limits(int speed, int torque, int swing = Swing) => Py.L(
+        Kw(("key", "min"), ("label", "Lowest angle"), ("group", "Limits"), ("unit", "deg"), ("min", (double)-swing), ("max", (double)swing), ("step", 1), ("tooltip", "The far end a signal of -1 turns it to.")),
+        Kw(("key", "max"), ("label", "Highest angle"), ("group", "Limits"), ("unit", "deg"), ("min", (double)-swing), ("max", (double)swing), ("step", 1), ("tooltip", "The far end a signal of 1 turns it to.")),
         Kw(("key", "speed"), ("label", "Speed"), ("group", "Motor"), ("unit", "deg/s"), ("min", 0.0), ("max", (double)2 * speed), ("step", 1), ("tooltip", $"How fast it turns: rated {speed} deg/s (0%), from stopped (-100%) to {2 * speed} deg/s (+100%).")),
         Kw(("key", "strength"), ("label", "Torque"), ("group", "Motor"), ("unit", "N m"), ("min", torque / 10.0), ("max", (double)torque), ("step", 50), ("tooltip", $"What it holds, up to {torque} N m.")));
 
@@ -63,13 +66,20 @@ public sealed class FixedMountParts : IPartGenerator
     /// the lip's corners, a ready pip) and the post its leaf socket stands on; its leaf pitches about x through the ball's middle and
     /// carries the trunnion pins, so the Casemate Yoke on it pitches with them.
     /// </summary>
-    private static Part Cradle(int s)
+    private static Part Cradle(int s) => Cradle($"Casemate Cradle {SizeName[s]}", Catalogue(s),
+        $"stand it on a Module Plug {(s == 0 ? "2x2" : "3x3")}'s middle and put a Casemate Yoke {SizeName[s]} on its leaf");
+
+    /// <summary>A catalogue size's numbers as a casemate's geometry.</summary>
+    private static CasemateGeom Catalogue(int s) => new(1, CollarIn[s], PivotH[s], CradleSock[s], YokePost[s], BallR[s], LipOver[s], Swing, 0, CradleMass[s], CradleHealth[s], YokeMass[s], YokeHealth[s], Power[s], Speed[s], Torque[s]);
+
+    /// <summary>A casemate's collar and pitch joint of any geometry (the catalogue sizes', or one made to its gun: the Weapon Designer, brief G1).</summary>
+    public static Part Cradle(string name, in CasemateGeom g, string where)
     {
-        var (ci, hp, a, h) = (CollarIn[s], PivotH[s], CradleSock[s], CollarH(s));
+        var (ci, hp, a, h) = (g.CollarIn, g.PivotH, g.Sock, g.PivotH + g.LipOver);
         var co = ci + Wall;
-        var lipIn = BallR[s] + 0.035; // (the lip's inner edge clears the ball)
-        var p = new Part($"Casemate Cradle {SizeName[s]}", Small, Section,
-            $"A casemate's armoured collar, {2 * co:0.##} m square and {h:0.##} m tall, and its ball's pitch joint: stand it on a Module Plug {(s == 0 ? "2x2" : "3x3")}'s middle and put a Casemate Yoke {SizeName[s]} on its leaf. It tips the gun up to {Swing} deg either way, rated {Torque[s]} N m. Fit the module to a socket in Well style {h:0.##} m deep, so its lip meets the hull. Signal 1: up, -1: down, 0: level. A generic ship fitting: it fits any ship.",
+        var lipIn = g.BallR + 0.035; // (the lip's inner edge clears the ball)
+        var p = new Part(name, Small, Section,
+            $"A casemate's armoured collar, {2 * co:0.##} m square and {h:0.##} m tall, and its ball's pitch joint: {where}. It tips the gun up to {g.Swing} deg either way, rated {g.Torque} N m. Fit the module to a socket in Well style {h:0.##} m deep, so its lip meets the hull. Signal 1: up, -1: down, 0: level. A generic ship fitting: it fits any ship.",
             role: "joint", tool: "wrench", material: "steel", color: WeaponLook.Frame, group: Group);
         // (the fixed side: the base plate, the post, the four walls and the lip)
         Solid(p, -co - 0.04, 0, -co - 0.04, co + 0.04, BasePlate, co + 0.04, WeaponLook.Frame, "dirty steel");
@@ -106,30 +116,40 @@ public sealed class FixedMountParts : IPartGenerator
         }
         // (the moving side: the trunnion pins from the ball's sides through the walls)
         foreach (var sx in new[] { -1, 1 })
-            WeaponLook.Cyl(p, 0, P(0, hp, 0), 0.05, sx * (BallR[s] - 0.02), sx * (ci + 0.004), LeafSteel, "steel", segments: 12, sign: sx, side: "leaf");
+            WeaponLook.Cyl(p, 0, P(0, hp, 0), 0.05, sx * (g.BallR - 0.02), sx * (ci + 0.004), LeafSteel, "steel", segments: 12, sign: sx, side: "leaf");
         foreach (var b in p.Boxes)
             if (!b.Has("side"))
                 b["side"] = "base";
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("yoke", P(0, a, 0), "+y");
-        p.Set(("power", Power[s]),
-            ("joint", Kw(("type", "motor"), ("axis", "+x"), ("pivot", Py.L(0, hp, 0)), ("min", -Swing), ("max", Swing), ("leaf", "yoke"), ("speed", Speed[s]), ("strength", Torque[s]), ("give", 20), ("overloadDamage", 0))),
-            ("config", Limits(Speed[s], Torque[s])),
+        p.Set(("power", g.Power),
+            ("joint", Kw(("type", "motor"), ("axis", "+x"), ("pivot", Py.L(0, hp, 0)), ("min", -g.Swing), ("max", g.Swing), ("leaf", "yoke"), ("speed", g.Speed), ("strength", g.Torque), ("give", 20), ("overloadDamage", 0))),
+            ("config", Limits(g.Speed, g.Torque, g.Swing)),
             ("collider", "boxes"));
-        return p.Stats(CradleMass[s], CradleHealth[s], 40);
+        return p.Stats(g.CradleKg, g.CradleHp, 40);
     }
 
     /// <summary>
     /// The Casemate Yoke: on a Casemate Cradle's leaf, its leaf yawing about z through the cradle's pivot. The leaf carries the armoured
     /// ball (a thick ring the barrel passes through) and the sleeve over it; the gun stands on the "breech" by its back.
     /// </summary>
-    private static Part Yoke(int s)
+    private static Part Yoke(int s) => Yoke($"Casemate Yoke {SizeName[s]}", Catalogue(s), $"put it on a Casemate Cradle {SizeName[s]}'s leaf");
+
+    /// <summary>A casemate's ball and yaw joint of any geometry; two guns stand on its two breeches (<see cref="CasemateGeom.Pitch"/> apart) in one ball.</summary>
+    public static Part Yoke(string name, in CasemateGeom g, string where)
     {
-        var (hp, b, r) = (PivotH[s] - CradleSock[s], YokePost[s], BallR[s]); // (hp: the pivot over the yoke's own base)
-        var p = new Part($"Casemate Yoke {SizeName[s]}", Small, Section,
-            $"A casemate's ball and its yaw joint: put it on a Casemate Cradle {SizeName[s]}'s leaf and stand the gun on its breech by the gun's back, its barrel up through the ball. It swings the gun up to {Swing} deg either way, rated {Torque[s]} N m. Signal 1: right, -1: left, 0: straight. A generic ship fitting: it fits any ship.",
+        var (hp, b, r) = (g.PivotH - g.Sock, g.Post, g.BallR); // (hp: the pivot over the yoke's own base)
+        var p = new Part(name, Small, Section,
+            $"A casemate's ball and its yaw joint: {where} and stand the gun{(g.N > 1 ? "s" : "")} on {(g.N > 1 ? "its breeches" : "its breech")} by the gun's back, {(g.N > 1 ? "their barrels" : "its barrel")} up through the ball. It swings the gun{(g.N > 1 ? "s" : "")} up to {g.Swing} deg either way, rated {g.Torque} N m. Signal 1: right, -1: left, 0: straight. A generic ship fitting: it fits any ship.",
             role: "joint", tool: "wrench", material: "steel", color: WeaponLook.Frame, group: Group);
-        Solid(p, -0.07, 0, -0.07, 0.07, b, 0.07, WeaponLook.Frame, "dirty steel"); // (the post the breech stands on)
+        if (g.N > 1) // (the posts the breeches stand on, on a bar across)
+        {
+            Solid(p, -g.Pitch / 2 - 0.07, 0, -0.07, g.Pitch / 2 + 0.07, Math.Min(0.04, b * 0.5), 0.07, WeaponLook.Frame, "dirty steel");
+            foreach (var sx in new[] { -1, 1 })
+                Solid(p, sx * g.Pitch / 2 - 0.06, Math.Min(0.04, b * 0.5) - 0.003, -0.06, sx * g.Pitch / 2 + 0.06, b, 0.06, WeaponLook.Frame, "dirty steel");
+        }
+        else
+            Solid(p, -0.07, 0, -0.07, 0.07, b, 0.07, WeaponLook.Frame, "dirty steel"); // (the post the breech stands on)
         // (the fixed side's yaw pins, fore and aft of the ball on the pitch leaf)
         foreach (var sz in new[] { -1, 1 })
             WeaponLook.Cyl(p, 2, P(0, hp, 0), 0.045, sz * (r - 0.02), sz * (r + 0.03), WeaponLook.Gunmetal, "steel", segments: 12, sign: sz); // (gunmetal: the leaf's bolts are machined steel, and a base box shares no colour with the leaf)
@@ -142,12 +162,18 @@ public sealed class FixedMountParts : IPartGenerator
             if (!bx.Has("side"))
                 bx["side"] = "base";
         p.Sock("base", P(0, 0, 0), "-y");
-        p.Sock("breech", P(0, b, 0), "+y");
-        p.Set(("power", Power[s]),
-            ("joint", Kw(("type", "motor"), ("axis", "+z"), ("pivot", Py.L(0, Py.Round(hp, 4), 0)), ("min", -Swing), ("max", Swing), ("leaf", "breech"), ("speed", Speed[s]), ("strength", Torque[s]), ("give", 20), ("overloadDamage", 0))),
-            ("config", Limits(Speed[s], Torque[s])),
+        if (g.N > 1)
+        {
+            p.Sock("breech", P(-g.Pitch / 2, b, 0), "+y");
+            p.Sock("breech2", P(g.Pitch / 2, b, 0), "+y");
+        }
+        else
+            p.Sock("breech", P(0, b, 0), "+y");
+        p.Set(("power", g.Power),
+            ("joint", Kw(("type", "motor"), ("axis", "+z"), ("pivot", Py.L(0, Py.Round(hp, 4), 0)), ("min", -g.Swing), ("max", g.Swing), ("leaf", "breech"), ("speed", g.Speed), ("strength", g.Torque), ("give", 20), ("overloadDamage", 0))),
+            ("config", Limits(g.Speed, g.Torque, g.Swing)),
             ("collider", "boxes"));
-        return p.Stats(YokeMass[s], YokeHealth[s], 40);
+        return p.Stats(g.YokeKg, g.YokeHp, 40);
     }
 
     public void Make(PartOutput o)

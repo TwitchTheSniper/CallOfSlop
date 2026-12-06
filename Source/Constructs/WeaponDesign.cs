@@ -82,13 +82,14 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public int D => Mount switch
     {
         WeaponMount.Turret => Fit().D, // (the smallest round socket its ring, gunhouse and works take, or its pin: brief 1)
-        WeaponMount.Spinal => 2,
+        WeaponMount.Spinal => Fitted ? FixedFit() is { D: > 0 } sf ? sf.D : 4 : 2, // (made to its gun: brief G1)
         _ => W,
     };
 
     /// <summary>The plug's cells across and along (a round plug's are its diameter).</summary>
     public int W => Mount switch
     {
+        WeaponMount.Hardpoint or WeaponMount.Casemate when Fitted => FixedFit() is { W: > 0 } f ? f.W : 3, // (made to its gun, brief G1; a refused one shows on the biggest)
         WeaponMount.Hardpoint => Size == 'M' ? 2 : 1,
         WeaponMount.Casemate => Size == 'M' ? 3 : 2,
         WeaponMount.Launcher => Launcher switch { "Cells" => 3, "Pylon" => 1, _ => 2 },
@@ -96,6 +97,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     };
     public int L => Mount switch
     {
+        WeaponMount.Hardpoint when Fitted => FixedFit() is { L: > 0 } f ? f.L : 3,
         WeaponMount.Launcher or WeaponMount.Hardpoint => 3, // (a hardpoint's plug as long as a ship gun: a Cannon is 2.2 m)
         _ => W,
     };
@@ -121,6 +123,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public int GunCount => Mount switch
     {
         WeaponMount.Turret => Math.Clamp(TurretGuns, 1, GunsMost),
+        WeaponMount.Hardpoint when Fitted => Math.Clamp(TurretGuns, 1, GunsMost),
+        WeaponMount.Casemate when Fitted => Math.Clamp(TurretGuns, 1, CasemateMost),
         WeaponMount.Hardpoint => Size == 'M' ? 2 : 1,
         WeaponMount.Launcher => 0,
         _ => 1,
@@ -207,7 +211,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     }
 
     /// <summary>The guns its Autoloader serves as designed: its size's own (1 or 2) unless set.</summary>
-    public float LoaderServes => Serves > 0 ? Serves : Mount == WeaponMount.Turret ? Math.Clamp(TurretGuns, 1, GunsMost) : Size == 'M' ? 2 : 1;
+    public float LoaderServes => Serves > 0 ? Serves : Mount == WeaponMount.Turret ? Math.Clamp(TurretGuns, 1, GunsMost) : Fitted ? GunCount : Size == 'M' ? 2 : 1;
 
     /// <summary>The Autoloader's part name: a catalogue one for 1, 2 or 4 guns, else a pressed one of the volume the press's curve gives those guns.</summary>
     public string LoaderPart()
@@ -362,8 +366,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public static WeaponDesign New(WeaponMount mount, string name) => mount switch
     {
         WeaponMount.Hardpoint => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "AA Gun", Kit = new GunKit() },
-        WeaponMount.Casemate => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Autocannon" },
-        WeaponMount.Spinal => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Cannon" },
+        WeaponMount.Casemate => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Autocannon", Kit = new GunKit() },
+        WeaponMount.Spinal => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Cannon", Kit = new GunKit { Pattern = "shell", Calibres = 16 } },
         WeaponMount.Launcher => new WeaponDesign { Name = name, Mount = mount, Launcher = "Box", Count = PylonMost },
         _ => new WeaponDesign { Name = name, Kit = new GunKit() },
     };
@@ -383,6 +387,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
             {
                 if (KitRefusal() is { } kw)
                     return kw;
+                if (Fitted && FixedRefusal() is { } fw) // (made to its gun: brief G1)
+                    return fw;
             }
             else if (Array.IndexOf(Guns, Gun) < 0)
                 return $"{Gun} isn't a ship gun ({string.Join(", ", Guns)})";
@@ -457,6 +463,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// <summary>What it is, for its blueprint's description (the shipped ones keep their own words: <see cref="Shipped"/>).</summary>
     public string About()
     {
+        if (Fitted)
+            return FittedAbout();
         var one = Kit != null ? KitWords() : AnA(Gun);
         var many = GunCount switch { 2 => "twin", 3 => "three", _ => "four" };
         var guns = Kit != null ? Twin ? $"{many} guns, each {KitWords()}" : one : Twin ? $"{many} {Gun}s" : AnA(Gun);
@@ -502,6 +510,9 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// </summary>
     public string Text(double depth, string? about = null, string by = "") => Mount switch
     {
+        WeaponMount.Hardpoint when Fitted => FittedHardpointText(about, by),
+        WeaponMount.Casemate when Fitted => FittedCasemateText(depth, about, by),
+        WeaponMount.Spinal when Fitted => FittedSpinalText(depth, about, by),
         WeaponMount.Hardpoint => HardpointText(about, by),
         WeaponMount.Casemate => CasemateText(depth, about, by),
         WeaponMount.Spinal => SpinalText(depth, about, by),
@@ -725,8 +736,11 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 o["works"] = new JsonObject { ["hoist"] = Hoist, ["magazine"] = Magazine };
                 break;
             default:
-                o["mount"] = new JsonObject { ["kind"] = MountNames[(int)Mount], ["size"] = Size.ToString() };
+                o["mount"] = Fitted ? new JsonObject { ["kind"] = MountNames[(int)Mount] } // (no size: made to its gun, brief G1)
+                    : new JsonObject { ["kind"] = MountNames[(int)Mount], ["size"] = Size.ToString() };
                 o["gun"] = new JsonObject { ["part"] = Kit != null ? Assembly : Gun, ["count"] = GunCount };
+                if (Fitted && SpacingCm != 0)
+                    o["gun"]!["spacing"] = SpacingCm;
                 if (Kit != null)
                     o["gun"]!["kit"] = Kit.ToJson();
                 o["works"] = new JsonObject { ["box"] = Box };
@@ -785,6 +799,12 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 d.Gun = "Autocannon";
             }
             d.Count = d.Mount == WeaponMount.Launcher ? (int?)missile?["stations"] ?? PylonMost : (int?)gun?["count"] ?? 1;
+            if (d.Mount is WeaponMount.Hardpoint or WeaponMount.Casemate or WeaponMount.Spinal)
+            {
+                // Brief G1: a fixed mount made to its gun has no size; an older file's "size" M hardpoint carried two guns.
+                d.TurretGuns = (int?)gun?["count"] ?? (size == "M" && d.Mount == WeaponMount.Hardpoint ? 2 : 1);
+                d.SpacingCm = (int?)gun?["spacing"] ?? 0;
+            }
             if (d.Mount == WeaponMount.Turret)
             {
                 // Brief 1: a turret has no size. An older file's "size" reads as its guns (S one, M a twin pair); its gunhouse flag as Slab or None.
