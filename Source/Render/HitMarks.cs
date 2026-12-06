@@ -186,11 +186,13 @@ public static unsafe class HitMarks
                 float edge = 1.35 * (0.7 + 0.6 * Fb(vec2(ang * 2.4, r * 0.4) + sd));
                 float chip = 1.0 - smoothstep(edge - 0.15, edge, r);
                 chip = max(chip, step(0.74, Fb(u * 4.5 + sd * 3.0)) * (1.0 - smoothstep(edge, edge * 2.0, r)));
-                float pit = kind < 0.5 ? 1.0 - smoothstep(0.42, 0.55, r * (0.9 + 0.2 * rag)) : 0.0;
+                float pit = kind < 0.5 || kind > 2.5 ? 1.0 - smoothstep(0.42, 0.55, r * (0.9 + 0.2 * rag)) : 0.0;
                 float wall = dot(-dir2, sun);
                 float pitF = 0.14 + 0.5 * max(wall, 0.0) * smoothstep(0.1, 0.45, r);
                 f = mix(1.0, 1.5, chip * k);
                 f = mix(f, pitF, pit * k);
+                if (kind > 2.5)
+                    f = mix(f, 0.05, (1.0 - smoothstep(0.26, 0.34, r * (0.85 + 0.3 * rag))) * k); // (a puncture: the round went on through, a black hole at the pit's middle)
                 f *= 1.0 - soot * k * 0.9;
             }
             vec3 world = p + uOrigin;
