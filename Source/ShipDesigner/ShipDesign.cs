@@ -441,6 +441,13 @@ public sealed class Piece
     public string Part = "";
     /// <summary>An engine's add-ons, front to back behind its bell (DesignEngines, Karl 2026-12-01): part names. Written for engines only.</summary>
     public List<string> Train = [];
+    /// <summary>A socketed engine's decorative shroud (DesignShrouds, Sean 2026-12-06): its style ("None": none), Length (%), trailing Edge,
+    /// Paint, and whether it joins its neighbours'. Written only on an engine with a shroud.</summary>
+    public string Shroud = DesignShrouds.None, ShroudEdge = DesignShrouds.Plain, ShroudPaint = DesignShrouds.HullPaint;
+    public int ShroudLen = DesignShrouds.DefLen;
+    public bool ShroudJoin = true;
+    /// <summary>A Dynamic Engine's diameter, m (DesignEngines.DiameterOf, Sean 2026-12-06). Written for that kind only.</summary>
+    public double EngineD = DesignEngines.DynNew;
     // A floodlight's (DesignFittings, Karl 2026-11-26): its aim off the skin's normal and about it (degrees), and its beam's colour.
     public double Pitch = DesignFittings.DefPitch, Yaw = DesignFittings.DefYaw;
     public string Beam = DesignFittings.DefBeam;
@@ -481,13 +488,13 @@ public sealed class Piece
         return o;
     }
 
-    private JsonObject Write() => DesignEngines.Write(this, DesignRealParts.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
+    private JsonObject Write() => DesignShrouds.Write(this, DesignEngines.Write(this, DesignRealParts.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
     {
         ["kind"] = Kind, ["surface"] = Surface, ["z"] = ShipDesign.R(Z), ["t"] = ShipDesign.R4(T), ["u"] = ShipDesign.R(U), ["v"] = ShipDesign.R(V),
         ["side"] = Side, ["copy"] = Copy, ["mirror"] = Mirror, ["pair"] = Pair, ["size"] = ShipDesign.R(Size), ["recess"] = ShipDesign.R(Recess), ["clad"] = ShipDesign.R(Clad), ["turn"] = ShipDesign.R(Turn), ["room"] = Room,
         ["gap"] = ShipDesign.R(Gap), ["hole"] = ShipDesign.R(Hole), ["depth"] = ShipDesign.R(Depth), ["double"] = Double,
         ["feed"] = Feed, ["fit"] = "", // (the retired fitted weapons', Sean 2026-12-02: always empty, kept so a design's text and hash stay as they were)
-    }))))))))))));
+    })))))))))))));
 
     /// <summary>The longest module socket's design name and design JSON a piece keeps (a turret design is a few hundred bytes).</summary>
     public const int MaxModuleName = 64, MaxModuleDesign = 4096;
@@ -495,7 +502,7 @@ public sealed class Piece
     /// <summary>Reads a piece (its hull is set by the caller).</summary>
     public static Piece FromJson(JsonObject o, int id)
     {
-        var p = DesignEngines.Read(o, DesignRealParts.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id)))))))))))));
+        var p = DesignShrouds.Read(o, DesignEngines.Read(o, DesignRealParts.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id))))))))))))));
         PieceWeapons.Migrate(p, (string?)o["fit"] ?? ""); // (the retired weapon pieces and fitted weapons as module sockets: Ship Designer brief F)
         DesignReactors.Migrate(p); // (the retired Reactor S, M and L as a Ship reactor taking a ready design: Sean 2026-12-03)
         if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))

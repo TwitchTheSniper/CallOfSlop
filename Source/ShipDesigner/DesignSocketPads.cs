@@ -72,7 +72,7 @@ public static class DesignSocketPads
         var (tx, ty, tz) = TrueFrame(w);
         DesignEngines.Part part;
         Func<double[], double[], double[], (double[], double[], double[])> axes;
-        if (DesignEngines.Socketed(p.Kind) && DesignEngines.PartOf(DesignEngines.MountOf(p.Kind)) is { Known: true } mp)
+        if (DesignEngines.Socketed(p.Kind) && DesignEngines.MountPart(p) is { Known: true } mp)
         {
             // (the engine socket: its own x the engine's, y out of the skin, z the engine's -y: DesignEngines.PlateFrame, PartAxes)
             part = mp;
@@ -289,7 +289,7 @@ public static class DesignSocketPads
 
     /// <summary>How far along <paramref name="n"/> from <paramref name="p"/> the body's skin is (positive: out, the point is under the skin);
     /// null where no skin crosses within <see cref="Reach"/>.</summary>
-    private static double? Skin(HullBody h, double[] p, double[] n)
+    internal static double? Skin(HullBody h, double[] p, double[] n)
     {
         bool Inside(double s) => h.Depth(p[0] + n[0] * s, p[1] + n[1] * s, p[2] + n[2] * s) > 0;
         var inside = Inside(0);

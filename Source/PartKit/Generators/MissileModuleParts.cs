@@ -297,6 +297,12 @@ public sealed class MissileModuleParts : IPartGenerator
     /// <summary>An open launcher rack's name: one row of <paramref name="columns"/> stations, as the batteries' (a pylon's rack).</summary>
     public static string RackName(int columns) => Rack(columns);
 
+    /// <summary>An open launcher rack made to its missile (Weapon Designer brief L1): one row of <paramref name="columns"/> stations <paramref name="pitchMm"/> across and <paramref name="lengthMm"/> long.</summary>
+    public static string RackName(int columns, int pitchMm, int lengthMm) => $"Ord Rack (1x{columns} grid {pitchMm}x{lengthMm})";
+
+    /// <summary>The batteries' step turns, for the Weapon Designer's launchers made to their missile (WeaponDesign.Launch.cs), which step the same way.</summary>
+    public const int BoxHoistSpinOf = BoxHoistSpin, CellHoistSpinOf = CellHoistSpin, CellRackSpinOf = CellRackSpin, CellMissileSpinOf = CellMissileSpin, HatchSpinPlusOf = HatchSpinPlus;
+
     // The turns about each step's socket (ConstructBuild's spin) that put a part the way round its battery wants it.
     private const int BoxHoistSpin = 0, CellHoistSpin = 0, MagSpin = 0, CellRackSpin = 2, HatchSpinPlus = 1, HatchSpinMinus = 2, CellMissileSpin = 2;
 

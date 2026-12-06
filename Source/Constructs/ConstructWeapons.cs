@@ -207,6 +207,14 @@ public static class ConstructWeapons
     public const float BurnSeconds = 12f; // how long a part burns
     public const float CookOffDelay = 0.35f; // a holed box goes up this long after
     public const int MaxPierce = 3; // parts a penetrating round goes through
+    public const float StopShare = 0.125f; // a round on the old rule loses this much damage per unit of a material's "stopPerM" per metre (the ratio its armour rule uses: 1.5 a point against a bore's 12)
+
+    /// <summary>
+    /// The depth rule (Building Designer, Sean 2026-12-06): what a penetrating round loses per metre of part
+    /// <paramref name="part"/>, from its material's "stopPerM" in Constructs/Extrusion.json (0 for a material it doesn't list,
+    /// and for the metals, whose armour rule already holds). Times the metres crossed, so a thick wall stops what a thin one lets by.
+    /// </summary>
+    public static float StopOf(Construct c, int part) => ExtrusionTable.Current.FindByName(c.Parts[part].D.Material)?.StopPerM ?? 0f;
     public const int ArcPieces = 6; // straight pieces of a falling round's path, at most
     public const float ArcPieceMin = 40f; // ...each this long at least: a short range is one or two
     public const float OpticSpread = 0.6f; // an optic steadies a gun: this share of its spread
@@ -1829,6 +1837,7 @@ public static class ConstructWeapons
             }
             var armour = ConstructWorks.ArmourOf(body, part); // (an engine train's Armour Collars too)
             var exit = ExitDistance(body, part, at, dir);
+            var stop = StopOf(body, part); // (before the damage: the part may go and its index with it)
             if (ch.Glass)
             {
                 // A glass pane: the round breaks it (or chips it) and goes on, as strong as it was.
@@ -1849,7 +1858,7 @@ public static class ConstructWeapons
             hit |= CFireHit.Part;
             if ((g.Effects & GunEffect.Penetrating) == 0 || pierce == MaxPierce)
                 break;
-            left = left * 0.75f - armour * 1.5f; // through it, weaker (thicker armour takes more off)
+            left = left * 0.75f - armour * 1.5f - stop * exit * StopShare; // through it, weaker (thicker armour takes more off, and a thick wall's depth)
             if (left < 2f)
                 break;
             hit |= CFireHit.Through;

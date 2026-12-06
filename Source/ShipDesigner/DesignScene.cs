@@ -1960,6 +1960,8 @@ public static partial class DesignScene
                 DesignSocketPads.Apply(tl, m, tiltFrom);
             DesignSocketPads.Skirt(h, tl.Pad, m, h.Paint(tl.Foot[2] - h.Z, 0.5, 1, 0, plain: true), !DesignEngines.Socketed(p.Kind)); // (in the skin's own colour, drawn in the ship's frame)
         }
+        if (!square)
+            DesignShrouds.Draw(d, h, p, w, m); // (an engine's shroud, in the ship's frame, on its plate as tilted: the game makes it an element of its own, DesignParts.Shrouds.cs)
         if (copies && p.Mirror)
             m.MirrorFrom(0, h.CopyX(Math.Min(p.Copy, h.Copies - 1)));
         if (copies && p.Pair && h.Copies == 2)
@@ -2211,7 +2213,7 @@ public static partial class DesignScene
               .Append(",\"gapAuto\":").Append(ShipDesign.S(AutoGap(d, h, kind.Opening is null ? 0 : 0.15 * p.Size * p.Hole + p.Clad)))
               .Append(",\"onPair\":").Append(h.Copies == 2 ? "true" : "false").Append(",\"turn\":").Append(ShipDesign.S(p.Turn))
               .Append(",\"glassW\":").Append(ShipDesign.S(p.GlassW)).Append(",\"glassH\":").Append(ShipDesign.S(p.GlassH)).Append(",\"shape\":").Append(Q(p.Shape)).Append(",\"wrap\":").Append(p.Wrap ? "true" : "false").Append(",\"mullions\":").Append(p.Mullions ? "true" : "false")
-              .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignSwitchPieces.SceneJson(d, p)).Append(DesignArmour.SceneJson(p)).Append(DesignCatalogue.SceneJson(p)).Append(DesignRealParts.SceneJson(p)).Append(DesignEngines.SceneJson(p))
+              .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignSwitchPieces.SceneJson(d, p)).Append(DesignArmour.SceneJson(p)).Append(DesignCatalogue.SceneJson(p)).Append(DesignRealParts.SceneJson(p)).Append(DesignEngines.SceneJson(p)).Append(DesignShrouds.SceneJson(p))
               .Append(",\"room\":").Append(p.Room).Append(",\"socket\":").Append(kind.Socket is null ? "null" : Q(kind.Socket)).Append(",\"ok\":").Append(c.PieceOk.GetValueOrDefault(p.Id, true) ? "true" : "false")
               .Append(",\"at\":[").Append(ShipDesign.S(w.O[0])).Append(',').Append(ShipDesign.S(w.O[1])).Append(',').Append(ShipDesign.S(w.O[2])).Append("],\"mesh\":");
             sb.Append(mesh);
@@ -2420,7 +2422,7 @@ public static partial class DesignScene
 
     /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
     private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>
-        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignSwitchPieces.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p) + WindowGroupKey(d, p) + PlateKey(d, p) + EmbrasureKey(d, p);
+        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignSwitchPieces.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p) + WindowGroupKey(d, p) + PlateKey(d, p) + EmbrasureKey(d, p) + (DesignShrouds.Has(p) && d.Hull(p.Hull) is { } sh ? "|shroud " + Paint(sh) : ""); // (a shroud takes its body's paint)
 
     /// <summary>A connection's key for its mass: its settings, its matched cladding's source and the bodies' shapes (not its paint, which its mass doesn't follow).</summary>
     private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;

@@ -252,6 +252,8 @@ public static unsafe partial class Program
             return FactoryKit.FactoryCheck.Cli(factoryCheck, args); // a generated factory spawned headless, fed and run: every machine works, the tick stays in budget
         if (args.SkipWhile(a => !a.Equals("--planner-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } plannerCheck)
             return FactoryKit.PlannerCheck.Cli(plannerCheck, args); // a site with a Planner Console linked to its lines, stations and ovens: its network, rows and screen (PlannerNet, PlannerScreen)
+        if (args.Any(a => a.Equals("--depot-check", StringComparison.OrdinalIgnoreCase)))
+            return DepotCheck.Cli(args); // the Tangle Depot as a site start builds it, run headless: its fuel making, the sentries' feed and the cache (survival brief X)
         if (args.SkipWhile(a => !a.Equals("--station-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } stationCheck)
         {
             SavePaths.Init(args); // (a player's blueprint, such as a sliced design's, is read from the save folder: --save-dir counts)

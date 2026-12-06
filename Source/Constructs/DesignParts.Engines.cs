@@ -220,6 +220,8 @@ public static partial class DesignParts
                 x.StoreScale = 1f;
                 (x.SocketPart, x.SocketTakes, x.Turret, x.TurretJson) = (part.Name, EngineTakes, "", "");
                 x.SocketDepth = reach + 0.1f;
+                if (x.SocketDepth > ModuleSocketTable.ThroughCap)
+                    Console.WriteLine($"[design] REFUSED part of the {p.Kind} {e.Id}: its train reaches {reach:0.0} m, deeper than an Opening socket's {ModuleSocketTable.ThroughCap:0} m: the socket is cut short and the engine won't refit"); // (the designer warns too: DesignEngines.Check)
             }
             int Sock(string name)
             {

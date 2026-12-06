@@ -56,7 +56,7 @@ public sealed class ModuleSocketTable
     public float DepthStep = 0.25f, DepthMost = 2f; // depth: steps, and at most this x the short side
     // An Opening's hole runs on behind the plate (Sean, 2026-12-03: a welded engine's long train passes back through it): at most this x
     // the short side, and never less than ThroughLeast m, up to ThroughCap m (a well's floor holds its module; an opening's hole only clears room).
-    public const float ThroughMost = 8f, ThroughLeast = 8f, ThroughCap = 20f;
+    public const float ThroughMost = 8f, ThroughLeast = 8f, ThroughCap = 200f; // (cap 20 m to 200 m, 2026-12-06: a capital Dynamic Engine's train runs tens of metres back through its socket)
     public float AboveStep = 0.5f, AboveMost = 4f; // above: steps, and at most this x the long side
     public float Side = 0.05f; // side clearance of the room (m)
     public float CutSecondsPerMetrePer10cm = 2, CutWattsPerMetre = 4000;
@@ -114,9 +114,12 @@ public sealed class ModuleSocketTable
     /// <summary>A cell-class socket is always fitted by hand.</summary>
     public bool HandSize(in CModSocket s) => s.Cells || (s.Fine ? s.Wm <= HandUpToW + 1e-4f && s.Lm <= HandUpToL + 1e-4f : HandSize(s.W, s.L));
 
-    public static string SizeText(in CModSocket s) => s.Cells ? $"{s.W}x{s.L} cell" : s.Fine ? FineText(s.W, s.L) : SizeText(s.W, s.L, s.Round);
+    public static string SizeText(in CModSocket s) => s.Cells ? $"{s.W}x{s.L} cell" : s.Fine ? (s.Round ? RoundFineText(s.W) : FineText(s.W, s.L)) : SizeText(s.W, s.L, s.Round);
 
-    public static string SizeText(ConstructPartDef d) => d.ModCells ? $"{d.ModW}x{d.ModL} cell" : d.ModFine ? FineText(d.ModW, d.ModL) : SizeText(d.ModW, d.ModL, d.ModRound);
+    public static string SizeText(ConstructPartDef d) => d.ModCells ? $"{d.ModW}x{d.ModL} cell" : d.ModFine ? (d.ModRound ? RoundFineText(d.ModW) : FineText(d.ModW, d.ModL)) : SizeText(d.ModW, d.ModL, d.ModRound);
+
+    /// <summary>A sized round footprint's text (its diameter in tenths): "round 1.3".</summary>
+    public static string RoundFineText(int w) => FormattableString.Invariant($"round {w / 10f:0.0}");
 
     /// <summary>A fine footprint's text in metres: "1.3x2.5".</summary>
     public static string FineText(int w, int l) => FormattableString.Invariant($"{w / 10f:0.#}x{l / 10f:0.#}");

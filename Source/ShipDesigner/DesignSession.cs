@@ -159,7 +159,9 @@ public sealed class DesignSession
         c["roles"] = new JsonArray([.. DesignSeats.Roles.Select(r => (JsonNode)r)]); // a seat's roles (DesignSeats)
         c["feeders"] = new JsonArray([.. PieceWeapons.Feeders.Select(f => (JsonNode)f)]);
         c["legacy"] = new JsonArray([.. PieceWeapons.Legacy.Select(f => (JsonNode)f)]);
+        c["shrouds"] = DesignShrouds.CatalogueJson(); // an engine's shroud's choices (DesignShrouds, Sean 2026-12-06)
         c["engineAddOns"] = DesignEngines.CatalogueJson(); // an engine's add-ons (DesignEngines, Karl 2026-12-01)
+        c["engineKit"] = DesignEngines.KitJson(); // a Dynamic Engine's stack pieces (Sean, 2026-12-06)
         c["defaults"] = new JsonObject
         {
             ["join"] = new JsonObject
