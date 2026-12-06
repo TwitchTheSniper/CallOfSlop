@@ -465,6 +465,8 @@ public static unsafe partial class Program
             return PortMounts.Cli(args); // does every link port sit on something drawn? (Source/Constructs/PortMounts.cs)
         if (args.Any(a => a.Equals("--check-starts", StringComparison.OrdinalIgnoreCase)))
             return StoryStarts.Check(); // the story's starts (Story/Starts): what each holds, what's refused and why (docs/story/STARTS.md)
+        if (args.Any(a => a.Equals("--building-design-check", StringComparison.OrdinalIgnoreCase)))
+            return DesignBuildings.Cli(args.SkipWhile(a => !a.Equals("--building-design-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault(a => !a.StartsWith("--")) ?? "all"); // a Building Designer design's blocks, numbers and checks (DesignBuildings.cs)
         if (args.SkipWhile(a => !a.Equals("--check-building", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } buildingNames)
             return BuildingWalkCheck.Cli(buildingNames); // can a standing person use the building? (BuildingWalkCheck.cs)
         if (args.Any(a => a.Equals("--check-construct-parts", StringComparison.OrdinalIgnoreCase)))
@@ -1094,6 +1096,8 @@ public static unsafe partial class Program
                 DrawGunsmithPreview(showcase, now);
             if (Ui.ShipDesignerOpen && (_session == null || Ui.ShipDesignerInMatch) && Ui.ShipYardFrame is { } designerFrame)
                 DrawShipDesignerYard(designerFrame); // the Ship Designer's 3D yard, behind its panels (UiShipDesigner.cs)
+            if (Ui.BuildingDesignerOpen && _session == null && Ui.BuildingYardFrame is { } buildingFrame)
+                DrawShipDesignerYard(buildingFrame); // the Building Designer's yard, on the same renderer (UiBuildingDesignerYard.cs)
             if (Ui.AppearanceOpen && _session == null && Ui.LookPreview is { } lookPreview)
                 DrawAppearancePreview(lookPreview, now); // the APPEARANCE screen's turning model (Program.Appearance.cs)
             perf.Dispose();
@@ -1207,6 +1211,10 @@ public static unsafe partial class Program
                 else if (Ui.ReactorDesignerOpen)
                 {
                     Ui.DrawReactorDesigner(); // main menu > Designer > Reactor Designer (UiReactorDesigner.cs)
+                }
+                else if (Ui.BuildingDesignerOpen)
+                {
+                    Ui.DrawBuildingDesigner(now); // main menu > Designer > Building Designer (UiBuildingDesigner.cs)
                 }
                 else if (Ui.AppearanceOpen)
                 {
@@ -1518,6 +1526,11 @@ public static unsafe partial class Program
             Ui.ShipDesignerEscape(); // the Ship Designer over the match (a docked ship, a console): Esc drops the pick, then cancels (Program.SandboxDock.cs)
             if (!Ui.ShipDesignerInMatch)
                 CloseShipDock();
+            return;
+        }
+        if (_session == null && key == GlfwKey.Escape && Ui.BuildingDesignerOpen)
+        {
+            Ui.BuildingDesignerEscape(); // main menu > Building Designer: Esc puts down the drag, the tool, the pick, then closes (UiBuildingDesigner.cs)
             return;
         }
         if (_session == null && key == GlfwKey.Escape && Ui.AppearanceOpen)
