@@ -388,8 +388,25 @@ draws the part.
 - **Boarding.** F on the hull sits you in the helm (`BoardSeat` takes any seat on a design body); a real seat or store in reach takes F instead.
 - **Old saves.** A body saved before keeps its other parts and loses these pieces (logged as REFUSED with the part they are now): spawn the design again.
 - **Engineer's panel.** The real part reads the circuit's charge.
-- **Retired.** Cargo racks: a design that has them loads them as Store rack 2 (`DesignRealParts.Retired`).
+- **Retired.** Cargo racks went with the old wall pieces' names (2026-12-06: no design reads an old kind's name).
 - Left for brief D: Air scrubber, Sensor and Comms consoles, the Crew console and bench, the Utilities console, the reactors and fuel tanks.
+
+### The fittings catalogue (Karl, 2026-12-06; wall fittings plan phase 4)
+
+The wall pieces that are generic functions come from a catalogue: **function x maker x variant** (`Fittings.cs`). A function
+(`Constructs/Fittings/Functions.json`) is a piece kind: Battery, Power board, Life support unit, Air scrubber, Tank, Shelf, Rack, Storage
+terminal, Bunk, Locker, Suit dock, Console, Control panel and Galley unit, each with the generic consumables and wear parts any maker's unit
+takes. A maker (`Constructs/Fittings/Makers/*.json`, one file each) is a named manufacturer with its seed and its modifiers; the first is
+Haldane Cold Works. A variant is how that maker builds a function: the game part it is, its mounts (`Mount`: surface for now), its size and
+its description. A placed piece keeps its function as `kind` and names `maker` and `variant`; its panel picks them. Today's 28 variants are
+the parts the old pieces were (the Console's are the Sensor, Gunnery, Comms and Crew consoles, the Crew hiring bench and the Repair bench;
+the Locker's are the Locker, Suit locker and Gun rack; the Control panel's the Utilities console and Engineer's panel), so every design
+builds the same parts; phase 6 gives Haldane its own. The modifiers are read and checked, and applied from phase 6 (base stats) and phase 7
+(wear). A wrong file or entry is refused with a `[fittings] REFUSED` line; the web page reads its built-in copies (`Api.cs`).
+
+Fixtures stay as they were (`DesignFurnishings`, with `Mount` in place of the old wall flag): Toilet, Shower, Basin and the garden racks.
+The Medicine cabinet piece was deleted (Karl, 2026-12-06); the game's Medicine Cabinet part stays for buildings and blueprints. Old designs'
+wall pieces under their old names are dropped on load ("no such piece kind"): the shipped designs were rewritten once.
 
 ## Engines: thrusters and their add-ons (Karl, 2026-12-01)
 

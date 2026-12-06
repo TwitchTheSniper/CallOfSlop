@@ -1516,7 +1516,7 @@
       "id": 45
     },
     {
-      "kind": "Battery bank",
+      "kind": "Battery",
       "surface": "skin",
       "z": 41.5,
       "t": 0.2981,
@@ -1537,6 +1537,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Battery bank",
       "at": [
         -3.3,
         0.25,
@@ -1567,6 +1569,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Life support unit",
       "at": [
         4.4,
         0.25,
@@ -1576,7 +1580,7 @@
       "id": 47
     },
     {
-      "kind": "Oxygen tanks",
+      "kind": "Tank",
       "surface": "skin",
       "z": 38.9,
       "t": 0.2981,
@@ -1597,6 +1601,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Oxygen tanks",
       "at": [
         4.4,
         0.25,

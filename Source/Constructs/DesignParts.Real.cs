@@ -22,8 +22,8 @@ public static partial class DesignParts
     /// <summary>This file's kinds: every kind in the table.</summary>
     private static void RegisterReal(KindTable k)
     {
-        foreach (var r in DesignRealParts.Table)
-            k.Piece(r.Kind, RealPiece);
+        foreach (var kind in DesignRealParts.Kinds)
+            k.Piece(kind, RealPiece);
     }
 
     /// <summary>
@@ -50,7 +50,7 @@ public static partial class DesignParts
     private static void RealPiece(in PieceAt a)
     {
         var e = a.E;
-        if (DesignRealParts.Of(a.P.Kind) is not { } r || DesignRealParts.PartOf(a.P) is not { } key)
+        if (DesignRealParts.Of(a.P) is not { } r || DesignRealParts.PartOf(a.P) is not { } key)
             return;
         if (ConstructParts.Find(key) is not { } t)
         {

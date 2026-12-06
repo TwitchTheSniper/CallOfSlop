@@ -16,6 +16,9 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The engines' part files (DesignEngines.PartText): drawn from the game's own parts, as the game draws them. -->
+    <!-- The fittings catalogue (Source/ShipDesigner/Fittings.cs): its functions and each maker's file, read by Api.cs. -->
+    <EmbeddedResource Include="../../Constructs/Fittings/Functions.json" LogicalName="fittings/Functions.json" />
+    <EmbeddedResource Include="../../Constructs/Fittings/Makers/*.json" LogicalName="fittings/Makers/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/EngineTrain/*.json" LogicalName="parts/EngineTrain/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/ShipWorks/DriveNozzle*.json;../../Constructs/Parts/ShipWorks/DriveCore*.json;../../Constructs/Parts/ShipWorks/FuelPump*.json;../../Constructs/Parts/ShipWorks/CoolantExchanger*.json;../../Constructs/Parts/ShipWorks/HullMount*.json;../../Constructs/Parts/ShipWorks/TurretRing*.json" LogicalName="parts/ShipWorks/%(Filename)%(Extension)" />
     <!-- The pieces built as game parts (DesignRealParts.Table): drawn from the parts' own files, one line a file (a folder's LogicalName keeps its path). -->
@@ -39,7 +42,6 @@
     <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/GunRack.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/Locker.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/MedicalStation.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/MedicineCabinet.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/PowerBoard.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/RepairStation.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/ToolRack.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />

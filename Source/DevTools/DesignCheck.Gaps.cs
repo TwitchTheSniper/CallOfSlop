@@ -244,7 +244,7 @@ public static partial class DesignCheck
                 return Side.Outside;
             case "piece":
                 var k = e.Name;
-                if (DesignFurnishings.Is(k) || DesignSeats.IsSeat(k) || k == DesignLightBars.Room || DesignSwitchPieces.Is(k) || k == DesignArmour.Console)
+                if (DesignFurnishings.Is(k) || ShipDesigner.Fittings.Variants.Any(v => v.Name == k) || DesignSeats.IsSeat(k) || k == DesignLightBars.Room || DesignSwitchPieces.Is(k))
                     return Side.Inside;
                 if (k is "Hull window" or "Room glass" || PieceKinds.Find(k) is { Socket: not null })
                     return Side.Inside; // (a socket's frame, sleeve and glass reach in to its room's wall: the seam check measures them)

@@ -143,8 +143,8 @@ public static class DesignVehicles
     /// <summary>The kinds it leaves out from the groups it keeps: what only a ship in space needs.</summary>
     private static readonly HashSet<string> ShipKinds = new(StringComparer.Ordinal)
     {
-        "Docking collar", "Boarding hatch", "Gangway", "Landing leg", "Radiator", "Jump drive", "Gravity generator", "MMU dock", "Suit locker",
-        "Air scrubber", "Life support unit", "Oxygen tanks", "Spinal socket", "Long-range sensor", "Sensor mast",
+        "Docking collar", "Boarding hatch", "Gangway", "Landing leg", "Radiator", "Jump drive", "Gravity generator", "Suit dock",
+        "Air scrubber", "Life support unit", "Tank", "Spinal socket", "Long-range sensor", "Sensor mast",
     };
 
     /// <summary>Whether a piece kind of <paramref name="group"/> is offered in the Vehicle Designer's palette (true for the Wheels group).</summary>
@@ -364,7 +364,7 @@ public static class DesignVehicles
             }
         }
         foreach (var p in d.Pieces)
-            if (DesignRealParts.Of(p.Kind) is { } r && p.Part.Length > 0 && p.Part == r.Sizes[0].Part)
+            if (DesignRealParts.Of(p) is { } r && p.Part.Length > 0 && p.Part == r.Sizes[0].Part)
                 p.Part = ""; // (the kind's first is written as none, as a pick from the panel is)
         return d;
     }
@@ -416,7 +416,7 @@ public static class DesignVehicles
         var parts = 0.0;
         foreach (var p in d.Pieces)
         {
-            if (d.Hull(p.Hull) is not { } h || DesignRealParts.Of(p.Kind) is null || DesignRealParts.Kg(p) is not (var pk and > 0))
+            if (d.Hull(p.Hull) is not { } h || DesignRealParts.Of(p) is null || DesignRealParts.Kg(p) is not (var pk and > 0))
                 continue;
             foreach (var at in Placement.Places(h, p))
             {
@@ -503,7 +503,7 @@ public static class DesignVehicles
             // Driving: a seat with the Helm role, and something that gives the hubs power.
             if (!d.Pieces.Any(p => DesignSeats.IsSeat(p.Kind) && p.Role == "Helm"))
                 c.Issues.Add(new("error", "It has no driver's seat: put a Seat in a room and give it the Helm role", "design"));
-            var power = d.Pieces.Count(p => p.Kind is Battery or Genset || p.Kind == "Battery bank");
+            var power = d.Pieces.Count(p => p.Kind is Battery or Genset || p.Kind == "Battery");
             if (power == 0)
                 c.Issues.Add(new("error", "Nothing gives its hub motors power: add a Battery pack or a Genset (Wheels group)", "design"));
             if (d.Pieces.Any(p => p.Kind == Genset) && !d.Pieces.Any(p => p.Kind == Tank || p.Kind.StartsWith("Fuel tank", StringComparison.Ordinal)))

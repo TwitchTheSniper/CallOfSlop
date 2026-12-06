@@ -96,16 +96,16 @@ public static class DesignStats
                     f.Gunners += copies;
                 continue;
             }
-            f.PieceKg += DesignReactors.Kg(p) is var xkg and > 0 ? xkg * copies : DesignEngines.Is(p.Kind) ? (DesignEngines.Kg(p) + DesignShrouds.Kg(d, p)) * copies : DesignRealParts.Of(p.Kind) is { } rp && DesignRealParts.Kg(p) is var rkg and > 0 ? (rkg + (rp.Skin ? DesignRealParts.PadKg(d, p) : 0)) * copies : pieceKg(p); // (a real part's own mass, and a skin one's pad: DesignRealParts) // (an engine is the game's parts: their own masses)
+            f.PieceKg += DesignReactors.Kg(p) is var xkg and > 0 ? xkg * copies : DesignEngines.Is(p.Kind) ? (DesignEngines.Kg(p) + DesignShrouds.Kg(d, p)) * copies : DesignRealParts.Of(p) is { } rp && DesignRealParts.Kg(p) is var rkg and > 0 ? (rkg + (rp.Skin ? DesignRealParts.PadKg(d, p) : 0)) * copies : pieceKg(p); // (a real part's own mass, and a skin one's pad: DesignRealParts) // (an engine is the game's parts: their own masses)
             if (PieceWeapons.IsModuleSocket(p.Kind) && p.Module.Length > 0)
                 f.Guns += copies; // (a socket with its weapon module: an empty mount or socket is no gun)
             if (p.Kind == "Life support unit")
                 f.LifeSupport += copies;
-            else if (p.Kind == "Oxygen tanks")
+            else if (Fittings.Is(p, "Oxygen tanks"))
                 f.AirTanks += copies;
             if (DesignFurnishings.Oxygen(p.Kind) is var ox and > 0)
                 f.Oxygen += ox * p.Size * p.Size * copies;
-            if (DesignFurnishings.Of(p.Kind)?.Store is not null)
+            if (DesignFurnishings.Of(p)?.Store is not null)
                 f.Stores += copies;
             if (DesignEngines.Is(p.Kind))
             {

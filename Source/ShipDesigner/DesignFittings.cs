@@ -81,7 +81,7 @@ public static class DesignFittings
         var dir = Norm(ToWorld(w, AimLocal(p)));
         // A floodlight is the game's part it is built as (brief C, DesignRealParts): its beam from the middle of its lens face (-z) on its
         // pad, as far as that part's size reaches.
-        if (DesignRealParts.Of(p.Kind) is { } r && DesignRealParts.PartOf(p) is { } part && DesignRealParts.Bounds(part) is { } b)
+        if (DesignRealParts.Of(p) is { } r && DesignRealParts.PartOf(p) is { } part && DesignRealParts.Bounds(part) is { } b)
         {
             var fp = Array.Find(Floods, x => x.Part == part) ?? f;
             var st = DesignRealParts.Stand(r, w, b.Min, b.Max);

@@ -892,36 +892,6 @@
       "id": 59
     },
     {
-      "kind": "Medicine cabinet",
-      "surface": "skin",
-      "z": 5.5,
-      "t": 0.1349,
-      "u": 0,
-      "v": 0,
-      "side": 1,
-      "copy": 0,
-      "mirror": false,
-      "pair": false,
-      "size": 1,
-      "recess": 0,
-      "clad": 0,
-      "turn": 0,
-      "room": 9,
-      "gap": -1,
-      "hole": 1,
-      "depth": 0.2,
-      "double": true,
-      "feed": 0,
-      "fit": "",
-      "at": [
-        1,
-        0.35,
-        5.5
-      ],
-      "hull": 0,
-      "id": 61
-    },
-    {
       "kind": "Seat",
       "surface": "skin",
       "z": 2.7,
@@ -1004,6 +974,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Bunk",
       "at": [
         -1.05,
         0.25,
@@ -1154,6 +1126,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Life support unit",
       "at": [
         1.1,
         0.35,
@@ -1163,7 +1137,7 @@
       "id": 77
     },
     {
-      "kind": "Oxygen tanks",
+      "kind": "Tank",
       "surface": "skin",
       "z": 7.15,
       "t": 0.2339,
@@ -1184,6 +1158,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Oxygen tanks",
       "at": [
         2.6,
         0.35,

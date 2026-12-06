@@ -1,0 +1,453 @@
+{
+  "format": "CallOfSlop fitting maker",
+  "name": "Haldane Cold Works",
+  "seed": {
+    "origin": "A pump shop on an ice moon, where steel was easy to get but heat and spares were not.",
+    "founding job": "Pumps and air plant for well heads drilled through the ice, run by crews in thick gloves.",
+    "design age": "Old. Its current life support unit is a forty-year-old design with small changes.",
+    "obsession": "Everything must work with frozen fingers in a glove, and restart after a cold soak.",
+    "flaw": "Heavy and big. Everything is one size step larger than it needs to be.",
+    "materials": "Thick pressed steel, hammered grey-green enamel, bare steel worn bright at the handles.",
+    "colour": "Grey-green body, cream name plates, safety orange on anything that moves or gets hot.",
+    "forms": "Squat boxes with rounded corners, a raised rim round every door, finned heater strips on the sides.",
+    "fasteners": "Big hex bolts at every corner, hinges on the outside, gasket lips you can see.",
+    "handles": "Long levers and T-handles sized for gloves, knobs with knurled rims, guards over every switch.",
+    "marks": "Cast name plates, stamped serials, stencilled circuit numbers, frost lines painted on the gauges.",
+    "lamps": "Round dial gauges under thick glass, one amber pilot lamp per unit, no screens.",
+    "wear": "Chips to bare steel and stays working. A low hum with a clunk when the heaters cycle."
+  },
+  "modifiers": {
+    "reliability": 20,
+    "mass": 15,
+    "size steps": 1
+  },
+  "variants": [
+    {
+      "function": "Battery",
+      "name": "Battery bank",
+      "part": "Ship Battery Bank",
+      "file": "ShipPower/ShipBatteryBank.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.6,
+        0.6,
+        1.8
+      ],
+      "desc": "The game's Ship Battery Bank against the wall: 24 MJ for the ship's circuit, kept up by the reactor."
+    },
+    {
+      "function": "Power board",
+      "name": "Power board",
+      "part": "Power Board",
+      "file": "Interior/Furniture/PowerBoard.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.2,
+        0.36,
+        2.0
+      ],
+      "desc": "A wall power board (the game's Power Board): breakers and bus bars for the ship's circuits."
+    },
+    {
+      "function": "Life support unit",
+      "name": "Life support unit",
+      "part": "Life Support Unit",
+      "file": "Eva/LifeSupportUnit.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.4,
+        0.7,
+        2.0
+      ],
+      "desc": "A life support unit (the game's Life Support Unit): air, heat and pressure for the rooms round it."
+    },
+    {
+      "function": "Air scrubber",
+      "name": "Air scrubber",
+      "part": "Air Scrubber",
+      "file": "ShipFittings/AirScrubber.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.0,
+        0.6,
+        1.6
+      ],
+      "desc": "A CO2 scrubber: filter beds behind grilles and a fan on top."
+    },
+    {
+      "function": "Tank",
+      "name": "Oxygen tanks",
+      "part": "Oxygen Tank",
+      "file": "Eva/OxygenTank.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.5,
+        0.5,
+        1.7
+      ],
+      "desc": "An oxygen bottle (the game's Oxygen Tank): the ship's reserve of air."
+    },
+    {
+      "function": "Shelf",
+      "name": "Shelf bay 0.5",
+      "part": "Shelf Bay 0.5",
+      "file": "Shelves/Small/ShelfBay0p5.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "desc": "A small Shelf Bay: one shelf slot, parts stack in it as they fit (the game's Shelf Bay 0.5).",
+      "store": "Shelf Bay 0.5"
+    },
+    {
+      "function": "Shelf",
+      "name": "Shelf bay 1",
+      "part": "Shelf Bay 1",
+      "file": "Shelves/Small/ShelfBay1.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.0,
+        0.5,
+        0.5
+      ],
+      "desc": "A Shelf Bay: two shelf slots, parts stack in them as they fit (the game's Shelf Bay 1).",
+      "store": "Shelf Bay 1"
+    },
+    {
+      "function": "Shelf",
+      "name": "Tall shelf bay 1",
+      "part": "Tall Shelf Bay 1",
+      "file": "Shelves/Small/TallShelfBay1.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.0,
+        0.5,
+        1.0
+      ],
+      "desc": "A tall Shelf Bay: four shelf slots on two tiers (the game's Tall Shelf Bay 1).",
+      "store": "Tall Shelf Bay 1"
+    },
+    {
+      "function": "Rack",
+      "name": "Store rack 1",
+      "part": "Medium Shelf Bay 1",
+      "file": "Shelves/Medium/MediumShelfBay1.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "desc": "A store-room rack, 1 m: one shelf slot (the game's Medium Shelf Bay 1).",
+      "store": "Medium Shelf Bay 1"
+    },
+    {
+      "function": "Rack",
+      "name": "Store rack 2",
+      "part": "Medium Shelf Bay 2",
+      "file": "Shelves/Medium/MediumShelfBay2.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        2.0,
+        1.0,
+        1.0
+      ],
+      "desc": "A store-room rack, 2 m: two shelf slots (the game's Medium Shelf Bay 2).",
+      "store": "Medium Shelf Bay 2"
+    },
+    {
+      "function": "Rack",
+      "name": "Store rack 4",
+      "part": "Medium Shelf Bay 4",
+      "file": "Shelves/Medium/MediumShelfBay4.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        4.0,
+        1.0,
+        2.0
+      ],
+      "desc": "A store-room rack, 4 m: eight shelf slots on two tiers (the game's Medium Shelf Bay 4).",
+      "store": "Medium Shelf Bay 4"
+    },
+    {
+      "function": "Rack",
+      "name": "Tool rack",
+      "part": "Tool Rack",
+      "file": "Interior/Furniture/ToolRack.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.6,
+        0.2,
+        1.8
+      ],
+      "desc": "A wall tool board (the game's Tool Rack)."
+    },
+    {
+      "function": "Storage terminal",
+      "name": "Smart terminal",
+      "part": "Smart Terminal",
+      "file": "Shelves/SmartTerminal.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        0.98,
+        0.78,
+        1.38
+      ],
+      "desc": "A Smart Terminal: its screen lists every shelf and rack on the ship, and pulls an item to its tray or your hands (the game's Smart Terminal; in a spawned ship it is chuted to every store aboard).",
+      "store": "Smart Terminal"
+    },
+    {
+      "function": "Bunk",
+      "name": "Bunk",
+      "part": "Bunk",
+      "file": "Bunk.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        2.1,
+        0.9,
+        1.9
+      ],
+      "desc": "A crew bunk against the wall (the game's Bunk): a berth for the crew, and where you wake."
+    },
+    {
+      "function": "Locker",
+      "name": "Locker",
+      "part": "Locker",
+      "file": "Interior/Furniture/Locker.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        0.6,
+        0.5,
+        1.9
+      ],
+      "desc": "A crew locker (the game's Locker)."
+    },
+    {
+      "function": "Locker",
+      "name": "Suit locker",
+      "part": "Space Suit Locker",
+      "file": "Eva/SpaceSuitLocker.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.0,
+        0.7,
+        2.1
+      ],
+      "desc": "A space suit locker with a glass front (the game's Space Suit Locker)."
+    },
+    {
+      "function": "Locker",
+      "name": "Gun rack",
+      "part": "Gun Rack",
+      "file": "Interior/Furniture/GunRack.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.4,
+        0.4,
+        1.8
+      ],
+      "desc": "A locked rack of long guns (the game's Gun Rack)."
+    },
+    {
+      "function": "Suit dock",
+      "name": "MMU dock",
+      "part": "MMU Dock",
+      "file": "Eva/MMUDock.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.2,
+        0.8,
+        1.8
+      ],
+      "desc": "A wall dock for a manoeuvring pack (the game's MMU Dock)."
+    },
+    {
+      "function": "Console",
+      "name": "Sensor console",
+      "part": "Sensor Console",
+      "file": "ShipFittings/SensorConsole.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.2,
+        0.8,
+        1.4
+      ],
+      "desc": "A sensor operator's console: a sweep screen and a track board, and a stool. Sit at it for the radar scope; its own 10 km set locks a contact for the missiles with no Fire Director (the game's Sensor Console)."
+    },
+    {
+      "function": "Console",
+      "name": "Gunnery console",
+      "part": "Gunnery Console",
+      "file": "CrewFittings/GunneryConsole.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.2,
+        0.8,
+        1.4
+      ],
+      "desc": "A gunnery console with a sight screen and arming switches (the game's Gunnery Console)."
+    },
+    {
+      "function": "Console",
+      "name": "Comms console",
+      "part": "Comms Console",
+      "file": "ShipFittings/CommsConsole.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.2,
+        0.8,
+        1.4
+      ],
+      "desc": "A comms desk: a handset, a set of dials and a screen. A long-range radio sender: what is wired into it goes out on its channel to 50 km (the game's Comms Console)."
+    },
+    {
+      "function": "Console",
+      "name": "Crew console",
+      "part": "Crew Console",
+      "file": "ShipFittings/CrewConsole.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.1,
+        0.44,
+        1.8
+      ],
+      "desc": "The crew console: the ship's roster and its articles. Use it to see your hands, and, docked at a station, to sign on people looking for a berth (docs/sandbox/crew.md). Each hand wants a bunk, food and water from the hold, and a share of the take."
+    },
+    {
+      "function": "Console",
+      "name": "Crew hiring bench",
+      "part": "Crew Hiring Bench",
+      "file": "ShipFittings/CrewHiringBench.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.2,
+        0.8,
+        1.4
+      ],
+      "desc": "The crew hiring bench, for debugging crew (docs/sandbox/crew.md \"The crew hiring bench\"): the crew console's panel and a Debug tab. Hire anyone from any power, free and anywhere, fire, kill and heal hands, set their skill, experience, morale and loyalty, put them at any station, turn their bodies off and on, and run a crew day. Works for the host or in Creative."
+    },
+    {
+      "function": "Console",
+      "name": "Repair bench",
+      "part": "Repair Station",
+      "file": "Interior/Furniture/RepairStation.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        2.0,
+        0.8,
+        1.8
+      ],
+      "desc": "A work bench (the game's Repair Station)."
+    },
+    {
+      "function": "Control panel",
+      "name": "Utilities console",
+      "part": "Utilities Console",
+      "file": "ShipFittings/UtilitiesConsole.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.2,
+        0.3,
+        1.6
+      ],
+      "desc": "A utilities console in the wall: eight numbered buttons (1 to 4 on the top row, 5 to 8 below). Each armour plate set to a button is worked by it: a press has their rams push them out, another lets them go. Each button is also an output, on or off, to wire to anything (the game's Utilities Console)."
+    },
+    {
+      "function": "Control panel",
+      "name": "Engineer's panel",
+      "part": "Engineer's Panel",
+      "file": "Interior/Furniture/EngineersPanel.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.6,
+        0.4,
+        1.9
+      ],
+      "desc": "A wall panel of gauges for the ship's systems (the game's Engineer's Panel): it reads the circuit's charge."
+    },
+    {
+      "function": "Galley unit",
+      "name": "Galley range",
+      "part": "Ship Galley Range",
+      "file": "Ship/ShipGalleyRange.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        1.8,
+        0.7,
+        1.9
+      ],
+      "desc": "A galley counter with its hob and a hood (the game's Ship Galley Range)."
+    },
+    {
+      "function": "Galley unit",
+      "name": "Coffee station",
+      "part": "Galley Coffee Station",
+      "file": "CrewFittings/GalleyCoffeeStation.json",
+      "mounts": [
+        "surface"
+      ],
+      "size": [
+        0.8,
+        0.6,
+        1.2
+      ],
+      "desc": "A coffee machine on its counter (the game's Galley Coffee Station)."
+    }
+  ]
+}

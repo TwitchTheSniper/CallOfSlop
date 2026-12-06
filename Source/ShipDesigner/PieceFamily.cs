@@ -77,6 +77,7 @@ public static class PieceFamilies
         new DesignWindowPieces.Family(),
         new DesignSwitchPieces.Family(),
         new DesignCatalogue.Family(),
+        new Fittings.Family(),
         new DesignRealParts.Family(),
         new DesignEngines.Family(),
         new DesignShrouds.Family(),

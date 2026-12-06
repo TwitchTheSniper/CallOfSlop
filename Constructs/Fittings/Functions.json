@@ -1,0 +1,120 @@
+{
+  "format": "CallOfSlop fitting functions",
+  "functions": [
+    {
+      "name": "Battery",
+      "group": "Power",
+      "desc": "Stores the ship's charge for its circuit, kept up by the reactor. Heavy and vented.",
+      "consumables": [],
+      "wear": [
+        "Cell pack"
+      ]
+    },
+    {
+      "name": "Power board",
+      "group": "Power",
+      "desc": "Breakers and bus bars for the ship's circuits.",
+      "consumables": [],
+      "wear": [
+        "Breaker",
+        "Fuse"
+      ]
+    },
+    {
+      "name": "Life support unit",
+      "group": "Life support",
+      "desc": "Air, heat and pressure for the rooms round it.",
+      "consumables": [
+        "CO2 scrubber cartridge",
+        "Particulate filter",
+        "Water"
+      ],
+      "wear": [
+        "Fan unit",
+        "Heater element",
+        "Door seal"
+      ]
+    },
+    {
+      "name": "Air scrubber",
+      "group": "Life support",
+      "desc": "Takes the CO2 out of a room's air through its filter beds.",
+      "consumables": [
+        "CO2 scrubber cartridge"
+      ],
+      "wear": [
+        "Fan unit"
+      ]
+    },
+    {
+      "name": "Tank",
+      "group": "Tanks",
+      "desc": "Holds a gas or a fluid for the ship.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Shelf",
+      "group": "Storage",
+      "desc": "A shelf at the wall: parts stack on it as they fit.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Rack",
+      "group": "Storage",
+      "desc": "A deep rack for a store room or a workshop.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Storage terminal",
+      "group": "Storage",
+      "desc": "Lists every shelf and rack aboard and pulls an item to its tray.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Bunk",
+      "group": "Crew",
+      "desc": "A berth for the crew, and where you wake.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Locker",
+      "group": "Crew",
+      "desc": "A door, a lock and a size: crew kit, suits or weapons.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Suit dock",
+      "group": "Crew",
+      "desc": "A wall dock for a suit's manoeuvring pack.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Console",
+      "group": "Command",
+      "desc": "A desk with a screen and its controls, set to what it runs: sensors, gunnery, comms, the crew or repairs.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Control panel",
+      "group": "Command",
+      "desc": "Buttons, switches and readouts wired to whatever it works.",
+      "consumables": [],
+      "wear": []
+    },
+    {
+      "name": "Galley unit",
+      "group": "Galley",
+      "desc": "A galley counter: cooking, hot drinks and the crew's meals.",
+      "consumables": [],
+      "wear": []
+    }
+  ]
+}
