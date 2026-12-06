@@ -87,11 +87,13 @@ public sealed partial class Ui
         var vp = ImGui.GetMainViewport();
         var center = new float2(vp.WorkPos.X + vp.WorkSize.X / 2, vp.WorkPos.Y + vp.WorkSize.Y / 2);
         ImGui.SetNextWindowPos(center, ImGuiCond.Always, new float2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(new float2(MathF.Min(1150 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 2 * BackBand))); // (under the Back button: UiBack.cs)
+        ImGui.SetNextWindowSize(new float2(MathF.Min(1150 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 40)));
         var flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
                     | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoBackground; // Program paints it behind the model
+        var back = false;
         if (ImGui.Begin("APPEARANCE"u8, flags))
         {
+            back = PanelBack("Back to the main menu. Your look is already saved. Key: Esc", esc: false); // (top left, as on every page: UiBack.cs; Esc: Program's key chain)
             var winPos = ImGui.GetWindowPos();
             var winSize = ImGui.GetWindowSize();
             var style = ImGui.GetStyle();
@@ -133,14 +135,14 @@ public sealed partial class Ui
 
             // ---- Footer ----
             var footerTop = contentMax.Y - 46 * _scale;
-            ImGui.SetCursorScreenPos(new float2(contentMin.X, footerTop + 13 * _scale)); // (BACK is in the top-left corner: UiBack.cs)
+            ImGui.SetCursorScreenPos(new float2(contentMin.X, footerTop + 13 * _scale)); // (BACK is at the top left: UiBack.cs)
             if (AppearanceStore.Look.IsAuto)
                 ImGui.TextColored(Dim, "Saved automatically. All Auto: the look the game picks from your name. Everyone in your matches sees it."u8);
             else
                 ImGui.TextColored(Dim, "Saved automatically. Everyone in your matches sees this look."u8);
         }
         ImGui.End();
-        if (ScreenBack("Back to the main menu. Your look is already saved. Key: Esc", esc: false)) // (Esc: Program's key chain)
+        if (back)
             CloseAppearance();
     }
 

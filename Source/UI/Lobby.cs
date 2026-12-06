@@ -135,15 +135,13 @@ public sealed partial class Ui
         ImGui.Spacing();
     }
 
-    private void CenterNext(bool back = false)
+    private void CenterNext()
     {
         var vp = ImGui.GetMainViewport();
-        // Never taller than the screen less the credits line top and bottom (it scrolls instead, at big text sizes). A page with the
-        // Back button keeps its panel under the button's strip at the top (UiBack.cs), centred in what is left.
-        var foot = (16 + ImGui.GetStyle().FontSizeBase + 8) * _scale;
-        var top = back ? MathF.Max(BackBand, foot) : foot;
-        ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X / 2, vp.WorkPos.Y + (top + vp.WorkSize.Y - foot) / 2), ImGuiCond.Always, new float2(0.5f, 0.5f));
-        ImGui.SetNextWindowSizeConstraints(new float2(0, 0), new float2(MathF.Max(vp.WorkSize.X - 16 * _scale, 1), MathF.Max(vp.WorkSize.Y - top - foot, 1)));
+        ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X / 2, vp.WorkPos.Y + vp.WorkSize.Y / 2), ImGuiCond.Always, new float2(0.5f, 0.5f));
+        // Never taller than the screen less the credits line top and bottom (it scrolls instead, at big text sizes).
+        var room = 2 * (16 + ImGui.GetStyle().FontSizeBase + 8) * _scale;
+        ImGui.SetNextWindowSizeConstraints(new float2(0, 0), new float2(MathF.Max(vp.WorkSize.X - 16 * _scale, 1), MathF.Max(vp.WorkSize.Y - room, 1)));
     }
 
     private static ReadOnlySpan<byte> Credits => "Built with the BRUTAL framework - Copyright (c) 2024 Ahwoo Limited - www.ahwoo.com/brutal"u8;
@@ -216,10 +214,15 @@ public sealed partial class Ui
             return action;
         }
 
-        CenterNext(_page != Page.Main);
+        CenterNext();
         ImGui.SetNextWindowBgAlpha(0.88f);
+        var back = false;
         if (ImGui.Begin("##lobby"u8, Panel))
         {
+            // Back to the main menu, first in the panel at its top-left, as on every page and designer (UiBack.cs). Settings saves on
+            // the way out, and keeps Esc for itself (a key being bound).
+            if (_page != Page.Main)
+                back = PanelBack(_page == Page.Settings ? "Saves your settings and goes back to the main menu." : "Back to the main menu. Key: Esc", esc: _page != Page.Settings);
             switch (_page)
             {
                 case Page.Main:
@@ -347,10 +350,7 @@ public sealed partial class Ui
             }
         }
         ImGui.End();
-        // Back to the main menu from the top-left corner, as on every page and designer (UiBack.cs). Settings saves on the way out,
-        // and keeps Esc for itself (a key being bound).
-        if (_page != Page.Main && action == LobbyAction.None
-            && ScreenBack(_page == Page.Settings ? "Saves your settings and goes back to the main menu." : "Back to the main menu. Key: Esc", esc: _page != Page.Settings))
+        if (back && _page != Page.Main && action == LobbyAction.None)
         {
             if (_page == Page.Settings)
                 s.Save();
