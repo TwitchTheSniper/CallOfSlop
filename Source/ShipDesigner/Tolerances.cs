@@ -45,6 +45,9 @@ public static class Tolerances
     /// <summary>How far into each room a person comes up to a doorway, and their clearance past the leaf.</summary>
     public const double DoorReach = 1.0, DoorSide = 0.3;
 
+    /// <summary>How far a sliding door's open leaf may run past the clear wall beside it (into the end wall's thickness) and still fit.</summary>
+    public const double SlideLap = 0.05;
+
     /// <summary>The least clear height and width inside a passage's arm.</summary>
     public const double PassageClear = 1.2;
 
