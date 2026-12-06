@@ -428,20 +428,7 @@ public static class PieceWeapons
         double[] V(double[] a, double f) => [a[0] * f, a[1] * f, a[2] * f];
         double[] c = [o[0] + s * (w.X[0] * r.C[0] + w.Y[0] * r.C[1] + w.Z[0] * r.C[2]), o[1] + s * (w.X[1] * r.C[0] + w.Y[1] * r.C[1] + w.Z[1] * r.C[2]), o[2] + s * (w.X[2] * r.C[0] + w.Y[2] * r.C[1] + w.Z[2] * r.C[2])];
         var ax = V(w.X, s * r.H[0]); var ay = V(w.Y, s * r.H[1]); var az = V(w.Z, s * r.H[2]);
-        list.Add((c, ax, ay, az));
-        static double[] F(double[] a, double cx) => [2 * cx - a[0], a[1], a[2]];
-        static double[] Fv(double[] a) => [-a[0], a[1], a[2]];
-        var pair = p.Pair && h.Copies == 2;
-        if (pair)
-            list.Add((F(c, 0), Fv(ax), Fv(ay), Fv(az)));
-        if (p.Mirror)
-        {
-            var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-            var mc = F(c, cx);
-            list.Add((mc, Fv(ax), Fv(ay), Fv(az)));
-            if (pair)
-                list.Add((F(mc, 0), ax, ay, az));
-        }
+        list.AddRange(Placement.Of(h, p, (c, ax, ay, az), static (b, x) => (Placement.Point(b.Item1, x), Placement.Dir(b.Item2), Placement.Dir(b.Item3), Placement.Dir(b.Item4))));
         return list;
     }
 

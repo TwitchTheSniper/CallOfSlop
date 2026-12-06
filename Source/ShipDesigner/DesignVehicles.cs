@@ -399,7 +399,7 @@ public static class DesignVehicles
                 continue;
             var r = DesignRealParts.WheelRadius(part);
             var (load, kw) = DesignRealParts.HubRating(part);
-            foreach (var w in Copies(d, h, p))
+            foreach (var w in Placement.Places(h, p))
                 if (DesignRealParts.WheelStand(p, w) is { } st)
                 {
                     wheels.Add((p, st.Wheel, r, load, kw));
@@ -489,7 +489,7 @@ public static class DesignVehicles
         {
             if (d.Hull(p.Hull) is not { } h || DesignRealParts.Of(p.Kind) is null || DesignRealParts.Kg(p) is not (var pk and > 0))
                 continue;
-            foreach (var at in Copies(d, h, p))
+            foreach (var at in Placement.Places(h, p))
             {
                 for (var i = 0; i < 3; i++)
                     sum[i] += at.O[i] * pk;
@@ -506,18 +506,5 @@ public static class DesignVehicles
         double[] com = w > 0 ? [sum[0] / w, sum[1] / w, sum[2] / w] : [0, 0, 0];
         double[] size = x1 > x0 ? [x1 - x0, y1 - y0, z1 - z0] : [0, 0, 0];
         return (Math.Max(kg, parts), com, size);
-    }
-
-    /// <summary>Each place a piece stands: its own, and its mirror's about its body copy's middle (as DesignScene's copies are laid).</summary>
-    private static IEnumerable<DesignScene.Place> Copies(ShipDesign d, HullBody h, Piece p)
-    {
-        var w = DesignScene.Where(h, p);
-        yield return w;
-        if (p.Mirror)
-        {
-            var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-            static double[] F(double[] v) => [-v[0], v[1], v[2]];
-            yield return new([2 * cx - w.O[0], w.O[1], w.O[2]], F(w.X), F(w.Y), F(w.Z));
-        }
     }
 }

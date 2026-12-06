@@ -23,22 +23,6 @@ public static partial class DesignShrouds
     /// origin, and the group's length (D).</summary>
     private sealed record JoinGroup(List<(double X, double Y)> C, double L, List<Piece> Pieces);
 
-    /// <summary>A piece's places: its own, its mirror's and its pair's (as DesignParts.Pieces lays its copies).</summary>
-    private static List<DesignScene.Place> PlacesOf(HullBody h, Piece q)
-    {
-        var list = new List<DesignScene.Place> { DesignScene.Where(h, q) };
-        static DesignScene.Place Mirror(DesignScene.Place w, double cx)
-        {
-            static double[] F(double[] v) => [-v[0], v[1], v[2]];
-            return new DesignScene.Place([2 * cx - w.O[0], w.O[1], w.O[2]], F(w.X), F(w.Y), F(w.Z));
-        }
-        if (q.Mirror)
-            list.Add(Mirror(list[0], h.CopyX(Math.Min(q.Copy, h.Copies - 1))));
-        if (q.Pair && h.Copies == 2)
-            for (int k = 0, n = list.Count; k < n; k++)
-                list.Add(Mirror(list[k], 0));
-        return list;
-    }
 
     private static double OuterMax(string style, double l) =>
         Profile(style, l).Max(s => s.Ro) * (style == Box ? Math.Sqrt(1 + BoxFlat * BoxFlat) : 1);
@@ -54,7 +38,7 @@ public static partial class DesignShrouds
             if (q.Hull != p.Hull || !Has(q) || !q.ShroudJoin || q.Shroud != p.Shroud || Math.Abs(Diameter(q) - dm) > 0.01 * dm)
                 continue;
             var lq = Length(q) / dm;
-            foreach (var w in PlacesOf(h, q))
+            foreach (var w in Placement.Places(h, q))
             {
                 var fq = FrameOf(d, h, q, w);
                 if (Dot(fq.A, f.A) < 0.999)
@@ -93,7 +77,7 @@ public static partial class DesignShrouds
             return "";
         var dm = Diameter(p);
         var parts = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var w in PlacesOf(h, p))
+        foreach (var w in Placement.Places(h, p))
             if (GroupOf(d, h, p, FrameOf(d, h, p, w), dm) is { } g)
                 foreach (var q in g.Pieces)
                     if (q != p)

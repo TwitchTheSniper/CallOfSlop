@@ -598,24 +598,17 @@ public static class DesignArmour
         var cell = Math.Max(g.Len / g.Nz, g.Arc / g.Nt);
         static (double[] K, double[] N, double[] Along, double[] X) MirrorFrame((double[] K, double[] N, double[] Along, double[] X) f, double cx)
         {
-            double[] nk = [2 * cx - f.K[0], f.K[1], f.K[2]], nn = [-f.N[0], f.N[1], f.N[2]], na = [-f.Along[0], f.Along[1], f.Along[2]];
-            return (nk, nn, na, Cross(nn, na));
+            double[] nn = Placement.Dir(f.N), na = Placement.Dir(f.Along);
+            return (Placement.Point(f.K, cx), nn, na, Cross(nn, na));
         }
         foreach (var q in d.Pieces)
         {
             if (q == p || !Is(q) || q.Hull != p.Hull || q.ArmOff <= p.ArmOff || GridOf(d, q) is not { } gq)
                 continue;
-            var cx = h.CopyX(Math.Min(q.Copy, h.Copies - 1));
             foreach (var (u, v, hw) in StrutSpots(gq, q))
             {
                 var (k0, n0, along0, x0, _) = StrutFrame(gq, u, v, q.ArmOff);
-                var frames = new List<(double[] K, double[] N, double[] Along, double[] X)> { (k0, n0, along0, x0) };
-                if (q.Mirror)
-                    frames.Add(MirrorFrame(frames[0], cx));
-                if (q.Pair && h.Copies == 2)
-                    for (int fi = 0, fn = frames.Count; fi < fn; fi++)
-                        frames.Add(MirrorFrame(frames[fi], 0));
-                foreach (var (k, n, along, x) in frames)
+                foreach (var (k, n, along, x) in Placement.Of(h, q, (k0, n0, along0, x0), MirrorFrame))
                 {
                     // The nearest of this plate's skin points to the ram's foot: the ram passes through this plate only if that is well inside it.
                     int bi = -1, bj = -1;

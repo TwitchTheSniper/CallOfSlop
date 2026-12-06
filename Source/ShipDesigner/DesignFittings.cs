@@ -149,12 +149,7 @@ public static class DesignFittings
         var dir = Norm(ToWorld(w, AimLocal(p)));
         var pivot = 0.55 * s - p.Recess;
         double[] at = [w.O[0] + w.Y[0] * pivot + dir[0] * 0.35 * s, w.O[1] + w.Y[1] * pivot + dir[1] * 0.35 * s, w.O[2] + w.Y[2] * pivot + dir[2] * 0.35 * s];
-        var beams = new List<(double[] At, double[] Dir)> { (at, dir) };
-        static (double[], double[]) Mx((double[] A, double[] D) b, double c) => ([2 * c - b.A[0], b.A[1], b.A[2]], [-b.D[0], b.D[1], b.D[2]]);
-        if (p.Mirror)
-            beams.Add(Mx(beams[0], h.CopyX(Math.Min(p.Copy, h.Copies - 1))));
-        if (p.Pair && h.Copies == 2)
-            beams.AddRange(beams.ToArray().Select(b => Mx(b, 0)));
+        var beams = Placement.Of<(double[] At, double[] Dir)>(h, p, (at, dir), static (b, c) => (Placement.Point(b.At, c), Placement.Dir(b.Dir)));
         var sb = new StringBuilder();
         sb.Append(",\"pitch\":").Append(ShipDesign.S(p.Pitch)).Append(",\"yaw\":").Append(ShipDesign.S(p.Yaw)).Append(",\"beam\":").Append(DesignScene.Q(p.Beam)).Append(",\"beams\":[");
         for (var i = 0; i < beams.Count; i++)
@@ -239,13 +234,13 @@ public static class DesignFittings
             return;
         var h = d.Hull(p.Hull)!;
         var w = DesignScene.Where(h, p);
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var cx = Placement.MirrorX(h, p);
         // On its body's keel or spine (its middle across), or on the ship's centreline.
         var off = Math.Min(Math.Abs(w.O[0] - cx), Math.Abs(w.O[0]));
         if (off > TowOff)
             c.Issues.Add(new("warn", $"{p.Kind} is {off:0.0} m off the keel and the centreline: a tow pulls the ship round. Press Centre to put it there", $"piece:{p.Id}",
                 DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)), "Centre it"));
-        else if (p.Mirror || (p.Pair && h.Copies == 2 && Math.Abs(w.O[0]) > TowOff))
+        else if (p.Mirror || (Placement.Paired(h, p) && Math.Abs(w.O[0]) > TowOff))
             c.Issues.Add(new("warn", $"{p.Kind} is mirrored: a ship tows from one point on its centreline", $"piece:{p.Id}",
                 p.Mirror ? DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)) : DesignFixes.Op("setPiece", ("id", p.Id), ("pair", false)), p.Mirror ? "Centre it" : "Make it one"));
     }

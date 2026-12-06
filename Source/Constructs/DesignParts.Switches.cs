@@ -222,12 +222,7 @@ public static partial class DesignParts
         var o = new List<((DesignMesh, DesignScene.Place), Room)>();
         if (DesignSwitchPieces.PlaceOf(d, p) is not { } w0 || DesignSeats.RoomOf(d, p) is not { } r0)
             return o;
-        var places = new List<DesignScene.Place> { w0 };
-        if (p.Mirror)
-            places.Add(Mirror(w0, h.CopyX(Math.Min(p.Copy, h.Copies - 1))));
-        if (p.Pair && h.Copies == 2)
-            for (int k = 0, n = places.Count; k < n; k++)
-                places.Add(Mirror(places[k], 0));
+        var places = Placement.Of(h, p, w0, Placement.Mirror);
         for (var k = 0; k < places.Count; k++)
         {
             var at = places[k].O;

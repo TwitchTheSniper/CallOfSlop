@@ -736,7 +736,7 @@ public static partial class DesignScene
             var qs = q.Size * (kind.Footprint is not null ? q.Hole : 1);
             var ring = DesignWindowPieces.Outline(q, (q.FrameW * frameShare + extra) / q.Size); // (out to a share of its own frame, and on)
             var wq = Where(h, q);
-            foreach (var w in q.Mirror ? [wq, MirrorPlace(wq, h.CopyX(Math.Min(q.Copy, h.Copies - 1)))] : new[] { wq })
+            foreach (var w in q.Mirror ? [wq, Placement.Mirror(wq, Placement.MirrorX(h, q))] : new[] { wq })
             {
                 var poly = new List<(double U, double V)>(ring.Count);
                 foreach (var (u, v) in ring)
@@ -1036,14 +1036,7 @@ public static partial class DesignScene
                     for (var i = 1; i + 1 < pts.Count; i++) // (a bent outline's pane: in a fan of triangles, each convex)
                         mine.Add(MakeCut(pane.O, pane.X, pane.Z, pane.N, [pts[0], pts[i], pts[i + 1]], deep));
             }
-            var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-            if (p.Mirror)
-                foreach (var c in mine.ToArray())
-                    mine.Add(MirrorCut(c, cx));
-            if (p.Pair && h.Copies == 2)
-                foreach (var c in mine.ToArray())
-                    mine.Add(MirrorCut(c, 0));
-            o.AddRange(mine);
+            o.AddRange(Placement.All(h, p, mine, MirrorCut));
         }
         return o;
 
@@ -1062,7 +1055,7 @@ public static partial class DesignScene
         static LiningCut MirrorCut(LiningCut c, double cx)
         {
             var pts = c.Poly.Select(v => new[] { 2 * cx - (c.O[0] + c.X[0] * v.A + c.Z[0] * v.B), c.O[1] + c.X[1] * v.A + c.Z[1] * v.B, c.O[2] + c.X[2] * v.A + c.Z[2] * v.B }).ToList();
-            return MakeCut([2 * cx - c.O[0], c.O[1], c.O[2]], [-c.X[0], c.X[1], c.X[2]], [-c.Z[0], c.Z[1], c.Z[2]], [-c.N[0], c.N[1], c.N[2]], pts, c.Deep);
+            return MakeCut(Placement.Point(c.O, cx), Placement.Dir(c.X), Placement.Dir(c.Z), Placement.Dir(c.N), pts, c.Deep);
         }
     }
 

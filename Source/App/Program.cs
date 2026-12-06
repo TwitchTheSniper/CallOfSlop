@@ -395,6 +395,8 @@ public static unsafe partial class Program
 
         if (args.Any(a => a.Equals("--part-built-check", StringComparison.OrdinalIgnoreCase)))
             return PartBuiltCheck.Cli(args); // a part-built placing (Constructs/PartBuilt.json) headless: parts left off as ghosts, a client's copy, the save, fitted back whole (ConstructPlans.cs)
+        if (args.Any(a => a.Equals("--design-hash", StringComparison.OrdinalIgnoreCase)))
+            return DesignHash.Cli(args); // a hash of everything each Ship Designer design comes to (saved, scene, checks, elements), to diff before and after a designer refactor
         if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))
             return DesignCheck.Cli(args); // a ship design as a body, headless: its elements, the held spawn's build, a drop on the ground, its tick cost, wire and save (DesignParts.cs)
         if (args.Any(a => a.Equals("--bake-check", StringComparison.OrdinalIgnoreCase)))

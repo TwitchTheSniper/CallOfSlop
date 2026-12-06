@@ -80,7 +80,7 @@ public static partial class DesignParts
                 Console.WriteLine($"[design] \"{d.Name}\": the boarding hatch {p.Id} isn't on a belly facing down: it has no ladder");
                 continue;
             }
-            if (p.Mirror || p.Pair && h.Copies == 2)
+            if (Placement.Count(h, p) > 1)
                 Console.WriteLine($"[design] \"{d.Name}\": the boarding hatch {p.Id}'s mirrored copy has no ladder yet (only its first)");
             o.Add((i, w));
         }

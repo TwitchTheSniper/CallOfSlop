@@ -517,7 +517,7 @@ public static partial class DesignRealParts
                     c.Issues.Add(new("warn", $"The game has no part \"{part}\": the {p.Kind} is made as structure", $"piece:{p.Id}"));
                 continue;
             }
-            if ((p.Mirror || p.Pair && d.Hull(p.Hull) is { Copies: 2 }) && NoMirror(p) is { } why)
+            if (Placement.Count(d, p) > 1 && NoMirror(p) is { } why)
                 c.Issues.Add(new("warn", $"The {p.Kind}'s mirrored copy is turned, not mirrored: {why}", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("mirror", false), ("pair", false)), "Make it one piece"));
             if (r.Skin && !r.Inside && r.Kit != KitKind.Wheel && d.Hull(p.Hull) is { } h && Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad.Tilt is var tilt and > MaxTilt)
                 c.Issues.Add(new("warn", $"The {p.Kind} stands {tilt:0} degrees off the skin there (it turns in square steps only): its pad is deep; a flatter spot fits it better", $"piece:{p.Id}"));

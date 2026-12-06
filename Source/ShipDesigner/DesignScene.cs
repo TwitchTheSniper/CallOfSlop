@@ -140,7 +140,7 @@ public static partial class DesignScene
 
     private static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-    /// <summary>The world points of a piece and its mirror twin (the twin across its hull copy's centreline).</summary>
+    /// <summary>The world points of a piece and its copies (<see cref="Placement"/>), each with its way out of the skin.</summary>
     public static IEnumerable<(double[] At, double[] N)> Spots(ShipDesign d, Piece p)
     {
         var h = d.Hull(p.Hull);
@@ -152,18 +152,8 @@ public static partial class DesignScene
             yield return (fa, d.Stacked ? [0, 0, -1] : [0, 1, 0]);
             yield break;
         }
-        var w = Where(h, p);
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-        var pair = p.Pair && h.Copies == 2;
-        yield return (w.O, w.Y);
-        if (pair)
-            yield return ([-w.O[0], w.O[1], w.O[2]], [-w.Y[0], w.Y[1], w.Y[2]]);
-        if (p.Mirror)
-        {
-            yield return ([2 * cx - w.O[0], w.O[1], w.O[2]], [-w.Y[0], w.Y[1], w.Y[2]]);
-            if (pair)
-                yield return ([-(2 * cx - w.O[0]), w.O[1], w.O[2]], [w.Y[0], w.Y[1], w.Y[2]]);
-        }
+        foreach (var c in Placement.Copies(h, p))
+            yield return (c.W.O, c.W.Y);
     }
 
     // ---- hull meshes
@@ -207,20 +197,18 @@ public static partial class DesignScene
             // (a hull window's cladding stops at its own frame, FrameW (Sean, 2026-12-04: the bezel's width is the player's): a glazed one's
             // frame is FrameW x its hole; a flat one's keeps the old 0.15 x its size and hole at the default width)
             var cut = (p.Gap, fo ? 0 : (Glazed(p, h) ? p.FrameW * hs / Math.Max(0.05, p.Size) : 0.15 * hs * (DesignWindowPieces.Is(p) ? p.FrameW / DesignWindowPieces.FrameBand : 1)) + p.Clad, fo);
-            var own = Math.Min(p.Copy, h.Copies - 1) == copy;
-            // On the other body of a pair, its twin across the ship.
-            if (!own && !(p.Pair && h.Copies == 2))
+            // Its copies on this body (Placement): its own and its mirror twin's, or on the other body of a pair, their twins across the ship.
+            var here = Enumerable.Range(0, Placement.Count(h, p)).Where(k => Placement.BodyOf(h, p, k) == copy).ToArray();
+            if (here.Length == 0)
                 continue;
-            double[] F(double[] v) => [-v[0], v[1], v[2]];
-            void AddCut(Place pw, double hx, double hz, bool round, (double, double, bool) how, List<(double U, double V)>? poly = null)
+            void AddCut(Place pw, double hx, double hz, bool round, (double, double, bool) how, List<(double U, double V)>? poly = null, (double Lo, double Hi)? band = null)
             {
-                if (!own)
-                    pw = new Place([-pw.O[0], pw.O[1], pw.O[2]], F(pw.X), F(pw.Y), F(pw.Z));
-                holes.Add((pw, hx, hz, round, poly));
-                holeCut.Add(how);
-                if (p.Mirror)
+                var all = Placement.Of(h, p, pw, Placement.Mirror);
+                foreach (var k in here)
                 {
-                    holes.Add((new Place([2 * cx - pw.O[0], pw.O[1], pw.O[2]], F(pw.X), F(pw.Y), F(pw.Z)), hx, hz, round, poly));
+                    if (band is not null)
+                        holeBand[holes.Count] = band;
+                    holes.Add((all[k], hx, hz, round, poly));
                     holeCut.Add(how);
                 }
             }
@@ -241,12 +229,7 @@ public static partial class DesignScene
                 if (GroupCut(d, p, out var gc))
                 {
                     if (gc is { } gcut)
-                    {
-                        holeBand[holes.Count] = gcut.Band;
-                        AddCut(gcut.W, gcut.Hx, gcut.Hz, false, cut, gcut.Poly);
-                        if (p.Mirror)
-                            holeBand[holes.Count - 1] = gcut.Band;
-                    }
+                        AddCut(gcut.W, gcut.Hx, gcut.Hz, false, cut, gcut.Poly, gcut.Band);
                     continue;
                 }
                 if (Glazed(p, h))
@@ -255,8 +238,8 @@ public static partial class DesignScene
                     // cut once along it, as its panes are laid. Mirrored or a pair's twin: the same chart across the body's middle.
                     var chart = GlazeChart(h, p);
                     var gp = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p).Select(q => (q.U * hs, q.V * hs)).ToList());
-                    foreach (var flip in own ? (p.Mirror ? new[] { false, true } : [false]) : (p.Mirror ? [true, false] : [true]))
-                        glazed.Add(GlazeCut(chart, gp, cx, h, flip) is var gk ? (gk, cut) : default);
+                    foreach (var k in here)
+                        glazed.Add((GlazeCut(chart, gp, cx, h, Placement.Flipped(p, k)), cut));
                     continue;
                 }
                 var (cw, chx, chz, cpoly) = PieceCut(d, h, p, pk, w, hs);
@@ -1492,12 +1475,8 @@ public static partial class DesignScene
         // Its mirrored and paired copies are the same mesh moved (PieceMesh's MirrorFrom, the game's copies): the shallowest of their wells.
         var depth = HatchWellAt(d, p, w, w.O[0]);
         if (d.Hull(p.Hull) is { } h)
-        {
-            if (p.Mirror)
-                depth = Math.Min(depth, HatchWellAt(d, p, w, 2 * h.CopyX(Math.Min(p.Copy, h.Copies - 1)) - w.O[0]));
-            if (p.Pair && h.Copies == 2)
-                depth = Math.Min(depth, HatchWellAt(d, p, w, -w.O[0]));
-        }
+            foreach (var x in Placement.Of(h, p, w.O[0], static (x, mx) => 2 * mx - x))
+                depth = Math.Min(depth, HatchWellAt(d, p, w, x));
         return depth;
     }
 
@@ -1963,8 +1942,8 @@ public static partial class DesignScene
         if (!square)
             DesignShrouds.Draw(d, h, p, w, m); // (an engine's shroud, in the ship's frame, on its plate as tilted: the game makes it an element of its own, DesignParts.Shrouds.cs)
         if (copies && p.Mirror)
-            m.MirrorFrom(0, h.CopyX(Math.Min(p.Copy, h.Copies - 1)));
-        if (copies && p.Pair && h.Copies == 2)
+            m.MirrorFrom(0, Placement.MirrorX(h, p));
+        if (copies && Placement.Paired(h, p))
             m.MirrorFrom(0, 0);
         return m;
     }
@@ -2467,7 +2446,7 @@ public static partial class DesignScene
         var away = d.Rooms.Where(r => HomeBody(d, r) is { } hb && hb != main).ToList();
         sb.Append("{\"length\":").Append(ShipDesign.S(z1 - z0)).Append(",\"beam\":").Append(ShipDesign.S(x1 - x0)).Append(",\"height\":").Append(ShipDesign.S(y1 - y0))
           .Append(",\"floor\":").Append(ShipDesign.S(floor)).Append(",\"hold\":").Append(ShipDesign.S(hold)).Append(",\"bunks\":").Append(bunks)
-          .Append(",\"rooms\":").Append(d.Rooms.Count).Append(",\"podRooms\":").Append(away.Count).Append(",\"podFloor\":").Append(ShipDesign.S(away.Sum(r => Area(d, r)))).Append(",\"passages\":").Append(d.Passages.Count).Append(",\"pieces\":").Append(d.Pieces.Sum(p => (p.Mirror ? 2 : 1) * (p.Pair && d.Hull(p.Hull)?.Copies == 2 ? 2 : 1))).Append(",\"hulls\":").Append(d.Hulls.Count).Append('}');
+          .Append(",\"rooms\":").Append(d.Rooms.Count).Append(",\"podRooms\":").Append(away.Count).Append(",\"podFloor\":").Append(ShipDesign.S(away.Sum(r => Area(d, r)))).Append(",\"passages\":").Append(d.Passages.Count).Append(",\"pieces\":").Append(d.Pieces.Sum(p => Placement.Count(d, p))).Append(",\"hulls\":").Append(d.Hulls.Count).Append('}');
     }
 
     public static string Q(string s)

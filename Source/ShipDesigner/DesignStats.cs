@@ -85,7 +85,7 @@ public static class DesignStats
         {
             if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is null)
                 continue;
-            var copies = (p.Mirror ? 2 : 1) * (p.Pair && h.Copies == 2 ? 2 : 1);
+            var copies = Placement.Count(h, p);
             if (p.Kind == DesignSeats.Kind)
             {
                 f.OtherKg += (DesignRealParts.Kg(p) is var skg and > 0 ? skg : SeatKg * p.Size) * copies; // (the seat's part's own mass: DesignRealParts)
@@ -117,7 +117,7 @@ public static class DesignStats
                 var push = DesignEngines.Thrust(p).Force;
                 for (var c = 0; c < copies; c++)
                 {
-                    var flip = (p.Mirror && (c & 1) == 1) != (c >= (p.Mirror ? 2 : 1));
+                    var flip = Placement.Flipped(p, c);
                     Push(d, f, flip ? [-ey[0], ey[1], ey[2]] : ey, push, false);
                 }
                 continue;
@@ -131,8 +131,8 @@ public static class DesignStats
             var (qx, _, qz) = DesignCatalogue.Axes(DesignScene.Where(h, p));
             for (var c = 0; c < copies; c++)
             {
-                // (copy 0 is the piece; a mirror's twin flips x, and the pair's copies flip each of those again: DesignParts.Pieces.cs sets)
-                var flip = (p.Mirror && (c & 1) == 1) != (c >= (p.Mirror ? 2 : 1));
+                // (copy 0 is the piece; a mirror's twin flips x, and the pair's copies flip each of those again: Placement)
+                var flip = Placement.Flipped(p, c);
                 double[] X(double[] v) => flip ? [-v[0], v[1], v[2]] : v;
                 var (x, z) = (X(qx), X(qz));
                 Push(d, f, x, jet, true);

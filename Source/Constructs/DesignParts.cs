@@ -567,25 +567,6 @@ public static partial class DesignParts
         }
     }
 
-    private static DesignMesh Mirror(DesignMesh m, double cx)
-    {
-        var o = new DesignMesh { Leaves = m.Leaves, Panes = m.Panes, Glows = m.Glows, Anims = m.Anims }; // (its triangles in the same order: its door leaves, glass, lit and moving runs too)
-        for (var t = 0; t < m.Tris; t++)
-            for (var v = 2; v >= 0; v--)
-            {
-                var i = (t * 3 + v) * 3;
-                o.P.Add(2 * cx - m.P[i]); o.P.Add(m.P[i + 1]); o.P.Add(m.P[i + 2]);
-                o.C.Add(m.C[i]); o.C.Add(m.C[i + 1]); o.C.Add(m.C[i + 2]);
-            }
-        return o;
-    }
-
-    private static DesignScene.Place Mirror(DesignScene.Place w, double cx)
-    {
-        static double[] F(double[] v) => [-v[0], v[1], v[2]];
-        return new DesignScene.Place([2 * cx - w.O[0], w.O[1], w.O[2]], F(w.X), F(w.Y), F(w.Z));
-    }
-
     private static Vector3 V(double[] v) => new((float)v[0], (float)v[1], (float)v[2]);
 
     /// <summary>The Rot24 turn nearest the one that takes a part's +z to <paramref name="zAxis"/> and its +y to <paramref name="up"/>.</summary>
