@@ -691,13 +691,7 @@ public static partial class DesignParts
             if (DesignHangar.OpeningOf(p, w) is { } sized)
                 op = sized;
             var hs = p.Size * p.Hole;
-            var places = new List<DesignScene.Place> { w };
-            if (p.Mirror)
-                places.Add(Mirror(w, h.CopyX(Math.Min(p.Copy, h.Copies - 1))));
-            if (p.Pair && h.Copies == 2)
-                for (int k = 0, n = places.Count; k < n; k++)
-                    places.Add(Mirror(places[k], 0));
-            foreach (var q in places)
+            foreach (var q in Placement.Of(h, p, w, Placement.Mirror))
             {
                 // (Just inside its edge, so a hatch's frame on the edge stays.)
                 var half = new Vector3((float)(op.Hx * hs) * 0.97f, (OpeningIn + OpeningOut) / 2, (float)((op.Round ? op.Hx : op.Hz) * hs) * 0.97f);

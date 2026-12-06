@@ -22,22 +22,12 @@ public static partial class DesignParts
             var one = DesignScene.PieceMesh(d, p, copies: false, shut: true, blanks: false, square: true); // (its doors shut, each leaf its own element: DesignParts.Doors.cs; an empty module socket's cover drawn while empty, ConstructRender.DrawSocketBlanks)
             if (one.Tris == 0)
                 continue;
-            var w0 = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);
+            var w0 = PieceFamilies.PlaceOf(d, h, p);
             var rampFloor = p.Kind == DesignRamp.Kind ? DesignScene.RampDepth(d, p, w0) ?? 0 : 0; // (one drawing for every copy: its mirrors are of it)
-            var sets = new List<(DesignMesh M, int Copy, DesignScene.Place W)> { (one, p.Copy, w0) };
-            var flips = new List<(float S, float O)> { (1, 0) }; // (each copy's x as the first's: S x + O)
-            if (p.Mirror)
-            {
-                var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-                sets.Add((Mirror(one, cx), p.Copy, Mirror(w0, cx))); // (its twin across its own body's centreline)
-                flips.Add((-1, (float)(2 * cx)));
-            }
-            if (p.Pair && h.Copies == 2)
-                for (int k = 0, n = sets.Count; k < n; k++)
-                {
-                    sets.Add((Mirror(sets[k].M, 0), 1 - sets[k].Copy, Mirror(sets[k].W, 0))); // (the same on the other body of the pair, across the ship)
-                    flips.Add((-flips[k].S, -flips[k].O));
-                }
+            // Its copies (Placement): its twin across its own body's centreline, and the same on the other body of the pair, across the ship;
+            // each with its x as the first's (S x + O).
+            var sets = Placement.Of<(DesignMesh M, int Copy, DesignScene.Place W, float S, float O)>(h, p, (one, p.Copy, w0, 1, 0),
+                static (s, mx, pair) => (s.M.Mirrored(mx), pair ? 1 - s.Copy : s.Copy, Placement.Mirror(s.W, mx), -s.S, (float)(2 * mx) - s.O));
             var armour = DesignArmour.Is(p) ? DesignArmour.Solids(d, p) : null;
             var plateCells = armour is not null ? DesignArmour.PlateCells(d, p) : null;
             for (var k = 0; k < sets.Count; k++)
@@ -58,7 +48,7 @@ public static partial class DesignParts
                     HullOf(e, Unleaved(m));
                 }
                 if (armour is not null)
-                    ArmourHulls(e, armour, flips[k]); // (its sockets' hulls: one over them all would fill the space under the plate)
+                    ArmourHulls(e, armour, (sets[k].S, sets[k].O)); // (its sockets' hulls: one over them all would fill the space under the plate)
                 var at = els.Count;
                 els.Add(e);
                 var b = st.BandAt(p.Hull, sets[k].Copy, (e.BoxMin.Z + e.BoxMax.Z) * 0.5f);
@@ -85,7 +75,7 @@ public static partial class DesignParts
                 else if (p.Kind == DesignArmour.Console)
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)
                 else if (armour is not null)
-                    ArmourLeaf(new PieceAt(p, e, at, sets[k].W, els), m, plateCells!, flips[k]); // (its plate on its rams: DesignParts.Armour.cs)
+                    ArmourLeaf(new PieceAt(p, e, at, sets[k].W, els), m, plateCells!, (sets[k].S, sets[k].O)); // (its plate on its rams: DesignParts.Armour.cs)
                 else if (DesignMining.Is(p.Kind) || DesignRealParts.Is(p.Kind))
                 {
                     // (a skin real part's leaf is the part's drawing: the part itself is its own element, DesignParts.Real.cs)

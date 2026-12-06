@@ -106,132 +106,7 @@ public static class DesignHangar
         }
     }
 
-    /// <summary>The defaults the page's reset buttons use, per kind.</summary>
-    public static JsonObject Defaults()
-    {
-        var o = new JsonObject();
-        foreach (var k in Kinds)
-        {
-            var p = new Piece { Kind = k.Name };
-            Init(new ShipDesign(), p);
-            o[k.Name] = new JsonObject { ["bayW"] = p.BayW, ["bayH"] = p.BayH, ["bayD"] = p.BayD, ["bayDoorW"] = p.BayDoorW, ["bayDoorH"] = p.BayDoorH, ["bayDoor"] = p.BayDoorType, ["bayFloor"] = p.BayFloor, ["bayMatch"] = p.BayMatch, ["bayOnFloor"] = p.BayOnFloor, ["shutterRollers"] = p.ShutterRollers, ["shutterSide"] = p.ShutterSide, ["shutterSlats"] = p.ShutterSlats, ["w"] = p.W, ["l"] = p.L, ["travel"] = p.Travel, ["flush"] = p.LiftFlush, ["along"] = p.Along, ["across"] = p.Across };
-        }
-        return o;
-    }
-
     // ---- JSON
-
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (IsBay(p.Kind))
-        {
-            o["bayW"] = ShipDesign.R(p.BayW); o["bayH"] = ShipDesign.R(p.BayH); o["bayD"] = ShipDesign.R(p.BayD);
-            o["bayDoorW"] = ShipDesign.R(p.BayDoorW); o["bayDoorH"] = ShipDesign.R(p.BayDoorH); o["bayDoor"] = p.BayDoorType; o["bayFloor"] = p.BayFloor; o["bayMatch"] = p.BayMatch; o["bayOnFloor"] = p.BayOnFloor;
-            o["shutterRollers"] = p.ShutterRollers; o["shutterSide"] = p.ShutterSide; o["shutterSlats"] = p.ShutterSlats;
-        }
-        else if (IsDeck(p.Kind))
-        {
-            o["w"] = ShipDesign.R(p.W); o["l"] = ShipDesign.R(p.L); o["travel"] = ShipDesign.R(p.Travel);
-            if (p.Kind == "Lift platform")
-                o["flush"] = p.LiftFlush;
-        }
-        else if (IsFitting(p.Kind))
-        {
-            o["link"] = p.Link; o["along"] = ShipDesign.R(p.Along); o["across"] = ShipDesign.R(p.Across);
-        }
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        Init(new ShipDesign(), p);
-        p.BayW = Math.Clamp(ShipDesign.F(o["bayW"], p.BayW), BayMinW, BayMaxW);
-        p.BayH = Math.Clamp(ShipDesign.F(o["bayH"], p.BayH), BayMinH, BayMaxH);
-        p.BayD = Math.Clamp(ShipDesign.F(o["bayD"], p.BayD), BayMinD, BayMaxD);
-        p.BayDoorW = Math.Clamp(ShipDesign.F(o["bayDoorW"], p.BayDoorW), DoorMinW, DoorMaxW);
-        p.BayDoorH = Math.Clamp(ShipDesign.F(o["bayDoorH"], p.BayDoorH), DoorMinH, DoorMaxH);
-        p.BayDoorType = DoorType((string?)o["bayDoor"]);
-        p.BayFloor = (string?)o["bayFloor"] == "Lift-out" ? "Lift-out" : "Fixed";
-        p.BayMatch = (bool?)o["bayMatch"] ?? false;
-        p.BayOnFloor = (bool?)o["bayOnFloor"] ?? false;
-        p.ShutterRollers = Math.Clamp((int?)o["shutterRollers"] ?? 1, 1, 2);
-        p.ShutterSide = Array.IndexOf(ShutterSides, (string?)o["shutterSide"]) >= 0 ? (string)o["shutterSide"]! : "Fore";
-        p.ShutterSlats = Math.Clamp((int?)o["shutterSlats"] ?? 4, 1, ShutterMaxSlats);
-        p.W = Math.Clamp(ShipDesign.F(o["w"], p.W), DeckMin, DeckMax);
-        p.L = Math.Clamp(ShipDesign.F(o["l"], p.L), DeckMin, DeckMax);
-        p.Travel = Math.Clamp(ShipDesign.F(o["travel"], p.Travel), TravelMin, TravelMax);
-        p.LiftFlush = (bool?)o["flush"] ?? true;
-        p.Link = (int?)o["link"] ?? 0;
-        p.Along = Math.Clamp(ShipDesign.F(o["along"], 0), -0.5, 0.5);
-        p.Across = Math.Clamp(ShipDesign.F(o["across"], 0), -0.5, 0.5);
-        return p;
-    }
-
-    /// <summary>The editor's setPiece fields for these pieces; an error, or "".</summary>
-    public static string Set(ShipDesign d, Piece p, JsonObject o)
-    {
-        static double Sn(double v, double s) => Math.Round(v / s) * s;
-        if (o["bayW"] is not null) p.BayW = Math.Clamp(Sn((double)o["bayW"]!, 0.5), BayMinW, BayMaxW);
-        if (o["bayH"] is not null) p.BayH = Math.Clamp(Sn((double)o["bayH"]!, 0.5), BayMinH, BayMaxH);
-        if (o["bayD"] is not null) p.BayD = Math.Clamp(Sn((double)o["bayD"]!, 0.5), BayMinD, BayMaxD);
-        if (o["bayDoorW"] is not null) p.BayDoorW = Math.Clamp(Sn((double)o["bayDoorW"]!, 0.5), DoorMinW, DoorMaxW);
-        if (o["bayDoorH"] is not null) p.BayDoorH = Math.Clamp(Sn((double)o["bayDoorH"]!, 0.5), DoorMinH, DoorMaxH);
-        if (IsBay(p.Kind) && (o["bayW"] ?? o["bayH"] ?? o["bayD"]) is not null && !p.BayMatch)
-        {
-            // A bay made smaller takes its door down with it (the door never outgrows its bay's mouth).
-            p.BayDoorW = Math.Clamp(Math.Min(p.BayDoorW, p.BayW), DoorMinW, DoorMaxW);
-            p.BayDoorH = Math.Clamp(Math.Min(p.BayDoorH, DoorSide(p)), DoorMinH, DoorMaxH);
-        }
-        if (o["bayDoor"] is not null) p.BayDoorType = DoorType((string?)o["bayDoor"]);
-        if (o["bayMatch"] is not null)
-        {
-            var match = (bool)o["bayMatch"]!;
-            if (p.BayMatch && !match && Of(p) is { } was)
-                (p.BayW, p.BayH, p.BayD) = (Math.Clamp(was.W, BayMinW, BayMaxW), Math.Clamp(was.H, BayMinH, BayMaxH), Math.Clamp(was.D, BayMinD, BayMaxD)); // (unticked, it keeps the door's size)
-            p.BayMatch = match;
-        }
-        if (o["bayOnFloor"] is not null) p.BayOnFloor = (bool)o["bayOnFloor"]!;
-        if (o["shutterRollers"] is not null) p.ShutterRollers = Math.Clamp((int)o["shutterRollers"]!, 1, 2);
-        if ((string?)o["shutterSide"] is { } side && Array.IndexOf(ShutterSides, side) >= 0) p.ShutterSide = side;
-        if (o["shutterSlats"] is not null) p.ShutterSlats = Math.Clamp((int)o["shutterSlats"]!, 1, ShutterMaxSlats);
-        if (o["bayFloor"] is not null) p.BayFloor = (string?)o["bayFloor"] == "Lift-out" ? "Lift-out" : "Fixed";
-        if (o["w"] is not null) p.W = Math.Clamp(Sn((double)o["w"]!, 0.5), DeckMin, DeckMax);
-        if (o["l"] is not null) p.L = Math.Clamp(Sn((double)o["l"]!, 0.5), DeckMin, DeckMax);
-        if (o["travel"] is not null) p.Travel = Math.Clamp(Sn((double)o["travel"]!, 0.1), TravelMin, TravelMax);
-        if (o["flush"] is not null) p.LiftFlush = (bool)o["flush"]!;
-        if (o["along"] is not null) p.Along = Math.Clamp(Sn((double)o["along"]!, 0.01), -0.5, 0.5);
-        if (o["across"] is not null) p.Across = Math.Clamp(Sn((double)o["across"]!, 0.01), -0.5, 0.5);
-        if (o["link"] is not null)
-        {
-            var id = (int)o["link"]!;
-            if (id != 0 && (d.PieceById(id) is not { } b || !IsBay(b.Kind)))
-                return "no such hangar bay";
-            p.Link = id;
-        }
-        return "";
-    }
-
-    /// <summary>The page's extra fields for a piece (after its others in the scene).</summary>
-    public static string SceneJson(ShipDesign d, Piece p)
-    {
-        var sb = new StringBuilder();
-        if (Of(p) is { } b)
-            sb.Append(",\"bayDoorW\":").Append(ShipDesign.S(p.BayDoorW)).Append(",\"bayDoorH\":").Append(ShipDesign.S(p.BayDoorH)).Append(",\"bayDoor\":").Append(DesignScene.Q(p.BayDoorType)).Append(",\"bayFloor\":").Append(DesignScene.Q(p.BayFloor)).Append(",\"bayMatch\":").Append(p.BayMatch ? "true" : "false").Append(",\"bayOnFloor\":").Append(p.BayOnFloor ? "true" : "false").Append(",\"bayFlat\":").Append(p.BayFlat ? "true" : "false")
-              .Append(",\"shutterRollers\":").Append(p.ShutterRollers).Append(",\"shutterSide\":").Append(DesignScene.Q(p.ShutterSide)).Append(",\"shutterSlats\":").Append(p.ShutterSlats)
-              .Append(",\"bay\":[").Append(ShipDesign.S(b.W)).Append(',').Append(ShipDesign.S(b.H)).Append(',').Append(ShipDesign.S(b.D)).Append(']')
-              .Append(",\"fittings\":").Append(d.Pieces.Count(q => IsFitting(q.Kind) && q.Link == p.Id));
-        else if (IsDeck(p.Kind))
-            sb.Append(",\"w\":").Append(ShipDesign.S(p.W)).Append(",\"l\":").Append(ShipDesign.S(p.L)).Append(",\"travel\":").Append(ShipDesign.S(p.Travel));
-        if (p.Kind == "Lift platform")
-            sb.Append(",\"flush\":").Append(p.LiftFlush ? "true" : "false");
-        else if (IsFitting(p.Kind))
-            sb.Append(",\"link\":").Append(p.Link).Append(",\"along\":").Append(ShipDesign.S(p.Along)).Append(",\"across\":").Append(ShipDesign.S(p.Across));
-        return sb.ToString();
-    }
-
-    /// <summary>What else a piece's mesh follows: a fitting's bay (its place and size).</summary>
-    public static string Key(ShipDesign d, Piece p) =>
-        IsFitting(p.Kind) && d.PieceById(p.Link) is { } b ? "@" + b.Hull + ":" + b.ToJson().ToJsonString() : "";
 
     // ---- where things are
 
@@ -485,34 +360,6 @@ public static class DesignHangar
     }
 
     // ---- meshes
-
-    /// <summary>Draws a hangar piece in metres (resetting the mesh's frame: a bay's volume doesn't grow with its size or hole sliders).
-    /// False for other pieces. What moves in the game is drawn as a leaf (<see cref="DesignMesh.Leaf"/>, leaf 0: DesignParts.Systems.cs makes
-    /// it an element of its own): a bay's door, a lift platform's deck with its rams, a ramp deck's slab. <paramref name="shut"/> draws them as
-    /// the game starts them (the door shut over its hole, the platform up flush in its well, the ramp up flush in the skin); otherwise they
-    /// are shown open, as the page has them.</summary>
-    public static bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut = false)
-    {
-        var o = Add(w.O, w.Y, -p.Recess);
-        if (Of(p) is { } b)
-        {
-            m.Frame(o[0], o[1], o[2], w.X, w.Y, w.Z, 1, 1);
-            DrawBay(m, p, b, w, shut);
-            return true;
-        }
-        if (IsDeck(p.Kind))
-        {
-            m.Frame(o[0], o[1], o[2], w.X, w.Y, w.Z, 1, 1);
-            if (p.Kind == "Lift platform") DrawLift(m, p, shut, FlushFloor(d, p, w)); else DrawRamp(m, p, shut);
-            return true;
-        }
-        if (IsFitting(p.Kind))
-        {
-            if (p.Kind == "Docking arm") DrawArm(m); else DrawCradle(m);
-            return true;
-        }
-        return false;
-    }
 
     private static void Ring(DesignMesh m, double hx, double hz, double band, double y0, double y1, string col)
     {
@@ -1149,5 +996,169 @@ public static class DesignHangar
                         lo[k] = Math.Min(lo[k], v); hi[k] = Math.Max(hi[k], v);
                     }
         return [lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]];
+    }
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override DesignScene.Place? PlaceOf(ShipDesign d, Piece p) => DesignHangar.PlaceOf(d, p);
+
+        public override void Init(ShipDesign d, Piece p) => DesignHangar.Init(d, p);
+
+        /// <summary>The defaults the page's reset buttons use, per kind.</summary>
+        public override (string Name, JsonObject Fields)? Defaults
+        {
+            get
+            {
+                var o = new JsonObject();
+                foreach (var k in Kinds)
+                {
+                    var p = new Piece { Kind = k.Name };
+                    DesignHangar.Init(new ShipDesign(), p);
+                    o[k.Name] = new JsonObject { ["bayW"] = p.BayW, ["bayH"] = p.BayH, ["bayD"] = p.BayD, ["bayDoorW"] = p.BayDoorW, ["bayDoorH"] = p.BayDoorH, ["bayDoor"] = p.BayDoorType, ["bayFloor"] = p.BayFloor, ["bayMatch"] = p.BayMatch, ["bayOnFloor"] = p.BayOnFloor, ["shutterRollers"] = p.ShutterRollers, ["shutterSide"] = p.ShutterSide, ["shutterSlats"] = p.ShutterSlats, ["w"] = p.W, ["l"] = p.L, ["travel"] = p.Travel, ["flush"] = p.LiftFlush, ["along"] = p.Along, ["across"] = p.Across };
+                }
+                return ("hangar", o);
+            }
+        }
+
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (IsBay(p.Kind))
+            {
+                o["bayW"] = ShipDesign.R(p.BayW); o["bayH"] = ShipDesign.R(p.BayH); o["bayD"] = ShipDesign.R(p.BayD);
+                o["bayDoorW"] = ShipDesign.R(p.BayDoorW); o["bayDoorH"] = ShipDesign.R(p.BayDoorH); o["bayDoor"] = p.BayDoorType; o["bayFloor"] = p.BayFloor; o["bayMatch"] = p.BayMatch; o["bayOnFloor"] = p.BayOnFloor;
+                o["shutterRollers"] = p.ShutterRollers; o["shutterSide"] = p.ShutterSide; o["shutterSlats"] = p.ShutterSlats;
+            }
+            else if (IsDeck(p.Kind))
+            {
+                o["w"] = ShipDesign.R(p.W); o["l"] = ShipDesign.R(p.L); o["travel"] = ShipDesign.R(p.Travel);
+                if (p.Kind == "Lift platform")
+                    o["flush"] = p.LiftFlush;
+            }
+            else if (IsFitting(p.Kind))
+            {
+                o["link"] = p.Link; o["along"] = ShipDesign.R(p.Along); o["across"] = ShipDesign.R(p.Across);
+            }
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            DesignHangar.Init(new ShipDesign(), p);
+            p.BayW = Math.Clamp(ShipDesign.F(o["bayW"], p.BayW), BayMinW, BayMaxW);
+            p.BayH = Math.Clamp(ShipDesign.F(o["bayH"], p.BayH), BayMinH, BayMaxH);
+            p.BayD = Math.Clamp(ShipDesign.F(o["bayD"], p.BayD), BayMinD, BayMaxD);
+            p.BayDoorW = Math.Clamp(ShipDesign.F(o["bayDoorW"], p.BayDoorW), DoorMinW, DoorMaxW);
+            p.BayDoorH = Math.Clamp(ShipDesign.F(o["bayDoorH"], p.BayDoorH), DoorMinH, DoorMaxH);
+            p.BayDoorType = DoorType((string?)o["bayDoor"]);
+            p.BayFloor = (string?)o["bayFloor"] == "Lift-out" ? "Lift-out" : "Fixed";
+            p.BayMatch = (bool?)o["bayMatch"] ?? false;
+            p.BayOnFloor = (bool?)o["bayOnFloor"] ?? false;
+            p.ShutterRollers = Math.Clamp((int?)o["shutterRollers"] ?? 1, 1, 2);
+            p.ShutterSide = Array.IndexOf(ShutterSides, (string?)o["shutterSide"]) >= 0 ? (string)o["shutterSide"]! : "Fore";
+            p.ShutterSlats = Math.Clamp((int?)o["shutterSlats"] ?? 4, 1, ShutterMaxSlats);
+            p.W = Math.Clamp(ShipDesign.F(o["w"], p.W), DeckMin, DeckMax);
+            p.L = Math.Clamp(ShipDesign.F(o["l"], p.L), DeckMin, DeckMax);
+            p.Travel = Math.Clamp(ShipDesign.F(o["travel"], p.Travel), TravelMin, TravelMax);
+            p.LiftFlush = (bool?)o["flush"] ?? true;
+            p.Link = (int?)o["link"] ?? 0;
+            p.Along = Math.Clamp(ShipDesign.F(o["along"], 0), -0.5, 0.5);
+            p.Across = Math.Clamp(ShipDesign.F(o["across"], 0), -0.5, 0.5);
+            return p;
+        }
+
+        /// <summary>The page's extra fields for a piece (after its others in the scene).</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
+        {
+            var sb = new StringBuilder();
+            if (Of(p) is { } b)
+                sb.Append(",\"bayDoorW\":").Append(ShipDesign.S(p.BayDoorW)).Append(",\"bayDoorH\":").Append(ShipDesign.S(p.BayDoorH)).Append(",\"bayDoor\":").Append(DesignScene.Q(p.BayDoorType)).Append(",\"bayFloor\":").Append(DesignScene.Q(p.BayFloor)).Append(",\"bayMatch\":").Append(p.BayMatch ? "true" : "false").Append(",\"bayOnFloor\":").Append(p.BayOnFloor ? "true" : "false").Append(",\"bayFlat\":").Append(p.BayFlat ? "true" : "false")
+                  .Append(",\"shutterRollers\":").Append(p.ShutterRollers).Append(",\"shutterSide\":").Append(DesignScene.Q(p.ShutterSide)).Append(",\"shutterSlats\":").Append(p.ShutterSlats)
+                  .Append(",\"bay\":[").Append(ShipDesign.S(b.W)).Append(',').Append(ShipDesign.S(b.H)).Append(',').Append(ShipDesign.S(b.D)).Append(']')
+                  .Append(",\"fittings\":").Append(d.Pieces.Count(q => IsFitting(q.Kind) && q.Link == p.Id));
+            else if (IsDeck(p.Kind))
+                sb.Append(",\"w\":").Append(ShipDesign.S(p.W)).Append(",\"l\":").Append(ShipDesign.S(p.L)).Append(",\"travel\":").Append(ShipDesign.S(p.Travel));
+            if (p.Kind == "Lift platform")
+                sb.Append(",\"flush\":").Append(p.LiftFlush ? "true" : "false");
+            else if (IsFitting(p.Kind))
+                sb.Append(",\"link\":").Append(p.Link).Append(",\"along\":").Append(ShipDesign.S(p.Along)).Append(",\"across\":").Append(ShipDesign.S(p.Across));
+            return sb.ToString();
+        }
+
+        /// <summary>What else a piece's mesh follows: a fitting's bay (its place and size).</summary>
+        public override string Key(ShipDesign d, Piece p) =>
+            IsFitting(p.Kind) && d.PieceById(p.Link) is { } b ? "@" + b.Hull + ":" + b.ToJson().ToJsonString() : "";
+
+        /// <summary>Draws a hangar piece in metres (resetting the mesh's frame: a bay's volume doesn't grow with its size or hole sliders).
+        /// False for other pieces. What moves in the game is drawn as a leaf (<see cref="DesignMesh.Leaf"/>, leaf 0: DesignParts.Systems.cs makes
+        /// it an element of its own): a bay's door, a lift platform's deck with its rams, a ramp deck's slab. <paramref name="shut"/> draws them as
+        /// the game starts them (the door shut over its hole, the platform up flush in its well, the ramp up flush in the skin); otherwise they
+        /// are shown open, as the page has them.</summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
+        {
+            var o = Add(w.O, w.Y, -p.Recess);
+            if (Of(p) is { } b)
+            {
+                m.Frame(o[0], o[1], o[2], w.X, w.Y, w.Z, 1, 1);
+                DrawBay(m, p, b, w, shut);
+                return true;
+            }
+            if (IsDeck(p.Kind))
+            {
+                m.Frame(o[0], o[1], o[2], w.X, w.Y, w.Z, 1, 1);
+                if (p.Kind == "Lift platform") DrawLift(m, p, shut, FlushFloor(d, p, w)); else DrawRamp(m, p, shut);
+                return true;
+            }
+            if (IsFitting(p.Kind))
+            {
+                if (p.Kind == "Docking arm") DrawArm(m); else DrawCradle(m);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The editor's setPiece fields for these pieces; an error, or "".</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            static double Sn(double v, double s) => Math.Round(v / s) * s;
+            if (o["bayW"] is not null) p.BayW = Math.Clamp(Sn((double)o["bayW"]!, 0.5), BayMinW, BayMaxW);
+            if (o["bayH"] is not null) p.BayH = Math.Clamp(Sn((double)o["bayH"]!, 0.5), BayMinH, BayMaxH);
+            if (o["bayD"] is not null) p.BayD = Math.Clamp(Sn((double)o["bayD"]!, 0.5), BayMinD, BayMaxD);
+            if (o["bayDoorW"] is not null) p.BayDoorW = Math.Clamp(Sn((double)o["bayDoorW"]!, 0.5), DoorMinW, DoorMaxW);
+            if (o["bayDoorH"] is not null) p.BayDoorH = Math.Clamp(Sn((double)o["bayDoorH"]!, 0.5), DoorMinH, DoorMaxH);
+            if (IsBay(p.Kind) && (o["bayW"] ?? o["bayH"] ?? o["bayD"]) is not null && !p.BayMatch)
+            {
+                // A bay made smaller takes its door down with it (the door never outgrows its bay's mouth).
+                p.BayDoorW = Math.Clamp(Math.Min(p.BayDoorW, p.BayW), DoorMinW, DoorMaxW);
+                p.BayDoorH = Math.Clamp(Math.Min(p.BayDoorH, DoorSide(p)), DoorMinH, DoorMaxH);
+            }
+            if (o["bayDoor"] is not null) p.BayDoorType = DoorType((string?)o["bayDoor"]);
+            if (o["bayMatch"] is not null)
+            {
+                var match = (bool)o["bayMatch"]!;
+                if (p.BayMatch && !match && Of(p) is { } was)
+                    (p.BayW, p.BayH, p.BayD) = (Math.Clamp(was.W, BayMinW, BayMaxW), Math.Clamp(was.H, BayMinH, BayMaxH), Math.Clamp(was.D, BayMinD, BayMaxD)); // (unticked, it keeps the door's size)
+                p.BayMatch = match;
+            }
+            if (o["bayOnFloor"] is not null) p.BayOnFloor = (bool)o["bayOnFloor"]!;
+            if (o["shutterRollers"] is not null) p.ShutterRollers = Math.Clamp((int)o["shutterRollers"]!, 1, 2);
+            if ((string?)o["shutterSide"] is { } side && Array.IndexOf(ShutterSides, side) >= 0) p.ShutterSide = side;
+            if (o["shutterSlats"] is not null) p.ShutterSlats = Math.Clamp((int)o["shutterSlats"]!, 1, ShutterMaxSlats);
+            if (o["bayFloor"] is not null) p.BayFloor = (string?)o["bayFloor"] == "Lift-out" ? "Lift-out" : "Fixed";
+            if (o["w"] is not null) p.W = Math.Clamp(Sn((double)o["w"]!, 0.5), DeckMin, DeckMax);
+            if (o["l"] is not null) p.L = Math.Clamp(Sn((double)o["l"]!, 0.5), DeckMin, DeckMax);
+            if (o["travel"] is not null) p.Travel = Math.Clamp(Sn((double)o["travel"]!, 0.1), TravelMin, TravelMax);
+            if (o["flush"] is not null) p.LiftFlush = (bool)o["flush"]!;
+            if (o["along"] is not null) p.Along = Math.Clamp(Sn((double)o["along"]!, 0.01), -0.5, 0.5);
+            if (o["across"] is not null) p.Across = Math.Clamp(Sn((double)o["across"]!, 0.01), -0.5, 0.5);
+            if (o["link"] is not null)
+            {
+                var id = (int)o["link"]!;
+                if (id != 0 && (d.PieceById(id) is not { } b || !IsBay(b.Kind)))
+                    return "no such hangar bay";
+                p.Link = id;
+            }
+            return "";
+        }
     }
 }

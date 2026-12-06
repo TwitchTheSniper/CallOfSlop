@@ -35,14 +35,7 @@ public static partial class DesignScene
             var w = Where(h, p);
             var (ex, ey, ez) = DesignHangar.Extent(b, w);
             var boxes = new List<(double[] Lo, double[] Hi)> { ([-ex / 2, -ey - 0.3, -ez / 2], [ex / 2, 0.5, ez / 2]) };
-            var o0 = Add(w.O, w.Y, -p.Recess);
-            var places = new List<Place> { w with { O = o0 } };
-            if (p.Mirror)
-                places.Add(MirrorPlace(places[0], h.CopyX(Math.Min(p.Copy, h.Copies - 1))));
-            if (p.Pair && h.Copies == 2)
-                for (int k = 0, n = places.Count; k < n; k++)
-                    places.Add(MirrorPlace(places[k], 0));
-            foreach (var pl in places)
+            foreach (var (pl, _, _, _) in Placement.Copies(h, p, p.Recess))
                 foreach (var (lo, hi) in boxes)
                     o.Add(new Void(pl.O, pl.X, pl.Y, pl.Z, lo, hi));
         }
@@ -72,23 +65,10 @@ public static partial class DesignScene
                 (hx, hz, deep, round) = (mk.Module / 2 + BoreSide, (mk.ModL > 0 ? mk.ModL : mk.Module) / 2.0 + BoreSide, PieceWeapons.ModulePlate + PieceWeapons.ModuleDepth(mk) + 0.1, mk.Ring && mk.ModL == 0);
             else
                 continue;
-            foreach (var pl in Places(h, p))
+            foreach (var (pl, _, _, _) in Placement.Copies(h, p, p.Recess))
                 o.Add(new Void(pl.O, pl.X, pl.Y, pl.Z, [-hx, -deep, -hz], [hx, 0.5 + p.Recess, hz], Bore: true, Round: round)); // (out past the skin too: a room's lining bent onto a curved skin lies a little outside the piece's own point)
         }
         return o;
-    }
-
-    /// <summary>A piece's places on its hull, recessed: its own, its mirror's and a pair's twins'.</summary>
-    private static List<Place> Places(HullBody h, Piece p)
-    {
-        var w = Where(h, p);
-        var places = new List<Place> { w with { O = Add(w.O, w.Y, -p.Recess) } };
-        if (p.Mirror)
-            places.Add(MirrorPlace(places[0], h.CopyX(Math.Min(p.Copy, h.Copies - 1))));
-        if (p.Pair && h.Copies == 2)
-            for (int k = 0, n = places.Count; k < n; k++)
-                places.Add(MirrorPlace(places[k], 0));
-        return places;
     }
 
     /// <summary>
@@ -414,9 +394,4 @@ public static partial class DesignScene
 
     private static double[] Add(double[] a, double[] v, double s) => [a[0] + v[0] * s, a[1] + v[1] * s, a[2] + v[2] * s];
 
-    private static Place MirrorPlace(Place w, double cx)
-    {
-        static double[] F(double[] v) => [-v[0], v[1], v[2]];
-        return new Place([2 * cx - w.O[0], w.O[1], w.O[2]], F(w.X), F(w.Y), F(w.Z));
-    }
 }

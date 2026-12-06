@@ -315,6 +315,21 @@ public sealed class DesignMesh
     }
 
     /// <summary>Copies every triangle mirrored across the plane x = cx (world), winding reversed.</summary>
+    /// <summary>A copy of the mesh reflected in the plane x = <paramref name="cx"/> (<see cref="Placement"/>), its triangles in the same
+    /// order (wound back the right way), sharing its door leaves, glass, lit and moving runs.</summary>
+    public DesignMesh Mirrored(double cx)
+    {
+        var o = new DesignMesh { Leaves = Leaves, Panes = Panes, Glows = Glows, Anims = Anims };
+        for (var t = 0; t < Tris; t++)
+            for (var v = 2; v >= 0; v--)
+            {
+                var i = (t * 3 + v) * 3;
+                o.P.Add(2 * cx - P[i]); o.P.Add(P[i + 1]); o.P.Add(P[i + 2]);
+                o.C.Add(C[i]); o.C.Add(C[i + 1]); o.C.Add(C[i + 2]);
+            }
+        return o;
+    }
+
     public void MirrorFrom(int fromTri, double cx)
     {
         var end = Tris;

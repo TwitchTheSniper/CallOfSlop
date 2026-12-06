@@ -428,20 +428,7 @@ public static class PieceWeapons
         double[] V(double[] a, double f) => [a[0] * f, a[1] * f, a[2] * f];
         double[] c = [o[0] + s * (w.X[0] * r.C[0] + w.Y[0] * r.C[1] + w.Z[0] * r.C[2]), o[1] + s * (w.X[1] * r.C[0] + w.Y[1] * r.C[1] + w.Z[1] * r.C[2]), o[2] + s * (w.X[2] * r.C[0] + w.Y[2] * r.C[1] + w.Z[2] * r.C[2])];
         var ax = V(w.X, s * r.H[0]); var ay = V(w.Y, s * r.H[1]); var az = V(w.Z, s * r.H[2]);
-        list.Add((c, ax, ay, az));
-        static double[] F(double[] a, double cx) => [2 * cx - a[0], a[1], a[2]];
-        static double[] Fv(double[] a) => [-a[0], a[1], a[2]];
-        var pair = p.Pair && h.Copies == 2;
-        if (pair)
-            list.Add((F(c, 0), Fv(ax), Fv(ay), Fv(az)));
-        if (p.Mirror)
-        {
-            var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-            var mc = F(c, cx);
-            list.Add((mc, Fv(ax), Fv(ay), Fv(az)));
-            if (pair)
-                list.Add((F(mc, 0), ax, ay, az));
-        }
+        list.AddRange(Placement.Of(h, p, (c, ax, ay, az), static (b, x) => (Placement.Point(b.Item1, x), Placement.Dir(b.Item2), Placement.Dir(b.Item3), Placement.Dir(b.Item4))));
         return list;
     }
 
@@ -485,23 +472,6 @@ public static class PieceWeapons
         return skin && MountOf(p.Kind) is not { Module: 0 } ? "the skin" : null;
     }
 
-    /// <summary>The checks: a module's reserved volume clipped by a room or the skin, a mount's or a ring's part under the skin by a room.</summary>
-    public static void Check(ShipDesign d, DesignScene.Check c)
-    {
-        foreach (var p in d.Pieces)
-        {
-            if (MountOf(p.Kind) is not { } mk || mk.Module > 0 && p.Module.Length == 0)
-                continue;
-            foreach (var b in Boxes(d, p))
-                if (Clipped(d, p, b) is { } what)
-                {
-                    c.Issues.Add(new("warn", mk.Module > 0 ? $"The {p.Module}'s works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room"
-                        : $"The {p.Kind}'s part under the skin (its {(mk.Ring ? "trunk" : "base")}, the hologram) is clipped by {what}: the game builds it whole, into the room; move it or the room", $"piece:{p.Id}"));
-                    break;
-                }
-        }
-    }
-
     /// <summary>The reserved volumes as JSON for the page: [[centre, half axis A, B, D, clipped (1) or clear (0)], ...].</summary>
     public static string Json(ShipDesign d, Piece p)
     {
@@ -509,5 +479,28 @@ public static class PieceWeapons
         if (bs.Count == 0)
             return "[]";
         return "[" + string.Join(',', bs.Select(b => "[" + string.Join(',', b.C.Concat(b.A).Concat(b.B).Concat(b.D).Select(ShipDesign.S)) + "," + (Clipped(d, p, b) is null ? 0 : 1) + "]")) + "]";
+    }
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override void Init(ShipDesign d, Piece p) => PieceWeapons.Init(p); // (the spinal socket's gun, brief F, 2026-12-02)
+
+        /// <summary>The checks: a module's reserved volume clipped by a room or the skin, a mount's or a ring's part under the skin by a room.</summary>
+        public override void Check(ShipDesign d, DesignScene.Check c)
+        {
+            foreach (var p in d.Pieces)
+            {
+                if (MountOf(p.Kind) is not { } mk || mk.Module > 0 && p.Module.Length == 0)
+                    continue;
+                foreach (var b in Boxes(d, p))
+                    if (Clipped(d, p, b) is { } what)
+                    {
+                        c.Issues.Add(new("warn", mk.Module > 0 ? $"The {p.Module}'s works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room"
+                            : $"The {p.Kind}'s part under the skin (its {(mk.Ring ? "trunk" : "base")}, the hologram) is clipped by {what}: the game builds it whole, into the room; move it or the room", $"piece:{p.Id}"));
+                        break;
+                    }
+            }
+        }
     }
 }

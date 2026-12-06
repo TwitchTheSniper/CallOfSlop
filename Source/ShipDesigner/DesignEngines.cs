@@ -660,32 +660,6 @@ public static class DesignEngines
         return ([-x[0], -x[1], -x[2]], z, y);
     }
 
-    /// <summary>Draws an engine piece (the frame is set here, at the parts' own size); false for the other kinds.</summary>
-    public static bool Draw(Piece p, DesignScene.Place w, DesignMesh m)
-    {
-        if (!Is(p.Kind))
-            return false;
-        var (ax, ay, az) = PartAxes(p, w);
-        var lift = PodLift(p);
-        var socketed = Socketed(p.Kind);
-        foreach (var (part, at, role) in Layout(p))
-        {
-            var up = role == "mount" ? 0 : lift; // (a pod's bell and train on its front plate's line)
-            double ox = w.O[0] - w.Y[0] * p.Recess + az[0] * at + ay[0] * up, oy = w.O[1] - w.Y[1] * p.Recess + az[1] * at + ay[1] * up, oz = w.O[2] - w.Y[2] * p.Recess + az[2] * at + ay[2] * up;
-            if (socketed && role is "mount" or "plug")
-            {
-                // (the engine socket and its plug: their own +y out of the skin, their "module" faces on it, drawn open as an Opening socket is)
-                var (px, py, pz, off) = PlateFrame(part, ax, ay, az);
-                m.Frame(ox + off[0], oy + off[1], oz + off[2], px, py, pz);
-                DrawPart(m, part, open: true);
-                continue;
-            }
-            m.Frame(ox, oy, oz, ax, ay, az);
-            DrawPart(m, part);
-        }
-        return true;
-    }
-
     /// <summary>
     /// The game's own drawing of a part by name, in its own frame: per drawn box, its bounds and its triangles (9 numbers each, the part's
     /// frame) with a colour a corner (3 bytes each); null when the game has no such part. Set by the game (DesignParts.Engines.cs), so the
@@ -935,39 +909,6 @@ public static class DesignEngines
     /// <summary>The engine's mass: its mount (or socket and plug), bell and train (kg), as the game weighs its parts.</summary>
     public static double Kg(Piece p) => Layout(p).Sum(x => x.Part.Kg);
 
-    /// <summary>The checks: what holds each engine back in the game, and the fuel it burns.</summary>
-    public static void Check(ShipDesign d, DesignScene.Check c)
-    {
-        var any = false;
-        foreach (var p in d.Pieces)
-        {
-            if (!Is(p.Kind))
-                continue;
-            any = true;
-            var (f, full, why) = Thrust(p);
-            foreach (var y in why)
-                c.Issues.Add(new("warn", $"{p.Kind}: {y}{(f < full ? $" (it pushes {Force(f)} of {Force(full)})" : "")}", $"piece:{p.Id}"));
-            foreach (var n in p.Train.Where(n => !TakesOn(p, n)).Distinct())
-                c.Issues.Add(new("warn", $"{p.Kind}: \"{n}\" is no {(IsDynamic(p.Kind) ? "piece of the engine kit" : "engine add-on")}: it is left out", $"piece:{p.Id}"));
-            if (IsDynamic(p.Kind))
-            {
-                // (its socket's ratings, ModuleSocketTable: 750 kN and 3,000 kg a square metre of footprint)
-                var sd = SocketDiameter(p);
-                if (full > SocketThrustPerM2 * sd * sd)
-                    c.Issues.Add(new("warn", $"{p.Kind}: it pushes {Force(full)}, more than its {sd:0.0} m socket's {Force(SocketThrustPerM2 * sd * sd)}: the socket won't take it", $"piece:{p.Id}"));
-                var kg = Layout(p).Where(x => x.Role is "head" or "train" or "plug").Sum(x => x.Part.Kg);
-                if (kg > SocketKgPerM2 * sd * sd)
-                    c.Issues.Add(new("warn", $"{p.Kind}: the engine weighs {kg:0} kg, more than its {sd:0.0} m socket's {SocketKgPerM2 * sd * sd:0} kg: take pieces off its stack", $"piece:{p.Id}"));
-                // (an Opening socket goes at most 8 m deep a metre of width, 8 m to 200 m: ModuleSocketTable.MostThrough; a deeper train won't refit)
-                var deep = Math.Min(SocketDeepest, Math.Max(SocketDeepLeast, SocketDeepPerM * sd));
-                if (Reach(p) + 0.1 > deep)
-                    c.Issues.Add(new("warn", $"{p.Kind}: its stack reaches {Reach(p):0.0} m in, deeper than its {sd:0.0} m socket's {deep:0} m: take pieces off its stack", $"piece:{p.Id}"));
-            }
-        }
-        if (any && !d.Pieces.Any(p => p.Kind.StartsWith("Fuel tank", StringComparison.Ordinal)))
-            c.Issues.Add(new("warn", "The engines burn fuel from the ship's tanks: add a Fuel tank, or they won't push", "", Jump: "kind:Fuel tank S"));
-    }
-
     // ---- saving, the page's fields
 
     /// <summary>A new engine comes with the add-ons that make it work (its works).</summary>
@@ -985,70 +926,6 @@ public static class DesignEngines
     public const double SocketThrustPerM2 = 750_000, SocketKgPerM2 = 3000;
     /// <summary>An Opening socket's deepest (ModuleSocketTable ThroughLeast, ThroughMost, ThroughCap).</summary>
     public const double SocketDeepLeast = 8, SocketDeepPerM = 8, SocketDeepest = 200;
-
-    /// <summary>An engine's train is always written (an empty one too), so a read without one is an older file's: none.</summary>
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (Is(p.Kind))
-            o["train"] = new JsonArray([.. p.Train.Select(t => (JsonNode)t)]);
-        if (IsDynamic(p.Kind))
-            o["engineD"] = ShipDesign.R(DiameterOf(p));
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        if (Is(p.Kind) && (string?)o["kind"] != p.Kind)
-            Init(p); // (a retired drive come in as an engine, brief E: the train that makes it work, at the parts' own size)
-        else if (Is(p.Kind) && o["train"] is JsonArray a)
-            p.Train = [.. a.Select(n => (string?)n ?? "").Where(n => n.Length is > 0 and <= 64).Take(MaxTrain)];
-        if (IsDynamic(p.Kind))
-            p.EngineD = Math.Clamp(ShipDesign.F(o["engineD"], DynNew), DynLeast, DynMost);
-        return p;
-    }
-
-    /// <summary>The page's setPiece field "train": the add-ons front to back; an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
-    {
-        if (o["engineD"] is not null)
-        {
-            if (!IsDynamic(p.Kind))
-                return "only a Dynamic Engine takes a diameter";
-            var was = Thrust(p).Full;
-            p.EngineD = Math.Clamp(Math.Round(ShipDesign.F(o["engineD"], DynNew) / DynStep) * DynStep, DynLeast, DynMost);
-            // (grown past the push a pump serves from: a Turbopump Drive goes on the back, so the engine still works; the player may move it)
-            if (was <= PumpFrom && Thrust(p).Full > PumpFrom && !p.Train.Any(n => TrainPart(p, n) is { Works: "pump" }) && p.Train.Count < MaxTrain && o["train"] is null)
-                p.Train = [.. p.Train, "Turbopump Drive"];
-        }
-        if (o["train"] is not JsonArray a)
-            return "";
-        if (!Is(p.Kind))
-            return "only an engine takes add-ons";
-        var names = a.Select(n => (string?)n ?? "").ToList();
-        if (names.Count > MaxTrain)
-            return $"an engine's train holds at most {MaxTrain} add-ons";
-        if (names.FirstOrDefault(n => !TakesOn(p, n)) is { } bad)
-            return $"\"{bad}\" is no {(IsDynamic(p.Kind) ? "piece of the engine kit" : "engine add-on")}";
-        p.Train = names;
-        return "";
-    }
-
-    /// <summary>The page's fields of an engine: its train, its mount, its push and what holds it back.</summary>
-    public static string SceneJson(Piece p)
-    {
-        if (!Is(p.Kind))
-            return "";
-        var (f, full, why) = Thrust(p);
-        var sb = new StringBuilder();
-        sb.Append(",\"train\":[").AppendJoin(',', p.Train.Select(DesignScene.Q)).Append(']');
-        sb.Append(",\"engineMount\":").Append(DesignScene.Q(IsDynamic(p.Kind) ? $"Round Module Socket {SocketDiameter(p):0.0} m" : MountOf(p.Kind)));
-        if (IsDynamic(p.Kind))
-            sb.Append(",\"engineDyn\":true,\"engineD\":").Append(ShipDesign.S(DiameterOf(p))).Append(",\"engineSocketD\":").Append(ShipDesign.S(SocketDiameter(p)))
-              .Append(",\"engineReach\":").Append(ShipDesign.S(Reach(p))).Append(",\"engineLip\":").Append(ShipDesign.S(LipOut(p)));
-        sb.Append(",\"engineForce\":").Append(ShipDesign.S(f)).Append(",\"engineFull\":").Append(ShipDesign.S(full)).Append(",\"engineKg\":").Append(ShipDesign.S(Kg(p)));
-        sb.Append(",\"engineWhy\":[").AppendJoin(',', why.Select(DesignScene.Q)).Append(']');
-        return sb.ToString();
-    }
 
     /// <summary>The catalogue's list of a Dynamic Engine's kit pieces, for the panels: each one's name, zone, length a metre of diameter and what it is.</summary>
     public static JsonArray KitJson() =>
@@ -1074,4 +951,133 @@ public static class DesignEngines
                 ["kg"] = ShipDesign.R(part?.Kg ?? 0), ["works"] = part?.Works ?? "", ["function"] = part?.Function ?? "", ["serves"] = part?.Serves ?? 0,
             };
         })];
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override void Init(ShipDesign d, Piece p) => DesignEngines.Init(p); // (an engine's working train)
+
+        /// <summary>Draws an engine piece (the frame is set here, at the parts' own size); false for the other kinds.</summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
+        {
+            if (!Is(p.Kind))
+                return false;
+            var (ax, ay, az) = PartAxes(p, w);
+            var lift = PodLift(p);
+            var socketed = Socketed(p.Kind);
+            foreach (var (part, at, role) in Layout(p))
+            {
+                var up = role == "mount" ? 0 : lift; // (a pod's bell and train on its front plate's line)
+                double ox = w.O[0] - w.Y[0] * p.Recess + az[0] * at + ay[0] * up, oy = w.O[1] - w.Y[1] * p.Recess + az[1] * at + ay[1] * up, oz = w.O[2] - w.Y[2] * p.Recess + az[2] * at + ay[2] * up;
+                if (socketed && role is "mount" or "plug")
+                {
+                    // (the engine socket and its plug: their own +y out of the skin, their "module" faces on it, drawn open as an Opening socket is)
+                    var (px, py, pz, off) = PlateFrame(part, ax, ay, az);
+                    m.Frame(ox + off[0], oy + off[1], oz + off[2], px, py, pz);
+                    DrawPart(m, part, open: true);
+                    continue;
+                }
+                m.Frame(ox, oy, oz, ax, ay, az);
+                DrawPart(m, part);
+            }
+            return true;
+        }
+
+        /// <summary>The checks: what holds each engine back in the game, and the fuel it burns.</summary>
+        public override void Check(ShipDesign d, DesignScene.Check c)
+        {
+            var any = false;
+            foreach (var p in d.Pieces)
+            {
+                if (!Is(p.Kind))
+                    continue;
+                any = true;
+                var (f, full, why) = Thrust(p);
+                foreach (var y in why)
+                    c.Issues.Add(new("warn", $"{p.Kind}: {y}{(f < full ? $" (it pushes {Force(f)} of {Force(full)})" : "")}", $"piece:{p.Id}"));
+                foreach (var n in p.Train.Where(n => !TakesOn(p, n)).Distinct())
+                    c.Issues.Add(new("warn", $"{p.Kind}: \"{n}\" is no {(IsDynamic(p.Kind) ? "piece of the engine kit" : "engine add-on")}: it is left out", $"piece:{p.Id}"));
+                if (IsDynamic(p.Kind))
+                {
+                    // (its socket's ratings, ModuleSocketTable: 750 kN and 3,000 kg a square metre of footprint)
+                    var sd = SocketDiameter(p);
+                    if (full > SocketThrustPerM2 * sd * sd)
+                        c.Issues.Add(new("warn", $"{p.Kind}: it pushes {Force(full)}, more than its {sd:0.0} m socket's {Force(SocketThrustPerM2 * sd * sd)}: the socket won't take it", $"piece:{p.Id}"));
+                    var kg = Layout(p).Where(x => x.Role is "head" or "train" or "plug").Sum(x => x.Part.Kg);
+                    if (kg > SocketKgPerM2 * sd * sd)
+                        c.Issues.Add(new("warn", $"{p.Kind}: the engine weighs {kg:0} kg, more than its {sd:0.0} m socket's {SocketKgPerM2 * sd * sd:0} kg: take pieces off its stack", $"piece:{p.Id}"));
+                    // (an Opening socket goes at most 8 m deep a metre of width, 8 m to 200 m: ModuleSocketTable.MostThrough; a deeper train won't refit)
+                    var deep = Math.Min(SocketDeepest, Math.Max(SocketDeepLeast, SocketDeepPerM * sd));
+                    if (Reach(p) + 0.1 > deep)
+                        c.Issues.Add(new("warn", $"{p.Kind}: its stack reaches {Reach(p):0.0} m in, deeper than its {sd:0.0} m socket's {deep:0} m: take pieces off its stack", $"piece:{p.Id}"));
+                }
+            }
+            if (any && !d.Pieces.Any(p => p.Kind.StartsWith("Fuel tank", StringComparison.Ordinal)))
+                c.Issues.Add(new("warn", "The engines burn fuel from the ship's tanks: add a Fuel tank, or they won't push", "", Jump: "kind:Fuel tank S"));
+        }
+
+        /// <summary>An engine's train is always written (an empty one too), so a read without one is an older file's: none.</summary>
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (Is(p.Kind))
+                o["train"] = new JsonArray([.. p.Train.Select(t => (JsonNode)t)]);
+            if (IsDynamic(p.Kind))
+                o["engineD"] = ShipDesign.R(DiameterOf(p));
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            if (Is(p.Kind) && (string?)o["kind"] != p.Kind)
+                DesignEngines.Init(p); // (a retired drive come in as an engine, brief E: the train that makes it work, at the parts' own size)
+            else if (Is(p.Kind) && o["train"] is JsonArray a)
+                p.Train = [.. a.Select(n => (string?)n ?? "").Where(n => n.Length is > 0 and <= 64).Take(MaxTrain)];
+            if (IsDynamic(p.Kind))
+                p.EngineD = Math.Clamp(ShipDesign.F(o["engineD"], DynNew), DynLeast, DynMost);
+            return p;
+        }
+
+        /// <summary>The page's fields of an engine: its train, its mount, its push and what holds it back.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
+        {
+            if (!Is(p.Kind))
+                return "";
+            var (f, full, why) = Thrust(p);
+            var sb = new StringBuilder();
+            sb.Append(",\"train\":[").AppendJoin(',', p.Train.Select(DesignScene.Q)).Append(']');
+            sb.Append(",\"engineMount\":").Append(DesignScene.Q(IsDynamic(p.Kind) ? $"Round Module Socket {SocketDiameter(p):0.0} m" : MountOf(p.Kind)));
+            if (IsDynamic(p.Kind))
+                sb.Append(",\"engineDyn\":true,\"engineD\":").Append(ShipDesign.S(DiameterOf(p))).Append(",\"engineSocketD\":").Append(ShipDesign.S(SocketDiameter(p)))
+                  .Append(",\"engineReach\":").Append(ShipDesign.S(Reach(p))).Append(",\"engineLip\":").Append(ShipDesign.S(LipOut(p)));
+            sb.Append(",\"engineForce\":").Append(ShipDesign.S(f)).Append(",\"engineFull\":").Append(ShipDesign.S(full)).Append(",\"engineKg\":").Append(ShipDesign.S(Kg(p)));
+            sb.Append(",\"engineWhy\":[").AppendJoin(',', why.Select(DesignScene.Q)).Append(']');
+            return sb.ToString();
+        }
+
+        /// <summary>The page's setPiece field "train": the add-ons front to back; an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            if (o["engineD"] is not null)
+            {
+                if (!IsDynamic(p.Kind))
+                    return "only a Dynamic Engine takes a diameter";
+                var was = Thrust(p).Full;
+                p.EngineD = Math.Clamp(Math.Round(ShipDesign.F(o["engineD"], DynNew) / DynStep) * DynStep, DynLeast, DynMost);
+                // (grown past the push a pump serves from: a Turbopump Drive goes on the back, so the engine still works; the player may move it)
+                if (was <= PumpFrom && Thrust(p).Full > PumpFrom && !p.Train.Any(n => TrainPart(p, n) is { Works: "pump" }) && p.Train.Count < MaxTrain && o["train"] is null)
+                    p.Train = [.. p.Train, "Turbopump Drive"];
+            }
+            if (o["train"] is not JsonArray a)
+                return "";
+            if (!Is(p.Kind))
+                return "only an engine takes add-ons";
+            var names = a.Select(n => (string?)n ?? "").ToList();
+            if (names.Count > MaxTrain)
+                return $"an engine's train holds at most {MaxTrain} add-ons";
+            if (names.FirstOrDefault(n => !TakesOn(p, n)) is { } bad)
+                return $"\"{bad}\" is no {(IsDynamic(p.Kind) ? "piece of the engine kit" : "engine add-on")}";
+            p.Train = names;
+            return "";
+        }
+    }
 }

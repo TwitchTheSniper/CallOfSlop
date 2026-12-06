@@ -57,7 +57,7 @@ public static partial class DesignScene
                 if (best is null || bd >= inset * 0.95)
                     break;
                 var h0 = best;
-                var copy = h0.Copies == 2 && Math.Abs(x - h0.CopyX(1)) < Math.Abs(x - h0.CopyX(0)) ? 1 : 0;
+                var copy = h0.CopyAt(x);
                 var e = inset * (1 + pass); // a profile's corner: pulled in further on the next pass
                 double lx = x - h0.CopyX(copy), ly = y - h0.Y, lz = Math.Clamp(z - h0.Z, h0.Front + e, h0.Back - e);
                 var s = h0.OnSkin(lz, h0.NearestT(lx, ly, lz), lx < -0.01 ? -1 : 1);

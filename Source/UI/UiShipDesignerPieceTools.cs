@@ -200,7 +200,7 @@ public sealed partial class Ui
     {
         if (_sd!.Design.Hull(p.Hull) is not { } h || !DesignScene.Glazed(p, h) || DesignScene.GlazeChart(h, p).Skin(x, z, true) is not { } s)
             return null;
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var cx = Placement.BodyX(h, p);
         var n = new Vector3((float)s.N[0], (float)s.N[1], (float)s.N[2]);
         return (new Vector3((float)(cx + s.P[0]), (float)(h.Y + s.P[1]), (float)(h.Z + s.P[2])) + n * (float)proud, n);
     }
@@ -210,7 +210,7 @@ public sealed partial class Ui
     {
         if (_sd!.Design.Hull(p.Hull) is not { } h || !DesignScene.Glazed(p, h))
             return null;
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var cx = Placement.BodyX(h, p);
         var f = DesignScene.GlazeChart(h, p).Frame(q.X - cx, q.Y - h.Y, q.Z - h.Z);
         return f.U >= DesignScene.SkinChart.Far ? null : (f.U, f.V);
     }

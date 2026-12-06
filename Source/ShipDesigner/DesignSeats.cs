@@ -62,36 +62,6 @@ public static class DesignSeats
         }
     }
 
-    public static JsonObject Defaults() => new() { ["role"] = DefRole };
-
-    /// <summary>A seat's JSON fields (only a seat's: every other piece's JSON stays as it was, so its design's hash does).</summary>
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (IsSeat(p.Kind))
-            o["role"] = p.Role;
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        p.Role = (string?)o["role"] is { } r && Array.IndexOf(Roles, r) >= 0 ? r : DefRole;
-        return p;
-    }
-
-    /// <summary>The page's setPiece field; an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
-    {
-        if ((string?)o["role"] is not { } r)
-            return "";
-        if (Array.IndexOf(Roles, r) < 0)
-            return $"a seat's role is one of {string.Join(", ", Roles)}";
-        p.Role = r;
-        return "";
-    }
-
-    /// <summary>The page's seat fields: its role.</summary>
-    public static string SceneJson(Piece p) => IsSeat(p.Kind) ? ",\"role\":" + DesignScene.Q(p.Role) : "";
-
     /// <summary>The room a seat stands in: the one it is linked to, else the nearest to where it was dropped (as a socket's).</summary>
     public static Room? RoomOf(ShipDesign d, Piece p)
     {
@@ -193,32 +163,72 @@ public static class DesignSeats
     {
     }
 
-    /// <summary>The design's seat warnings: a ship that has drives needs a helm to fly it; more than one helm, the first flies it.</summary>
-    public static void Check(ShipDesign d, DesignScene.Check c)
-    {
-        var seats = d.Pieces.Where(p => IsSeat(p.Kind)).ToList();
-        foreach (var p in seats)
-            if (RoomOf(d, p) is null)
-                c.Issues.Add(p.Room != 0 && d.Rooms.Count > 0 // (linked to a room that is gone: back to the nearest)
-                    ? new("error", "The seat's room is gone: drop it by a room, or link it to one", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room")
-                    : new("error", "The seat has no room to stand in: drop it by a room, or link it to one", $"piece:{p.Id}"));
-        var drives = d.Pieces.Any(p => PieceKinds.Find(p.Kind)?.Group is "Drives" or DesignEngines.Group);
-        var helms = seats.Count(p => p.Role == "Helm");
-        if (drives && helms == 0)
-        {
-            // The fix: a seat in the bridge before one elsewhere, and a passenger's before a crew post's (a captain's, gunner's or
-            // engineer's last: the player set those).
-            static int Rank(string role) => role switch { "Passenger" => 0, "Navigation" or "Sensors" or "Comms" => 1, _ => 2 };
-            var pick = seats.Where(p => RoomOf(d, p) is not null).OrderBy(p => RoomOf(d, p)!.Kind == "Bridge" ? 0 : 1).ThenBy(p => Rank(p.Role)).FirstOrDefault();
-            c.Issues.Add(pick is null ? new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", "", Jump: "kind:" + Kind)
-                : new("warn", "No seat is set to Helm: nobody can fly the ship", $"piece:{pick.Id}", DesignFixes.Op("setPiece", ("id", pick.Id), ("role", "Helm")),
-                    RoomOf(d, pick)?.Kind == "Bridge" ? "Make the bridge seat the helm" : "Make a seat the helm"));
-        }
-        else if (helms > 1)
-            c.Issues.Add(new("warn", $"{helms} seats are set to Helm: the first flies the ship, the others are spare helms", ""));
-    }
-
     private static double[] Clamp(double[] at, double[] bx) => [Math.Clamp(at[0], bx[0], bx[1]), Math.Clamp(at[1], bx[2], bx[3]), Math.Clamp(at[2], bx[4], bx[5])];
     private static double Dist(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
     private static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override DesignScene.Place? PlaceOf(ShipDesign d, Piece p) => DesignSeats.PlaceOf(d, p);
+
+        public override void Init(ShipDesign d, Piece p) => DesignSeats.Init(d, p);
+
+        public override (string Name, JsonObject Fields)? Defaults => ("seat", new() { ["role"] = DefRole });
+
+        /// <summary>A seat's JSON fields (only a seat's: every other piece's JSON stays as it was, so its design's hash does).</summary>
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (IsSeat(p.Kind))
+                o["role"] = p.Role;
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            p.Role = (string?)o["role"] is { } r && Array.IndexOf(Roles, r) >= 0 ? r : DefRole;
+            return p;
+        }
+
+        /// <summary>The page's seat fields: its role.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w) => IsSeat(p.Kind) ? ",\"role\":" + DesignScene.Q(p.Role) : "";
+
+        /// <summary>The design's seat warnings: a ship that has drives needs a helm to fly it; more than one helm, the first flies it.</summary>
+        public override void Check(ShipDesign d, DesignScene.Check c)
+        {
+            var seats = d.Pieces.Where(p => IsSeat(p.Kind)).ToList();
+            foreach (var p in seats)
+                if (RoomOf(d, p) is null)
+                    c.Issues.Add(p.Room != 0 && d.Rooms.Count > 0 // (linked to a room that is gone: back to the nearest)
+                        ? new("error", "The seat's room is gone: drop it by a room, or link it to one", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room")
+                        : new("error", "The seat has no room to stand in: drop it by a room, or link it to one", $"piece:{p.Id}"));
+            var drives = d.Pieces.Any(p => PieceKinds.Find(p.Kind)?.Group is "Drives" or DesignEngines.Group);
+            var helms = seats.Count(p => p.Role == "Helm");
+            if (drives && helms == 0)
+            {
+                // The fix: a seat in the bridge before one elsewhere, and a passenger's before a crew post's (a captain's, gunner's or
+                // engineer's last: the player set those).
+                static int Rank(string role) => role switch { "Passenger" => 0, "Navigation" or "Sensors" or "Comms" => 1, _ => 2 };
+                var pick = seats.Where(p => RoomOf(d, p) is not null).OrderBy(p => RoomOf(d, p)!.Kind == "Bridge" ? 0 : 1).ThenBy(p => Rank(p.Role)).FirstOrDefault();
+                c.Issues.Add(pick is null ? new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", "", Jump: "kind:" + Kind)
+                    : new("warn", "No seat is set to Helm: nobody can fly the ship", $"piece:{pick.Id}", DesignFixes.Op("setPiece", ("id", pick.Id), ("role", "Helm")),
+                        RoomOf(d, pick)?.Kind == "Bridge" ? "Make the bridge seat the helm" : "Make a seat the helm"));
+            }
+            else if (helms > 1)
+                c.Issues.Add(new("warn", $"{helms} seats are set to Helm: the first flies the ship, the others are spare helms", ""));
+        }
+
+        /// <summary>The page's setPiece field; an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            if (!IsSeat(p.Kind))
+                return "";
+            if ((string?)o["role"] is not { } r)
+                return "";
+            if (Array.IndexOf(Roles, r) < 0)
+                return $"a seat's role is one of {string.Join(", ", Roles)}";
+            p.Role = r;
+            return "";
+        }
+    }
 }

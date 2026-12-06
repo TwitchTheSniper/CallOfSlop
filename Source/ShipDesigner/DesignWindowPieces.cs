@@ -154,7 +154,7 @@ public static class DesignWindowPieces
             {
                 if (last is null)
                     return ("that wall is outside the hull", null, 0, []);
-                var copy = last.Copies == 2 && Math.Abs(x - last.CopyX(1)) < Math.Abs(x - last.CopyX(0)) ? 1 : 0;
+                var copy = last.CopyAt(x);
                 return ("", last, copy, [x, y, z]);
             }
             last = inside;
@@ -210,43 +210,47 @@ public static class DesignWindowPieces
         return best;
     }
 
-    public static JsonObject Write(Piece p, JsonObject o)
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
     {
-        if (!Is(p))
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (!Is(p))
+                return o;
+            o["glassW"] = ShipDesign.R(p.GlassW);
+            o["glassH"] = ShipDesign.R(p.GlassH);
+            if (p.Shape != "Rect") o["shape"] = p.Shape;
+            if (p.Wrap) o["wrap"] = true;
+            if (!p.Mullions) o["mullions"] = false;
+            if (p.FrameW != FrameBand) o["frameW"] = p.FrameW;
+            if (p.MullionW != FrameBand / 2) o["mullionW"] = p.MullionW;
+            if (!p.InnerFrame) o["innerFrame"] = false;
+            DesignWindowCorners.Write(p, o);
             return o;
-        o["glassW"] = ShipDesign.R(p.GlassW);
-        o["glassH"] = ShipDesign.R(p.GlassH);
-        if (p.Shape != "Rect") o["shape"] = p.Shape;
-        if (p.Wrap) o["wrap"] = true;
-        if (!p.Mullions) o["mullions"] = false;
-        if (p.FrameW != FrameBand) o["frameW"] = p.FrameW;
-        if (p.MullionW != FrameBand / 2) o["mullionW"] = p.MullionW;
-        if (!p.InnerFrame) o["innerFrame"] = false;
-        DesignWindowCorners.Write(p, o);
-        return o;
-    }
+        }
 
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        if (!Is(p))
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            if (!Is(p))
+                return p;
+            if (o["glassW"] is null)
+            {
+                // (a window saved before it had its own size: its scaled 1.8 x 1.1 m opening, at Size 1)
+                (p.GlassW, p.GlassH, p.Size) = (DefW * p.Size, DefH * p.Size, 1);
+            }
+            else
+            {
+                p.GlassW = Math.Clamp(ShipDesign.F(o["glassW"], DefW), MinSide, MaxW);
+                p.GlassH = Math.Clamp(ShipDesign.F(o["glassH"], DefH), MinSide, MaxH);
+            }
+            p.Shape = WindowShapes.All.Contains((string?)o["shape"]) ? (string)o["shape"]! : "Rect";
+            p.Wrap = (bool?)o["wrap"] ?? false;
+            p.Mullions = (bool?)o["mullions"] ?? true;
+            p.FrameW = Math.Clamp((double?)o["frameW"] ?? FrameBand, MinFrameW, MaxFrameW);
+            p.MullionW = Math.Clamp((double?)o["mullionW"] ?? FrameBand / 2, MinFrameW, MaxFrameW);
+            p.InnerFrame = (bool?)o["innerFrame"] ?? true;
+            DesignWindowCorners.Read(o, p);
             return p;
-        if (o["glassW"] is null)
-        {
-            // (a window saved before it had its own size: its scaled 1.8 x 1.1 m opening, at Size 1)
-            (p.GlassW, p.GlassH, p.Size) = (DefW * p.Size, DefH * p.Size, 1);
         }
-        else
-        {
-            p.GlassW = Math.Clamp(ShipDesign.F(o["glassW"], DefW), MinSide, MaxW);
-            p.GlassH = Math.Clamp(ShipDesign.F(o["glassH"], DefH), MinSide, MaxH);
-        }
-        p.Shape = WindowShapes.All.Contains((string?)o["shape"]) ? (string)o["shape"]! : "Rect";
-        p.Wrap = (bool?)o["wrap"] ?? false;
-        p.Mullions = (bool?)o["mullions"] ?? true;
-        p.FrameW = Math.Clamp((double?)o["frameW"] ?? FrameBand, MinFrameW, MaxFrameW);
-        p.MullionW = Math.Clamp((double?)o["mullionW"] ?? FrameBand / 2, MinFrameW, MaxFrameW);
-        p.InnerFrame = (bool?)o["innerFrame"] ?? true;
-        DesignWindowCorners.Read(o, p);
-        return p;
     }
 }

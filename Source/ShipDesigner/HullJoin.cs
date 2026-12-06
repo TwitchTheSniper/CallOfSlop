@@ -1266,7 +1266,7 @@ public sealed class HullJoin
     /// <summary>The skin point nearest a world point on a body, lifted off it along its normal by lift (negative: in under it).</summary>
     private static (double, double, double) OnTop(HullBody h, int face, double x, double y, double z, double lift)
     {
-        var copy = h.Copies == 2 && Math.Abs(x - h.CopyX(1)) < Math.Abs(x - h.CopyX(0)) ? 1 : 0;
+        var copy = h.CopyAt(x);
         if (face != FaceSide)
             return OnCap(h, face, copy, x, y, lift);
         double lx = x - h.CopyX(copy), ly = y - h.Y, lz = Math.Clamp(z - h.Z, h.Front, h.Back);
@@ -1314,7 +1314,7 @@ public sealed class HullJoin
 
     private static (double, double, double) Nearest(HullBody h, int face, double x, double y, double z)
     {
-        var copy = h.Copies == 2 && Math.Abs(x - h.CopyX(1)) < Math.Abs(x - h.CopyX(0)) ? 1 : 0;
+        var copy = h.CopyAt(x);
         if (face != FaceSide)
             return OnCap(h, face, copy, x, y, -0.01);
         double lx = x - h.CopyX(copy), ly = y - h.Y, lz = Math.Clamp(z - h.Z, h.Front, h.Back);

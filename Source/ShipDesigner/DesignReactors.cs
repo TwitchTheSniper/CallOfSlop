@@ -55,34 +55,6 @@ public static class DesignReactors
     /// <summary>Its mass, kg: its parts' (0: unknown).</summary>
     public static double Kg(Piece p) => ShapeOf(p)?.Kg ?? 0;
 
-    /// <summary>Draws a reactor piece as its design's parts (the stand-in when there is no game); false for the other kinds.</summary>
-    public static bool Draw(Piece p, DesignScene.Place w, DesignMesh m)
-    {
-        if (!Is(p.Kind))
-            return false;
-        var (x, y, z) = DesignCatalogue.Axes(w);
-        m.Frame(w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess, x, y, z);
-        if (ShapeOf(p) is not { } s)
-        {
-            DesignFurnishings.StandIn(m);
-            return true;
-        }
-        var f = Foot(s);
-        foreach (var (part, at, px, py, pz) in s.Parts)
-        {
-            var drawn = false;
-            if (DesignEngines.GameMesh is not null)
-                m.Within(at[0] - f[0], at[1] - f[1], at[2] - f[2], px, py, pz, () => drawn = DesignEngines.DrawGame(m, part));
-            if (!drawn && DesignCatalogue.Shapes?.Invoke(part) is { } ps)
-                m.Within(at[0] - f[0], at[1] - f[1], at[2] - f[2], px, py, pz, () =>
-                {
-                    foreach (var b in ps.Boxes)
-                        m.Box(b.X0, b.Y0, b.Z0, b.X1, b.Y1, b.Z1, b.Colour);
-                });
-        }
-        return true;
-    }
-
     /// <summary>A retired stand-in (Reactor S, M or L) read as this piece taking the ready design of its size, at size 1.</summary>
     public static void Migrate(Piece p)
     {
@@ -106,5 +78,39 @@ public static class DesignReactors
             return $"{(name.Length > 0 ? name : Default)} can't be built: {bad.Refused}";
         (p.Module, p.ModuleDesign) = (name, name.Length > 0 ? text : "");
         return "";
+    }
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override bool DrawsGameParts => true;
+
+        /// <summary>Draws a reactor piece as its design's parts (the stand-in when there is no game); false for the other kinds.</summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
+        {
+            if (!Is(p.Kind))
+                return false;
+            var (x, y, z) = DesignCatalogue.Axes(w);
+            m.Frame(w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess, x, y, z);
+            if (ShapeOf(p) is not { } s)
+            {
+                DesignFurnishings.StandIn(m);
+                return true;
+            }
+            var f = Foot(s);
+            foreach (var (part, at, px, py, pz) in s.Parts)
+            {
+                var drawn = false;
+                if (DesignEngines.GameMesh is not null)
+                    m.Within(at[0] - f[0], at[1] - f[1], at[2] - f[2], px, py, pz, () => drawn = DesignEngines.DrawGame(m, part));
+                if (!drawn && DesignCatalogue.Shapes?.Invoke(part) is { } ps)
+                    m.Within(at[0] - f[0], at[1] - f[1], at[2] - f[2], px, py, pz, () =>
+                    {
+                        foreach (var b in ps.Boxes)
+                            m.Box(b.X0, b.Y0, b.Z0, b.X1, b.Y1, b.Z1, b.Colour);
+                    });
+            }
+            return true;
+        }
     }
 }

@@ -149,76 +149,83 @@ public static class DesignRamp
 
     // ---- the design file and the page
 
-    public static JsonObject Defaults() => new() { ["extend"] = DefExtend, ["rampW"] = DefWidth, ["rampL"] = DefLength, ["rampSegs"] = DefSegments, ["rampAngle"] = 0, ["ladderSegs"] = DefLadderSegments };
-
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (p.Kind == HatchKind && LadderSegmentsOf(p) != DefLadderSegments)
-            o["ladderSegs"] = LadderSegmentsOf(p);
-        if (p.Kind == Kind)
-        {
-            o["extend"] = ShipDesign.R(p.Extend);
-            o["rampW"] = ShipDesign.R(p.RampW);
-            o["rampL"] = ShipDesign.R(p.RampL);
-            if (p.Segments != DefSegments)
-                o["rampSegs"] = p.Segments;
-            if (p.RampAngle > 0)
-                o["rampAngle"] = ShipDesign.R(p.RampAngle);
-        }
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        p.Extend = Math.Clamp(ShipDesign.F(o["extend"], DefExtend), 0, MaxExtend);
-        if (p.Kind == HatchKind)
-            p.Segments = LadderSegs(o, DefLadderSegments);
-        if (p.Kind != Kind)
-            return p;
-        // A design from before the two keeps the hatch it had (the kind's opening times its size and hole size); from then on the
-        // ramp's width and length are its hole and the generic hole size stays at 1.
-        var was = p.Size * p.Hole;
-        p.RampW = Math.Clamp(ShipDesign.F(o["rampW"], 2 * Hx * was), MinWidth, MaxWidth);
-        p.RampL = Math.Clamp(ShipDesign.F(o["rampL"], 2 * Hz * was), MinLength, MaxLength);
-        p.Segments = (int)Math.Clamp(Math.Round(ShipDesign.F(o["rampSegs"], DefSegments)), MinSegments, MaxSegments);
-        p.RampAngle = AngleSetting(ShipDesign.F(o["rampAngle"], 0));
-        p.Hole = 1;
-        return p;
-    }
-
-    /// <summary>The page's setPiece fields; an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
-    {
-        if (p.Kind == HatchKind)
-        {
-            if (o["ladderSegs"] is not null)
-                p.Segments = LadderSegs(o, LadderSegmentsOf(p));
-            return "";
-        }
-        if (o["extend"] is not null)
-            p.Extend = Math.Clamp(Math.Round(ShipDesign.F(o["extend"], DefExtend) * 20) / 20, 0, MaxExtend);
-        if (o["rampW"] is not null)
-            p.RampW = Math.Clamp(Math.Round(ShipDesign.F(o["rampW"], DefWidth) * 20) / 20, MinWidth, MaxWidth);
-        if (o["rampL"] is not null)
-            p.RampL = Math.Clamp(Math.Round(ShipDesign.F(o["rampL"], DefLength) * 20) / 20, MinLength, MaxLength);
-        if (o["rampSegs"] is not null)
-            p.Segments = (int)Math.Clamp(Math.Round(ShipDesign.F(o["rampSegs"], DefSegments)), MinSegments, MaxSegments);
-        if (o["rampAngle"] is not null)
-            p.RampAngle = AngleSetting(Math.Round(ShipDesign.F(o["rampAngle"], 0)));
-        p.Hole = 1; // (its width and length are its hole)
-        return "";
-    }
-
     private static int LadderSegs(JsonObject o, int dflt) => (int)Math.Clamp(Math.Round(ShipDesign.F(o["ladderSegs"], dflt)), MinLadderSegments, MaxLadderSegments);
 
     /// <summary>A set angle in degrees, or 0 (the automatic one) below the range.</summary>
     private static double AngleSetting(double deg) => deg < MinAngle - 0.5 ? 0 : Math.Clamp(deg, MinAngle, MaxAngle);
 
-    /// <summary>The page's ramp fields: its run and the longest its length allows, its width and length.</summary>
-    public static string SceneJson(Piece p, double depth) => p.Kind == HatchKind ? $",\"ladderSegs\":{LadderSegmentsOf(p)}" : p.Kind != Kind ? "" :
-        new StringBuilder(",\"extend\":").Append(ShipDesign.S(p.Extend)).Append(",\"extendMax\":")
-            .Append(ShipDesign.S(Math.Floor(TotalMax(p) * 20) / 20))
-            .Append(",\"rampSegs\":").Append(SegmentsOf(p)).Append(",\"rampAngle\":").Append(ShipDesign.S(p.RampAngle))
-            .Append(",\"rampAngleNow\":").Append(ShipDesign.S(Math.Round(Angle(p, depth) * 180 / Math.PI, 1)))
-            .Append(",\"rampW\":").Append(ShipDesign.S(p.RampW)).Append(",\"rampL\":").Append(ShipDesign.S(p.RampL)).ToString();
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override (string Name, JsonObject Fields)? Defaults => ("ramp", new() { ["extend"] = DefExtend, ["rampW"] = DefWidth, ["rampL"] = DefLength, ["rampSegs"] = DefSegments, ["rampAngle"] = 0, ["ladderSegs"] = DefLadderSegments });
+
+        /// <summary>The page's ramp fields: its run and the longest its length allows, its width and length (its angle as it stands over
+        /// its room's floor: DesignScene.RampDepth).</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w) => p.Kind == HatchKind ? $",\"ladderSegs\":{LadderSegmentsOf(p)}" : p.Kind != Kind ? "" :
+            new StringBuilder(",\"extend\":").Append(ShipDesign.S(p.Extend)).Append(",\"extendMax\":")
+                .Append(ShipDesign.S(Math.Floor(TotalMax(p) * 20) / 20))
+                .Append(",\"rampSegs\":").Append(SegmentsOf(p)).Append(",\"rampAngle\":").Append(ShipDesign.S(p.RampAngle))
+                .Append(",\"rampAngleNow\":").Append(ShipDesign.S(Math.Round(Angle(p, DesignScene.RampDepth(d, p, w) ?? 0) * 180 / Math.PI, 1)))
+                .Append(",\"rampW\":").Append(ShipDesign.S(p.RampW)).Append(",\"rampL\":").Append(ShipDesign.S(p.RampL)).ToString();
+
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (p.Kind == HatchKind && LadderSegmentsOf(p) != DefLadderSegments)
+                o["ladderSegs"] = LadderSegmentsOf(p);
+            if (p.Kind == Kind)
+            {
+                o["extend"] = ShipDesign.R(p.Extend);
+                o["rampW"] = ShipDesign.R(p.RampW);
+                o["rampL"] = ShipDesign.R(p.RampL);
+                if (p.Segments != DefSegments)
+                    o["rampSegs"] = p.Segments;
+                if (p.RampAngle > 0)
+                    o["rampAngle"] = ShipDesign.R(p.RampAngle);
+            }
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            p.Extend = Math.Clamp(ShipDesign.F(o["extend"], DefExtend), 0, MaxExtend);
+            if (p.Kind == HatchKind)
+                p.Segments = LadderSegs(o, DefLadderSegments);
+            if (p.Kind != Kind)
+                return p;
+            // A design from before the two keeps the hatch it had (the kind's opening times its size and hole size); from then on the
+            // ramp's width and length are its hole and the generic hole size stays at 1.
+            var was = p.Size * p.Hole;
+            p.RampW = Math.Clamp(ShipDesign.F(o["rampW"], 2 * Hx * was), MinWidth, MaxWidth);
+            p.RampL = Math.Clamp(ShipDesign.F(o["rampL"], 2 * Hz * was), MinLength, MaxLength);
+            p.Segments = (int)Math.Clamp(Math.Round(ShipDesign.F(o["rampSegs"], DefSegments)), MinSegments, MaxSegments);
+            p.RampAngle = AngleSetting(ShipDesign.F(o["rampAngle"], 0));
+            p.Hole = 1;
+            return p;
+        }
+
+        /// <summary>The page's setPiece fields; an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            if (p.Kind is not (Kind or HatchKind))
+                return "";
+            if (p.Kind == HatchKind)
+            {
+                if (o["ladderSegs"] is not null)
+                    p.Segments = LadderSegs(o, LadderSegmentsOf(p));
+                return "";
+            }
+            if (o["extend"] is not null)
+                p.Extend = Math.Clamp(Math.Round(ShipDesign.F(o["extend"], DefExtend) * 20) / 20, 0, MaxExtend);
+            if (o["rampW"] is not null)
+                p.RampW = Math.Clamp(Math.Round(ShipDesign.F(o["rampW"], DefWidth) * 20) / 20, MinWidth, MaxWidth);
+            if (o["rampL"] is not null)
+                p.RampL = Math.Clamp(Math.Round(ShipDesign.F(o["rampL"], DefLength) * 20) / 20, MinLength, MaxLength);
+            if (o["rampSegs"] is not null)
+                p.Segments = (int)Math.Clamp(Math.Round(ShipDesign.F(o["rampSegs"], DefSegments)), MinSegments, MaxSegments);
+            if (o["rampAngle"] is not null)
+                p.RampAngle = AngleSetting(Math.Round(ShipDesign.F(o["rampAngle"], 0)));
+            p.Hole = 1; // (its width and length are its hole)
+            return "";
+        }
+    }
 }

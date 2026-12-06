@@ -65,9 +65,9 @@ public static partial class DesignScene
             v.Add(new(p, false, w, r, room));
             if (p.Mirror)
             {
-                var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-                var twinRoom = PieceWindow(d, [.. cs.Select(c => new[] { 2 * cx - c[0], c[1], c[2] })], [-inward[0], inward[1], inward[2]], true).Room?.Id ?? 0;
-                v.Add(new(p, true, MirrorPlace(w, cx), r, twinRoom));
+                var cx = Placement.BodyX(h, p);
+                var twinRoom = PieceWindow(d, [.. cs.Select(c => Placement.Point(c, cx))], Placement.Dir(inward), true).Room?.Id ?? 0;
+                v.Add(new(p, true, Placement.Mirror(w, cx), r, twinRoom));
             }
         }
         var groups = new List<List<WinMember>>();
@@ -105,7 +105,7 @@ public static partial class DesignScene
         var (p, q) = (a.P, b.P);
         if (p.Hull != q.Hull || p.Mirror != q.Mirror || a.Room != b.Room || d.Hull(p.Hull) is not { } h)
             return false;
-        if (Math.Min(p.Copy, h.Copies - 1) != Math.Min(q.Copy, h.Copies - 1) || (p.Pair && h.Copies == 2) != (q.Pair && h.Copies == 2))
+        if (Math.Min(p.Copy, h.Copies - 1) != Math.Min(q.Copy, h.Copies - 1) || Placement.Paired(h, p) != Placement.Paired(h, q))
             return false;
         if (Dot3(a.W.Y, b.W.Y) < 0.26)
             return false;

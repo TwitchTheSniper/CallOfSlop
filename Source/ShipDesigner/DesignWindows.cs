@@ -47,7 +47,7 @@ public static partial class DesignScene
             if (l.Opens.Q is not { } gq)
                 continue;
             o.Add(gq);
-            if (g[0].P.Pair && d.Hull(g[0].P.Hull) is { Copies: 2 })
+            if (d.Hull(g[0].P.Hull) is { } gh && Placement.Paired(gh, g[0].P))
                 if (PieceWindow(d, [.. l.Corners.Select(c => new[] { -c[0], c[1], c[2] })], [l.W.Y[0], -l.W.Y[1], -l.W.Y[2]], true).Q is { } pq)
                     o.Add(pq);
         }
@@ -59,16 +59,7 @@ public static partial class DesignScene
                 continue;
             // (glazed into its skin: a doorway's form in the wall behind each of its panes, DesignWindowGlaze.cs)
             var sets = Glazed(p, h) ? [.. GlazeLayOf(h, p, d).Panes.Select(o => (o.C, o.In))] : new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
-            if (p.Mirror)
-            {
-                var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-                for (int k = 0, m = sets.Count; k < m; k++)
-                    sets.Add(Mirrored(sets[k], cx));
-            }
-            if (p.Pair && h.Copies == 2)
-                for (int k = 0, m = sets.Count; k < m; k++)
-                    sets.Add(Mirrored(sets[k], 0));
-            foreach (var (cs, inward) in sets)
+            foreach (var (cs, inward) in Placement.All(h, p, sets, Mirrored))
                 if (PieceWindow(d, cs, inward, true) is { Q: { } q } pw && !(Glazed(p, h) && pw.Room is { ToHull: true }))
                     o.Add(q); // (a glazed pane into a room out to the hull cuts its lining to its own outline instead: LiningCuts)
         }
@@ -76,7 +67,7 @@ public static partial class DesignScene
         return o;
 
         static (List<double[]>, double[]) Mirrored((List<double[]> C, double[] In) a, double cx) =>
-            ([.. a.C.Select(c => new[] { 2 * cx - c[0], c[1], c[2] })], [-a.In[0], a.In[1], a.In[2]]);
+            ([.. a.C.Select(c => Placement.Point(c, cx))], Placement.Dir(a.In));
     }
 
     /// <summary>
@@ -361,7 +352,7 @@ public static partial class DesignScene
             var wq = Where(h, q);
             if (!mine && Near(wq))
                 yield return (q, h, wq, false, false);
-            if (q.Mirror && MirrorPlace(wq, h.CopyX(Math.Min(q.Copy, h.Copies - 1))) is var tw && Near(tw))
+            if (q.Mirror && Placement.Mirror(wq, Placement.BodyX(h, q)) is var tw && Near(tw))
                 yield return (q, h, tw, true, mine);
 
             bool Near(Place p)
@@ -378,7 +369,7 @@ public static partial class DesignScene
         var (cs, inward) = PieceGlass(h, q, kind);
         if (twin)
         {
-            var cx = h.CopyX(Math.Min(q.Copy, h.Copies - 1));
+            var cx = Placement.BodyX(h, q);
             (cs, inward) = ([.. cs.Select(c => new[] { 2 * cx - c[0], c[1], c[2] })], [-inward[0], inward[1], inward[2]]);
         }
         return PieceWindow(d, cs, inward, true) is { Q: not null, Room.ToHull: true };

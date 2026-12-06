@@ -54,41 +54,6 @@ public static class DesignFittings
         _ => null,
     };
 
-    public static JsonObject Defaults() => new() { ["pitch"] = DefPitch, ["yaw"] = DefYaw, ["beam"] = DefBeam };
-
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (IsLight(p.Kind))
-        {
-            o["pitch"] = ShipDesign.R(p.Pitch);
-            o["yaw"] = ShipDesign.R(p.Yaw);
-            o["beam"] = p.Beam;
-        }
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        p.Pitch = Math.Clamp(ShipDesign.F(o["pitch"], DefPitch), -90, 90);
-        p.Yaw = Math.Clamp(ShipDesign.F(o["yaw"], DefYaw), -180, 180);
-        p.Beam = Colour((string?)o["beam"]) ?? DefBeam;
-        return p;
-    }
-
-    /// <summary>The page's setPiece fields; an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
-    {
-        if (o["pitch"] is not null) p.Pitch = Math.Clamp(Math.Round(ShipDesign.F(o["pitch"], DefPitch)), -90, 90);
-        if (o["yaw"] is not null) p.Yaw = Math.Clamp(Math.Round(ShipDesign.F(o["yaw"], DefYaw)), -180, 180);
-        if (o["beam"] is not null)
-        {
-            if (Colour((string?)o["beam"]) is not { } c)
-                return "a beam colour is #rrggbb";
-            p.Beam = c;
-        }
-        return "";
-    }
-
     private static string? Colour(string? s) =>
         s is { Length: 7 } && s[0] == '#' && int.TryParse(s.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) ? s.ToLowerInvariant() : null;
 
@@ -139,61 +104,6 @@ public static class DesignFittings
     /// <summary>How far out of the skin a tow point's coupling is, in the piece's units (the eye's loop, the ball's middle: <see cref="TowEye"/>, <see cref="TowHitch"/>).</summary>
     public static double TowHeight(string kind) => kind == "Tow hitch" ? 0.43 : 0.18;
 
-    /// <summary>The page's light fields: aim and colour, and each beam (its lens, its direction, its reach), mirrored as the mesh is.</summary>
-    public static string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
-    {
-        if (FloodOf(p.Kind) is not { } f)
-            return "";
-        var h = d.Hull(p.Hull)!;
-        var s = f.Head * p.Size;
-        var dir = Norm(ToWorld(w, AimLocal(p)));
-        var pivot = 0.55 * s - p.Recess;
-        double[] at = [w.O[0] + w.Y[0] * pivot + dir[0] * 0.35 * s, w.O[1] + w.Y[1] * pivot + dir[1] * 0.35 * s, w.O[2] + w.Y[2] * pivot + dir[2] * 0.35 * s];
-        var beams = new List<(double[] At, double[] Dir)> { (at, dir) };
-        static (double[], double[]) Mx((double[] A, double[] D) b, double c) => ([2 * c - b.A[0], b.A[1], b.A[2]], [-b.D[0], b.D[1], b.D[2]]);
-        if (p.Mirror)
-            beams.Add(Mx(beams[0], h.CopyX(Math.Min(p.Copy, h.Copies - 1))));
-        if (p.Pair && h.Copies == 2)
-            beams.AddRange(beams.ToArray().Select(b => Mx(b, 0)));
-        var sb = new StringBuilder();
-        sb.Append(",\"pitch\":").Append(ShipDesign.S(p.Pitch)).Append(",\"yaw\":").Append(ShipDesign.S(p.Yaw)).Append(",\"beam\":").Append(DesignScene.Q(p.Beam)).Append(",\"beams\":[");
-        for (var i = 0; i < beams.Count; i++)
-        {
-            var (a, v) = beams[i];
-            sb.Append(i > 0 ? "," : "").Append("{\"at\":[").Append(string.Join(',', a.Select(ShipDesign.S))).Append("],\"dir\":[").Append(string.Join(',', v.Select(ShipDesign.S)))
-              .Append("],\"r\":").Append(ShipDesign.S(0.4 * s)).Append(",\"range\":").Append(ShipDesign.S(f.Range * Math.Sqrt(p.Size))).Append('}');
-        }
-        return sb.Append(']').ToString();
-    }
-
-    /// <summary>Draws a floodlight from its aim (the mesh's frame is set at the piece, sized); false for the other kinds.</summary>
-    public static bool Draw(Piece p, DesignScene.Place w, DesignMesh m)
-    {
-        if (FloodOf(p.Kind) is not { } f)
-            return false;
-        var k = f.Head / 0.5; // the drawing is the S's, 0.5 m, scaled
-        // The base and yoke, in the piece's frame (scaled by its size).
-        m.Frame(w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess, w.X, w.Y, w.Z, p.Size * k, 1);
-        m.Box(-0.25, 0, -0.25, 0.25, 0.08, 0.25, PieceKinds.Armour);
-        m.Frustum(0.08, 0.12, 0.2, 0.1, 10, PieceKinds.Gun);
-        m.Box(-0.26, 0.15, -0.04, -0.22, 0.32, 0.04, PieceKinds.Gun);
-        m.Box(0.22, 0.15, -0.04, 0.26, 0.32, 0.04, PieceKinds.Gun);
-        m.Box(-0.22, 0.15, -0.04, 0.22, 0.19, 0.04, PieceKinds.Gun);
-        // The head, along its aim, from the yoke's pivot (0.275 up in S units).
-        var y = Norm(ToWorld(w, AimLocal(p)));
-        var x = Cross(y, w.Z);
-        x = Math.Sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]) < 1e-6 ? w.X : Norm(x);
-        var z = Cross(x, y);
-        var s = p.Size * k;
-        var piv = 0.275 * s - p.Recess;
-        m.Frame(w.O[0] + w.Y[0] * piv, w.O[1] + w.Y[1] * piv, w.O[2] + w.Y[2] * piv, x, y, z, s, 1);
-        m.Frustum(-0.12, 0.12, 0.05, 0.2, 12, PieceKinds.Armour);
-        m.Frustum(0.05, 0.21, 0.16, 0.21, 12, PieceKinds.Gun, cap1: false);
-        m.Frustum(0.16, 0.22, 0.18, 0.22, 12, PieceKinds.Armour, cap0: false, cap1: false);
-        m.Frustum(0.1, 0.19, 0.155, 0.19, 12, p.Beam, cap0: false); // the lens, 5 mm inside the rim
-        return true;
-    }
-
     private static void LongRange(DesignMesh m)
     {
         // A turntable, a short mast and a flat array facing the bow, its face of tiles 4 mm proud of the back plate.
@@ -232,21 +142,110 @@ public static class DesignFittings
 
     // ---- checks
 
-    /// <summary>Adds the fittings' own warnings (the usual piece checks still run).</summary>
-    public static void Check(ShipDesign d, Piece p, DesignScene.Check c)
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
     {
-        if (!IsTow(p.Kind))
-            return;
-        var h = d.Hull(p.Hull)!;
-        var w = DesignScene.Where(h, p);
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-        // On its body's keel or spine (its middle across), or on the ship's centreline.
-        var off = Math.Min(Math.Abs(w.O[0] - cx), Math.Abs(w.O[0]));
-        if (off > TowOff)
-            c.Issues.Add(new("warn", $"{p.Kind} is {off:0.0} m off the keel and the centreline: a tow pulls the ship round. Press Centre to put it there", $"piece:{p.Id}",
-                DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)), "Centre it"));
-        else if (p.Mirror || (p.Pair && h.Copies == 2 && Math.Abs(w.O[0]) > TowOff))
-            c.Issues.Add(new("warn", $"{p.Kind} is mirrored: a ship tows from one point on its centreline", $"piece:{p.Id}",
-                p.Mirror ? DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)) : DesignFixes.Op("setPiece", ("id", p.Id), ("pair", false)), p.Mirror ? "Centre it" : "Make it one"));
+        public override (string Name, JsonObject Fields)? Defaults => ("fitting", new() { ["pitch"] = DefPitch, ["yaw"] = DefYaw, ["beam"] = DefBeam });
+
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (IsLight(p.Kind))
+            {
+                o["pitch"] = ShipDesign.R(p.Pitch);
+                o["yaw"] = ShipDesign.R(p.Yaw);
+                o["beam"] = p.Beam;
+            }
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            p.Pitch = Math.Clamp(ShipDesign.F(o["pitch"], DefPitch), -90, 90);
+            p.Yaw = Math.Clamp(ShipDesign.F(o["yaw"], DefYaw), -180, 180);
+            p.Beam = Colour((string?)o["beam"]) ?? DefBeam;
+            return p;
+        }
+
+        /// <summary>The page's light fields: aim and colour, and each beam (its lens, its direction, its reach), mirrored as the mesh is.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
+        {
+            if (FloodOf(p.Kind) is not { } f)
+                return "";
+            var h = d.Hull(p.Hull)!;
+            var s = f.Head * p.Size;
+            var dir = Norm(ToWorld(w, AimLocal(p)));
+            var pivot = 0.55 * s - p.Recess;
+            double[] at = [w.O[0] + w.Y[0] * pivot + dir[0] * 0.35 * s, w.O[1] + w.Y[1] * pivot + dir[1] * 0.35 * s, w.O[2] + w.Y[2] * pivot + dir[2] * 0.35 * s];
+            var beams = Placement.Of<(double[] At, double[] Dir)>(h, p, (at, dir), static (b, c) => (Placement.Point(b.At, c), Placement.Dir(b.Dir)));
+            var sb = new StringBuilder();
+            sb.Append(",\"pitch\":").Append(ShipDesign.S(p.Pitch)).Append(",\"yaw\":").Append(ShipDesign.S(p.Yaw)).Append(",\"beam\":").Append(DesignScene.Q(p.Beam)).Append(",\"beams\":[");
+            for (var i = 0; i < beams.Count; i++)
+            {
+                var (a, v) = beams[i];
+                sb.Append(i > 0 ? "," : "").Append("{\"at\":[").Append(string.Join(',', a.Select(ShipDesign.S))).Append("],\"dir\":[").Append(string.Join(',', v.Select(ShipDesign.S)))
+                  .Append("],\"r\":").Append(ShipDesign.S(0.4 * s)).Append(",\"range\":").Append(ShipDesign.S(f.Range * Math.Sqrt(p.Size))).Append('}');
+            }
+            return sb.Append(']').ToString();
+        }
+
+        /// <summary>Draws a floodlight from its aim (the mesh's frame is set at the piece, sized); false for the other kinds.</summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
+        {
+            if (FloodOf(p.Kind) is not { } f)
+                return false;
+            var k = f.Head / 0.5; // the drawing is the S's, 0.5 m, scaled
+            // The base and yoke, in the piece's frame (scaled by its size).
+            m.Frame(w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess, w.X, w.Y, w.Z, p.Size * k, 1);
+            m.Box(-0.25, 0, -0.25, 0.25, 0.08, 0.25, PieceKinds.Armour);
+            m.Frustum(0.08, 0.12, 0.2, 0.1, 10, PieceKinds.Gun);
+            m.Box(-0.26, 0.15, -0.04, -0.22, 0.32, 0.04, PieceKinds.Gun);
+            m.Box(0.22, 0.15, -0.04, 0.26, 0.32, 0.04, PieceKinds.Gun);
+            m.Box(-0.22, 0.15, -0.04, 0.22, 0.19, 0.04, PieceKinds.Gun);
+            // The head, along its aim, from the yoke's pivot (0.275 up in S units).
+            var y = Norm(ToWorld(w, AimLocal(p)));
+            var x = Cross(y, w.Z);
+            x = Math.Sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]) < 1e-6 ? w.X : Norm(x);
+            var z = Cross(x, y);
+            var s = p.Size * k;
+            var piv = 0.275 * s - p.Recess;
+            m.Frame(w.O[0] + w.Y[0] * piv, w.O[1] + w.Y[1] * piv, w.O[2] + w.Y[2] * piv, x, y, z, s, 1);
+            m.Frustum(-0.12, 0.12, 0.05, 0.2, 12, PieceKinds.Armour);
+            m.Frustum(0.05, 0.21, 0.16, 0.21, 12, PieceKinds.Gun, cap1: false);
+            m.Frustum(0.16, 0.22, 0.18, 0.22, 12, PieceKinds.Armour, cap0: false, cap1: false);
+            m.Frustum(0.1, 0.19, 0.155, 0.19, 12, p.Beam, cap0: false); // the lens, 5 mm inside the rim
+            return true;
+        }
+
+        /// <summary>Adds the fittings' own warnings (the usual piece checks still run).</summary>
+        public override void CheckPiece(ShipDesign d, Piece p, DesignScene.Check c)
+        {
+            if (!IsTow(p.Kind))
+                return;
+            var h = d.Hull(p.Hull)!;
+            var w = DesignScene.Where(h, p);
+            var cx = Placement.BodyX(h, p);
+            // On its body's keel or spine (its middle across), or on the ship's centreline.
+            var off = Math.Min(Math.Abs(w.O[0] - cx), Math.Abs(w.O[0]));
+            if (off > TowOff)
+                c.Issues.Add(new("warn", $"{p.Kind} is {off:0.0} m off the keel and the centreline: a tow pulls the ship round. Press Centre to put it there", $"piece:{p.Id}",
+                    DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)), "Centre it"));
+            else if (p.Mirror || (Placement.Paired(h, p) && Math.Abs(w.O[0]) > TowOff))
+                c.Issues.Add(new("warn", $"{p.Kind} is mirrored: a ship tows from one point on its centreline", $"piece:{p.Id}",
+                    p.Mirror ? DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)) : DesignFixes.Op("setPiece", ("id", p.Id), ("pair", false)), p.Mirror ? "Centre it" : "Make it one"));
+        }
+
+        /// <summary>The page's setPiece fields; an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            if (o["pitch"] is not null) p.Pitch = Math.Clamp(Math.Round(ShipDesign.F(o["pitch"], DefPitch)), -90, 90);
+            if (o["yaw"] is not null) p.Yaw = Math.Clamp(Math.Round(ShipDesign.F(o["yaw"], DefYaw)), -180, 180);
+            if (o["beam"] is not null)
+            {
+                if (Colour((string?)o["beam"]) is not { } c)
+                    return "a beam colour is #rrggbb";
+                p.Beam = c;
+            }
+            return "";
+        }
     }
 }
