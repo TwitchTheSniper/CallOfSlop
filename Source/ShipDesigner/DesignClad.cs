@@ -1396,7 +1396,7 @@ public static partial class DesignScene
     public static double DoorSill(double[] q) => q.Length == 7 && !IsHole(q) ? q[6] : 0;
 
     /// <summary>Where a door's cut starts, up from its foot: a sill's height, or 0.3 m under its foot (through the floor's edge).</summary>
-    static double CutFrom(double[] q) => DoorSill(q) > 0 ? DoorSill(q) : -0.3;
+    internal static double CutFrom(double[] q) => DoorSill(q) > 0 ? DoorSill(q) : -0.3;
 
     public static bool IsHole(double[] q) => q.Length > 5 && q[5] > 0.5 && q[5] < 1.5; // (2: a window's opening, DesignWindows.cs)
 
@@ -1741,13 +1741,12 @@ public static partial class DesignScene
             {
                 double[] At(double s, double hh, double dd) { var v = new double[3]; v[n] = f + inw * dd; v[w] = s; v[up] = Up(hh); return v; }
                 // The doors through this wall, as openings in its (s, h) (Karl, 2026-11-25: cladding runs right up to them).
-                var holes = DoorHoles(d, doors, n, f - inw * t / 2, w, fl, sg);
-                var framed = DoorHoles(d, doors, n, f - inw * t / 2, w, fl, sg, framedOnly: true);
+                var wall = new WallSurface(d, n, f - inw * t / 2, w, fl, sg).By(new DoorwayCutter(doors)); // (Cuts.cs)
                 // A box of relief, cut round the doors' openings: the pieces left beside, under and over each.
                 bool Rel(double s0, double s1, double h0, double h1, double dd, string col)
                 {
                     var any = false;
-                    AroundHoles(s0, s1, h0, h1, holes, 0, (a, b2, c, e) => any |= Rel1(a, b2, c, e, dd, col));
+                    wall.Around(s0, s1, h0, h1, (a, b2, c, e) => any |= Rel1(a, b2, c, e, dd, col));
                     return any;
                 }
                 // One box of relief, s along the wall, h up, d out of it (embedded 5 mm in the wall, so its back never meets the face).
@@ -1861,7 +1860,7 @@ public static partial class DesignScene
                             {
                                 if (budget < 4)
                                     break;
-                                if (!Keep(At(s, hh, -t / 2), At(s, hh, -t - g - 0.03), true, false) || holes.Any(o => s > o.S0 - R && s < o.S1 + R && hh > o.H0 - R && hh < o.H1 + R))
+                                if (!Keep(At(s, hh, -t / 2), At(s, hh, -t - g - 0.03), true, false) || wall.Cuts.Any(o => s > o.S0 - R && s < o.S1 + R && hh > o.H0 - R && hh < o.H1 + R))
                                     continue;
                                 const double rr = R * 0.9;
                                 (double, double, double) Pt(double ang, double dd) { var v = At(s + rr * Math.Cos(ang), hh + rr * Math.Sin(ang), dd); return (v[0], v[1], v[2]); }
@@ -1960,14 +1959,14 @@ public static partial class DesignScene
                     }
                 }
                 // A frame lining each opening's sides and head through the wall, its architrave over the cladding's cut ends.
-                DoorFrames(framed, w0, w1, bot, cBot, -t + 0.004, 0.052, (s0, s1, h0, h1, d0, d1, c) =>
+                wall.Edges(new FramedEdge(w0, w1, bot, cBot, -t + 0.004, 0.052, (s0, s1, h0, h1, d0, d1, c) =>
                 {
                     if (budget < 12) return;
                     var c0 = At(s0, h0, d0);
                     var c1 = At(s1, h1, d1);
                     m.Box(Math.Min(c0[0], c1[0]), Math.Min(c0[1], c1[1]), Math.Min(c0[2], c1[2]), Math.Max(c0[0], c1[0]), Math.Max(c0[1], c1[1]), Math.Max(c0[2], c1[2]), c);
                     budget -= 12;
-                }, r.WallStyle == "Zero Day" ? "#3a4148" : metal, r.WallStyle == "Zero Day" ? "#2a2e33" : hDark);
+                }, r.WallStyle == "Zero Day" ? "#3a4148" : metal, r.WallStyle == "Zero Day" ? "#2a2e33" : hDark));
             }
             // The Zero Day's lit ceiling panels: a row down the middle of its long way, 1.2 m panels in a dark surround, 2 cm under the ceiling.
             if (r.WallStyle == "Zero Day")
@@ -2015,111 +2014,14 @@ public static partial class DesignScene
         }
 
         // ---- the modules' bores through its lining, lined as a hand-placed socket's cut (Sean, 2026-12-04), and kept clear of the floor's dressing.
-        var boreHoles = new List<(double S0, double S1, double H0, double H1)>();
+        // (the floor as a surface: its holes' squares first, then each bore's hole BoreFrames finds through it)
+        var floorCut = new FloorSurface(fl).By(new FloorHoleCutter(doors, up, al, ax, fl));
         if (shell)
-            BoreFrames(d, r, m, voids, lo, hi, t, colour, boreHoles);
+            BoreFrames(d, r, m, voids, lo, hi, t, colour, floorCut);
         // ---- floor dressing (the interior's plate layer does Plates and Hex), on what lies on the floor, inside the walls.
         if (r.Floor is not ("Plates" or "Hex"))
-            FloorDress(d, r, m, V, Up, ia0 + 0.004, ia1 - 0.004, il0 + 0.004, il1 - 0.004, fTop, ax, al, rnd, ref budget,
-                [.. doors.Where(q => IsHole(q) && Math.Abs(q[up] - fl) < DoorLevel).Select(q => (q[al] - DoorHalf(q), q[al] + DoorHalf(q), q[ax] - DoorHalf(q), q[ax] + DoorHalf(q))), .. boreHoles]);
+            FloorDress(d, r, m, V, Up, ia0 + 0.004, ia1 - 0.004, il0 + 0.004, il1 - 0.004, fTop, ax, al, rnd, ref budget, floorCut);
         return m;
-    }
-
-    /// <summary>The doors through a wall whose middle plane is at plane on axis n, as openings in its (s along axis w, h up from the floor
-    /// at fl, sg the way up): the shell's door clearance, 0.55 m either side and 0.3 m under to 2.1 m over the door's point.</summary>
-    internal static List<(double S0, double S1, double H0, double H1)> DoorHoles(ShipDesign d, List<double[]> doors, int n, double plane, int w, double fl, double sg, bool framedOnly = false)
-    {
-        var up = d.Stacked ? 2 : 1;
-        var o = new List<(double, double, double, double)>();
-        foreach (var q in doors)
-            if (framedOnly && !IsFramed(q))
-                continue; // (a window without its inside frame: cut, but framed by nothing)
-            else if (IsWindow(q))
-            {
-                // A window's opening (DesignWindows.cs): from its sill to its head, on the wall it was cut for.
-                if ((int)q[6] == n && Math.Abs(plane - q[n]) < q[7])
-                {
-                    var hs = sg * (q[up] - fl);
-                    o.Add((q[w] - DoorHalf(q), q[w] + DoorHalf(q), hs, hs + DoorTop(q)));
-                }
-            }
-            else if (!IsHole(q) && Math.Abs(plane - q[n]) < 0.55 && Math.Abs(q[up] - fl) < DoorLevel)
-            {
-                var hc = sg * (q[up] - fl);
-                o.Add((q[w] - DoorHalf(q), q[w] + DoorHalf(q), hc + CutFrom(q), hc + DoorTop(q)));
-            }
-        return o;
-    }
-
-    /// <summary>A wall piece (s0..s1, h0..h1) less the openings from index i on: emit gets what is left beside, under and over each.</summary>
-    internal static void AroundHoles(double s0, double s1, double h0, double h1, List<(double S0, double S1, double H0, double H1)> holes, int i,
-        Action<double, double, double, double> emit)
-    {
-        if (s1 - s0 < 1e-3 || h1 - h0 < 1e-3)
-            return;
-        if (i >= holes.Count)
-        {
-            emit(s0, s1, h0, h1);
-            return;
-        }
-        var o = holes[i];
-        if (s1 <= o.S0 || s0 >= o.S1 || h1 <= o.H0 || h0 >= o.H1)
-        {
-            AroundHoles(s0, s1, h0, h1, holes, i + 1, emit);
-            return;
-        }
-        AroundHoles(s0, Math.Min(s1, o.S0), h0, h1, holes, i + 1, emit);
-        AroundHoles(Math.Max(s0, o.S1), s1, h0, h1, holes, i + 1, emit);
-        double m0 = Math.Max(s0, o.S0), m1 = Math.Min(s1, o.S1);
-        AroundHoles(m0, m1, h0, Math.Min(h1, o.H0), holes, i + 1, emit);
-        AroundHoles(m0, m1, Math.Max(h0, o.H1), h1, holes, i + 1, emit);
-    }
-
-    /// <summary>
-    /// Frames for a wall's openings (Karl, 2026-11-25): a lining 37 mm thick on each side and the head, from back (in the wall) to just
-    /// short of front, and an architrave 12 cm wide over the cladding's cut ends, front proud of the wall face. Head and jambs differ in
-    /// their faces by 3-4 mm where they overlap, so none are coplanar. box gets (s0, s1, h0, h1, d0, d1, colour).
-    /// </summary>
-    internal static void DoorFrames(List<(double S0, double S1, double H0, double H1)> holes, double w0, double w1, double bot, double top,
-        double back, double front, Action<double, double, double, double, double, double, string> box, string lining, string trim)
-    {
-        back = Math.Min(back, -0.004);
-        foreach (var o in holes)
-        {
-            var head = o.H1 < top - 0.06;
-            double jt = head ? o.H1 - 0.003 : top - 0.004, ft = head ? Math.Min(o.H1 + 0.08, top - 0.004) : top - 0.004;
-            // A window's opening stands on a sill (DesignWindows.cs): its jambs start there, and a sill lining and trim run under it.
-            var sill = o.H0 > bot + 0.1;
-            double jb = sill ? o.H0 + 0.003 : bot + 0.004, fb = sill ? Math.Max(o.H0 - 0.08, bot + 0.004) : bot + 0.004;
-            if (o.S0 > w0 + 0.1 && o.S0 < w1)
-            {
-                box(o.S0 + 0.003, o.S0 + 0.04, jb, jt, back, front - 0.012, lining);
-                box(o.S0 - 0.08, o.S0 + 0.043, fb, ft, -0.005, front, trim);
-            }
-            if (o.S1 < w1 - 0.1 && o.S1 > w0)
-            {
-                box(o.S1 - 0.04, o.S1 - 0.003, jb, jt, back, front - 0.012, lining);
-                box(o.S1 - 0.043, o.S1 + 0.08, fb, ft, -0.005, front, trim);
-            }
-            if (sill)
-            {
-                double a = Math.Max(o.S0, w0 + 0.004), b = Math.Min(o.S1, w1 - 0.004);
-                if (b - a > 0.1)
-                {
-                    box(a + 0.041, b - 0.041, o.H0 + 0.003, o.H0 + 0.04, back, front - 0.012, lining);
-                    box(Math.Max(o.S0 - 0.083, w0 + 0.004), Math.Min(o.S1 + 0.083, w1 - 0.004), fb, o.H0 + 0.043, -0.005, front + 0.004, trim);
-                }
-            }
-            if (head)
-            {
-                double a = Math.Max(o.S0, w0 + 0.004), b = Math.Min(o.S1, w1 - 0.004);
-                if (b - a > 0.1)
-                {
-                    box(a + 0.041, b - 0.041, o.H1 - 0.04, o.H1 - 0.003, back, front - 0.012, lining);
-                    box(Math.Max(o.S0 - 0.083, w0 + 0.004), Math.Min(o.S1 + 0.083, w1 - 0.004), o.H1 - 0.043, Math.Min(o.H1 + 0.083, top - 0.004), -0.005, front + 0.004, trim);
-                }
-            }
-        }
     }
 
     // ---- Door leaves (walkable designs, step 4: the game makes each a door of its own, DesignParts.Doors.cs) -------------------------------
@@ -2184,7 +2086,7 @@ public static partial class DesignScene
     /// <summary>A room's floor in one of the dressings (Karl, 2026-11-25): its pieces in plan a (across) and l (along), u up from what it lies on.</summary>
     private static void FloorDress(ShipDesign d, Room r, DesignMesh m, Func<double, double, double, double[]> V, Func<double, double> Up,
         double a0, double a1, double l0, double l1, double fTop, int ax, int al, Random rnd, ref int budget,
-        List<(double S0, double S1, double H0, double H1)> holes)
+        Surface floorCut)
     {
         if (a1 - a0 < 0.05 || l1 - l0 < 0.05)
             return;
@@ -2193,7 +2095,7 @@ public static partial class DesignScene
         bool Piece(double x0, double x1, double y0, double y1, double u0, double u1, string col)
         {
             var any = false;
-            AroundHoles(y0, y1, x0, x1, holes, 0, (b0, b1, c0, c1) => any |= Piece1(c0, c1, b0, b1, u0, u1, col));
+            floorCut.Around(y0, y1, x0, x1, (b0, b1, c0, c1) => any |= Piece1(c0, c1, b0, b1, u0, u1, col));
             return any;
         }
         bool Piece1(double x0, double x1, double y0, double y1, double u0, double u1, string col)
@@ -2240,7 +2142,7 @@ public static partial class DesignScene
                         double hx = turn ? 0.045 : 0.012, hy = turn ? 0.012 : 0.045;
                         (double, double, double) P(double px, double py) { var v = V(px, py, Up(fTop + 0.012)); return (v[0], v[1], v[2]); }
                         var mid = V(x, y, Up(fTop));
-                        if (!d.Hulls.Any(h => h.Depth(mid[0], mid[1], mid[2]) > 0.01) || holes.Any(o => y + 0.05 > o.S0 && y - 0.05 < o.S1 && x + 0.05 > o.H0 && x - 0.05 < o.H1))
+                        if (!d.Hulls.Any(h => h.Depth(mid[0], mid[1], mid[2]) > 0.01) || floorCut.Cuts.Any(o => y + 0.05 > o.S0 && y - 0.05 < o.S1 && x + 0.05 > o.H0 && x - 0.05 < o.H1))
                             continue;
                         var q = (P(x - hx, y), P(x, y - hy), P(x + hx, y), P(x, y + hy));
                         m.Quad(q.Item1, q.Item2, q.Item3, q.Item4, c, false);

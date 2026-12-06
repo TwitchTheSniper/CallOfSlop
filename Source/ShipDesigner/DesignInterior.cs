@@ -187,15 +187,9 @@ public static partial class DesignScene
                     return false;
             return true;
         }
-        // The holes through the floor or the ceiling that reach heights u0..u1, as openings in (l along, a across) for AroundHoles.
-        List<(double S0, double S1, double H0, double H1)> FlatHoles(double u0, double u1)
-        {
-            var o = new List<(double, double, double, double)>();
-            foreach (var h in open)
-                if (h.Hole && u0 < h.U1 && u1 > h.U0)
-                    o.Add((h.L0, h.L1, h.A0, h.A1));
-            return o;
-        }
+        // The floor or the ceiling between heights u0..u1 as a surface cut by the holes through it that reach there (l along, a across).
+        Surface FlatHoles(double u0, double u1) =>
+            (u0 < 1.2 ? new FloorSurface(u0) : (Surface)new CeilingSurface(u0)).By(new GivenCutter(open.Where(h => h.Hole && u0 < h.U1 && u1 > h.U0).Select(h => new Cut(h.L0, h.L1, h.A0, h.A1, CutKind.Hole, false))));
         // A box in the local frame; probe is a point just beyond the face it is on (open to a group-mate, or past the skin: left out).
         bool Box(DesignMesh into, double a0, double a1, double l0, double l1, double u0, double u1, string col, double[]? probe = null, bool cut = false)
         {
@@ -303,7 +297,7 @@ public static partial class DesignScene
         bool Flat(DesignMesh into, Func<double, double> a0, Func<double, double> a1, double l0, double l1, double u0, double u1, string col, bool split = true)
         {
             var any = false;
-            AroundHoles(l0, l1, -1e4, 1e4, FlatHoles(u0, u1), 0, (la, lb, c0, c1) =>
+            FlatHoles(u0, u1).Around(l0, l1, -1e4, 1e4, (la, lb, c0, c1) =>
                 any |= Band(into, l => Math.Max(a0(l), c0), l => Math.Min(a1(l), c1), la, lb, u0, u1, col, split, true));
             return any;
         }
@@ -483,45 +477,34 @@ public static partial class DesignScene
         }
 
         // The openings its extensions make in a wall (side x0, x1, z0, z1), floor to ceiling.
-        List<(double S0, double S1, double H0, double H1)> ExtHoles(string side)
+        List<Cut> ExtHoles(string side)
         {
-            var o = new List<(double, double, double, double)>();
+            var o = new List<Cut>();
             foreach (var e in exts)
                 if (e.Side == side)
                 {
                     var (s0, s1, _, _) = ExtSpan(r, e);
-                    o.Add((s0, s1, -1, H + 1));
+                    o.Add(new(s0, s1, -1, H + 1));
                 }
             return o;
         }
 
         // ---- walls: framed panels between the ribs, a kick plate, Industrial vents. surf: the wall's face (s, u, off) where it is not a
         // plane of the box (a side out to the hull); clip: how far across it reaches between two heights (an end out to the hull).
-        void Wall(bool across, double at, double inward, double s0, double s1, List<(double S0, double S1, double H0, double H1)> extra,
+        void Wall(bool across, double at, double inward, double s0, double s1, List<Cut> extra,
             Func<double, double, double, double[]>? surf = null, Func<double, double, (double, double)>? clip = null, double? plane = null)
         {
             // across: the wall's plane is at a = at (a side wall, running along l); else at l = at (an end wall, running across a).
             double[] Pt(double s, double off, double u) => surf is not null ? surf(s, u, off) : across ? W(at + inward * off, s, u) : W(s, at + inward * off, u);
             // The doors through this wall, as openings (Karl, 2026-11-25): the panels are cut round them, not dropped.
             var wt = sd > 0 ? sd - ShellGap : 0;
-            // (a side out to the hull is clad on the skin's line, but its doors are cut where its box's wall is: plane)
-            var holes = DoorHoles(d, own, across ? ax : al, plane ?? at - inward * wt / 2, across ? al : ax, floor, sg);
-            holes.AddRange(extra);
-            // (and each module's bore square through it: the panels cut round the shell's hole, DesignScene.BoreFrames)
+            // The wall as a surface (Cuts.cs), cut by its doorways and windows, the openings to its extensions, and each module's bore
+            // square through it (the panels cut round the shell's hole, DesignScene.BoreFrames). A side out to the hull is clad on the
+            // skin's line, but its doors are cut where its box's wall is: plane.
             int wn = across ? ax : al, ws = across ? al : ax;
             var wp = plane ?? at - inward * wt / 2;
-            var bored = new List<(double S0, double S1, double H0, double H1)>();
-            foreach (var v in voids)
-                if (v.Bore && Math.Abs(v.Y[wn]) > 0.9 && Span(v, wn) is var (n0, n1) && n0 < wp + 0.1 && n1 > wp - 0.1)
-                {
-                    var (b0, b1) = Span(v, ws);
-                    var (u0, u1) = Span(v, up);
-                    double h0 = sg * (u0 - floor), h1 = sg * (u1 - floor);
-                    holes.Add((b0, b1, Math.Min(h0, h1), Math.Max(h0, h1)));
-                    bored.Add((b0, b1, Math.Min(h0, h1), Math.Max(h0, h1)));
-                }
-            var framed = DoorHoles(d, own, across ? ax : al, plane ?? at - inward * wt / 2, across ? al : ax, floor, sg, framedOnly: true);
-            framed.AddRange(extra);
+            var wall = surf is not null ? new SlopedWallSurface(d, wn, wp, ws, floor, sg, surf) : new WallSurface(d, wn, wp, ws, floor, sg);
+            wall.By(new DoorwayCutter(own)).By(new GivenCutter(extra)).By(new BoreCutter(voids));
             bool WBox1(DesignMesh into, double sa, double sb, double o0, double o1, double u0, double u1, string col)
             {
                 var probe = Pt((sa + sb) / 2, -0.3, (u0 + u1) / 2);
@@ -535,10 +518,10 @@ public static partial class DesignScene
             {
                 var any = false;
                 // (a piece two bores' holes cut down to a scrap between them, under HoleScrap both ways, is left out: trim between two bores close together)
-                AroundHoles(sa, sb, u0, u1, holes, 0, (a, b2, c, e) =>
+                wall.Around(sa, sb, u0, u1, (a, b2, c, e) =>
                 {
                     if (b2 - a < HoleScrap && e - c < HoleScrap && (b2 - a < sb - sa - 1e-6 || e - c < u1 - u0 - 1e-6)
-                        && bored.Count(o => a < o.S1 + 0.01 && b2 > o.S0 - 0.01 && c < o.H1 + 0.01 && e > o.H0 - 0.01) >= 2)
+                        && wall.Cuts.Count(o => o.Kind == CutKind.Bore && a < o.S1 + 0.01 && b2 > o.S0 - 0.01 && c < o.H1 + 0.01 && e > o.H0 - 0.01) >= 2)
                         return;
                     any |= WBox1(into, a, b2, o0, o1, c, e, col);
                 });
@@ -552,7 +535,7 @@ public static partial class DesignScene
                 return (Math.Max(sa, c0), Math.Min(sb, c1));
             }
             // Its doors' frames: a lining through the shell and an architrave over the panels' cut ends.
-            DoorFrames(framed, s0, s1, FL - 0.009, H, -wt + 0.004, P + 0.04 + dp, (a, b2, c, e, o0, o1, col) => WBox1(m, a, b2, o0, o1, c, e, col), pFrame, tHex);
+            wall.Edges(new FramedEdge(s0, s1, FL - 0.009, H, -wt + 0.004, P + 0.04 + dp, (a, b2, c, e, o0, o1, col) => WBox1(m, a, b2, o0, o1, c, e, col), pFrame, tHex));
             // ---- wear (Karl, 2026-11-28: dilapidated cladding, pieces missing with the wires and pipes behind showing). A worn room's
             // panels stand WearDepth off the wall on studs, and the cavity carries the ship's runs along the wall at the same heights the
             // whole wall long (a cable tray low, a pipe at waist height, a high bundle), so every hole shows the same runs. Each panel is
@@ -720,7 +703,7 @@ public static partial class DesignScene
                 var broken = wear > 1 ? 0.14 : 0.07;
                 var hang = wear > 1 ? 0.1 : 0.04;
                 // (never next to a door: the frame and its architrave hold those panels)
-                if (holes.Any(o => sb > o.S0 - 0.06 && sa < o.S1 + 0.06 && u1 > o.H0 - 0.06 && u0 < o.H1 + 0.06))
+                if (wall.Cuts.Any(o => sb > o.S0 - 0.06 && sa < o.S1 + 0.06 && u1 > o.H0 - 0.06 && u0 < o.H1 + 0.06))
                     roll = 1;
                 var grime = DesignMesh.Tone(panel, 0.78 + 0.2 * rr.NextDouble());
                 var face = Hx(grime);
@@ -739,7 +722,7 @@ public static partial class DesignScene
                     Frames(wear > 1 ? 0.35 : 0.6);
                     // Wrecked: now and then the panel lies where it fell, leant against the wall at its foot.
                     var foot0 = Pt((sa + sb) / 2, 0.3, 0.3);
-                    if (wear > 1 && rr.NextDouble() < 0.35 && !holes.Any(o => sb > o.S0 - 0.3 && sa < o.S1 + 0.3 && o.H0 < 1.2)
+                    if (wear > 1 && rr.NextDouble() < 0.35 && !wall.Cuts.Any(o => sb > o.S0 - 0.3 && sa < o.S1 + 0.3 && o.H0 < 1.2)
                         && !piecesAt.Any(q => Math.Abs(q[0] - foot0[0]) + Math.Abs(q[1] - foot0[1]) + Math.Abs(q[2] - foot0[2]) < 1.6))
                     {
                         double ph = Math.Min(u1 - u0, 1.05), foot = 0.22 + 0.12 * rr.NextDouble(), fb = FL + 0.012;
@@ -830,7 +813,7 @@ public static partial class DesignScene
                     // A vent box: a housing high on the wall with grille slats across it.
                     double vm = (sa0 + sb0) / 2, vu = Math.Min(H - 0.45, 1.85);
                     var (va, vb) = Clip(vm - 0.28, vm + 0.28, vu, vu + 0.3);
-                    if (vb - va > 0.5 && !holes.Any(o => vm + 0.28 > o.S0 - 0.1 && vm - 0.28 < o.S1 + 0.1 && vu + 0.3 > o.H0 - 0.1 && vu < o.H1 + 0.1) && WBox(m, vm - 0.28, vm + 0.28, P + 0.008 + dp, P + 0.08 + dp, vu, vu + 0.3, pDark))
+                    if (vb - va > 0.5 && !wall.Cuts.Any(o => vm + 0.28 > o.S0 - 0.1 && vm - 0.28 < o.S1 + 0.1 && vu + 0.3 > o.H0 - 0.1 && vu < o.H1 + 0.1) && WBox(m, vm - 0.28, vm + 0.28, P + 0.008 + dp, P + 0.08 + dp, vu, vu + 0.3, pDark))
                         for (var k = 0; k < 4; k++)
                             WBox(m, vm - 0.24, vm + 0.24, P + 0.08 + dp, P + 0.095 + dp, vu + 0.04 + k * 0.065, vu + 0.075 + k * 0.065, groove);
                 }
@@ -907,7 +890,7 @@ public static partial class DesignScene
                 if (hull)
                 {
                     // (no post across a door in that side, nor over its frame's architrave)
-                    if (DoorHoles(d, own, ax, s == 0 ? lo[ax] : hi[ax], al, floor, sg).Any(o => l1 > o.S0 - 0.09 && l0 < o.S1 + 0.09))
+                    if (new WallSurface(d, ax, s == 0 ? lo[ax] : hi[ax], al, floor, sg).By(new DoorwayCutter(own)).Cuts.Any(o => l1 > o.S0 - 0.09 && l0 < o.S1 + 0.09))
                         continue;
                     var k = s;
                     double[] F(double sv, double u, double o) => Side(k, sv, u, o);

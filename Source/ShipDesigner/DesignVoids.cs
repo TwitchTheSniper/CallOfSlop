@@ -139,7 +139,7 @@ public static partial class DesignScene
     /// sleeve runs on out to the skin, so the gap between the skins can't be seen down it (Sean, 2026-12-04). lo and hi: the room's box; t: its
     /// lining's thickness.
     /// </summary>
-    public static void BoreFrames(ShipDesign d, Room r, DesignMesh m, List<Void> voids, double[] lo, double[] hi, double t, (byte, byte, byte) lining, List<(double S0, double S1, double H0, double H1)>? floorHoles = null)
+    public static void BoreFrames(ShipDesign d, Room r, DesignMesh m, List<Void> voids, double[] lo, double[] hi, double t, (byte, byte, byte) lining, Surface? floorHoles = null)
     {
         int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
         double fl = d.Stacked ? hi[up] : lo[up];
@@ -385,7 +385,7 @@ public static partial class DesignScene
                     Face(Q(o0, g0), Q(o1, g0), Q(o1, g1), Q(o0, g1), room, fillCol); // (the holes' own fills lap over its ends)
                 }
                 if (floorHoles is not null && n == up && Math.Abs(plane - fl) < 1e-6)
-                    floorHoles.Add(i == al ? (i0, i1, j0, j1) : (j0, j1, i0, i1)); // (the floor's dressing kept off the hole: along, then across)
+                    floorHoles.Add(i == al ? new(i0, i1, j0, j1, CutKind.Bore, false) : new(j0, j1, i0, i1, CutKind.Bore, false)); // (the floor's dressing kept off the hole: along, then across)
             }
         }
     }
