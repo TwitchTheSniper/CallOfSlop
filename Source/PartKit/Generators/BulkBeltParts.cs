@@ -282,11 +282,15 @@ public sealed class BulkBeltParts : IPartGenerator
         // The sorter's choices are the bulk materials a bin holds (Recycling.json's list, in its order; the game reads them by name).
         var recycling = (PyDict)o.ReadJson("Constructs/Recycling.json")!;
         var all = (List<object?>)recycling["materials"]!;
-        var materials = all.Where(m => m is string s && s is not ("ammo" or "hydrogen" or "helium" or "oxidiser" or "water")).ToList();
-        // Bulk ammo and hydrogen after them (2026-12-06, the Tangle Depot's sorters: a Foundry's rounds to the sentries' Ammo Container, a
-        // Smelter's hydrogen to the genset's Gas Compressor), at the end so a saved sorter's setting keeps its material. They ride chutes
-        // from a sorter; a belt carries what any bin holds.
+        static bool Belted(object? m) => m is string s && s is not ("ammo" or "hydrogen" or "helium" or "oxidiser" or "water");
+        // A sorter's setting is saved as an index into these choices, so they only ever grow at the end: the belted materials up to "ice"
+        // (Recycling.json's last when ammo and hydrogen were added), then bulk ammo and hydrogen (2026-12-06, the Tangle Depot's sorters:
+        // a Foundry's rounds to the sentries' Ammo Container, a Smelter's hydrogen to the genset's Gas Compressor), then any material
+        // Recycling.json gains after "ice".
+        var frozen = all.IndexOf("ice") + 1;
+        var materials = all.Take(frozen).Where(Belted).ToList();
         materials.AddRange(all.Where(m => m is "ammo" or "hydrogen"));
+        materials.AddRange(all.Skip(frozen).Where(Belted));
         WriteParts(o, Out, [("", Idler()), ("", Pulley()), ("", Drive()), ("", Hopper()), ("", Sorter(materials))]);
     }
 }

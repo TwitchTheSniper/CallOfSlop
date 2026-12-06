@@ -27,6 +27,7 @@ public sealed partial class TangleDepot : IPartGenerator
 
     public void Make(PartOutput o)
     {
+        Script.Root = o.Root;
         o.File(File, Script.Build().Text());
         o.File(LampFile, Small.Lamp().Text());
         o.File(StockFile, Small.StockCrate().Text());
@@ -88,6 +89,9 @@ public sealed partial class TangleDepot : IPartGenerator
 
     private sealed partial class Script : BlueprintScript
     {
+        /// <summary>The repository's root (PartOutput.Root): the drill rig's blueprint is read from there.</summary>
+        public static string Root = ".";
+
         private Script() : base(BlueprintName)
         {
         }
@@ -457,6 +461,11 @@ public sealed partial class TangleDepot : IPartGenerator
             Chute(smelter, "Chute out", hSort, "Chute in", 7.25f);
             Chute(hSort, "Rest out", metal, "Chute in", 7.25f);
             Chute(hSort, "Match out", gas, null, 6.75f);
+            // (and into a hydrogen bunker beside it, which tops the compressor up later: with the tanks full and the compressor's bin full,
+            // hydrogen held in the sorter would stop the Smelter's metal behind it; the bunker also keeps hydrogen a station buys)
+            var hStore = OnNear("Ore Bunker 3 m", -12f, 7f, Front, "bottom", Stock);
+            Chute(hSort, "Match out", hStore, "Chute in", 6.5f);
+            Chute(hStore, "Chute out", gas, null, 6.25f);
             // Rounds (brief X 3): the Foundry's ammunition parted off the same way into an Ammo Container, which feeds the sentries on the
             // roof (LaySentryFeeds); its steel goes on to the steel bunker.
             var aSort = OnNear("Belt Sorter", -12f, 33f, Front, "-y", Stock);
@@ -783,7 +792,7 @@ public sealed partial class TangleDepot : IPartGenerator
             }
             else
             {
-                var bp = ConstructBuild.ParseBlueprint(System.IO.File.ReadAllText(RigFile), RigFile);
+                var bp = ConstructBuild.ParseBlueprint(System.IO.File.ReadAllText(System.IO.Path.Combine(Root, RigFile)), RigFile);
                 var w = new ConstructWorld();
                 var b = ConstructBuild.Build(w, bp, Vector3.Zero, Quaternion.Identity, out var why) ?? throw new VehicleKitException($"the {blueprint} doesn't build: {why}");
                 (low, kg) = (float.MaxValue, 0f);

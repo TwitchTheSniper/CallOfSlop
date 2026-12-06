@@ -88,25 +88,39 @@ public static class DepotCheck
         if (burn > 0)
             Console.WriteLine($"  the depot's fuel lasts {f1 / burn:0.0} h at this load with nothing tipped");
 
-        // Dirt into the ore bunker: hydrogen through the sorter into the compressor, fuel into the tanks.
+        // Dirt into the ore bunker with the tanks full: the hydrogen goes on into the hydrogen bunker, so the Smelter's metal behind it
+        // still reaches the metal bunker (a sorter holds one material at a time).
         var ore = One("Ore Bunker 4 m");
         var gas = One("Gas Compressor");
-        var dirt = table.IdOf("dirt");
-        var put = ore >= 0 ? w.Deposit(c, ore, 400, dirt) : 0;
-        var foundry = One("Foundry");
-        var steel = table.IdOf("steel");
-        var fed = foundry >= 0 ? w.Feed(c, foundry, 60, steel) : 0;
-        Console.WriteLine($"  tipped {put} dirt into the ore bunker, fed {fed} steel to the Foundry");
-        c.Fuel = cap * 0.5f; // (half burnt: the compressor fills only a tank with room)
-        var before = c.Fuel;
         var smelter = One("Smelter");
+        var foundry = One("Foundry");
+        var dirt = table.IdOf("dirt");
+        var steel = table.IdOf("steel");
+        var hydrogen = table.IdOf("hydrogen");
+        var hStore = Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Name == "Ore Bunker 3 m").OrderBy(i => c.Parts[i].Pos.Z).FirstOrDefault(-1); // (the front one)
+        var put = ore >= 0 ? w.Deposit(c, ore, 1600, dirt) : 0;
+        var fed = foundry >= 0 ? w.Feed(c, foundry, 60, steel) : 0;
+        Console.WriteLine($"  tipped {put} dirt into the ore bunker with the tanks full, fed {fed} steel to the Foundry");
         for (var k = 0; k < seconds / 10; k++)
         {
             Run(10);
             if (k % 3 == 2)
-                Console.WriteLine($"  {10 * (k + 1)} s: ore bunker {Holds(ore)}, Smelter {Holds(smelter)}, compressor {Holds(gas)}, fuel {c.Fuel:0.0} l, Foundry {Holds(foundry)}, Ammo Container {Holds(One("Ammo Container"))}");
+                Console.WriteLine($"  {10 * (k + 1)} s: ore bunker {Holds(ore)}, Smelter {Holds(smelter)}, compressor {Holds(gas)}, hydrogen bunker {Holds(hStore)}, fuel {c.Fuel:0.0} l, Ammo Container {Holds(One("Ammo Container"))}");
         }
-        Say(c.Fuel > before + 1, $"tipped dirt made fuel: {before:0.0} to {c.Fuel:0.0} l over {seconds} s ({put} dirt is {put / 4 * Game.FuelPerHydrogen:0} l at most)");
+        var iron = table.IdOf("iron ore");
+        var metal = table.IdOf("metal");
+        var metalBunkers = Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Name == "Ore Bunker 3 m").ToArray();
+        int MetalIn() => metalBunkers.Sum(i => w.StoreOf(c, i) is { } st && st.Material == metal ? st.Amount : 0) + (foundry >= 0 && w.StoreOf(c, foundry) is { } fs ? fs.MixOf(metal) : 0);
+        var m0 = MetalIn();
+        w.Deposit(c, ore, 200, iron);
+        Run(60);
+        Say(MetalIn() > m0, $"iron ore tipped after {put} dirt still smelts through to metal ({m0} to {MetalIn()})");
+        Say(hStore >= 0 && w.StoreOf(c, hStore) is { } hs && hs.Material == hydrogen && hs.Amount > 0, $"the hydrogen bunker took what the full tanks couldn't: {Holds(hStore)}");
+        // Half the fuel burnt: the compressor makes fuel again, from what is stored.
+        c.Fuel = cap * 0.5f;
+        var before = c.Fuel;
+        Run(seconds);
+        Say(c.Fuel > before + 1, $"fuel made from the stored hydrogen: {before:0.0} to {c.Fuel:0.0} l over {seconds} s");
         var box = One("Ammo Container");
         var rounds = box >= 0 ? ConstructAmmo.RoundsIn(w, c, box) : 0;
         Say(rounds > 0, $"the Foundry's rounds reached the Ammo Container: {rounds} rounds");
