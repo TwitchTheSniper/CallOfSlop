@@ -347,7 +347,7 @@ public static partial class DesignCheck
             var scene = DesignScene.Run(d);
             foreach (var r in d.Rooms)
                 foreach (var q in DesignScene.DoorsOf(d, r, scene.Doors))
-                    Console.WriteLine($"[gaps] door of {DesignScene.Name(r)} (room{r.Id}): [{string.Join(", ", q.Select(v => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)))}]");
+                    Console.WriteLine($"[gaps] door of {DesignScene.Name(r)} (room{r.Id}): [{string.Join(", ", q.At.Select(v => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)))}]");
         }
         // ---- Room points: a grid in each room's outer box, kept where a room's own shell is round it.
         var dirs = Sphere(64);

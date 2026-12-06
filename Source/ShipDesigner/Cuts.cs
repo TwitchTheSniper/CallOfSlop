@@ -212,7 +212,7 @@ public sealed class CeilingSurface(double level = 0) : Surface
 /// the wall's floor and within 0.55 m of its plane; a window from its sill to its head, on the wall it was cut for (unframed with no
 /// inside frame). Holes through floors are not a wall's.
 /// </summary>
-public sealed class DoorwayCutter(IReadOnlyList<double[]> doors) : ICutter
+public sealed class DoorwayCutter(IReadOnlyList<Opening> doors) : ICutter
 {
     public void CutInto(Surface s)
     {
@@ -221,29 +221,29 @@ public sealed class DoorwayCutter(IReadOnlyList<double[]> doors) : ICutter
         foreach (var q in doors)
             if (DesignScene.IsWindow(q))
             {
-                if ((int)q[6] == w.N && Math.Abs(w.Plane - q[w.N]) < q[7])
+                if (q.Wall == w.N && Math.Abs(w.Plane - q.At[w.N]) < q.Reach)
                 {
-                    var hs = w.Sign * (q[w.Up] - w.Floor);
-                    s.Add(new(q[w.W] - DesignScene.DoorHalf(q), q[w.W] + DesignScene.DoorHalf(q), hs, hs + DesignScene.DoorTop(q), CutKind.Window, DesignScene.IsFramed(q)));
+                    var hs = w.Sign * (q.At[w.Up] - w.Floor);
+                    s.Add(new(q.At[w.W] - DesignScene.DoorHalf(q), q.At[w.W] + DesignScene.DoorHalf(q), hs, hs + DesignScene.DoorTop(q), CutKind.Window));
                 }
             }
-            else if (!DesignScene.IsHole(q) && Math.Abs(w.Plane - q[w.N]) < 0.55 && Math.Abs(q[w.Up] - w.Floor) < DesignScene.DoorLevel)
+            else if (!DesignScene.IsHole(q) && Math.Abs(w.Plane - q.At[w.N]) < 0.55 && Math.Abs(q.At[w.Up] - w.Floor) < DesignScene.DoorLevel)
             {
-                var hc = w.Sign * (q[w.Up] - w.Floor);
-                s.Add(new(q[w.W] - DesignScene.DoorHalf(q), q[w.W] + DesignScene.DoorHalf(q), hc + DesignScene.CutFrom(q), hc + DesignScene.DoorTop(q), CutKind.Door));
+                var hc = w.Sign * (q.At[w.Up] - w.Floor);
+                s.Add(new(q.At[w.W] - DesignScene.DoorHalf(q), q.At[w.W] + DesignScene.DoorHalf(q), hc + DesignScene.CutFrom(q), hc + DesignScene.DoorTop(q), CutKind.Door));
             }
     }
 }
 
 /// <summary>The holes through a floor at the floor's level (a shaft's, a hatch's, a ladder's well), square in (along, across) round
 /// each hole's point (<see cref="DesignScene.Check.Doors"/>).</summary>
-public sealed class FloorHoleCutter(IReadOnlyList<double[]> doors, int up, int along, int across, double level) : ICutter
+public sealed class FloorHoleCutter(IReadOnlyList<Opening> doors, int up, int along, int across, double level) : ICutter
 {
     public void CutInto(Surface s)
     {
         foreach (var q in doors)
-            if (DesignScene.IsHole(q) && Math.Abs(q[up] - level) < DesignScene.DoorLevel)
-                s.Add(new(q[along] - DesignScene.DoorHalf(q), q[along] + DesignScene.DoorHalf(q), q[across] - DesignScene.DoorHalf(q), q[across] + DesignScene.DoorHalf(q), CutKind.Hole, false));
+            if (DesignScene.IsHole(q) && Math.Abs(q.At[up] - level) < DesignScene.DoorLevel)
+                s.Add(new(q.At[along] - DesignScene.DoorHalf(q), q.At[along] + DesignScene.DoorHalf(q), q.At[across] - DesignScene.DoorHalf(q), q.At[across] + DesignScene.DoorHalf(q), CutKind.Hole, false));
     }
 }
 

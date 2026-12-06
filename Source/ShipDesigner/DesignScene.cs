@@ -34,9 +34,9 @@ public static partial class DesignScene
         public readonly Dictionary<int, bool> RoomOk = [];
         public readonly Dictionary<int, bool> PieceOk = [];
         public readonly List<(double[] A, double[] B, bool Ok, double Shaft, bool Service, double[] N, string Sock)> Links = [];
-        public readonly List<double[]> Doors = [];
+        public readonly List<Opening> Doors = [];
         /// <summary>The ways aboard a socket piece cut (each one an entry of <see cref="Doors"/>, by reference): the piece that cut it.</summary>
-        public readonly Dictionary<double[], Piece> SocketWays = new(ReferenceEqualityComparer.Instance);
+        public readonly Dictionary<Opening, Piece> SocketWays = new(ReferenceEqualityComparer.Instance);
         public readonly Dictionary<int, bool> RiserOk = [];
         public readonly List<(int Id, double[] At, double[] S0, double[] S1)> Placed = [];
         public readonly HashSet<int> Reached = [];
@@ -57,7 +57,7 @@ public static partial class DesignScene
     /// passage's end (<see cref="Passage"/>) or a socket's way aboard (<see cref="Piece"/>). <see cref="Q"/> is its entry in
     /// <see cref="Check.Doors"/> (the very array, or null), <see cref="At"/> where it is, <see cref="Area"/> its opening, m2.
     /// </summary>
-    public sealed record Way(string Kind, int A, int B, double[]? Q, double[] At, double Area, int Door = 0, int Riser = 0, int Passage = 0, int Piece = 0);
+    public sealed record Way(string Kind, int A, int B, Opening? Q, double[] At, double Area, int Door = 0, int Riser = 0, int Passage = 0, int Piece = 0);
 
     // ---- where a piece sits
 
@@ -1078,7 +1078,7 @@ public static partial class DesignScene
                     var dk = d.Decks[a.Deck];
                     var oz = Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0);
                     var ox = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0);
-                    double[]? door = null;
+                    Opening? door = null;
                     // The wall they share (plan ends), and where along it the door is: a placed door's T, else the middle.
                     // The wall they share (on plan: along x at zw, or along z at xw, from w0 to w1), if any.
                     bool alongZ = oz > 0.01 && (Math.Abs(a.X1 - b.X0) < 0.02 || Math.Abs(b.X1 - a.X0) < 0.02);
@@ -1119,9 +1119,9 @@ public static partial class DesignScene
                             c.Issues.Add(new("warn", $"The door between {Name(a)} and {Name(b)} opens beside a {(d.Risers.FirstOrDefault(k => OnDeck(d, k, a.Deck))?.Kind ?? "riser").ToLowerInvariant()}'s well: slide it along its wall", $"room:{a.Id}",
                                 fix, fix.Length > 0 ? "Slide it clear" : "", Fit: Fit.Region(At(sAt, 0), Tolerances.DoorReach)));
                         }
-                        door = At(sAt, 0);
+                        door = new Opening(At(sAt, 0));
                         if (placed is not null) // (its own width and height: the clearance is 10 cm either side of the leaf)
-                            door = DoorAt(door, placed.W / 2 + 0.1, placed.H);
+                            door = DoorAt(door.At, placed.W / 2 + 0.1, placed.H);
                         (s0, s1) = (At(lo, 0), At(hi, 0));
                     }
                     var segments = a.Group != 0 && a.Group == b.Group && (ox >= -0.02 && oz > 0.01 || oz >= -0.02 && ox > 0.01);
@@ -1132,7 +1132,7 @@ public static partial class DesignScene
                         if (!segments)
                         {
                             c.Doors.Add(door!);
-                            c.Ways.Add(new("door", a.Id, b.Id, door, door!, dw * (placed?.H ?? DoorTopDefault), Door: placed?.Id ?? 0));
+                            c.Ways.Add(new("door", a.Id, b.Id, door, door!.At, dw * (placed?.H ?? DoorTopDefault), Door: placed?.Id ?? 0));
                         }
                     }
                 }
@@ -1145,7 +1145,7 @@ public static partial class DesignScene
                     var hi = d.Decks[a.Deck].Floor > d.Decks[b.Deck].Floor != d.Stacked ? d.Decks[a.Deck] : d.Decks[b.Deck];
                     var hole = DoorAt(d.World(hi, (s.X0 + s.X1) / 2, (s.Z0 + s.Z1) / 2, 0), hole: true);
                     c.Doors.Add(hole); // (through the upper floor and the ceiling under it)
-                    c.Ways.Add(new("shaft", a.Id, b.Id, hole, hole, Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0) is var ox2 && Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0) is var oz2 ? Math.Min(ox2 * oz2, 4.0) : 1.0));
+                    c.Ways.Add(new("shaft", a.Id, b.Id, hole, hole.At, Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0) is var ox2 && Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0) is var oz2 ? Math.Min(ox2 * oz2, 4.0) : 1.0));
                 }
             }
 
@@ -1218,10 +1218,10 @@ public static partial class DesignScene
             joins[k.B].Add(k.A);
             c.Doors.Add(lay.DoorA);
             c.Doors.Add(lay.DoorB);
-            c.Ways.Add(new("passage", k.A, k.B, lay.DoorA, lay.DoorA, 2 * DoorHalf(lay.DoorA) * DoorTop(lay.DoorA), Passage: k.Id));
+            c.Ways.Add(new("passage", k.A, k.B, lay.DoorA, lay.DoorA.At, 2 * DoorHalf(lay.DoorA) * DoorTop(lay.DoorA), Passage: k.Id));
             if (lay.Clear < Tolerances.PassageClear)
                 c.Issues.Add(new("warn", $"The arm is too thin for the {k.Kind.ToLowerInvariant()} from {Name(ra!)}: {Math.Max(0, lay.Clear):0.00} m clear inside, a person needs {Tolerances.PassageClear:0.0} m. Make the arm wider and taller", $"passage:{k.Id}",
-                    Fit: Fit.Over(Math.Max(0, lay.Clear), Tolerances.PassageClear, "m clear", false, [lay.DoorA, lay.DoorB], 0.6)));
+                    Fit: Fit.Over(Math.Max(0, lay.Clear), Tolerances.PassageClear, "m clear", false, [lay.DoorA.At, lay.DoorB.At], 0.6)));
         }
 
         // Pieces: on their hull, not where the skin is cut away; sockets reach a room of the kind they need.
@@ -1308,7 +1308,7 @@ public static partial class DesignScene
                     if (kind.Socket is not null && kind.Socket is not ("window" or "seat"))
                     {
                         entries.Add(best!.Id); // a window looks out and a seat sits inside: neither is a way aboard
-                        double[]? sockQ = null;
+                        Opening? sockQ = null;
                         if (SocketDoor(d, p, kind, best, at) is { } way)
                         {
                             c.Doors.Add(way);
@@ -1369,7 +1369,7 @@ public static partial class DesignScene
     /// ceiling; as wide as the socket's opening (a cargo hatch: its whole opening), at least a person's door. Null for a hangar's, which is
     /// laid apart (DesignHangar), or a room with no box.
     /// </summary>
-    public static double[]? SocketDoor(ShipDesign d, Piece p, PieceKind kind, Room r, double[] at)
+    public static Opening? SocketDoor(ShipDesign d, Piece p, PieceKind kind, Room r, double[] at)
     {
         if (kind.Socket is null or "window" or "seat" or "lift" or "rampdeck" || kind.Socket == "hangar" && p.Room == 0)
             return null; // (a hangar bay opens into a room only when linked to one: DesignHangar.Check)
@@ -1447,7 +1447,7 @@ public static partial class DesignScene
         // A cargo hatch's door carries a 7th number, its sill (0: none), which also marks it as a hatch's: in a room out to the hull it cuts
         // its wall out on the skin (DesignClad.Keep), as other sockets' doors don't.
         if (cargo)
-            return [.. DoorAt(q, w, top), sill > 0.3 && sill < top - 0.5 ? sill : 0];
+            return new(q) { Half = w, Top = top, Kind = OpeningKind.Door, Cargo = true, Sill = sill > 0.3 && sill < top - 0.5 ? sill : 0 };
         return DoorAt(q, w, top);
     }
 
@@ -2296,7 +2296,7 @@ public static partial class DesignScene
         }
         sb.Append("],\"doors\":[");
         for (var i = 0; i < c.Doors.Count; i++)
-            sb.Append(i > 0 ? "," : "").Append('[').Append(ShipDesign.S(c.Doors[i][0])).Append(',').Append(ShipDesign.S(c.Doors[i][1])).Append(',').Append(ShipDesign.S(c.Doors[i][2])).Append(']');
+            sb.Append(i > 0 ? "," : "").Append('[').Append(ShipDesign.S(c.Doors[i].At[0])).Append(',').Append(ShipDesign.S(c.Doors[i].At[1])).Append(',').Append(ShipDesign.S(c.Doors[i].At[2])).Append(']');
         sb.Append("],\"placedDoors\":[");
         for (var i = 0; i < c.Placed.Count; i++)
         {

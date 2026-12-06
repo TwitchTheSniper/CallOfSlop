@@ -156,8 +156,8 @@ public static class RoomFillPictures
             }
             // Doors on this deck (a shaft's hole: a ring).
             foreach (var dp in chk.Doors)
-                if (Math.Abs(dp[1] - dk.Floor) < 0.3)
-                    sb.Append($"<circle cx=\"{P(dp[0], dp[2]).Split(',')[0]}\" cy=\"{P(dp[0], dp[2]).Split(',')[1]}\" r=\"3\" fill=\"#ffe08a\" stroke=\"#3a2c00\"/>");
+                if (Math.Abs(dp.At[1] - dk.Floor) < 0.3)
+                    sb.Append($"<circle cx=\"{P(dp.At[0], dp.At[2]).Split(',')[0]}\" cy=\"{P(dp.At[0], dp.At[2]).Split(',')[1]}\" r=\"3\" fill=\"#ffe08a\" stroke=\"#3a2c00\"/>");
         }
         sb.Append("</svg>");
         return sb.ToString();

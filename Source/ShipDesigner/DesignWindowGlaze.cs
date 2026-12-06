@@ -596,7 +596,7 @@ public static partial class DesignScene
         public required double[] N, O, X, Z, In;
         public required List<double[]> C;
         public double A0, A1, B0, B1;
-        public (double[]? Q, double T, Room? Room) Opens;
+        public (Opening? Q, double T, Room? Room) Opens;
 
         /// <summary>A ship's-frame point's place in the pane's box (0 to 1 along X and Z).</summary>
         public (double A, double B) In01((double X, double Y, double Z) p)

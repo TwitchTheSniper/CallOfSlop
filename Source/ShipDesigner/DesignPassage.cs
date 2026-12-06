@@ -10,7 +10,7 @@ public static partial class DesignScene
     /// <summary>The walls' allowance inside an arm (m each side), and the door's middle over the floor.</summary>
     public const double ArmWall = 0.08, PassageDoorMid = 1.05;
 
-    public sealed record PassageLay(HullJoin Join, List<double[]> Pts, List<double[]> Ups, double Clear, double[] DoorA, double[] DoorB);
+    public sealed record PassageLay(HullJoin Join, List<double[]> Pts, List<double[]> Ups, double Clear, Opening DoorA, Opening DoorB);
 
     /// <summary>The arm between two rooms' bodies (the passage's own when it names one): null with none.</summary>
     public static HullJoin? PassageArm(ShipDesign d, Room a, Room b, int join = 0)
@@ -67,7 +67,7 @@ public static partial class DesignScene
         }
         pts.Add(Lift(db));
         ups.Add(up);
-        return ("", new PassageLay(j, pts, ups, clear, da, db));
+        return ("", new PassageLay(j, pts, ups, clear, new(da), new(db)));
     }
 
     /// <summary>A room's door towards a point: on the wall of its plan nearest it, kept 55 cm off the corners, at its floor.</summary>
@@ -249,16 +249,17 @@ public static partial class DesignScene
             return null;
         // Its room end: the socket's way nearest the link's room point (its hole, or its door, in the room's shell).
         double[] b = b0;
+        Opening? bw = null;
         double half = (shaft + 0.2) / 2;
         Room? room = null;
         var bestD = 1.5;
         foreach (var (way, _) in c.SocketWays)
-            if (Dist(way, b0) < bestD)
-                (bestD, b) = (Dist(way, b0), way);
+            if (Dist(way.At, b0) < bestD)
+                (bestD, b, bw) = (Dist(way.At, b0), way.At, way);
         int al = d.Stacked ? 1 : 2, upA = d.Stacked ? 2 : 1;
         if (bestD < 1.5)
         {
-            half = Math.Max(half, DoorHalf(b) + FloorDip + 0.001);
+            half = Math.Max(half, DoorHalf(bw!) + FloorDip + 0.001);
             room = d.Rooms.FirstOrDefault(r => d.Box(r) is var bx && b[0] >= bx[0] - 0.05 && b[0] <= bx[1] + 0.05
                 && b[al] >= bx[2 * al] - 0.05 && b[al] <= bx[2 * al + 1] + 0.05
                 && Math.Abs(b[upA] - (d.Stacked ? bx[5] : bx[2])) < 0.1);

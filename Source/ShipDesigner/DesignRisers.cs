@@ -182,7 +182,7 @@ public static class DesignRisers
     }
 
     /// <summary>A riser's well holes through the floors over its lowest stop (DesignScene.Check.Doors: holes, cut in the floor and the ceiling under it).</summary>
-    public static void Holes(ShipDesign d, Lay l, List<double[]> doors)
+    public static void Holes(ShipDesign d, Lay l, List<Opening> doors)
     {
         if (l.Riser is null)
             return; // (a Shaft room's well is DesignScene.Run's own hole)

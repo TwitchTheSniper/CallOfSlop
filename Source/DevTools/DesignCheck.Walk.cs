@@ -142,8 +142,8 @@ public static partial class DesignCheck
             // Its middle, or (a hatch's hole there, a ladder's rails) the nearest place in it clear of every hole in its floor and of every box a
             // person meets (a riser's rails stand in a shaft room: a start behind them walks into them, not round them).
             double mx = (bx[0] + bx[1]) / 2, mz = (bx[4] + bx[5]) / 2;
-            bool InHole(double x, double z, double margin) => mine.Any(q => DesignScene.IsHole(q) && Math.Abs(q[1] - bx[2]) < DesignScene.DoorLevel &&
-                                                             Math.Abs(x - q[0]) < DesignScene.DoorHalf(q) + margin && Math.Abs(z - q[2]) < DesignScene.DoorHalf(q) + margin);
+            bool InHole(double x, double z, double margin) => mine.Any(q => DesignScene.IsHole(q) && Math.Abs(q.At[1] - bx[2]) < DesignScene.DoorLevel &&
+                                                             Math.Abs(x - q.At[0]) < DesignScene.DoorHalf(q) + margin && Math.Abs(z - q.At[2]) < DesignScene.DoorHalf(q) + margin);
             bool Boxed(double x, double z)
             {
                 var col = Local(x, floor, z);
@@ -183,7 +183,7 @@ public static partial class DesignCheck
             var at = c.ToLocal(s.Position);
             if (!s.Grounded || MathF.Abs(at.Y - floor - shift.Y) > 0.3f)
             {
-                problems.Add($"{name}: can't stand in it: from {mx:0.00}, {mz:0.00} (holes {string.Join(" ", mine.Where(DesignScene.IsHole).Select(q => $"{q[0]:0.0},{q[2]:0.0} +-{DesignScene.DoorHalf(q):0.00}"))}) ended at {Fmt(at - shift)} (floor {floor:0.00}), {(s.Grounded ? "standing" : "falling")}");
+                problems.Add($"{name}: can't stand in it: from {mx:0.00}, {mz:0.00} (holes {string.Join(" ", mine.Where(DesignScene.IsHole).Select(q => $"{q.At[0]:0.0},{q.At[2]:0.0} +-{DesignScene.DoorHalf(q):0.00}"))}) ended at {Fmt(at - shift)} (floor {floor:0.00}), {(s.Grounded ? "standing" : "falling")}");
                 continue;
             }
             stood++;
@@ -191,11 +191,11 @@ public static partial class DesignCheck
             foreach (var q in mine)
             {
                 var hole = DesignScene.IsHole(q);
-                if (hole && Math.Abs(q[1] - bx[2]) > DesignScene.DoorLevel)
+                if (hole && Math.Abs(q.At[1] - bx[2]) > DesignScene.DoorLevel)
                     continue; // (a hole in its ceiling: the room over it walks to it)
                 ways++;
-                var what = hole ? $"the hole at {q[0]:0.0}, {q[2]:0.0}" : $"the door at {q[0]:0.0}, {q[2]:0.0}";
-                var goal = Local(q[0], floor, q[2]);
+                var what = hole ? $"the hole at {q.At[0]:0.0}, {q.At[2]:0.0}" : $"the door at {q.At[0]:0.0}, {q.At[2]:0.0}";
+                var goal = Local(q.At[0], floor, q.At[2]);
                 s = start;
                 var from = c.ToLocal(s.Position);
                 // Round the holes in its floor on the way (a person walks round a hatch's well, not over it), each passed on the side in the room.
@@ -208,8 +208,8 @@ public static partial class DesignCheck
                     // (and round the fittings standing on its floor: a seat, a console, a bunk collides whole since 2026-11-30, and a person walks round
                     // it: each as its footprint grown by a person's width, how far it reaches across the line and along it)
                     var g = World.BodyRadius + 0.1f;
-                    var round = mine.Where(o => o != q && DesignScene.IsHole(o) && Math.Abs(o[1] - bx[2]) < DesignScene.DoorLevel)
-                        .Select(o => (C: new Vector2((float)o[0] + shift.X, (float)o[2] + shift.Z), Side: (float)DesignScene.DoorHalf(o) + 0.5f, Along: (float)DesignScene.DoorHalf(o) + 0.5f, Fit: false))
+                    var round = mine.Where(o => o != q && DesignScene.IsHole(o) && Math.Abs(o.At[1] - bx[2]) < DesignScene.DoorLevel)
+                        .Select(o => (C: new Vector2((float)o.At[0] + shift.X, (float)o.At[2] + shift.Z), Side: (float)DesignScene.DoorHalf(o) + 0.5f, Along: (float)DesignScene.DoorHalf(o) + 0.5f, Fit: false))
                         .Concat(Fittings(r, bx, floor).Where(f => SegMeetsBox(new Vector2(from.X, from.Z), new Vector2(goal.X, goal.Z), f.C + new Vector2(shift.X, shift.Z), f.Half + new Vector2(g))
                                 && Vector2.Dot(f.C + new Vector2(shift.X - from.X, shift.Z - from.Z), dir2) > 0) // (one behind the start, which it stands against, is beside the way, not across it)
                             .Select(f => (C: f.C + new Vector2(shift.X, shift.Z), Side: MathF.Abs(side.X) * f.Half.X + MathF.Abs(side.Y) * f.Half.Y + g,
@@ -255,8 +255,8 @@ public static partial class DesignCheck
                             break; // (at the doorway, or over the hole: through it)
                         if (l.Y < from.Y - 1f)
                         {
-                            var well = mine.FirstOrDefault(o => DesignScene.IsHole(o) && Math.Abs(l.X - shift.X - o[0]) < DesignScene.DoorHalf(o) + 0.3 && Math.Abs(l.Z - shift.Z - o[2]) < DesignScene.DoorHalf(o) + 0.3);
-                            fail = $"fell {from.Y - l.Y:0.0} m at {Fmt(l - shift)}" + (well == null ? "" : $", through the hole at {well[0]:0.0}, {well[2]:0.0} ({2 * DesignScene.DoorHalf(well):0.0} m across: a hatch's well, which its cover closes once hatches are doors)");
+                            var well = mine.FirstOrDefault(o => DesignScene.IsHole(o) && Math.Abs(l.X - shift.X - o.At[0]) < DesignScene.DoorHalf(o) + 0.3 && Math.Abs(l.Z - shift.Z - o.At[2]) < DesignScene.DoorHalf(o) + 0.3);
+                            fail = $"fell {from.Y - l.Y:0.0} m at {Fmt(l - shift)}" + (well == null ? "" : $", through the hole at {well.At[0]:0.0}, {well.At[2]:0.0} ({2 * DesignScene.DoorHalf(well):0.0} m across: a hatch's well, which its cover closes once hatches are doors)");
                             break;
                         }
                         if (dist < best - 0.05f)

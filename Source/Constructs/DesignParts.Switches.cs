@@ -139,9 +139,9 @@ public static partial class DesignParts
     }
 
     /// <summary>The door leaf element hung in doorway <paramref name="q"/> (its look's middle within the doorway's half of its foot), or null: an open doorway.</summary>
-    private static Element? LeafAt(List<Element> els, double[] q)
+    private static Element? LeafAt(List<Element> els, Opening q)
     {
-        var foot = new Vector3((float)q[0], (float)q[1], (float)q[2]);
+        var foot = new Vector3((float)q.At[0], (float)q.At[1], (float)q.At[2]);
         var half = (float)DesignScene.DoorHalf(q);
         foreach (var e in els)
         {
@@ -166,9 +166,9 @@ public static partial class DesignParts
     /// leaf <paramref name="door"/> hung in it (away from where a slide door goes or a swing door hangs; an open doorway: either),
     /// the point a switch piece is dropped at (<see cref="AutoSwitch"/> lays it on the wall there). Null: no wall either side within the room.
     /// </summary>
-    private static Vector3? SwitchBy(double[] q, double[] box, Element? door)
+    private static Vector3? SwitchBy(Opening q, double[] box, Element? door)
     {
-        var foot = new Vector3((float)q[0], (float)q[1], (float)q[2]);
+        var foot = new Vector3((float)q.At[0], (float)q.At[1], (float)q.At[2]);
         // Its wall: the room's side its foot is nearest (x0 or x1: a wall along z; z0 or z1: along x).
         double dx = Math.Min(Math.Abs(foot.X - box[0]), Math.Abs(foot.X - box[1])), dz = Math.Min(Math.Abs(foot.Z - box[4]), Math.Abs(foot.Z - box[5]));
         var acrossX = dx <= dz; // (the wall stands at an x)
