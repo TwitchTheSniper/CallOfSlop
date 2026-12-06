@@ -689,6 +689,7 @@ public sealed class DesignEditor
                 if (o["double"] is not null) p.Double = (bool)o["double"]!;
                 if (o["wrap"] is not null) p.Wrap = DesignWindowPieces.Is(p) && (bool)o["wrap"]!;
                 if (o["mullions"] is not null) p.Mullions = (bool)o["mullions"]!;
+                if (o["innerFrame"] is not null) p.InnerFrame = (bool)o["innerFrame"]!;
                 if (o["frameW"] is not null) p.FrameW = Math.Clamp((double)o["frameW"]!, DesignWindowPieces.MinFrameW, DesignWindowPieces.MaxFrameW);
                 if (o["mullionW"] is not null) p.MullionW = Math.Clamp((double)o["mullionW"]!, DesignWindowPieces.MinFrameW, DesignWindowPieces.MaxFrameW);
                 if (DesignReactors.Set(p, o) is { Length: > 0 } xerr)
