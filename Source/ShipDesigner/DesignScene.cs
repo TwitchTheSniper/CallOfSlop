@@ -1512,7 +1512,7 @@ public static partial class DesignScene
     }
 
     /// <summary>How far the skin's inside lies over a room's edges (Edges' 7 cm), and the narrowest spine a ceiling follows across (m).</summary>
-    public const double TopInset = 0.07, TopMinHalf = 0.25;
+    public const double TopInset = 0.07, TopMinHalf = 0.25, TopSnap = 0.15;
 
     /// <summary>
     /// A room out to the hull's ceiling at v, up from its deck's floor (Karl, 2026-12-06: rooms follow the hull's segments): its deck's
@@ -1534,7 +1534,11 @@ public static partial class DesignScene
         if (n < 2)
             return hgt;
         var top = ys[n - 1];
-        if (hs[n - 1] < TopMinHalf)
+        // (a corner just under the spine, a shallow upper chamfer's: the ceiling stands at it, flat across, so the spine's few cm over it
+        // don't come in as a sliver of wall between the chamfer and the ceiling; Karl's Grafter2, 2026-12-06)
+        if (n >= 3 && hs[n - 2] >= TopMinHalf && ys[n - 1] - ys[n - 2] < TopSnap && ys[n - 1] - ys[n - 2] > 1e-6)
+            top = ys[n - 2];
+        else if (hs[n - 1] < TopMinHalf)
         {
             top = ys[0];
             for (var k = n - 1; k > 0; k--)
@@ -1599,6 +1603,108 @@ public static partial class DesignScene
         }
         vs[^1] = s1;
         return vs;
+    }
+
+    /// <summary>The bend a profile corner must turn through to be a corner a room's wall is split at (radians, about 2 degrees).</summary>
+    public const double CornerBend = 0.035;
+
+    /// <summary>
+    /// The skin's profile corners at v (its home body's stations' points between the keel and the spine), as heights up from the room's
+    /// deck floor, and whether each bends there (<see cref="CornerBend"/>): a room out to the hull splits its walls at these (Karl,
+    /// 2026-12-06: the Grafter2's top chamfer came into its nose room, and rows at fixed heights cut across its corners, so the bevel
+    /// ran wide at one end and narrow at the other). The spans hold <see cref="HullBody.MaxLoft"/>; 0 off the body, or for a box room.
+    /// </summary>
+    public static int RoomCorners(ShipDesign d, Room r, Deck dk, double v, Span<double> hts, Span<bool> bent)
+    {
+        if (!r.ToHull || d.Stacked || HomeBody(d, r) is not { } h)
+            return 0;
+        Span<double> hs = stackalloc double[HullBody.MaxLoft];
+        Span<double> ys = stackalloc double[HullBody.MaxLoft];
+        var n = h.At(v - h.Z, hs, ys);
+        for (var k = 0; k < n; k++)
+        {
+            hts[k] = ys[k] + h.Y - dk.Floor;
+            bent[k] = false;
+            if (k == 0 || k == n - 1)
+                continue;
+            double ax_ = hs[k] - hs[k - 1], ay = ys[k] - ys[k - 1], bx = hs[k + 1] - hs[k], by = ys[k + 1] - ys[k];
+            bent[k] = Math.Abs(Math.Atan2(ax_ * by - ay * bx, ax_ * bx + ay * by)) > CornerBend;
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// The heights (up from the floor) a room out to the hull's wall is split at, at one slice v: each of rows clamped under its ceiling
+    /// there (<see cref="RoomTop"/>), and every profile corner between the floor and the ceiling (<see cref="RoomCorners"/>), so each
+    /// wall strip is one flat face of the hull's segment. Sorted, near-repeats dropped. The interior's panels read the skin's line from these.
+    /// </summary>
+    public static List<double> RoomRows(ShipDesign d, Room r, Deck dk, double v, IReadOnlyList<double> rows)
+    {
+        var top = RoomTop(d, r, dk, v);
+        var o = new List<double>(rows.Count + 8);
+        foreach (var u in rows)
+            o.Add(Math.Min(u, top));
+        o.Add(top);
+        Span<double> hts = stackalloc double[HullBody.MaxLoft];
+        Span<bool> bent = stackalloc bool[HullBody.MaxLoft];
+        var n = RoomCorners(d, r, dk, v, hts, bent);
+        for (var k = 0; k < n; k++)
+            if (bent[k] && hts[k] > 0.002 && hts[k] < top - 0.002)
+                o.Add(hts[k]);
+        o.Sort();
+        for (var q = o.Count - 1; q > 0; q--)
+            if (o[q] - o[q - 1] < 0.002)
+                o.RemoveAt(q);
+        return o;
+    }
+
+    /// <summary>
+    /// Adds to a room out to the hull's slices vs (sorted) each place along where a profile corner passes one of its rows (each clamped
+    /// under the ceiling) or the ceiling itself, so within each slice every row and corner keeps its order and runs straight (HullShell's
+    /// wall strips, the interior's panels).
+    /// </summary>
+    public static void RoomRowCrossings(ShipDesign d, Room r, Deck dk, List<double> vs, IReadOnlyList<double> rows)
+    {
+        if (!r.ToHull || d.Stacked || vs.Count < 2)
+            return;
+        Span<double> ha = stackalloc double[HullBody.MaxLoft];
+        Span<double> hb = stackalloc double[HullBody.MaxLoft];
+        Span<bool> ba = stackalloc bool[HullBody.MaxLoft];
+        Span<bool> bb = stackalloc bool[HullBody.MaxLoft];
+        var extra = new List<double>();
+        for (var i = 0; i + 1 < vs.Count; i++)
+        {
+            double va = vs[i], vb = vs[i + 1];
+            if (vb - va < 0.004)
+                continue;
+            double ta = RoomTop(d, r, dk, va), tb = RoomTop(d, r, dk, vb);
+            void Cross(double fa, double fb)
+            {
+                if (fa * fb < 0)
+                    extra.Add(va + (vb - va) * fa / (fa - fb));
+            }
+            foreach (var u in rows)
+                if (u > 0.002)
+                    Cross(ta - u, tb - u); // (the ceiling passing a row)
+            var na = RoomCorners(d, r, dk, va + 1e-6, ha, ba);
+            var nb = RoomCorners(d, r, dk, vb - 1e-6, hb, bb);
+            if (na != nb)
+                continue;
+            for (var k = 1; k < na - 1; k++)
+            {
+                Cross(ha[k] - ta, hb[k] - tb);
+                foreach (var u in rows)
+                    if (u > 0.002)
+                        Cross(ha[k] - Math.Min(u, ta), hb[k] - Math.Min(u, tb));
+            }
+        }
+        if (extra.Count == 0)
+            return;
+        vs.AddRange(extra);
+        vs.Sort();
+        for (var q = vs.Count - 2; q > 0; q--)
+            if (vs[q] - vs[q - 1] < 0.002 || vs[q + 1] - vs[q] < 0.002)
+                vs.RemoveAt(q);
     }
 
     /// <summary>A room's two side edges (its X) at a place v on the floor and a height up: its box's, or out to the skin (6 cm in) on a side that expands.

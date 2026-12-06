@@ -69,36 +69,54 @@ public static partial class DesignScene
         // up), between them as the shell's faces run. Lft and Rgt are the inside faces of its side shells; a box room's are its box's.
         var gv = new List<double>();
         var gu = new List<double>();
-        double[,] eL = new double[1, 1], eR = new double[1, 1];
+        var rowU = new List<double>[0];
+        var rowL = new List<double>[0];
+        var rowR = new List<double>[0];
         if (hull)
         {
+            var dkr = d.DeckOf(r);
             gv.AddRange(RoomSlices(d, r, sp0, sp1)); // (the shell's slices: at the hull's stations)
             gu.AddRange([0, hgt / 4, hgt / 2, hgt * 3 / 4, hgt]);
-            eL = new double[gv.Count, gu.Count];
-            eR = new double[gv.Count, gu.Count];
+            RoomRowCrossings(d, r, dkr, gv, gu);
+            // Each slice's line of the skin up its height: at the shell's own rows there (RoomRows: its rows under the ceiling and the
+            // skin's corners), so the panels follow the very faces the shell lays, corners and a sloping nose's chamfer included.
+            rowU = new List<double>[gv.Count];
+            rowL = new List<double>[gv.Count];
+            rowR = new List<double>[gv.Count];
             for (var i = 0; i < gv.Count; i++)
-                for (var k = 0; k < gu.Count; k++)
-                    (eL[i, k], eR[i, k]) = Edges(d, r, gv[i], gu[k]);
+            {
+                rowU[i] = RoomRows(d, r, dkr, gv[i] + (i == gv.Count - 1 ? -1e-6 : 1e-6), gu);
+                rowL[i] = new(rowU[i].Count);
+                rowR[i] = new(rowU[i].Count);
+                foreach (var u in rowU[i])
+                {
+                    var (el, er) = Edges(d, r, gv[i], u);
+                    rowL[i].Add(el);
+                    rowR[i].Add(er);
+                }
+            }
         }
-        // inward: +1 for the low side (its room lies at greater a), -1 for the high side. The shell draws each cell as two triangles split
-        // corner to corner (Quad: a, b, c then a, c, d), not the bilinear sheet, so in a twisted cell its face stood proud of the panels and
-        // showed through them in jags (Karl, 2026-11-27): the panels take whichever of the two splits and the sheet lies furthest in.
-        double Ed(double[,] e, double l, double u, double inward)
+        // The skin's line (side k 0: low a, 1: high a) at l along and an actual height u up (the shell's faces: each slice's rows,
+        // straight between slices at that height).
+        double EdgeAt(int k, double l, double u)
         {
             var gi = Math.Clamp(gv.BinarySearch(l) is var bs && bs < 0 ? ~bs - 1 : bs, 0, gv.Count - 2);
-            var fi = Math.Clamp(gi + (l - gv[gi]) / Math.Max(1e-9, gv[gi + 1] - gv[gi]), 0, gv.Count - 1 - 1e-9);
-            var fk = Math.Clamp(u / Math.Max(1e-6, hgt) * (gu.Count - 1), 0, gu.Count - 1 - 1e-9);
-            int i = (int)fi, k = (int)fk;
-            double ti = fi - i, tk = fk - k;
-            double e00 = e[i, k], e10 = e[i + 1, k], e01 = e[i, k + 1], e11 = e[i + 1, k + 1];
-            var sheet = (e00 * (1 - ti) + e10 * ti) * (1 - tk) + (e01 * (1 - ti) + e11 * ti) * tk;
-            // (split a to c: below the diagonal a, b, c, above it a, c, d; split b to d: the other pair)
-            var ac = tk <= ti ? e00 + ti * (e10 - e00) + tk * (e11 - e10) : e00 + tk * (e01 - e00) + ti * (e11 - e01);
-            var bd = ti + tk <= 1 ? e00 + ti * (e10 - e00) + tk * (e01 - e00) : e11 + (1 - ti) * (e01 - e11) + (1 - tk) * (e10 - e11);
-            return inward > 0 ? Math.Max(sheet, Math.Max(ac, bd)) : Math.Min(sheet, Math.Min(ac, bd));
+            var t = Math.Clamp((l - gv[gi]) / Math.Max(1e-9, gv[gi + 1] - gv[gi]), 0, 1);
+            double At(int i)
+            {
+                var (us, es) = (rowU[i], k == 0 ? rowL[i] : rowR[i]);
+                if (u <= us[0])
+                    return es[0];
+                for (var q = 0; q + 1 < us.Count; q++)
+                    if (u <= us[q + 1])
+                        return es[q] + (es[q + 1] - es[q]) * (u - us[q]) / Math.Max(1e-9, us[q + 1] - us[q]);
+                return es[^1];
+            }
+            return At(gi) * (1 - t) + At(gi + 1) * t;
         }
-        double Lft(double l, double u) => hull ? Ed(eL, l, u, 1) + sd : A0;
-        double Rgt(double l, double u) => hull ? Ed(eR, l, u, -1) - sd : A1;
+        // (at the height the point is drawn: Warp, under a sloping ceiling)
+        double Lft(double l, double u) => hull ? EdgeAt(0, l, Warp(l, u)) + sd : A0;
+        double Rgt(double l, double u) => hull ? EdgeAt(1, l, Warp(l, u)) - sd : A1;
 
         // Under a skin's spine lower than its deck's height (DesignScene.RoomTop, a room run on into a sloping nose: Karl's Grafter2,
         // 2026-12-06), what hangs under the ceiling drops with it and the walls stop under it: heights in the top Drop band move down by
