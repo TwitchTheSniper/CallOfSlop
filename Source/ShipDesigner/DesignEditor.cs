@@ -1307,7 +1307,6 @@ public sealed class DesignEditor
                 d.Rooms.Remove(r);
                 d.Doors.RemoveAll(q => q.A == r.Id || q.B == r.Id);
                 d.Passages.RemoveAll(q => q.A == r.Id || q.B == r.Id);
-                d.Cabinets.RemoveAll(q => q.Room == r.Id); // (its hull cabinets go with it)
                 foreach (var p in d.Pieces)
                     if (p.Room == r.Id)
                         p.Room = 0;
@@ -1357,8 +1356,6 @@ public sealed class DesignEditor
                 return "";
             case "netNook" or "netRiser" or "netCrawlway" or "netRail" or "netShells": // the Service layer (DesignNetwork.Service.cs)
                 return DesignNetwork.Edit(d, o);
-            case "addCabinet" or "setCabinet" or "delCabinet": // hull cabinets (DesignCabinets.cs)
-                return DesignCabinets.Edit(d, o);
             default:
                 return "unknown command " + op;
         }

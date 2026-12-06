@@ -329,3 +329,7 @@ The Workbench receivers that a Sandbox gun is built on used to kick 6 a shot and
 ### Fine-bore pressed receivers hit softer and fire faster (2026-12-05)
 
 A pressed receiver smaller than its catalogue size used to bottom out: under about a 4.5 cm receiver every shot did 1 damage at 3600 rounds a minute, however small the bore. Now a small bore keeps shrinking all the way down to 1 mm: each round does its true share of damage (below 1), and past 3600 rounds a minute each shot carries several rounds, with their damage, ammo and kick. A gun built before this on a receiver under about 4.5 cm does less damage a round than it did, but fires more rounds; one round from a box still lasts the same. If a small gun now feels too weak, press its receiver a little bigger.
+
+### Hull cabinets removed (2026-12-06)
+
+The Ship Designer's hull cabinets (Add column in Plan, and the seventeen Cabinet fills made at an Assembler and fitted with F) are gone. A design saved with cabinets loads without them; the Courier Skiff has a life support unit, oxygen tanks, a fuel tank and a storage bin instead. Any Cabinet fill held in a world is lost with its part.
