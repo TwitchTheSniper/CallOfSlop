@@ -3,7 +3,10 @@ using System.Text.Json;
 namespace CallOfSlop;
 
 /// <summary>What a bulk material makes when it is extruded (one row of Constructs/Extrusion.json).</summary>
-public sealed record ExtrusionMaterial(string Material, float UnitsPerM3, float HealthPerM3, float ArmourPerCm, float MaxArmour, string Class);
+/// <param name="StopPerM">What a penetrating round loses per metre of this material it goes through, on top of the armour rule
+/// (a bore's budget; a round on the old rule loses <see cref="ConstructWeapons.StopShare"/> of it in damage). The depth rule: a
+/// big gun punches a thin wall and dies in a thick one, whatever the armour cap (ConstructWeapons.StopOf).</param>
+public sealed record ExtrusionMaterial(string Material, float UnitsPerM3, float HealthPerM3, float ArmourPerCm, float MaxArmour, string Class, float StopPerM = 0);
 
 /// <summary>An airfoil section (a row of the file's "airfoils"): its cells on the Extruder's grid, leading edge to the left, and how it flies.</summary>
 public sealed record AirfoilRow(string Id, string Label, ulong Mask, float Cl0, float StallDeg, float Cd0);
@@ -60,7 +63,7 @@ public sealed class ExtrusionTable
 
     private static readonly ExtrusionMaterial[] BuiltIn =
     [
-        new("metal", 200, 3200, 4, 68, "steel"), new("wood", 140, 1800, 0.2f, 3, "wood"), new("planks", 280, 1800, 0.2f, 3, "wood"), new("stone", 250, 2400, 1.5f, 40, "concrete"),
+        new("metal", 200, 3200, 4, 68, "steel"), new("wood", 140, 1800, 0.2f, 3, "wood"), new("planks", 280, 1800, 0.2f, 3, "wood"), new("stone", 250, 2400, 1.5f, 40, "concrete", 800),
     ];
 
     private static readonly WheelMaterial[] BuiltInWheels =
@@ -190,7 +193,7 @@ public sealed class ExtrusionTable
         if (e.ValueKind != JsonValueKind.Object)
             throw new FormatException($"row {n} is an object");
         string material = "", cls = "";
-        float units = 0, health = 0, armour = 0, max = 0;
+        float units = 0, health = 0, armour = 0, max = 0, stop = 0;
         foreach (var p in e.EnumerateObject())
             switch (p.Name)
             {
@@ -200,13 +203,14 @@ public sealed class ExtrusionTable
                 case "healthPerM3": health = Num(p.Value, p.Name, n, 1, 1000000); break;
                 case "armourPerCm": armour = Num(p.Value, p.Name, n, 0, 1000); break;
                 case "maxArmour": max = Num(p.Value, p.Name, n, 0, 1000); break;
+                case "stopPerM": stop = Num(p.Value, p.Name, n, 0, 100000); break;
                 default: throw new FormatException($"row {n}: unknown key \"{p.Name}\"");
             }
         if (material.Length == 0 || units <= 0 || health <= 0)
             throw new FormatException($"row {n} needs \"material\", \"unitsPerM3\" and \"healthPerM3\"");
         if (!RecyclingTable.Current.Classes.ContainsKey(cls))
             throw new FormatException($"row {n}: \"class\" \"{cls}\" isn't a class in Recycling.json");
-        return new ExtrusionMaterial(material, units, health, armour, max, cls);
+        return new ExtrusionMaterial(material, units, health, armour, max, cls, stop);
     }
 
     /// <summary>"painter": {"materials": [names of rows of "materials"], "roles": [part roles]}.</summary>
