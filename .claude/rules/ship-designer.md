@@ -41,7 +41,7 @@ date, what went wrong, why, the rule. Older Ship Designer lessons are in `constr
 - **Hull shape caches are marked dirty.** Anything that changes `Stations`, a station's `Z` or `P`, or the rounded ends calls `Tidy()` or
   `MarkDirty()`; otherwise `Ring` (and everything reading the skin) keeps the old shape.
 - **Checking a change to mesh, axis or mirror code:** try it by hand in the designer and in game, on a Stacked and a non-stacked design,
-  with a mirrored and a paired body, on the biggest shipped template. Merging needs no CI or review (CLAUDE.md, no merge gates). Edit speed is
+  with a mirrored and a paired body, on the biggest shipped template. Merging needs no CI or review, but the change is seen in a game window first, and in the page when it touches it (CLAUDE.md, no merge gates). Edit speed is
   timed by hand (F9); add no self-test section or timing check unless asked.
 
 ## Lessons
