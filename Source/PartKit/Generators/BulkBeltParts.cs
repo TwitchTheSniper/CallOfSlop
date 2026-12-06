@@ -281,7 +281,12 @@ public sealed class BulkBeltParts : IPartGenerator
     {
         // The sorter's choices are the bulk materials a bin holds (Recycling.json's list, in its order; the game reads them by name).
         var recycling = (PyDict)o.ReadJson("Constructs/Recycling.json")!;
-        var materials = ((List<object?>)recycling["materials"]!).Where(m => m is string s && s is not ("ammo" or "hydrogen" or "helium" or "oxidiser" or "water")).ToList();
+        var all = (List<object?>)recycling["materials"]!;
+        var materials = all.Where(m => m is string s && s is not ("ammo" or "hydrogen" or "helium" or "oxidiser" or "water")).ToList();
+        // Bulk ammo and hydrogen after them (2026-12-06, the Tangle Depot's sorters: a Foundry's rounds to the sentries' Ammo Container, a
+        // Smelter's hydrogen to the genset's Gas Compressor), at the end so a saved sorter's setting keeps its material. They ride chutes
+        // from a sorter; a belt carries what any bin holds.
+        materials.AddRange(all.Where(m => m is "ammo" or "hydrogen"));
         WriteParts(o, Out, [("", Idler()), ("", Pulley()), ("", Drive()), ("", Hopper()), ("", Sorter(materials))]);
     }
 }

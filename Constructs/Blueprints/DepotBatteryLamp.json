@@ -1,0 +1,10 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Depot Battery Lamp",
+  "group": "Factories",
+  "description": "A Bulkhead Light on a Battery: a work lamp that lights wherever it is set down, until the battery runs flat (the Tangle Depot's, on its genset).",
+  "steps": [
+    {"part": "Battery"},
+    {"part": "Bulkhead Light", "on": 0, "socket": "+y", "by": "back", "config": {"colour": "#ffd9a0"}}
+  ]
+}
