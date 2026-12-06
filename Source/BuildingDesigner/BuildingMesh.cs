@@ -30,6 +30,8 @@ public static class BuildingMesh
         };
         if (k == BlockKind.Foundation)
             hex = Shade(hex, 0.82);
+        else if (k == BlockKind.Roof)
+            hex = Shade(hex, 0.86); // (a roof a tone under the walls, so its outline reads against them)
         return ((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex);
     }
 

@@ -255,6 +255,8 @@ public sealed partial class Ui
             objs.Add(new DesignObj { Geo = _bdGeoOver, VertexColours = true, Unlit = true, Order = 2 });
         if (_bdGeoOverLines != null)
             objs.Add(new DesignObj { Geo = _bdGeoOverLines, VertexColours = true, Unlit = true, DepthTest = false, Order = 7 });
+        ShipDesignerRenderer.Cut = null; // (the Ship Designer's Room view cut and near box are its own: a stale one would clip the building)
+        ShipDesignerRenderer.Near = null;
         BuildingYardFrame = new ShipDesignerFrame(min, max, objs, _bdView, _bdProj, BdEye);
 
         var dl = ImGui.GetWindowDrawList();
@@ -512,7 +514,7 @@ public sealed partial class Ui
         const float r = 120, y = -0.012f;
         var p = new List<float>();
         var c = new List<uint>();
-        var col = BuildingMesh.Rgba(0x2e2f29);
+        var col = BuildingMesh.Rgba(0x1b1c18);
         foreach (var (x, z) in (ReadOnlySpan<(float, float)>)[(-r, -r), (r, -r), (r, r), (-r, -r), (r, r), (-r, r)])
         {
             p.AddRange([x, y, z]);
@@ -529,7 +531,7 @@ public sealed partial class Ui
         var c = new List<uint>();
         for (var v = -r; v <= r + 0.01f; v += 2)
         {
-            var col = BuildingMesh.Rgba(Math.Abs(v % 10) < 0.01f ? 0x4a4b40 : 0x3a3b33);
+            var col = BuildingMesh.Rgba(Math.Abs(v % 10) < 0.01f ? 0x34352d : 0x272822);
             p.AddRange([v, y, -r, v, y, r, -r, y, v, r, y, v]);
             c.AddRange([col, col, col, col]);
         }

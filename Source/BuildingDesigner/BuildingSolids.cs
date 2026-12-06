@@ -382,7 +382,8 @@ public sealed class BuildingSolids
         var others = d.Rooms.Where(o => o != r && o.Storey <= r.Top && o.Top >= r.Storey).ToList();
         var cutsAt = new List<double> { a0, a1 };
         foreach (var o in others)
-            foreach (var v in ax == 0 ? (ReadOnlySpan<double>)[o.Z0, o.Z1] : [o.X0, o.X1])
+            foreach (var v in ax == 0 ? (ReadOnlySpan<double>)[o.Z0, o.Z1, o.Z0 - o.Wall(2).Thick, o.Z1 + o.Wall(3).Thick]
+                                      : [o.X0, o.X1, o.X0 - o.Wall(0).Thick, o.X1 + o.Wall(1).Thick])
                 if (v > a0 && v < a1)
                     cutsAt.Add(v);
         cutsAt.Sort();
