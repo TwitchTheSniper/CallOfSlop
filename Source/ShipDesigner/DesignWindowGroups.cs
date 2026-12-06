@@ -257,6 +257,7 @@ public static partial class DesignScene
             Corners = Box(0), Opens = PieceWindow(d, Box(0), [-y[0], -y[1], -y[2]], true),
             Inner = Box(-(Math.Max(lead.Depth / Math.Max(0.05, lead.Size), 0.05) + 0.06)),
             Own = [.. g.Select(m => m.P).Distinct()],
+            InnerW = g.Any(m => m.P.InnerFrame) ? g.Max(m => m.P.FrameW) : 0,
         };
         lay.Mids = [.. g.Select(m =>
         {
