@@ -293,7 +293,8 @@ public sealed partial class Ui
             WeaponMount.Launcher => d.Launcher == "Pylon" ? "reloaded by hand" : d.Hoist ? $"Reload Hoist, {2 * d.Magazine} in racks" : "no reloads",
             _ => "fed by the ship",
         };
-        _wdSummary[3] = d.Mount == WeaponMount.Turret ? $"{WeaponDesign.HouseWords[(int)d.House]}, {WeaponDesign.PivotWords[(int)d.Pivot].ToLowerInvariant()}" : "its own collar";
+        _wdSummary[3] = d.Mount == WeaponMount.Turret ? $"{WeaponDesign.HouseWords[(int)d.House]}, {WeaponDesign.PivotWords[(int)d.Pivot].ToLowerInvariant()}"
+            : d.Mount == WeaponMount.Launcher ? WdLaunchArmourSummary(d) : "its own collar";
         Array.Clear(_wdStepBad);
         if (r.Refused != null)
             _wdStepBad[WdStepOf(r.Refused)] = true;

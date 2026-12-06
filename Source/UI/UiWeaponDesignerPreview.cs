@@ -66,9 +66,9 @@ public sealed partial class Ui
         WeaponPreview.SetLook(WdLookNow);
         if (MathF.Abs(WeaponPreview.ViewAspect - w / h) > 0.01f)
             WeaponPreview.ViewAspect = w / h; // (drawn again framed for the view's shape)
-        if (_wd.Mount != _wdViewMount)
+        if (_wd.Mount != _wdViewMount || _wd.Mount == WeaponMount.Launcher && _wd.Launcher != _wdViewLauncher)
         {
-            _wdViewMount = _wd.Mount;
+            (_wdViewMount, _wdViewLauncher) = (_wd.Mount, _wd.Launcher); // (a launcher's kind too: a box from the side, a well or a pylon from above)
             WdFrameView();
         }
 
@@ -190,6 +190,7 @@ public sealed partial class Ui
     }
 
     private WeaponMount _wdViewMount = (WeaponMount)255;
+    private string? _wdViewLauncher;
     private bool _wdSwing, _wdElevDrag;
     private float _wdSwingAt, _wdElevDeg;
     private object? _wdSweepFor;
@@ -282,6 +283,8 @@ public sealed partial class Ui
         WeaponPreview.Turn(0, 0, 0, reset: true);
         if (_wd.Mount == WeaponMount.Hardpoint)
             WeaponPreview.Turn(0, -0.9f, 0);
+        else if (_wd.Mount == WeaponMount.Launcher && _wd.Launcher is "Cells" or "Pylon")
+            WeaponPreview.Turn(0, -0.75f, 0); // (from above the plate: a well's hatches and a pylon's stations, the well or the rack's missiles below)
     }
 
     private bool WdInView(float2 m) => m.X >= _wdViewMin.X && m.Y >= _wdViewMin.Y && m.X <= _wdViewMax.X && m.Y <= _wdViewMax.Y;

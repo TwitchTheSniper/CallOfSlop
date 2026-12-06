@@ -324,7 +324,7 @@ public sealed partial class WeaponDesign
         return all.Replace("  \"links\": [\n\n  ]\n", "  \"links\": []\n");
     }
 
-    /// <summary>A box's two leaves a row: the left leaf on the even door socket, the right on the odd.</summary>
+    /// <summary>A box's two leaves over its whole front: the left leaf on door socket 0, the right on 1.</summary>
     private static string LeafKey(in LaunchBoxSpec s, int n)
     {
         var d = LauncherPieceParts.BoxDoor(s);

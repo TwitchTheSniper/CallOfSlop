@@ -18,8 +18,12 @@ public readonly record struct LaunchBoxSpec(int Cols, int Rows, int PitchMm, int
 /// </summary>
 public readonly record struct LaunchWellSpec(int Cols, int Rows, int PitchMm, int ColMm, int MissileMm, int HangMm, int RMm, int PlateMm, int Hatch, int FlangeXMm, int FlangeZMm, int ZoneMm, int MinHxMm, int MinHzMm, int Flags);
 
-/// <summary>A launcher's door or hatch (brief L1): kind (0 a flap hinged on its top edge, 1 a left leaf, 2 a right leaf, 3 a roller door that slides up, 4 a cover that slides across), its width, height and plate (mm).</summary>
-public readonly record struct LaunchDoorSpec(int Kind, int WMm, int HMm, int TMm);
+/// <summary>
+/// A launcher's door or hatch (brief L1): kind (0 a flap hinged on its top edge, 1 a left leaf, 2 a right leaf, 3 a roller door that slides
+/// up, 4 a cover that slides across), its width, height and plate (mm), and a cover's cells along its width and across its height (a rib
+/// between each, so the cells read through it; 0 for the other kinds).
+/// </summary>
+public readonly record struct LaunchDoorSpec(int Kind, int WMm, int HMm, int TMm, int CellsW = 0, int CellsH = 0);
 
 /// <summary>
 /// Launcher pieces made to their missile (Weapon Designer fixed mounts brief L1): the Missile Box's shell, the Missile Cells' well and their
@@ -77,7 +81,7 @@ public static class LauncherPieceParts
     {
         var b = Shape(s);
         double p = M(s.PitchMm), hx = b.Hx, hz = b.Hz, t = b.T;
-        var style = s.Doors switch { 1 => "two leaves a row", 2 => "a roller door a row", 3 => "an open front", _ => "a flap over each cell" };
+        var style = s.Doors switch { 1 => "two leaves over the whole front", 2 => "a roller door a row", 3 => "an open front", _ => "a flap over each cell" };
         var part = new Part(name, Small, Section, $"The armoured box of a missile battery made to its missile: {s.Rows} row{(s.Rows == 1 ? "" : "s")} of {s.Cols}, {style}, {s.PlateMm} mm plate. A launch passes the box itself. A generic ship fitting: it fits any ship.",
             role: "frame", tool: "welder", material: "steel", color: Armour, group: Group);
         Hidden(part, -0.03, 0, -0.03, 0.03, 0.012, 0.03); // (its base socket's face, over the plug's hole)
@@ -160,9 +164,9 @@ public static class LauncherPieceParts
                     for (var i = 0; i < s.Cols; i++)
                         yield return ([Math.Round(Col(s.Cols, p, i), 4), y, -b.Hz], k * s.Cols + i);
                     break;
-                case 1:
-                    yield return ([Math.Round(-b.Hx + b.T, 4), y, -b.Hz], 2 * k);
-                    yield return ([Math.Round(b.Hx - b.T, 4), y, -b.Hz], 2 * k + 1);
+                case 1 when k == s.Rows - 1: // (one pair over every row, hung under the top rail, hinged at the box's sides: one seam down the middle)
+                    yield return ([Math.Round(-b.Hx + b.T, 4), y, -b.Hz], 0);
+                    yield return ([Math.Round(b.Hx - b.T, 4), y, -b.Hz], 1);
                     break;
                 case 2:
                     yield return ([0, y, -b.Hz], k);
@@ -179,7 +183,7 @@ public static class LauncherPieceParts
         var t = Math.Max(20, Math.Min(80, s.PlateMm));
         return s.Doors switch
         {
-            1 => new LaunchDoorSpec(1, (int)Math.Round((b.Hx - b.T) * 1000) - 5, (int)Math.Round(open * 1000) - 10, t),
+            1 => new LaunchDoorSpec(1, (int)Math.Round((b.Hx - b.T) * 1000) - 5, (int)Math.Round((b.Ceil[s.Rows - 1] - b.Rail - b.Floor[0]) * 1000) - 10, t),
             2 => new LaunchDoorSpec(3, (int)Math.Round((b.Hx - b.T) * 2000) - 10, (int)Math.Round(open * 1000) - 10, t),
             _ => new LaunchDoorSpec(0, s.PitchMm - 30, (int)Math.Round(open * 1000) - 10, t),
         };
@@ -288,7 +292,7 @@ public static class LauncherPieceParts
 
     /// <summary>The hatch piece's numbers a well's style puts on its hatch sockets.</summary>
     public static LaunchDoorSpec WellHatch(in LaunchWellSpec s) => s.Hatch == 1
-        ? new LaunchDoorSpec(4, s.Rows * s.PitchMm - 10, (int)Math.Round((ColEdge(s, s.Cols - 1) + M(s.ColMm) - 0.02 - ColEdge(s, 0)) * 1000) - 10, Math.Max(20, Math.Min(80, s.PlateMm)))
+        ? new LaunchDoorSpec(4, s.Rows * s.PitchMm - 10, (int)Math.Round((ColEdge(s, s.Cols - 1) + M(s.ColMm) - 0.02 - ColEdge(s, 0)) * 1000) - 10, Math.Max(20, Math.Min(80, s.PlateMm)), s.Rows, s.Cols)
         : new LaunchDoorSpec(0, s.PitchMm - 20, s.ColMm - (int)(SpineT * 1000) - 40, Math.Max(20, Math.Min(80, s.PlateMm)));
 
     // ---- doors ------------------------------------------------------------------------------------------------------------------
@@ -314,6 +318,19 @@ public static class LauncherPieceParts
         if (s.Kind == 3) // (a roller door's slats)
             for (var y = -0.12; y > -h + 0.06; y -= 0.12)
                 WeaponLook.Add(p, [x0 + 0.01, y - 0.008, -t - 0.012], [x1 - 0.01, y + 0.008, -t - 0.001], WeaponLook.Frame, "dirty steel");
+        if (s.Kind == 4) // (a cover's ribs between its cells, across and along: 3x4 reads as twelve)
+        {
+            for (var i = 1; i < s.CellsW; i++)
+            {
+                var x = x0 + (x1 - x0) * i / s.CellsW;
+                WeaponLook.Add(p, [x - 0.012, -h + 0.01, -t - 0.022], [x + 0.012, -0.01, -t - 0.001], WeaponLook.Frame, "dirty steel");
+            }
+            for (var j = 1; j < s.CellsH; j++)
+            {
+                var y = -h * j / s.CellsH;
+                WeaponLook.Add(p, [x0 + 0.01, y - 0.012, -t - 0.021], [x1 - 0.01, y + 0.012, -t - 0.002], WeaponLook.Frame, "dirty steel");
+            }
+        }
         if (s.Kind == 0) // (a flap's pin along its top edge)
             WeaponLook.Cyl(p, 0, [0, -0.024, -t - 0.006], 0.012, x0 + 0.025, x1 - 0.025, WeaponLook.Machined, "steel", segments: 8);
         if (s.Kind is 1 or 2) // (a leaf's hinge pin down its outer edge)

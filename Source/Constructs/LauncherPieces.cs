@@ -22,7 +22,7 @@ public static class LauncherPieces
 
     public static string BoxKey(in LaunchBoxSpec s) => Key("box", s.Cols, s.Rows, s.PitchMm, s.LenMm, s.HangMm, s.RMm, s.PlateMm, s.Doors, s.Flags);
     public static string WellKey(in LaunchWellSpec s) => Key("well", s.Cols, s.Rows, s.PitchMm, s.ColMm, s.MissileMm, s.HangMm, s.RMm, s.PlateMm, s.Hatch, s.FlangeXMm, s.FlangeZMm, s.ZoneMm, s.MinHxMm, s.MinHzMm, s.Flags);
-    public static string DoorKey(in LaunchDoorSpec s) => Key("door", s.Kind, s.WMm, s.HMm, s.TMm);
+    public static string DoorKey(in LaunchDoorSpec s) => s.CellsW > 0 ? Key("door", s.Kind, s.WMm, s.HMm, s.TMm, s.CellsW, s.CellsH) : Key("door", s.Kind, s.WMm, s.HMm, s.TMm);
 
     private static int[]? Ints(string body, int count)
     {
@@ -65,6 +65,8 @@ public static class LauncherPieces
                     => LauncherPieceParts.WellPart("Launcher Piece", new LaunchWellSpec(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14])),
                 "door" when Ints(body, 4) is { } v && v[0] is >= 0 and <= 4 && v[1] >= 40 && v[2] >= 40 && v[3] >= 5
                     => LauncherPieceParts.DoorPart("Launcher Piece", new LaunchDoorSpec(v[0], v[1], v[2], v[3])),
+                "door" when Ints(body, 6) is { } v && v[0] == 4 && v[1] >= 40 && v[2] >= 40 && v[3] >= 5 && v[4] is >= 1 and <= 16 && v[5] is >= 1 and <= 16
+                    => LauncherPieceParts.DoorPart("Launcher Piece", new LaunchDoorSpec(v[0], v[1], v[2], v[3], v[4], v[5])),
                 _ => null,
             };
         }

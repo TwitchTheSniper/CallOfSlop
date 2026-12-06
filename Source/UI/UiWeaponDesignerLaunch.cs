@@ -197,4 +197,12 @@ public sealed partial class Ui
                 break;
         }
     }
+
+    /// <summary>The Armour step's line under its tab for a launcher: its doors or hatches and plate.</summary>
+    private static string WdLaunchArmourSummary(WeaponDesign d) => d.Launcher switch
+    {
+        "Pylon" => "an open rack",
+        "Cells" => $"{WeaponDesign.HatchWords[Math.Clamp(d.Doors, 0, WeaponDesign.HatchWords.Length - 1)]}, {d.PlateMm} mm",
+        _ => $"{WeaponDesign.BoxDoorWords[Math.Clamp(d.Doors, 0, WeaponDesign.BoxDoorWords.Length - 1)]}, {d.PlateMm} mm",
+    };
 }
