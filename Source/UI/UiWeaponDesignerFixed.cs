@@ -84,4 +84,16 @@ public sealed partial class Ui
         });
         return changed;
     }
+
+    /// <summary>A scripted run's view (--sd-do "wview YAW PITCH", degrees; "wview frame" puts it back): the picture turned from the usual side, as a drag turns it.</summary>
+    public void WeaponDesignerTestView(float yawDeg, float pitchDeg)
+    {
+        if (float.IsNaN(yawDeg))
+        {
+            WdFrameView(); // ("wview frame": the view the designer starts from)
+            return;
+        }
+        WeaponPreview.Turn(0, 0, 0, reset: true);
+        WeaponPreview.Turn(yawDeg * MathF.PI / 180, pitchDeg * MathF.PI / 180, 0);
+    }
 }
