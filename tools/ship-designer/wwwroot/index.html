@@ -2140,6 +2140,22 @@ function engineControls(p) {
     el("p", { class: "hint" }, "Each add-on is welded behind the one before it, on the bell's axis, into the hull. The game's rules decide what they do: a bell needs its works (a Drive Core or Reaction Chamber; the XS a Fuel Injector too; bigger bells Fuel Pumps and Coolant Exchangers), and an XS train goes hot pieces first, then feed, then supply, all of one bore."));
   return out;
 }
+// An engine's shroud (Sean, 2026-12-06; Source/ShipDesigner/DesignShrouds.cs, the game's UI/UiShipDesignerEngines.cs ShroudControls): its
+// style, length, trailing edge and paint.
+function shroudControls(p) {
+  if (p.shroud === undefined) return [];
+  const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); }, S = CAT.shrouds || {};
+  const pick = (label, key, list) => el("div", { class: "row" }, el("span", { class: "lbl" }, label),
+    el("select", { "aria-label": `Shroud ${label.toLowerCase()}`, onchange: e => send({ [key]: e.target.value }) },
+      ...(list || []).map(n => el("option", { value: n, ...(p[key] === n ? { selected: "" } : {}) }, n))));
+  const out = [el("h3", {}, "Shroud"), pick("Style", "shroud", S.styles)];
+  if (p.shroud === "None") return [...out, el("p", { class: "hint" }, "A ring of hull skin round the engine's socket, for looks: Collar, Cowl, Boat-tail, Cage or Armoured box. It stays on the ship when the engine is ejected.")];
+  out.push(slider("Length", p.shroudLen ?? 100, S.minLen ?? 30, S.maxLen ?? 150, S.lenStep ?? 5, "%", () => {}, v => send({ shroudLen: v }), S.defLen ?? 100));
+  if (["Collar", "Cowl", "Boat-tail", "Armoured box"].includes(p.shroud)) out.push(pick("Edge", "shroudEdge", S.edges));
+  out.push(pick("Paint", "shroudPaint", S.paints),
+    el("p", { class: "hint note" }, `${fmt(p.shroudL)} m long on a ${fmt(p.shroudD)} m socket. Looks only: it changes no thrust, heat or armour, and stays on the ship when the engine is ejected.`));
+  return out;
+}
 // A boarding ramp's extension (Karl, 2026-11-27; Source/ShipDesigner/DesignRamp.cs): how far its second section runs out once it is down.
 function rampControls(p) {
   if (p.extend === undefined) return [];
@@ -2869,6 +2885,7 @@ function inspectorBody() {
       ...fittingControls(p),
       ...seatControls(p),
       ...engineControls(p),
+      ...shroudControls(p),
       ...rampControls(p),
       ...barControls(p),
       ...switchControls(p),

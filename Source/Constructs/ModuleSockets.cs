@@ -1201,7 +1201,7 @@ public static class ModuleSockets
     }
 
     /// <summary>Does hull <paramref name="hl"/> of part <paramref name="j"/> (in socket frame <paramref name="tilt"/> as it lies) meet the cylinder in room <paramref name="lo"/>..<paramref name="hi"/> along <paramref name="normal"/>, seen down that axis?</summary>
-    private static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal, int tilt)
+    internal static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal, int tilt)
     {
         var ax = MathF.Abs(normal.X) > 0.5f ? 0 : MathF.Abs(normal.Y) > 0.5f ? 1 : 2;
         int ux = (ax + 1) % 3, vx = (ax + 2) % 3;

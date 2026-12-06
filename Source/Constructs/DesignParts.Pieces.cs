@@ -64,6 +64,7 @@ public static partial class DesignParts
                         StoreUnder(h, els[i], sets[k].W); // (a socket's rounds' store, laid beside it: kept in under a curved skin)
                 if (DesignSocketPads.Of(h, p, sets[k].W) is { } tilt) // (a socket plate turned onto the skin, lifted, its skirt: DesignSocketPads)
                     TiltPlate(p, h, els, at, b, tilt, d.Stacked);
+                ShroudElement(d, h, p, sets[k].W, els, at, b); // (an engine's shroud, on the band, not the engine: DesignParts.Shrouds.cs)
                 if (DesignLightBars.IsBar(p.Kind))
                     BarLamps(d, p, w0, sets[k].W, e); // (its lamps along its strip, moved to this copy's place)
                 if (p.Kind == DesignVehicles.Skip)

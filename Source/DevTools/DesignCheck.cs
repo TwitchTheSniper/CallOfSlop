@@ -82,7 +82,8 @@ public static partial class DesignCheck
                         var oh = Rot24.ApplyHalf(p.Rot, (mx - mn) * 0.5f);
                         ModuleSockets.SegToFrame(c, s.Tilt, p.Seg, ref oc, ref oh); // (the socket's frame: a plate turned onto the skin is in its own)
                         if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z
-                            && (c.Parts[j].Seg != 0 || HullMeetsBox(hl, p.Pos, p.Rot, lo, hi)))
+                            && (c.Parts[j].Seg != 0 || HullMeetsBox(hl, p.Pos, p.Rot, lo, hi))
+                            && (!s.Round || ModuleSockets.HullInCylinder(c, j, hl, lo, hi, n, s.Tilt))) // (a round module's path is its cylinder, not its square box: a shroud round it stands in the corners)
                         {
                             hits.Add($"{d.Name} hull {oc - oh:0.00} .. {oc + oh:0.00}");
                             break;
@@ -316,6 +317,9 @@ public static partial class DesignCheck
         foreach (var ms in scratch.ModSockets)
             Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ms.W} m{(ms.Round ? " round" : "")}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
                 (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name} ({InTheWayText(scratch, ms)}), " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]}, {ModuleReach(scratch, ms)})" : "empty"));
+        foreach (var e in els)
+            if (e.Id.EndsWith(".shroud", StringComparison.Ordinal))
+                Console.WriteLine($"[design] shroud: {e.Name} {e.Id[..^7]}: {e.Hulls.Length} collider arcs, {e.Kg:0} kg, {e.BoxMin:0.00} .. {e.BoxMax:0.00} (DesignShrouds; its engine's pull-out below)");
         PullOut(scratch);
         if (scratch.ModSockets.Length > 0)
             Console.WriteLine($"[design] {scratch.ModSockets.Length} module socket(s), {scratch.Modules.Length} module(s), {scratch.GunCount} gun(s) on the body");
