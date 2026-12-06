@@ -112,6 +112,31 @@ public static partial class DesignCheck
     private static void Eject(ConstructWorld world, Construct c, Run? refit = null)
     {
         var edits = new ConstructEdits();
+        if (refit != null)
+        {
+            // --refit: one module at a time, as a player does it: ejected, taken in the gun where it hovers, and put back.
+            for (var si = 0; si < c.ModSockets.Length; si++)
+            {
+                if (c.Dirty)
+                    c.Rebuild();
+                if (c.ModSockets[si].Module < 0)
+                    continue;
+                var name = c.DefOf(c.ModSockets[si].Plate).Name;
+                if (edits.ModuleEject(world, 255, c, si) is { } why)
+                {
+                    Console.WriteLine($"[design] eject: {name}: {why}");
+                    continue;
+                }
+                var body = world.Get(ushort.Parse(edits.Done[^1][(edits.Done[^1].LastIndexOf("-> ") + 3)..]))!;
+                for (var t = 0; t < 12 * World.TickRate && body.GrabbedBy == ModuleGuide.Holder && !ModuleGuide.Takeable(world, body); t++)
+                {
+                    ModuleGuide.Step(world, edits);
+                    world.Step(World.Query, World.TickDt);
+                }
+                Refit(world, c, edits, si, body, body.ToWorld(body.Com), name, refit);
+            }
+            return;
+        }
         var outs = new List<(Construct Body, Vector3 From, Vector3 N, float Need, string Name)>();
         var sockets = new List<int>();
         for (var si = 0; si < c.ModSockets.Length; si++)
@@ -148,12 +173,6 @@ public static partial class DesignCheck
         {
             var moved = Vector3.Dot(c.ToLocal(body.ToWorld(body.Com)) - from, n); // (in the ship's frame: it may move while it steps)
             Console.WriteLine($"[design] eject: {name}: out {moved:0.00} m along its face, {need:0.00} m to clear it: {(moved >= need ? "clear" : "STILL IN")}");
-        }
-        if (refit != null)
-        {
-            var hover = outs.Select(o => c.ToLocal(o.Body.ToWorld(o.Body.Com))).ToList(); // (where each hovers now: later ones fall once their guides let go)
-            for (var k = 0; k < outs.Count; k++)
-                Refit(world, c, edits, sockets[k], outs[k].Body, c.ToWorld(hover[k]), outs[k].Name, refit);
         }
     }
 
