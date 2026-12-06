@@ -5,12 +5,15 @@ using System.Text.Json.Nodes;
 
 namespace CallOfSlop.ShipDesigner;
 
-/// <summary>How a piece meets the room it stands in (the wall-mounted fittings plan, phase 4): on the floor, or against a wall's surface. The
-/// semi-recessed, flush and through mounts come with phase 5.</summary>
+/// <summary>How a piece meets the room it stands in (the wall-mounted fittings plan): on the floor; against a wall's surface; half sunk into
+/// the wall (semi-recessed); or sunk until its front is level with the wall's face (flush). A recessed one cuts its well through the room's
+/// lining (<see cref="Fittings.Wells"/>). Through mounts come later.</summary>
 public enum Mount
 {
     Floor,
     Surface,
+    Semi,
+    Flush,
 }
 
 /// <summary>
@@ -288,6 +291,89 @@ public static class Fittings
 
     private static readonly Dictionary<Variant, DesignFurnishings.Fur> _furs = [];
 
+    /// <summary>How a piece is mounted: its own pick where its variant allows it, else its variant's first (a non-catalogue piece: its own
+    /// furniture's, Floor for anything else).</summary>
+    public static Mount MountOf(Piece p) =>
+        VariantOf(p) is { } v ? (p.Mounted is { } m && Array.IndexOf(v.Mounts, m) >= 0 ? m : v.Mounts[0]) : DesignFurnishings.Of(p.Kind)?.Mount ?? Mount.Floor;
+
+    /// <summary>Whether a mount sinks the piece into its wall.</summary>
+    public static bool Recessed(Mount m) => m is Mount.Semi or Mount.Flush;
+
+    /// <summary>A flush fitting's front stands this far proud of the wall's face (m), so the two never share a plane.</summary>
+    public const double FlushProud = 0.004;
+
+    /// <summary>The highest a fitting's foot is lifted off its floor (m).</summary>
+    public const double MaxUp = 3;
+
+    /// <summary>
+    /// Where a recessed piece of depth <paramref name="depth"/> (m, front to back) has its middle, out from its wall's face into the room: a
+    /// semi-recessed one at the face, a flush one with its front <see cref="FlushProud"/> proud of it.
+    /// </summary>
+    public static double MiddleOff(Mount m, double depth) => m == Mount.Flush ? FlushProud - depth / 2 : 0;
+
+    /// <summary>How far in from its box a room's walls show their face to the room (m): its shell, and its interior's panels where it has them.</summary>
+    public static double WallFace(Room r) =>
+        DesignScene.ShellDepth(r) + (r.Interior == "Off" ? 0 : r.Wear is "Worn" or "Wrecked" ? DesignScene.BoreWornPanel : DesignScene.BoreWallPanel);
+
+    /// <summary>How deep a recessed piece's body goes behind the wall's face (m): half its depth, or all of it bar the proud front.</summary>
+    public static double Behind(Mount m, double depth) => m switch
+    {
+        Mount.Semi => depth / 2,
+        Mount.Flush => depth - FlushProud,
+        _ => 0,
+    };
+
+    /// <summary>The well's opening stands this far clear of a recessed piece's body all round (m): the shadow gap.</summary>
+    public const double WellSide = Tolerances.ShadowGap;
+
+    /// <summary>A recessed well's sleeve: the dark steel bezel lining the cut through the room's lining.</summary>
+    public const string BezelColour = "#26292c";
+
+    /// <summary>
+    /// Each recessed fitting's well (Karl, 2026-12-06: "a square cut out of the lining"): a box through its room's wall lining (and its
+    /// interior panels) round its body, <see cref="WellSide"/> clear all round, from just inside the room to its body's back. It is a bore
+    /// (<see cref="DesignScene.Void"/>, <c>Well</c>): the room's shell splits its cells at its edges and leaves them out, the panels are cut
+    /// round it (<see cref="BoreCutter"/>), and its sleeve through the lining is a bezel (<see cref="BezelColour"/>:
+    /// <see cref="DesignScene.BoreFrames"/>). Every copy, mirrored and paired as the piece is. Only on a wall that is a plane of its room's
+    /// box: on a side out on the skin the fitting stays on the surface (<see cref="DesignSeats.PlaceOf(ShipDesign, Piece, out DesignSeats.WallSpot?)"/>).
+    /// </summary>
+    public static List<DesignScene.Void> Wells(ShipDesign d)
+    {
+        var o = new List<DesignScene.Void>();
+        foreach (var p in d.Pieces)
+            if (Well(d, p) is { } w && d.Hull(p.Hull) is { } h)
+                foreach (var c in Placement.Copies(h, p, w.At))
+                {
+                    var (pl, f) = (c.W, w.FaceBack);
+                    double[] at = [pl.O[0] - pl.Z[0] * f, pl.O[1] - pl.Z[1] * f, pl.O[2] - pl.Z[2] * f];
+                    o.Add(new DesignScene.Void(at, pl.X, pl.Z, pl.Y, w.Lo, w.Hi, Bore: true, Well: true));
+                }
+        return o;
+    }
+
+    /// <summary>
+    /// A recessed piece's well in its own frame (its place's: X along the wall, Y up, Z out of the wall): <see cref="At"/> its place,
+    /// <see cref="FaceBack"/> how far back from it the well's frame stands (<see cref="WellIn"/> inside the room's box face), and the box
+    /// in that frame (X along, Y into the room, Z up). Null: not a recessed piece on a plane wall.
+    /// </summary>
+    public sealed record WellBox(DesignScene.Place At, double FaceBack, double[] Lo, double[] Hi, double Behind, Room Room, DesignSeats.WallSpot Spot);
+
+    /// <summary>The well's frame stands this far inside its room's box face (m): BoreFrames lines the faces a bore meets more than 2 cm in.</summary>
+    public const double WellIn = 0.04;
+
+    public static WellBox? Well(ShipDesign d, Piece p)
+    {
+        var m = MountOf(p);
+        if (!Recessed(m) || DesignSeats.PlaceOf(d, p, out var spot) is not { } at || spot is not { OnSkin: false } sp || DesignSeats.RoomOf(d, p) is not { } r)
+            return null;
+        var (hx, hz, hh) = DesignSeats.Size(p, DesignFurnishings.Of(p));
+        var face = WallFace(r);
+        var back = face + MiddleOff(m, 2 * hz) - WellIn; // (from the piece's middle back to the well's frame)
+        var behind = Behind(m, 2 * hz); // (its body's back behind the wall's face)
+        double[] lo = [-hx - WellSide, -WellIn - Math.Max(0.01, behind - face + 0.01), -WellSide], hi = [hx + WellSide, face - WellIn + 0.02, hh + WellSide];
+        return new(at, back, lo, hi, behind, r, sp);
+    }
+
     /// <summary>A new catalogue piece: its maker's and variant's names written out (the first of each), so its file says what it is.</summary>
     public static void Init(Piece p)
     {
@@ -306,6 +392,11 @@ public static class Fittings
             {
                 o["maker"] = p.Maker;
                 o["variant"] = p.Variant;
+                // (written only when it isn't the default, so a design that never moved a fitting saves as before)
+                if (p.Mounted is { } m && VariantOf(p) is { } v && m != v.Mounts[0])
+                    o["mount"] = m.ToString().ToLowerInvariant();
+                if (p.Up > 0)
+                    o["up"] = ShipDesign.R(p.Up);
             }
             return o;
         }
@@ -319,6 +410,8 @@ public static class Fittings
             p.Variant = (string?)o["variant"] is { Length: <= MaxName } v ? v : "";
             if (p.Maker.Length == 0 || p.Variant.Length == 0)
                 Fittings.Init(p); // (a piece with no names: its function's first)
+            p.Mounted = (string?)o["mount"] is { } ms && Enum.TryParse<Mount>(ms, true, out var mt) && mt != Mount.Floor ? mt : null;
+            p.Up = Math.Clamp(ShipDesign.F(o["up"], 0), 0, MaxUp);
             return p;
         }
 
@@ -332,6 +425,7 @@ public static class Fittings
                 .Append(",\"fitMakers\":").Append(L(MakersOf(p.Kind).Select(m => m.Name)))
                 .Append(",\"fitVariants\":").Append(L(Array.FindAll(MakerOf(p)!.Variants, x => x.Function == p.Kind).Select(x => x.Name)))
                 .Append(",\"fitMounts\":").Append(L(v.Mounts.Select(m => m.ToString().ToLowerInvariant())))
+                .Append(",\"fitMount\":").Append(DesignScene.Q(MountOf(p).ToString().ToLowerInvariant())).Append(",\"fitUp\":").Append(N(p.Up))
                 .Append(",\"fitDesc\":").Append(DesignScene.Q(v.Desc))
                 .Append(",\"fitUses\":").Append(L(f.Consumables)).Append(",\"fitWear\":").Append(L(f.Wear));
             return sb.ToString();
@@ -347,6 +441,95 @@ public static class Fittings
                 c.Issues.Add(new("warn", $"The {p.Kind}'s {(v.Maker != p.Maker ? $"maker \"{p.Maker}\"" : $"variant \"{p.Variant}\"")} isn't in the catalogue: it is built as {v.Maker}'s {v.Name}", $"piece:{p.Id}",
                     DesignFixes.Op("setPiece", ("id", p.Id), ("maker", v.Maker), ("variant", v.Name)), $"Make it {v.Name}"));
             }
+            foreach (var p in d.Pieces)
+                if (IsFunction(p.Kind))
+                    MountCheck(d, p, c);
+        }
+
+        /// <summary>
+        /// Where a fitting's mount or height can't be (Karl, 2026-12-06: "the ghost red where a mount isn't possible"): each an error that
+        /// turns the piece red, with the numbers and the spot on the ship (<see cref="Fit"/>) and a fix. A lifted fitting's top under its
+        /// room's ceiling; a recessed one on a wall that is a plane of its room's box (not a side out on the skin), with room behind the wall
+        /// for its body and <see cref="Tolerances.DepthMargin"/> more, inside the hull by <see cref="Tolerances.SkinClear"/> and clear of
+        /// every other room.
+        /// </summary>
+        private static void MountCheck(ShipDesign d, Piece p, DesignScene.Check c)
+        {
+            var mount = MountOf(p);
+            if (p.Up <= 0 && !Recessed(mount) || DesignSeats.PlaceOf(d, p, out var spot) is not { } pl || DesignSeats.RoomOf(d, p) is not { } r)
+                return;
+            var name = NameOf(p);
+            var (hx, hz, hh) = DesignSeats.Size(p, DesignFurnishings.Of(p));
+            var b = d.Box(r);
+            var clearUp = Math.Max(0, (d.Stacked ? b[5] - b[4] : b[3] - b[2]) - DesignScene.FloorTop(r) - DesignScene.ShellDepth(r));
+            double[] P(double a, double h, double z) => [pl.O[0] + pl.X[0] * a + pl.Y[0] * h + pl.Z[0] * z, pl.O[1] + pl.X[1] * a + pl.Y[1] * h + pl.Z[1] * z, pl.O[2] + pl.X[2] * a + pl.Y[2] * h + pl.Z[2] * z];
+            var ok = true;
+            if (p.Up > 0 && p.Up + hh > clearUp - Tolerances.FitGap)
+            {
+                ok = false;
+                var lower = Math.Max(0, Math.Floor((clearUp - Tolerances.FitGap - hh) * 100) / 100);
+                c.Issues.Add(new("error", $"{name}'s top is {p.Up + hh:0.00} m over the floor and {DesignScene.Name(r)} is {clearUp:0.00} m clear: lower it", $"piece:{p.Id}",
+                    DesignFixes.Op("setPiece", ("id", p.Id), ("up", lower)), $"Lift it {lower:0.00} m",
+                    Fit: Fit.Near(p.Up + hh, clearUp - Tolerances.FitGap, "m up to its top", true, P(0, hh, 0), Math.Max(hx, 0.3))));
+            }
+            if (Recessed(mount) && spot is { } sp)
+            {
+                var how = mount == Mount.Flush ? "flush" : "semi-recessed";
+                var v = VariantOf(p)!;
+                if (sp.OnSkin)
+                {
+                    ok = false;
+                    c.Issues.Add(new("error", $"{name} can't be {how} on {DesignScene.Name(r)}'s side out on the hull's skin: only in a wall of the room's own box", $"piece:{p.Id}",
+                        DesignFixes.Op("setPiece", ("id", p.Id), ("mount", "surface")), "Make it surface", Fit: Fit.Region(P(0, hh / 2, 0), Math.Max(hx, hh / 2))));
+                }
+                else
+                {
+                    // The room behind the wall: from the wall's face straight back, at nine points over the body's back, how far it goes before
+                    // it meets another room or comes within SkinClear of the skin.
+                    var need = Behind(mount, 2 * hz) + Tolerances.DepthMargin;
+                    var midOff = MiddleOff(mount, 2 * hz);
+                    var free = double.MaxValue;
+                    var pts = new List<double[]>();
+                    for (var i = -1; i <= 1; i++)
+                        for (var k = 0; k <= 2; k++)
+                        {
+                            double a = i * (hx - 0.01), h = 0.01 + (hh - 0.02) * k / 2;
+                            var dist = 0.0;
+                            for (; dist < need + 0.005; dist += 0.01)
+                                if (Blocked(d, r, P(a, h, -midOff - dist)))
+                                    break;
+                            if (dist < free)
+                                free = dist;
+                            pts.Add(P(a, h, -midOff - Math.Min(dist, need)));
+                        }
+                    if (free < need)
+                    {
+                        ok = false;
+                        var semi = mount == Mount.Flush && Array.IndexOf(v.Mounts, Mount.Semi) >= 0 && Behind(Mount.Semi, 2 * hz) + Tolerances.DepthMargin <= free;
+                        c.Issues.Add(new("error", $"{name} is {2 * hz:0.00} m deep and the wall behind it has {free:0.00} m before the next room or the skin: it can't be {how} there", $"piece:{p.Id}",
+                            DesignFixes.Op("setPiece", ("id", p.Id), ("mount", semi ? "semi" : "surface")), semi ? "Make it semi-recessed" : "Make it surface",
+                            Fit: Fit.Over(free, need, "m behind the wall", false, pts, 0.05)));
+                    }
+                }
+            }
+            if (!ok)
+                c.PieceOk[p.Id] = false;
+        }
+
+        /// <summary>Whether a point behind room r's wall is taken: inside another room's box, or not <see cref="Tolerances.SkinClear"/> inside any hull.</summary>
+        private static bool Blocked(ShipDesign d, Room r, double[] q)
+        {
+            if (!d.Hulls.Any(h => h.Depth(q[0], q[1], q[2]) >= Tolerances.SkinClear))
+                return true;
+            foreach (var o in d.Rooms)
+            {
+                if (o == r)
+                    continue;
+                var b = d.Box(o);
+                if (q[0] > b[0] && q[0] < b[1] && q[1] > b[2] && q[1] < b[3] && q[2] > b[4] && q[2] < b[5])
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>The page's setPiece fields: "maker" (one that builds the function; its first variant unless "variant" names one of its) and "variant"; an error text, or empty.</summary>
@@ -370,6 +553,19 @@ public static class Fittings
                 if (Array.IndexOf(names, vn) < 0)
                     return $"{maker.Name}'s {p.Kind} is one of {string.Join(", ", names)}";
                 p.Variant = vn;
+            }
+            if ((string?)o["mount"] is { } mo && VariantOf(p) is { } vv)
+            {
+                if (!Enum.TryParse<Mount>(mo, true, out var m) || Array.IndexOf(vv.Mounts, m) < 0)
+                    return $"{vv.Maker}'s {vv.Name} mounts {string.Join(", ", vv.Mounts.Select(x => x.ToString().ToLowerInvariant()))}";
+                p.Mounted = m == vv.Mounts[0] ? null : m;
+            }
+            if (o["up"] is { } upN)
+            {
+                var up = ShipDesign.F(upN, -1);
+                if (!(up >= 0 && up <= MaxUp))
+                    return $"a fitting's foot is 0 to {MaxUp:0} m over its floor";
+                p.Up = up;
             }
             return "";
         }

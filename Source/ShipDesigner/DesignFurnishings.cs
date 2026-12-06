@@ -235,7 +235,7 @@ public static partial class DesignFurnishings
                 double w = Math.Max(0, b[1] - b[0] - (r.ToHull ? 0 : 2 * sd)), l = Math.Max(0, (d.Stacked ? b[3] - b[2] : b[5] - b[4]) - 2 * sd);
                 var s = Math.Max(0.25, p.Size);
                 var at = PieceFamilies.PlaceOf(d, d.Hull(p.Hull)!, p).O;
-                if (f.H * s > clearUp - Tolerances.FitGap)
+                if (p.Up == 0 && f.H * s > clearUp - Tolerances.FitGap) // (a fitting lifted off its floor: its own check, Fittings)
                     c.Issues.Add(new("warn", $"{name} is {f.H * s:0.0} m tall and {DesignScene.Name(r)} is {clearUp:0.0} m clear: make it {(DesignRealParts.Is(p.Kind) ? "a smaller size" : "smaller")} or the room taller", $"piece:{p.Id}",
                         Fit: Fit.Near(f.H * s, clearUp - Tolerances.FitGap, "m tall", true, at, Math.Max(f.Hx, f.Hz) * s)));
                 else if (2 * Math.Min(f.Hx, f.Hz) * s > Math.Min(w, l) || 2 * Math.Max(f.Hx, f.Hz) * s > Math.Max(w, l))

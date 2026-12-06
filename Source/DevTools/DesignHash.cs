@@ -90,6 +90,13 @@ public static class DesignHash
                     continue;
                 }
                 lines.Add($"{name}\telements\t{els.Count}");
+                if (dump is not null) // (and the game's build of it: each element's look, its points in the ship's frame, for a picture of a spot)
+                {
+                    var stem = Path.Combine(dump, string.Concat(name.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_')));
+                    using var w = new StreamWriter(stem + ".looks.txt");
+                    foreach (var e in els)
+                        w.WriteLine($"{e.Id}\t{e.Rot}\t{F(e.Origin.X)},{F(e.Origin.Y)},{F(e.Origin.Z)}\t{string.Join(",", e.Look.Pos.Select(F))}\t{string.Join(",", e.Look.Colour)}");
+                }
                 foreach (var e in els)
                     lines.Add($"{name}\t{e.Id}\t{H(Element(e))}");
             }
