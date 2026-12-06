@@ -99,7 +99,7 @@ public static class PieceKinds
         .. PieceDocking.Kinds,
         // Hangar bays, their fittings, the lift platform and the ramp deck (Karl, 2026-11-26): DesignHangar.
         ..DesignHangar.Kinds,
-        // Weapon mounts, the shell magazine and the ammo hoist (Karl, 2026-11-26): DesignWeaponMounts.cs.
+        // Weapon mounts and the shell magazine (Karl, 2026-11-26): DesignWeaponMounts.cs.
         .. PieceWeapons.Kinds,
         // Floodlights, the long-range sensor, the heavy RCS and tow points (Karl, 2026-11-26): DesignFittings.
         ..DesignFittings.Kinds,

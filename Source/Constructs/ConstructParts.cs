@@ -512,8 +512,6 @@ public readonly record struct CSocket(string Name, Vector3 At, byte Dir, SocketK
 public sealed partial class ConstructPartDef
 {
     /// <summary>A copy sharing every array (the material painter's parts: PartMaterials.cs replaces what differs).</summary>
-    /// <summary>A design element's: the catalogue machine it stands for in Service.json (its name is the element's own), null for any other.</summary>
-    public string? ServiceAs;
 
     internal ConstructPartDef ShallowCopy()
     {

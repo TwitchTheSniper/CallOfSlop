@@ -1125,12 +1125,6 @@ public sealed partial class Ui
             _ptPicked = -1;
             _sdTip = ModeTip;
         }
-        else if (_svcTool.Length > 0)
-        {
-            _svcTool = ""; // (a Service tool armed: Esc puts it down)
-            _svcRiserFrom = null;
-            _sdTip = ModeTip;
-        }
         else if (_doorFrom != 0 || _placingRiser != null)
         {
             _doorFrom = 0;

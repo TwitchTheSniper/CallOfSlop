@@ -79,8 +79,6 @@ public sealed class ShipDesign
     public List<Riser> Risers = [];
     public List<RoomDoor> Doors = [];
     public List<Passage> Passages = [];
-    /// <summary>The service network's player overrides (ShipNetwork.cs); the network itself is routed from the design (DesignNetwork.Route.cs). Saved only when not the default.</summary>
-    public NetworkSpec Network = new();
     private int _next = 1;
 
     public int NewId() => _next++;
@@ -144,8 +142,6 @@ public sealed class ShipDesign
         };
         if (Ground)
             o["kind"] = DesignVehicles.KindName; // (a ground vehicle: written only when set, so a ship's file and hash are unchanged)
-        if (!Network.IsDefault)
-            o["network"] = Network.ToJson();
         if (!Slice.IsDefault)
             o["slice"] = Slice.ToJson(this);
         return indented ? o.ToJsonString(IndentedJson) : o.ToJsonString();
@@ -226,7 +222,6 @@ public sealed class ShipDesign
             throw new FormatException("a ship design needs at least one hull");
         DesignHangar.Fit(d); // (a bay on its room's floor: its height as the room has it)
         d.Slice = SliceSettings.FromJson(o["slice"] as JsonObject, d);
-        d.Network = NetworkSpec.FromJson(o["network"] as JsonObject);
         return d;
     }
 

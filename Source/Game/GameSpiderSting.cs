@@ -10,7 +10,6 @@ namespace CallOfSlop;
 /// <item>A door (or a leaf of one): shorted. A shut door jumps open and an open one slams shut, and for <see cref="ConstructShorts.Ms"/> it
 /// answers nothing: F, its wires, the bulkheads (ConstructDoors.Locked). Landing gear and docking hatches are left alone.</item>
 /// <item>A machine or anything else that takes power: shorted, stopped for <see cref="ConstructShorts.Ms"/>, and <see cref="ShortDamage"/> HP.</item>
-/// <item>A design's hull, wall or fitting with a service run under it: the run's power and data cables are cut (ShipNetworkState.Hit), until spliced.</item>
 /// </list>
 /// A suited person is holed instead of stung through (<see cref="SpiderHoleSuit"/>).
 /// </summary>
@@ -46,16 +45,6 @@ public sealed partial class Game
             Constructs.Events.Add($"construct {c.Id}: {attacker.Name}'s Spider shorted the {StungName(c, k)} ({ConstructShorts.Ms / 1000} s)");
             SandboxHands.Notices.Add((attacker.Id, $"Shorted the {StungName(c, k)}: it's dead for {ConstructShorts.Ms / 1000} s"));
             return true;
-        }
-        if (c.NetState is { } S)
-        {
-            var cuts = S.Cuts;
-            ShipNetworkState.Hit(c, hit.Point, ShipNetworkState.HitDamage, ShipNetworkState.CutPower | ShipNetworkState.CutData);
-            if (S.Cuts != cuts)
-            {
-                SandboxHands.Notices.Add((attacker.Id, "Stung through the service cables behind it: cut until spliced"));
-                return true;
-            }
         }
         return false;
     }

@@ -88,7 +88,10 @@ public static partial class WeaponCheck
         // Guns built from pieces (Sean, 2026-12-01): a pressed receiver and barrel, a turret M's small ready magazine (emptied and refilled in a long run), a twin hardpoint's splitters.
         new() { Name = "Check Kit Turret S", Size = 'S', Kit = new GunKit { Pattern = "heavy", BoreCm = 30, Calibres = 5, Action = "Autocannon Drive", Muzzle = "Gun Muzzle Brake", Optic = "Gun Scope" } },
         new() { Name = "Check Kit Turret M", Size = 'M', TurretGuns = 2, Ready = true, ReadyX = WeaponDesign.ReadyLeast, Kit = new GunKit { Pattern = "rifle", BoreCm = 25, Calibres = 8, Charge = 150 } },
-        new() { Name = "Check Kit Hardpoint M", Mount = WeaponMount.Hardpoint, Size = 'M', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Splitter = WeaponDesign.TwinSplitter, Feed = "Box Magazine" } },
+        new() { Name = "Check Kit Hardpoint M", Mount = WeaponMount.Hardpoint, Size = 'M', TurretGuns = 2, Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Splitter = WeaponDesign.TwinSplitter, Feed = "Box Magazine" } },
+        // Fixed mounts made to their guns (brief G1): a casemate's ball of two, a spinal cradle round a big shell gun.
+        new() { Name = "Check Kit Casemate", Mount = WeaponMount.Casemate, TurretGuns = 2, Kit = new GunKit { Pattern = "heavy", BoreCm = 12, Calibres = 10 } },
+        new() { Name = "Check Kit Spinal", Mount = WeaponMount.Spinal, Kit = new GunKit { Pattern = "shell", BoreCm = 25, Calibres = 16 } },
         // A fine bore (2026-12-01: 1 mm to 1.2 m): a 3 mm heavy receiver on its die's least body, many shots to a round from the store.
         new() { Name = "Check Kit Fine Bore", Mount = WeaponMount.Hardpoint, Size = 'S', Kit = new GunKit { Pattern = "heavy", BoreMm = 3, Calibres = 6 } },
     ];
