@@ -191,11 +191,22 @@ public static class DesignMenu
                 Sep();
                 if (at is not null && deck >= 0 && deck < d.Decks.Count)
                 {
-                    // A room laid here, 3 m square on the deck shown (its plan axes: x and along, or x and up on a stacked ship).
+                    // A room laid here (its plan axes: x and along, or x and up on a stacked ship): the free floor under the pointer, out to
+                    // the hull and the rooms round it (DesignRoomFill.FreeBox); 3 m square where there is none to measure (a stacked ship, off the floor).
                     var (u, v) = d.Stacked ? (at[0], at[1]) : (at[0], at[2]);
-                    u = Math.Round(u * 4) / 4;
-                    v = Math.Round(v * 4) / 4;
-                    Op("Add a room here", C("addRoom", ("deck", deck), ("kind", "Cabin"), ("x0", u - 1.5), ("x1", u + 1.5), ("z0", v - 1.5), ("z1", v + 1.5)), select: "room");
+                    // (a sliver under a metre across, between rooms or by the skin, is offered no room at all)
+                    if (DesignRoomFill.FreeBox(d, deck, u, v) is { } f2)
+                    {
+                        if (f2.X1 - f2.X0 >= 1 && f2.Z1 - f2.Z0 >= 1)
+                            Op("Add a room here", C("addRoom", ("deck", deck), ("kind", "Cabin"), ("x0", f2.X0), ("x1", f2.X1), ("z0", f2.Z0), ("z1", f2.Z1),
+                                ("toHull", f2.ToHull), ("runOn", f2.RunOn), ("runAft", f2.RunAft)), select: "room");
+                    }
+                    else
+                    {
+                        u = Math.Round(u * 4) / 4;
+                        v = Math.Round(v * 4) / 4;
+                        Op("Add a room here", C("addRoom", ("deck", deck), ("kind", "Cabin"), ("x0", u - 1.5), ("x1", u + 1.5), ("z0", v - 1.5), ("z1", v + 1.5)), select: "room");
+                    }
                 }
                 Act("Frame the ship", "frame");
                 break;
