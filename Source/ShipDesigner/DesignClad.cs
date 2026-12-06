@@ -2208,10 +2208,8 @@ public static partial class DesignScene
         var hgt = dk.Height;
         // Slices along the room and rows up it, split at every door's edges (Karl, 2026-11-25: both rooms cut the same opening).
         int va_ = d.Stacked ? 1 : 2, up_ = d.Stacked ? 2 : 1;
-        var vs = new List<double>();
-        var n0 = Math.Max(1, (int)Math.Ceiling((s1 - s0) / 0.5));
-        for (var q = 0; q <= n0; q++)
-            vs.Add(s0 + (s1 - s0) * q / n0);
+        // (sliced at the hull's stations, so each slice's faces are its segment's own: RoomSlices)
+        var vs = RoomSlices(d, r, s0, s1);
         var us = new List<double> { 0, hgt / 4, hgt / 2, hgt * 3 / 4, hgt };
         foreach (var q in doors)
         {
@@ -2297,6 +2295,25 @@ public static partial class DesignScene
         }
         vs.Sort();
         us.Sort();
+        // Its ceiling at each slice (RoomTop: under a skin's spine lower than the deck's height, the spine's own face), and a slice where it
+        // passes a row, so a row's height clamped under it (Up) stays straight along each slice.
+        var dkTop = d.DeckOf(r);
+        {
+            var extra = new List<double>();
+            for (var i = 0; i + 1 < vs.Count; i++)
+            {
+                double ta = RoomTop(d, r, dkTop, vs[i]), tb = RoomTop(d, r, dkTop, vs[i + 1]);
+                foreach (var u in us)
+                    if (u > 0.002 && (ta - u) * (tb - u) < 0)
+                        extra.Add(vs[i] + (vs[i + 1] - vs[i]) * (u - ta) / (tb - ta));
+            }
+            vs.AddRange(extra);
+            vs.Sort();
+            for (var q = vs.Count - 1; q > 0; q--)
+                if (vs[q] - vs[q - 1] < 0.002)
+                    vs.RemoveAt(q == vs.Count - 1 ? q - 1 : q);
+        }
+        var tops = vs.Select(v => RoomTop(d, r, dkTop, v)).ToArray();
         var nv = vs.Count - 1;
         var nu = us.Count - 1;
         (double, double, double) P(double u, double v, double up) { var w = d.World(dk, u, v, up); return (w[0], w[1], w[2]); }
@@ -2389,14 +2406,20 @@ public static partial class DesignScene
             double va = V(i), vb = V(i + 1);
             for (var k = 0; k < nu; k++)
             {
-                double ua = Up(k), ub = Up(k + 1);
-                var (a0, b0) = Edges(d, r, va, ua);
-                var (a1, b1) = Edges(d, r, vb, ua);
-                var (a2, b2) = Edges(d, r, va, ub);
-                var (a3, b3) = Edges(d, r, vb, ub);
+                // (each end's rows stop under its ceiling, RoomTop: a row wholly over it at both ends is left out, the one that reaches it
+                // closes on the ceiling's outer face as the top row does)
+                double ua = Up(k), ub = Up(k + 1), ta = tops[i], tb = tops[i + 1];
+                double uaA = Math.Min(ua, ta), ubA = Math.Min(ub, ta), uaB = Math.Min(ua, tb), ubB = Math.Min(ub, tb);
+                if (ubA - uaA < 0.002 && ubB - uaB < 0.002)
+                    continue;
+                bool topA = ub >= ta - 1e-6, topB = ub >= tb - 1e-6;
+                var (a0, b0) = Edges(d, r, va, uaA);
+                var (a1, b1) = Edges(d, r, vb, uaB);
+                var (a2, b2) = Edges(d, r, va, ubA);
+                var (a3, b3) = Edges(d, r, vb, ubB);
                 // Its first and last rows reach on to the floor's and ceiling's outer faces, so the corners close.
-                Two(o => (P(a0 - o, va, k == 0 ? ua - o : ua), P(a1 - o, vb, k == 0 ? ua - o : ua), P(a3 - o, vb, k == nu - 1 ? ub + o : ub), P(a2 - o, va, k == nu - 1 ? ub + o : ub)), col, false, 2 + 2 * k, i, va, vb);
-                Two(o => (P(b0 + o, va, k == 0 ? ua - o : ua), P(b1 + o, vb, k == 0 ? ua - o : ua), P(b3 + o, vb, k == nu - 1 ? ub + o : ub), P(b2 + o, va, k == nu - 1 ? ub + o : ub)), col, false, 3 + 2 * k, i, va, vb);
+                Two(o => (P(a0 - o, va, k == 0 ? uaA - o : uaA), P(a1 - o, vb, k == 0 ? uaB - o : uaB), P(a3 - o, vb, topB ? ubB + o : ubB), P(a2 - o, va, topA ? ubA + o : ubA)), col, false, 2 + 2 * k, i, va, vb);
+                Two(o => (P(b0 + o, va, k == 0 ? uaA - o : uaA), P(b1 + o, vb, k == 0 ? uaB - o : uaB), P(b3 + o, vb, topB ? ubB + o : ubB), P(b2 + o, va, topA ? ubA + o : ubA)), col, false, 3 + 2 * k, i, va, vb);
             }
             // The floor and the ceiling split across at the edges of each hole in this slice (Karl, 2026-11-27: a strip ran the room's whole
             // width, so a lift platform's well through the floor took the floor beside it too, and a person fell through), each piece
@@ -2427,19 +2450,20 @@ public static partial class DesignScene
             // stopped where each of the walls' faces did, the room-side one a wall's thickness in, so where a wall was cut away (a doorway
             // to a box room) a 10 cm slot ran across the threshold into the void below (2026-11-29, --design-check --gaps on Karl's Zero Day).
             const double fe = 0.003;
-            void Rim(double xa, double xb, double h, double sg)
+            // (h at va, hb_ at vb: a ceiling under a sloping spine, RoomTop)
+            void Rim(double xa, double xb, double h, double hb_, double sg)
             {
-                m.Quad(P(xa, va, h - sg * g), P(xb, vb, h - sg * g), P(xb, vb, h - sg * (g + t)), P(xa, va, h - sg * (g + t)), side, false);
+                m.Quad(P(xa, va, h - sg * g), P(xb, vb, hb_ - sg * g), P(xb, vb, hb_ - sg * (g + t)), P(xa, va, h - sg * (g + t)), side, false);
             }
-            void Flat(double fa, double ha, double fb, double hb, double h, double sg, int lane, List<double> cuts)
+            void Flat(double fa, double ha, double fb, double hb, double h, double hv, double sg, int lane, List<double> cuts)
             {
                 if (cuts.Count == 0)
                 {
                     // (its rims only with the strip: a void or a hole that drops it drops them too)
-                    if (Two(o => (P(fa + g + fe, va, h + sg * o), P(ha - g - fe, va, h + sg * o), P(hb - g - fe, vb, h + sg * o), P(fb + g + fe, vb, h + sg * o)), col, true, lane, i, va, vb))
+                    if (Two(o => (P(fa + g + fe, va, h + sg * o), P(ha - g - fe, va, h + sg * o), P(hb - g - fe, vb, hv + sg * o), P(fb + g + fe, vb, hv + sg * o)), col, true, lane, i, va, vb))
                     {
-                        Rim(fa + g + fe, fb + g + fe, h, sg);
-                        Rim(ha - g - fe, hb - g - fe, h, sg);
+                        Rim(fa + g + fe, fb + g + fe, h, hv, sg);
+                        Rim(ha - g - fe, hb - g - fe, h, hv, sg);
                     }
                     return;
                 }
@@ -2456,12 +2480,12 @@ public static partial class DesignScene
                     var key = (lane, l0 ? double.MinValue : Math.Round(lo, 4), h0 ? double.MaxValue : Math.Round(hi, 4));
                     if (!pieceLanes.TryGetValue(key, out var pl))
                         pieceLanes[key] = pl = 1000 + pieceLanes.Count;
-                    if (!Two(o => (P(xa, va, h + sg * o), P(ya, va, h + sg * o), P(yb, vb, h + sg * o), P(xb, vb, h + sg * o)), col, true, pl, i, va, vb))
+                    if (!Two(o => (P(xa, va, h + sg * o), P(ya, va, h + sg * o), P(yb, vb, hv + sg * o), P(xb, vb, hv + sg * o)), col, true, pl, i, va, vb))
                         continue;
                     if (l0)
-                        Rim(xa, xb, h, sg);
+                        Rim(xa, xb, h, hv, sg);
                     if (h0)
-                        Rim(ya, yb, h, sg);
+                        Rim(ya, yb, h, hv, sg);
                 }
             }
             // Each edge is the skin's at whichever of the strip's two faces sits nearer the middle, so on a sloped skin (a ceiling below
@@ -2474,10 +2498,11 @@ public static partial class DesignScene
             }
             var (f0, h0_) = Inner(va, 0, g + t);
             var (f1, h1) = Inner(vb, 0, g + t);
-            Flat(f0, h0_, f1, h1, 0, -1, 0, floorCuts);
-            var (c0, e0) = Inner(va, hgt, hgt - g - t);
-            var (c1, e1) = Inner(vb, hgt, hgt - g - t);
-            Flat(c0, e0, c1, e1, hgt, 1, 1, ceilCuts);
+            Flat(f0, h0_, f1, h1, 0, 0, -1, 0, floorCuts);
+            var (ct0, ct1) = (tops[i], tops[i + 1]);
+            var (c0, e0) = Inner(va, ct0, ct0 - g - t);
+            var (c1, e1) = Inner(vb, ct1, ct1 - g - t);
+            Flat(c0, e0, c1, e1, ct0, ct1, 1, 1, ceilCuts);
         }
         foreach (var lane in lanes.Keys.ToList())
             Flush(lane);
@@ -2498,9 +2523,12 @@ public static partial class DesignScene
                 }
             xs.Add(double.MaxValue);
             xs.Sort();
+            var te = sg < 0 ? tops[0] : tops[^1]; // (up to its ceiling there, RoomTop)
             for (var k = 0; k < nu; k++)
             {
-                double ua = Up(k), ub = Up(k + 1);
+                double ua = Math.Min(Up(k), te), ub = Math.Min(Up(k + 1), te);
+                if (ub - ua < 0.002)
+                    continue;
                 var (a0, b0) = Edges(d, r, v, ua);
                 var (a1, b1) = Edges(d, r, v, ub);
                 for (var x = 0; x + 1 < xs.Count; x++)
@@ -2509,7 +2537,7 @@ public static partial class DesignScene
                     if (ra <= la + 0.002 && rb <= lb + 0.002)
                         continue;
                     (ra, rb) = (Math.Max(ra, la), Math.Max(rb, lb));
-                    Two(o => (P(la, v + sg * o, k == 0 ? ua - g : ua), P(ra, v + sg * o, k == 0 ? ua - g : ua), P(rb, v + sg * o, k == nu - 1 ? ub + g : ub), P(lb, v + sg * o, k == nu - 1 ? ub + g : ub)), col);
+                    Two(o => (P(la, v + sg * o, k == 0 ? ua - g : ua), P(ra, v + sg * o, k == 0 ? ua - g : ua), P(rb, v + sg * o, ub >= te - 1e-6 ? ub + g : ub), P(lb, v + sg * o, ub >= te - 1e-6 ? ub + g : ub)), col);
                 }
             }
         }

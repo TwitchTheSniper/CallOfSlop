@@ -1503,12 +1503,105 @@ public static partial class DesignScene
         return (!Beyond(o => o.X1 <= r.X0 + 0.01), !Beyond(o => o.X0 >= r.X1 - 0.01));
     }
 
-    /// <summary>A room's two side edges (its X) at a place v on the floor and a height up: its box's, or out to the skin (6 cm in) on a side that expands.</summary>
+    /// <summary>How far the skin's inside lies over a room's edges (Edges' 7 cm), and the narrowest spine a ceiling follows across (m).</summary>
+    public const double TopInset = 0.07, TopMinHalf = 0.25;
+
+    /// <summary>
+    /// A room out to the hull's ceiling at v, up from its deck's floor (Karl, 2026-12-06: rooms follow the hull's segments): its deck's
+    /// height, or where the skin's top comes lower (a nose that slopes down, Grafter2's bridge run on into it), the skin's spine 7 cm in,
+    /// the very face of the hull's segment there, so the ceiling is the spine's own plane and the walls stop under it (Edges), rather than
+    /// a flat ceiling bent onto the skin in a funnel. On a pointed top, the highest place the skin is still <see cref="TopMinHalf"/> wide.
+    /// A stacked design, a box room or a place off the body: its height.
+    /// </summary>
+    public static double RoomTop(ShipDesign d, Room r, double v) => RoomTop(d, r, d.DeckOf(r), v);
+
+    public static double RoomTop(ShipDesign d, Room r, Deck dk, double v)
+    {
+        var hgt = dk.Height;
+        if (!r.ToHull || d.Stacked || HomeBody(d, r) is not { } h)
+            return hgt;
+        Span<double> hs = stackalloc double[HullBody.MaxLoft];
+        Span<double> ys = stackalloc double[HullBody.MaxLoft];
+        var n = h.At(v - h.Z, hs, ys);
+        if (n < 2)
+            return hgt;
+        var top = ys[n - 1];
+        if (hs[n - 1] < TopMinHalf)
+        {
+            top = ys[0];
+            for (var k = n - 1; k > 0; k--)
+                if (hs[k - 1] >= TopMinHalf)
+                {
+                    top = Math.Abs(hs[k - 1] - hs[k]) < 1e-9 ? ys[k] : ys[k - 1] + (ys[k] - ys[k - 1]) * (hs[k - 1] - TopMinHalf) / (hs[k - 1] - hs[k]);
+                    break;
+                }
+        }
+        return Math.Clamp(top + h.Y - TopInset - dk.Floor, 0.3, hgt);
+    }
+
+    /// <summary>
+    /// Where a room out to the hull is cut into slices along (v), s0 to s1: at every station of its home body's skin (with its rounded ends'
+    /// rings) and where its ceiling meets the skin's spine (<see cref="RoomTop"/>), so every slice lies inside one of the hull's segments and
+    /// its faces are that segment's own flat faces, never bent across a station's crease; each stretch between those split evenly, at most
+    /// <paramref name="step"/> apart. The shell (DesignClad.HullShell) and the interior cladding (DesignInterior) slice it the same.
+    /// </summary>
+    public static List<double> RoomSlices(ShipDesign d, Room r, double s0, double s1, double step = 0.5)
+    {
+        var keys = new List<double> { s0, s1 };
+        if (r.ToHull && !d.Stacked && HomeBody(d, r) is { } h)
+        {
+            var ring = h.Ring;
+            foreach (var st in ring)
+                keys.Add(st.Z + h.Z);
+            var dk = d.DeckOf(r);
+            for (var i = 0; i + 1 < ring.Count; i++)
+            {
+                double a = ring[i].Z + h.Z, b = ring[i + 1].Z + h.Z;
+                if (b <= s0 || a >= s1 || b - a < 1e-6)
+                    continue;
+                // (the ceiling's crease, where the spine passes the deck's height: the top is straight between stations either side of it)
+                double ta = RoomTop(d, r, dk, a + 1e-6), tb = RoomTop(d, r, dk, b - 1e-6);
+                for (var q = 1; q < 16; q++)
+                {
+                    double va = a + (b - a) * (q - 1) / 16, vb = a + (b - a) * q / 16;
+                    double fa = RoomTop(d, r, dk, va) - dk.Height + 1e-6, fb = RoomTop(d, r, dk, vb) - dk.Height + 1e-6;
+                    if (fa < 0 != fb < 0 && (ta < dk.Height - 1e-6 || tb < dk.Height - 1e-6))
+                    {
+                        // (bisect: the top is straight in v there, but clamped at the deck's height)
+                        for (var it = 0; it < 30; it++)
+                        {
+                            var vm = (va + vb) / 2;
+                            if (RoomTop(d, r, dk, vm) - dk.Height + 1e-6 < 0 == fa < 0) va = vm; else vb = vm;
+                        }
+                        keys.Add((va + vb) / 2);
+                    }
+                }
+            }
+        }
+        keys = [.. keys.Where(k => k >= s0 - 1e-9 && k <= s1 + 1e-9).OrderBy(k => k)];
+        var vs = new List<double> { keys[0] };
+        for (var i = 0; i + 1 < keys.Count; i++)
+        {
+            double a = keys[i], b = keys[i + 1];
+            if (b - a < 0.02)
+                continue; // (a station a hair from another break: the slice would be a sliver)
+            var n = Math.Max(1, (int)Math.Ceiling((b - a) / step - 1e-9));
+            for (var q = 1; q <= n; q++)
+                vs.Add(a + (b - a) * q / n);
+        }
+        vs[^1] = s1;
+        return vs;
+    }
+
+    /// <summary>A room's two side edges (its X) at a place v on the floor and a height up: its box's, or out to the skin (6 cm in) on a side that expands.
+    /// Over a room's ceiling where the skin's spine comes under its deck's height (<see cref="RoomTop"/>), the edges there (the walls stop under the spine).</summary>
     public static (double L, double R) Edges(ShipDesign d, Room r, double v, double up)
     {
         var (el, er) = Expands(d, r);
         if (!el && !er)
             return (r.X0, r.X1);
+        if (!d.Stacked && up > 0.3)
+            up = Math.Min(up, RoomTop(d, r, d.Decks[r.Deck], v));
         var w = d.World(d.Decks[r.Deck], 0, v, up);
         double lo = r.X0, hi = r.X1, slo = double.MaxValue, shi = double.MinValue;
         var home = HomeBody(d, r);
