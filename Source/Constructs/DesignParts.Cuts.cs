@@ -137,7 +137,7 @@ public static partial class DesignParts
     {
         var k = id.IndexOf(CutMark);
         var baseId = id[..k];
-        Element? b = made.ById.TryGetValue(baseId, out var bi) ? made.Elements[bi] : baseId.Contains('~') ? CabinetVariant(made, hash, baseId) : null;
+        Element? b = made.ById.TryGetValue(baseId, out var bi) ? made.Elements[bi] : null;
         if (b == null)
         {
             LastRefusal = $"no element \"{baseId}\" in its design";

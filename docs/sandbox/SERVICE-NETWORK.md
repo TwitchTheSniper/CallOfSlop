@@ -10,8 +10,8 @@ in the self-test or CI. Everything below is kept as it was built: set `Shelved` 
 The design's runs that service shells walk, routed from the hull and rooms by the Ship Designer itself. The design is under
 `docs/sandbox/design/four-concepts/` on the project-thread branch (DECISIONS.md wins; neon/06-network-data-routing.md). B1 is the
 network as data, its routing, its checks and stats, and the Service layer. B2 (neon/07) gives it a body: its runs drawn at their true size
-in the designer and in game, the service pieces, power and data cables, and cables a hit cuts and a player splices. The hull cabinets'
-chases, ledges, sill ducts and shell bay nooks are B3 (`CABINETS.md`, `DesignNetwork.Cabinets.cs`); shells walking it come later.
+in the designer and in game, the service pieces, power and data cables, and cables a hit cuts and a player splices. Shells walking it
+come later. (The hull cabinets of B3, with their chases, ledges and sill ducts, were removed: Karl, 2026-12-06.)
 
 ## In play
 
@@ -172,8 +172,7 @@ The pneumatic tubes carry spares to the machines that wear (`Constructs/ShipTube
 - **Check:** `--design-check Gleaner --tubes` on a host with a joined client: the machine and the stores, cassettes put in the hold's bin
   and carried to the rack with every one counted, the client's rack, a round fitting them, a riding carrier's save read back, and a
   carrier lost on a cut tube.
-- **Small ships (2026-12-01, Karl's Grafter).** A hull cabinet's CO2 Scrubber is a serviced machine as a room's unit is, reached
-  through its room's port; a Shell bay is joined to the nearest run within a room's reach (10 m), not 4 m, so a small ship whose rooms fill
+- **Small ships (2026-12-01, Karl's Grafter).** A Shell bay is joined to the nearest run within a room's reach (10 m), not 4 m, so a small ship whose rooms fill
   the hull still reaches its hatches.
 - Not yet: food, med kits and data cards (nothing in the game uses them yet), the Smart terminal's chutes as tubes, drawn carriers in
   the ducts, priorities in combat, far ships as rates.

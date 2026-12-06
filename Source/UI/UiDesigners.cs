@@ -157,9 +157,6 @@ public sealed partial class Ui
     /// <summary>A hub card's width in layout pixels; two to a row.</summary>
     private const float DesignerCardWidth = 330;
 
-    /// <summary>The hub's width in layout pixels (its BACK button spans it).</summary>
-    private float DesignerHubWidth => 2 * DesignerCardWidth + ImGui.GetStyle().ItemSpacing.X / _scale;
-
     /// <summary>Set by Program each frame: true on the main menu (no session), where the designers open from the hub and can be switched.</summary>
     public bool MainMenu;
 
