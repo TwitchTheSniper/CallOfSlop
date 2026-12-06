@@ -525,6 +525,9 @@ public sealed partial class ShipWorksParts : IPartGenerator
     // rails (a Cannon's 0.5 m body), the rails' thickness, mass and health.
     public const double CradleD = 1.85, CradleGap = 0.54, CradleRail = 0.08;
 
+    /// <summary>A spinal cradle's geometry (m, kg): the breech's depth under the base, the gap between the rails, their thickness and depth along z, the blast collar's scale, mass and health.</summary>
+    public readonly record struct SpinalGeom(double D, double Gap, double Rail, double Deep, double CollarK, double Kg, double Hp);
+
     /// <summary>
     /// A Spinal Cradle (weapon assemblies, phase 2): the fixed mount a spinal gun stands in, pointing out of a Round Module Plug's
     /// face along the ship's axis. Its base stands on the plug's middle like a Turret Ring's; under it two side rails hang back
@@ -534,12 +537,16 @@ public sealed partial class ShipWorksParts : IPartGenerator
     /// bolted clamp plates, striped for alignment halfway down; recoil pods braced on the rails' outsides at the breech; a brass feed
     /// throat under the block; and a blast collar with brass key lugs round the barrel on the plug's face, so it reads as a bow gun.
     /// </summary>
-    private static Part Cradle()
+    private static Part Cradle() => SpinalCradle("Spinal Cradle", new SpinalGeom(CradleD, CradleGap, CradleRail, 0.3, 1, 220, 3000), "a Cannon");
+
+    /// <summary>A spinal cradle of any size (the catalogue one, or one made to its gun: the Weapon Designer, brief G1): <paramref name="what"/> names the gun it takes.</summary>
+    public static Part SpinalCradle(string name, in SpinalGeom sg, string what)
     {
-        var (d, g, t) = (CradleD, CradleGap / 2, CradleRail);
-        var w = 0.3; // (the rails' depth, along z)
+        var (d, g, t) = (sg.D, sg.Gap / 2, sg.Rail);
+        var w = sg.Deep; // (the rails' depth, along z)
         var o = g + t; // (the rails' outer faces)
-        var p = new Part("Spinal Cradle", Small, Section, Desc($"A spinal gun's cradle: it stands on a Round Module Plug's middle and hangs {d:0.##} m back through its hole. Put a Cannon on its breech by the Cannon's back: the barrel runs out past the plug's face, along the ship's axis, and the ship aims it. Feed the gun through the plug's Ammo A."),
+        var k = sg.CollarK; // (the blast collar's scale: the catalogue one's 0.25 m round a Cannon's brake)
+        var p = new Part(name, Small, Section, Desc($"A spinal gun's cradle: it stands on a Round Module Plug's middle and hangs {d:0.##} m back through its hole. Put {what} on its breech by the {(what.StartsWith("a ", StringComparison.Ordinal) ? what[2..] : "gun")}'s back: the barrel runs out past the plug's face, along the ship's axis, and the ship aims it. Feed the gun through the plug's Ammo A."),
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
         foreach (var x in new[] { -1, 1 })
         {
@@ -574,12 +581,12 @@ public sealed partial class ShipWorksParts : IPartGenerator
         foreach (var x in new[] { -1, 1 })
             WeaponLook.BoltRow(p, P(x * (o + 0.03), 0.05, -w / 2), P(x * (o + 0.03), 0.05, w / 2), 1, 1, pitch: 0.15); // (the feet's bolts)
         // The blast collar round the barrel on the plug's face, its four brass key lugs.
-        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.235, 0.035, 0.07, WeaponLook.Gunmetal, "steel", inner: 0.76, segments: 20); // (its foot ring)
-        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.25, 0.066, 0.24, WeaponLook.Armour, "painted plating", inner: 0.86, taper: 0.78, segments: 20, paintable: true); // (the flared armour cone, its bore clear of the gun's brake)
-        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.2, 0.236, 0.256, WeaponLook.Soot, "soot", inner: 0.86, segments: 20); // (its scorched lip)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.235 * k, 0.035, 0.07, WeaponLook.Gunmetal, "steel", inner: 0.76, segments: 20); // (its foot ring)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.25 * k, 0.066, 0.066 + 0.174 * k, WeaponLook.Armour, "painted plating", inner: 0.86, taper: 0.78, segments: 20, paintable: true); // (the flared armour cone, its bore clear of the gun's brake)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.2 * k, 0.066 + 0.17 * k, 0.066 + 0.19 * k, WeaponLook.Soot, "soot", inner: 0.86, segments: 20); // (its scorched lip)
         foreach (var a in new[] { 45.0, 135.0, 225.0, 315.0 })
         {
-            var (cx, cz) = (Math.Cos(a * Math.PI / 180) * 0.21, Math.Sin(a * Math.PI / 180) * 0.21);
+            var (cx, cz) = (Math.Cos(a * Math.PI / 180) * 0.21 * k, Math.Sin(a * Math.PI / 180) * 0.21 * k);
             WeaponLook.Add(p, P(cx - 0.022, 0.03, cz - 0.022), P(cx + 0.022, 0.1, cz + 0.022), WeaponLook.Bronze, "brass"); // (a key lug, inside the collar's wall)
         }
         Hidden(p, -o - 0.06, 0, -w / 2 - 0.04, o + 0.06, 0.03, w / 2 + 0.04); // (the face that meets the plug, its base socket's: a middle box, which placing skips, so the gun's barrel passes up through it)
@@ -587,7 +594,7 @@ public sealed partial class ShipWorksParts : IPartGenerator
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("breech", P(0, -d, 0), "+y");
         p.Set(("worksPiece", Kw(("kind", "mount"))), ("collider", "boxes"));
-        return p.Stats(220, 3000, 20);
+        return p.Stats(sg.Kg, sg.Hp, 20);
     }
 
     /// <summary>

@@ -100,6 +100,16 @@ public static class DesignerIcons
         Box(dl, c, r, col, -0.85f, 0.2f, -0.38f, 0.32f, 0);
     }
 
+    /// <summary>A Brutalist block: a heavy mass under a thrown roof slab, a slot window, a dark doorway.</summary>
+    public static void Building(ImDrawListPtr dl, float2 c, float r, ImColor8 col, ImColor8 cut)
+    {
+        Box(dl, c, r, col, -0.95f, -0.62f, 0.95f, -0.45f, 0);
+        Box(dl, c, r, col, -0.8f, -0.45f, 0.8f, 0.75f, 0);
+        Box(dl, c, r, col, -0.95f, 0.68f, 0.95f, 0.8f, 0);
+        Box(dl, c, r, cut, -0.2f, 0.15f, 0.2f, 0.68f, 0);
+        Box(dl, c, r, cut, -0.6f, -0.25f, 0.45f, -0.12f, 0);
+    }
+
     /// <summary>A formed hull panel: a slanted plate with its ribs.</summary>
     public static void Panel(ImDrawListPtr dl, float2 c, float r, ImColor8 col, ImColor8 cut)
     {
@@ -145,6 +155,12 @@ public sealed partial class Ui
             Id = "reactor", Name = "Reactor Designer", Makes = "Reactor stacks from the modular kit, joined by steam pipes.",
             Icon = (dl, c, r, col) => DesignerIcons.Reactor(dl, c, r, col, DzCut),
             Open = ui => ui.OpenReactorDesigner(null, false, null), IsOpen = ui => ui.ReactorDesignerOpen, Close = ui => ui.CloseReactorDesigner(),
+        },
+        new()
+        {
+            Id = "building", Name = "Building Designer", Makes = "Buildings drawn room by room, with solid walls up to 3 m thick.",
+            Icon = (dl, c, r, col) => DesignerIcons.Building(dl, c, r, col, DzCut),
+            Open = ui => ui.OpenBuildingDesigner(), IsOpen = ui => ui.BuildingDesignerOpen, Close = ui => ui.CloseBuildingDesigner(),
         },
         new()
         {

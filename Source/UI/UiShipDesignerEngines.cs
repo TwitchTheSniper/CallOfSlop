@@ -60,6 +60,36 @@ public sealed partial class Ui
         if (OnButton("Add to the back##sdeadd", false, train.Count >= ShipDesigner.DesignEngines.MaxTrain))
             Send([.. train, _engAdd]);
         Hint(dyn ? "Each piece is welded behind the one before it, on the bell's axis, into the hull, all at the engine's diameter. A bell needs a Reaction Chamber and a Fuel Injector, and from 2 MN a Turbopump Drive; hot pieces go first (chamber, jacket, reheat, gimbal, collar), then feed (injector, buffer, igniter, valves, filter), then supply (pump, sensor, selector)." : "Each add-on is welded behind the one before it, on the bell's axis, into the hull. The game's rules decide what they do: a bell needs its works (a Drive Core or Reaction Chamber; the XS a Fuel Injector too; bigger bells Fuel Pumps and Coolant Exchangers), and an XS train goes hot pieces first, then feed, then supply, all of one bore.");
+        ShroudControls(p, pid);
+    }
+
+    /// <summary>A socketed engine's shroud (Sean, 2026-12-06; ShipDesigner.DesignShrouds): its style, length, trailing edge and paint. The page has the same (index.html shroudControls).</summary>
+    private void ShroudControls(JsonElement p, int pid)
+    {
+        if (!p.TryGetProperty("shroud", out _))
+            return;
+        H3("Shroud");
+        var cat = Get(CAT, "shrouds");
+        var style = Str(p, "shroud");
+        void Set(string k, JsonNode v) => Cmd(C("setPiece", ("id", pid), (k, v)));
+        MatCombo("shroud" + pid, style, Arr(cat, "styles").Select(x => x.GetString() ?? ""), v => Set("shroud", v));
+        if (style == ShipDesigner.DesignShrouds.None)
+        {
+            Hint("A ring of hull skin round the engine's socket, for looks: Collar, Cowl, Boat-tail, Petals (they open with the throttle and for an eject), Cage or Armoured box. It stays on the ship when the engine is ejected.");
+            return;
+        }
+        Slider("Length", D(p, "shroudLen", ShipDesigner.DesignShrouds.DefLen), ShipDesigner.DesignShrouds.MinLen, ShipDesigner.DesignShrouds.MaxLen, ShipDesigner.DesignShrouds.LenStep, "%",
+            v => Set("shroudLen", v), "shlen" + pid, ShipDesigner.DesignShrouds.DefLen);
+        if (ShipDesigner.DesignShrouds.HasEdge(style))
+        {
+            Label("Edge");
+            MatCombo("shedge" + pid, Str(p, "shroudEdge"), Arr(cat, "edges").Select(x => x.GetString() ?? ""), v => Set("shroudEdge", v));
+        }
+        if (ShipDesigner.DesignShrouds.Joins(style))
+            Checkbox("Join neighbours (one shroud round engines side by side)##shjoin" + pid, !p.TryGetProperty("shroudJoin", out var sj) || sj.ValueKind != JsonValueKind.False, v => Set("shroudJoin", v));
+        Label("Paint");
+        MatCombo("shpaint" + pid, Str(p, "shroudPaint"), Arr(cat, "paints").Select(x => x.GetString() ?? ""), v => Set("shroudPaint", v));
+        Note($"{D(p, "shroudL"):0.##} m long on a {D(p, "shroudD"):0.##} m socket. Looks only: it changes no thrust, heat or armour, and stays on the ship when the engine is ejected.");
     }
 
     private static string Force(double n) => n >= 1e6 ? $"{n / 1e6:0.##} MN" : $"{n / 1e3:0} kN";
