@@ -15,8 +15,9 @@ public static partial class DesignShrouds
     /// <summary>How near (D) two shrouds may come apart and still join.</summary>
     public const double JoinGap = 0.25;
 
-    /// <summary>A chevron rim's wall (D), in from the joined outline.</summary>
-    private const double RimW = 0.04;
+    /// <summary>A chevron rim's wall (D), in from the joined outline (the Fable look check, 2026-12-06: a 0.04 D rim on a joined Collar read as a
+    /// thin fence round the engines).</summary>
+    private const double RimW = 0.09;
 
     /// <summary>A joined group seen from one member: every member's axis in that member's frame (U, V; in D), this member first at the
     /// origin, and the group's length (D).</summary>
@@ -350,7 +351,7 @@ public static partial class DesignShrouds
             }
             // The trailing edge's face, from the share's edge in to the hole.
             var e = rows - 1;
-            Face(m, P(qo[j, e], xo[j, e]), P(qo[j2, e], xo[j2, e]), Ph(xi[j2, e], ri[j2, e], a1), Ph(xi[j, e], ri[j, e], a0), f.Dir(1, 0, am), DesignMesh.Tone(col, 0.92));
+            Face(m, P(qo[j, e], xo[j, e]), P(qo[j2, e], xo[j2, e]), Ph(xi[j2, e], ri[j2, e], a1), Ph(xi[j, e], ri[j, e], a0), f.Dir(1, 0, am), col); // (the body's own tone: a darker face between the holes read as a gap down to the skin)
             // A chevron's rim: a thin wall on the outline from the face up to its teeth.
             if (edge == Chevron)
             {
