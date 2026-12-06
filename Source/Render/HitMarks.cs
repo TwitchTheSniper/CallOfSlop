@@ -7,7 +7,7 @@ namespace CallOfSlop;
 /// <summary>
 /// The marks of the hit list (ConstructHits.cs) on whatever was struck: a design's skin, box parts, machines, reactors. Each mark is a
 /// projected decal: a thin box round the struck spot whose pixels read the depth drawn so far, take the surface they find, and colour it
-/// with a pit (shading only), bare metal where the paint chipped off and soot round it, sized by the round; an exit's chips are larger
+/// with a pit (shading only), lighter bare metal where the paint chipped off and soot round it, multiplied into the surface as lit, sized by the round; an exit's chips are larger
 /// and torn outward, a blast leaves soot streaks. Nothing is drawn as geometry on the face, so nothing can z-fight it and curved skin
 /// takes a mark as well as a flat plate. A pixel whose surface faces away from the mark's face is left alone, so a mark on a skin's
 /// outside never shows on its inside (that side has its own exit mark) and a person standing at the hull isn't painted.
@@ -99,8 +99,13 @@ public static unsafe class HitMarks
             float lz = dot(d, vN);
             float reach = vInfo.x, half_ = vInfo.y, seed = vInfo.z, kind = vInfo.w;
             float exit = vMore.x, size = vMore.y, strength = vMore.z;
-            if (abs(lz) > half_ || dot(q, q) > reach * reach || face < 0.3)
-                discard;
+        #if REVZ
+            bool sky = nd <= 0.0;
+        #else
+            bool sky = nd >= 1.0;
+        #endif
+            if (sky || !(abs(lz) <= half_ && dot(q, q) <= reach * reach && face >= 0.3))
+                discard; // (the sky, past the box, or a surface facing away; written so a NaN is left out too)
             float k = strength * smoothstep(0.3, 0.55, face) * (1.0 - smoothstep(0.55, 1.0, abs(lz) / half_)) * (1.0 - smoothstep(0.8, 1.0, length(q) / reach));
             vec2 u = q / size;                  // in the struck spot's radii
             float r = length(u);
@@ -130,17 +135,18 @@ public static unsafe class HitMarks
                 chip = step(0.86, Fb(u * 3.0 + sd)) * (1.0 - smoothstep(0.2, 0.7, t)) * 0.8;
             }
             vec3 world = p + uOrigin;
-            vec3 metal = ApplyLightAt(vec3(0.5, 0.5, 0.52), vN, 0.0, world);
-            // The pit: dark, its wall on the sun's far side lit (a hollow, by shading alone).
+            // The surface as drawn is multiplied (blend DST_COLOR, SRC_ALPHA: dst x (rgb + a), up to 2x), so a mark takes the light the
+            // surface has, inside a dark ship or in the sun: bare metal is the paint lightened, the pit and soot are it darkened.
             vec3 out_ = vX * u.x + vY * u.y;
             float side = r > 1e-4 ? dot(-out_ / r, uSunDir) : 0.0;
-            vec3 pitCol = metal * (0.18 + 0.35 * max(side, 0.0) * smoothstep(0.1, 0.45, r));
-            float c = max(chip, pit) * k;
-            vec3 col = mix(metal, pitCol, pit) * (1.0 - soot * 0.6);
+            float pitF = 0.16 + 0.5 * max(side, 0.0) * smoothstep(0.1, 0.45, r); // (a hollow, by shading alone: its wall on the sun's far side lit)
+            float f = mix(1.0, 1.55, chip * k);
+            f = mix(f, pitF, pit * k);
+            f *= 1.0 - soot * k * 0.9;
             float keep = ApplyFog(vec3(1.0), world).r - ApplyFog(vec3(0.0), world).r; // (1 less the fog's share)
-            float mul = mix(1.0, 1.0 - soot * k * 0.9, keep);
-            // Blend ONE, SRC_ALPHA: the bare metal laid over the surface, the soot multiplied into what shows of it.
-            FragColor = vec4(ApplyFog(col, world) * c, (1.0 - c) * mul);
+            f = mix(1.0, f, keep);
+            float a = min(f, 1.0);
+            FragColor = vec4(vec3(f - a), a);
         }
         """;
 
@@ -188,7 +194,7 @@ public static unsafe class HitMarks
             Native.glDisable(GlCapability.DepthTest);
             Native.glDepthMask(false);
             Native.glEnable(GlCapability.Blend);
-            Native.glBlendFuncSeparate(GL_ONE, GL_SRC_ALPHA, GL_ZERO, GL_ONE); // (the back buffer's alpha is the bloom's mark: left alone)
+            Native.glBlendFuncSeparate(GL_DST_COLOR, GL_SRC_ALPHA, GL_ZERO, GL_ONE); // (the back buffer's alpha is the bloom's mark: left alone)
             _vao.Bind();
             PerfCounters.Draw(36, count);
             Native.glDrawArraysInstanced(GL_TRIANGLES, 0, 36, count);

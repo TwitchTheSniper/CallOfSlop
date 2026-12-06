@@ -82,6 +82,10 @@ public static unsafe partial class Program
             return true;
         }
         var words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        float eyeAt = 0;
+        var eyeWord = words.FirstOrDefault(x => x.StartsWith("eye", StringComparison.Ordinal) && float.TryParse(x[3..], System.Globalization.CultureInfo.InvariantCulture, out eyeAt));
+        if (eyeWord != null)
+            words.Remove(eyeWord); // ("eyeD": the eye put D m out from the part on the side the rounds came from; negative: the far side, looking back)
         var through = words.Remove("through");
         var blast = words.Remove("blast");
         var damage = 60f;
@@ -119,7 +123,7 @@ public static unsafe partial class Program
         var before = w.HullHitsAdded;
         for (var k = 0; k < n; k++)
         {
-            var off = right * ((k % 5) - 2) * 1.3f + up * ((k / 5 % 5) - 2) * 1.3f;
+            var off = right * (((k + 2) % 5) - 2) * 1.3f + up * (((k / 5 + 2) % 5) - 2) * 1.3f; // (the first on the part's middle)
             var from = at + off - dir * 80f;
             if (blast)
             {
@@ -132,7 +136,22 @@ public static unsafe partial class Program
                 end = h2.Point;
             w.AddShotHits(from, end, through, damage, 0.2f, now + k * 1e-3);
         }
-        WsSay($"hits: {w.HullHitsAdded - before} added, {w.HullHitCount} in the ring, {w.HullHitsMerged} merged, {w.HullHitWalksDropped} walks dropped");
+        if (eyeWord != null && g.Local is { } me)
+        {
+            var eye = at - dir * eyeAt + up * (MathF.Abs(eyeAt) * 0.15f);
+            g.NoclipShot = true;
+            me.NoclipWanted = g.NoclipAllowed(me);
+            WsEyeTo(g, me, eye);
+            g.LookFrame = me.Position;
+            var to = at - me.Eye;
+            (g.LookYaw, g.LookPitch) = GravityFrames.Curved ? GravityFrames.Angles(me.Position, to) : (MathF.Atan2(to.X, -to.Z), MathF.Asin(Math.Clamp(Vector3.Normalize(to).Y, -1f, 1f)));
+            _wsWait = 3;
+        }
+        int rounds = 0, exits = 0, blasts = 0, bores = 0;
+        for (var k = 0; k < w.HullHitCount; k++)
+            if (w.HullHits[k].Body != 0)
+                _ = w.HullHits[k].Kind switch { HitKind.Blast => blasts++, HitKind.Bore => bores++, _ => w.HullHits[k].Exit ? exits++ : rounds++ };
+        WsSay($"hits: {rounds} entries, {exits} exits, {blasts} blasts, {bores} bores; {w.HullHitsAdded - before} added, {w.HullHitCount} in the ring, {w.HullHitsMerged} merged, {w.HullHitWalksDropped} walks dropped");
         return true;
     }
 }
