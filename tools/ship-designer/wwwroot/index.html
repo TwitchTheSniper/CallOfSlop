@@ -1951,6 +1951,21 @@ function mountControls(p) {
   return [el("h3", {}, "Module"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Fitted"), s),
     el("p", { class: "hint note" }, `The game's ${p.moduleSocket}, for a ${p.moduleTakes} module: fitted when the ship is spawned in Creative. Your own Weapon Designer designs are picked in the game's Ship Designer.${bad ? " A room or the skin clips its works (the hologram box)." : ""}`)];
 }
+// A catalogue fitting (Karl, 2026-12-06; Source/ShipDesigner/Fittings.cs): its kind is its function; its maker and the maker's variant are picked here.
+function makerControls(p) {
+  if (!p.fitVariant) return [];
+  const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); };
+  const pick = (label, value, names, key) => names.length > 1 ? [el("div", { class: "row" }, el("span", { class: "lbl" }, label),
+    el("select", { "aria-label": label, onchange: e => send({ [key]: e.target.value }) },
+      ...names.map(n => el("option", { value: n, ...(value === n ? { selected: "" } : {}) }, n))))] : [];
+  const uses = p.fitUses || [], wear = p.fitWear || [];
+  return [el("h3", {}, "Fitting"),
+    ...pick("Maker", p.fitMaker, p.fitMakers || [], "maker"),
+    ...((p.fitMakers || []).length > 1 ? [] : [el("p", { class: "hint" }, `Made by ${p.fitMaker}.`)]),
+    ...pick("Variant", p.fitVariant, p.fitVariants || [], "variant"),
+    el("p", { class: "hint" }, p.fitDesc),
+    ...(uses.length + wear.length ? [el("p", { class: "hint note" }, (uses.length ? `Uses ${uses.join(", ").toLowerCase()}. ` : "") + (wear.length ? `Wears ${wear.join(", ").toLowerCase()}.` : ""))] : [])];
+}
 // A piece built as a game part (Sean, 2026-12-02; Source/ShipDesigner/DesignRealParts.cs): its size is a pick of the game's, never scaled.
 function realControls(p) {
   if (!p.realSizes) return [];
@@ -2732,6 +2747,7 @@ function inspectorBody() {
     let firstSize = true, firstRec = true;
     I.append(el("h2", {}, p.kind, el("span", { class: "n" }, p.ok ? "fits" : "see checks")), el("p", { class: "hint" }, k.desc),
       ...(p.socket !== "window" ? [] : windowControls(p)),
+      ...makerControls(p),
       ...realControls(p),
       ...(p.bay || p.armour || p.socket === "window" || p.train || p.realSizes ? [] : [slider("Size", Math.round(p.size * 100), 25, 400, 5, "%", v => { cmd({ op: "setPiece", id: p.id, size: v / 100, preview: true, light: true }, !firstSize); firstSize = false; }, v => cmd({ op: "setPiece", id: p.id, size: v / 100 }))]),
       ...(k.socket ? [(() => { let f = true; return slider("Cladding", Math.round((p.clad ?? 0) * 100), 0, 200, 5, " cm", v => { cmd({ op: "setPiece", id: p.id, clad: v / 100, preview: true, light: true }, !f); f = false; }, v => cmd({ op: "setPiece", id: p.id, clad: v / 100 })); })()] : []),

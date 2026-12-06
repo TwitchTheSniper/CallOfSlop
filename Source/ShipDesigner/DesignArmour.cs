@@ -24,7 +24,7 @@ public static class DesignArmour
     public static readonly string[] StrutKinds = ["Arm", "Row of 3", "Row of 4"];
     public const string DefStruts = "Row of 3";
     /// <summary>The utilities console that works plates by its buttons (Karl, 2026-11-27: physical in-game buttons, each plate set to one):
-    /// its kind's name, its buttons, and the leaf its first button is drawn in (DesignFurnishings.UtilitiesConsole).</summary>
+    /// its variant's name (a Control panel's, Fittings), its buttons, and the leaf its first button is drawn in.</summary>
     public const string Console = "Utilities console";
     public const int ConsoleButtons = 8, ButtonLeaf = 10;
     /// <summary>The outline's control points along each long edge (Karl, 2026-11-27: "look at the panel from a 2D perspective and sculpt"):

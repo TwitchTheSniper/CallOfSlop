@@ -43,7 +43,7 @@ public static partial class DesignParts
     /// </summary>
     private static void StorePiece(in PieceAt a)
     {
-        if (DesignFurnishings.Of(a.P.Kind) is not { Store: { } part } f)
+        if (DesignFurnishings.Of(a.P) is not { Store: { } part } f)
             return;
         if (ConstructParts.Find(part) is not { } t || t.Role != PartRole.Storage)
         {

@@ -34,7 +34,7 @@ public static partial class DesignParts
             {
                 var m = sets[k].M;
                 var glass = PieceKinds.Find(p.Kind)?.Socket == "window"; // (a window socket: its glass shatters, pressurised rooms)
-                var e = new Element { Id = sets.Count > 1 ? $"p{pi}.{k}" : $"p{pi}", Kind = "piece", Name = p.Kind, Mesh = new LookBuilder(), Glass = glass };
+                var e = new Element { Id = sets.Count > 1 ? $"p{pi}.{k}" : $"p{pi}", Kind = "piece", Name = Fittings.NameOf(p), Mesh = new LookBuilder(), Glass = glass }; // (a fitting by its variant, as the player knows it: "Sensor console")
                 // A window's glass and its frame are two elements: the glass collides as slabs on its panes and shatters alone
                 // (DesignParts.Windows.cs, Sean 2026-12-06: windows had no collider, their own opening clipped it away).
                 var frame = glass && m.Panes is { Count: > 0 } ? SplitWindow(e, m, d.Stacked) : null;
@@ -72,7 +72,7 @@ public static partial class DesignParts
                     SkipLeaves(new PieceAt(p, e, at, sets[k].W, els), m); // (its Tipper Body on a hinge, its tip lever: DesignParts.Skips.cs)
                 else if (p.Kind == DesignRamp.Kind)
                     RampLeaves(new PieceAt(p, e, at, sets[k].W, els), m, rampFloor); // (its ramp and extension on their joints, F lowers them)
-                else if (p.Kind == DesignArmour.Console)
+                else if (Fittings.Is(p, DesignArmour.Console))
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)
                 else if (armour is not null)
                     ArmourLeaf(new PieceAt(p, e, at, sets[k].W, els), m, plateCells!, (sets[k].S, sets[k].O)); // (its plate on its rams: DesignParts.Armour.cs)
@@ -234,7 +234,7 @@ public static partial class DesignParts
                 // (the pod's top on its pad, the pad's top as DesignParts.Real.cs stands it: on a slope a deep pad's under the skin's lowest point;
                 // its foot's sole the kit's standing reach under that: DesignRealParts.LegReach)
                 var w = DesignScene.Where(h, p);
-                if (DesignRealParts.Of(p.Kind) is not { } r || DesignRealParts.PartOf(p) is not { } part || DesignRealParts.Bounds(part) is not { } b)
+                if (DesignRealParts.Of(p) is not { } r || DesignRealParts.PartOf(p) is not { } part || DesignRealParts.Bounds(part) is not { } b)
                     continue;
                 var top = DesignRealParts.Stand(r, w, b.Min, b.Max).Lift;
                 var y = (float)(w.O[1] - w.Y[1] * p.Recess + DesignCatalogue.Axes(w).Y[1] * (top + DesignRealParts.LegReach(p)));

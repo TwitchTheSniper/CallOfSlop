@@ -6,14 +6,14 @@ namespace CallOfSlop;
 /// </summary>
 public static partial class DesignParts
 {
-    /// <summary>The crew console and the crew hiring bench as parts (ShipFittingParts; a design's pieces of those kinds are built as them: DesignRealParts.Table).</summary>
+    /// <summary>The crew console and the crew hiring bench as parts (ShipFittingParts; a design's Console of those variants is built as them: Fittings).</summary>
     public const string CrewConsolePart = "Crew Console", CrewBenchPart = "Crew Hiring Bench";
 
-    /// <summary>Whether a part is a crew console (the Crew Console, or an older design's element of that kind).</summary>
-    public static bool IsCrewConsole(ConstructPartDef d) => d.Name == CrewConsolePart || ElementOf(d) is { Kind: "piece" } e && e.Name == ShipDesigner.DesignFurnishings.CrewConsole;
+    /// <summary>Whether a part is a crew console (the Crew Console: a design's Console set to run the crew is built as it).</summary>
+    public static bool IsCrewConsole(ConstructPartDef d) => d.Name == CrewConsolePart;
 
     /// <summary>Whether a design part is a crew hiring bench (the Crew panel with its Debug tab: UiCrewBench.cs, GameCrewBench.cs).</summary>
-    public static bool IsCrewBench(ConstructPartDef d) => d.Name == CrewBenchPart || ElementOf(d) is { Kind: "piece" } e && e.Name == ShipDesigner.DesignFurnishings.CrewBench;
+    public static bool IsCrewBench(ConstructPartDef d) => d.Name == CrewBenchPart;
 
     /// <summary>Whether a part is a Ship Fuel Tank (ShipFittingParts): a design's tanks, plumbed to the game's own engines on it as its older tanks were (Construct.DesignTankWorking).</summary>
     public static bool IsShipTank(ConstructPartDef d) => d.Role == PartRole.FuelTank && d.Name.StartsWith("Ship Fuel Tank", StringComparison.Ordinal);

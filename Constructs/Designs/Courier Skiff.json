@@ -525,6 +525,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Life support unit",
       "at": [
         0.55,
         0.25,
@@ -534,7 +536,7 @@
       "id": 50
     },
     {
-      "kind": "Oxygen tanks",
+      "kind": "Tank",
       "surface": "skin",
       "z": 9.3,
       "t": 0,
@@ -555,6 +557,8 @@
       "double": true,
       "feed": 0,
       "fit": "",
+      "maker": "Haldane Cold Works",
+      "variant": "Oxygen tanks",
       "at": [
         0.55,
         0.25,

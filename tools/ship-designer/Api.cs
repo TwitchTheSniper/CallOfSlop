@@ -15,6 +15,19 @@ public static partial class Api
             using var s = typeof(Api).Assembly.GetManifestResourceStream("parts/" + rel);
             return s is null ? null : new StreamReader(s).ReadToEnd();
         };
+        // The fittings catalogue's files, built in as well (Fittings.Source; the game reads them next to the exe).
+        Fittings.Source = () =>
+        {
+            var asm = typeof(Api).Assembly;
+            string? Text(string name)
+            {
+                using var s = asm.GetManifestResourceStream(name);
+                return s is null ? null : new StreamReader(s).ReadToEnd();
+            }
+            var makers = asm.GetManifestResourceNames().Where(n => n.StartsWith("fittings/Makers/", StringComparison.Ordinal)).Order(StringComparer.Ordinal)
+                .Select(n => (n["fittings/Makers/".Length..], Text(n) ?? "")).ToList();
+            return (Text("fittings/Functions.json"), makers);
+        };
         return true;
     }
 

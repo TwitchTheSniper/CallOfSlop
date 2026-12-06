@@ -434,6 +434,8 @@ public sealed class Piece
     public string Module = "", ModuleDesign = "";
     /// <summary>A catalogue part piece's game part, by its key ("": none picked; DesignCatalogue). Written only when set.</summary>
     public string Part = "";
+    /// <summary>A catalogue fitting's maker and variant, by name (<see cref="Fittings"/>; its kind is its function). Written for fittings only.</summary>
+    public string Maker = "", Variant = "";
     /// <summary>An engine's add-ons, front to back behind its bell (DesignEngines, Karl 2026-12-01): part names. Written for engines only.</summary>
     public List<string> Train = [];
     /// <summary>A socketed engine's decorative shroud (DesignShrouds, Sean 2026-12-06): its style ("None": none), Length (%), trailing Edge,
@@ -497,6 +499,7 @@ public sealed class Piece
     /// <summary>Reads a piece (its hull is set by the caller).</summary>
     public static Piece FromJson(JsonObject o, int id)
     {
+        FittingsConvert.Convert(o); // TEMPORARY
         var p = PieceFamilies.Read(o, Read(o, id)); // (each family's own fields: PieceFamily)
         PieceWeapons.Migrate(p, (string?)o["fit"] ?? ""); // (the retired weapon pieces and fitted weapons as module sockets: Ship Designer brief F)
         DesignReactors.Migrate(p); // (the retired Reactor S, M and L as a Ship reactor taking a ready design: Sean 2026-12-03)
@@ -513,7 +516,7 @@ public sealed class Piece
 
     private static Piece Read(JsonObject o, int id) => new()
     {
-        Id = id, Kind = (string?)o["kind"] is "Window" ? DesignWindowPieces.Kind : DesignEngines.Retired(DesignRealParts.Retired((string?)o["kind"] ?? "")), Surface = (string?)o["surface"] ?? "skin", Z = ShipDesign.F(o["z"], 0), T = Math.Clamp(ShipDesign.F(o["t"], 0.5), 0, 1),
+        Id = id, Kind = (string?)o["kind"] is "Window" ? DesignWindowPieces.Kind : DesignEngines.Retired((string?)o["kind"] ?? ""), Surface = (string?)o["surface"] ?? "skin", Z = ShipDesign.F(o["z"], 0), T = Math.Clamp(ShipDesign.F(o["t"], 0.5), 0, 1),
         U = ShipDesign.F(o["u"], 0), V = ShipDesign.F(o["v"], 0), Side = (int?)o["side"] is -1 ? -1 : 1, Copy = (int?)o["copy"] is 1 ? 1 : 0,
         Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(ShipDesign.F(o["size"], 1), 0.25, 4), Recess = Math.Clamp(ShipDesign.F(o["recess"], 0), 0, 2), Clad = Math.Clamp(ShipDesign.F(o["clad"], 0), 0, 2), Turn = ShipDesign.F(o["turn"], 0), Room = (int?)o["room"] ?? 0,
         Gap = Math.Clamp(ShipDesign.F(o["gap"], -1), -1, 2), Hole = Math.Clamp(ShipDesign.F(o["hole"], 1), 0.5, 2.5), Depth = Math.Clamp(ShipDesign.F(o["depth"], 0.2), 0.05, 1), Double = (bool?)o["double"] ?? true,

@@ -1458,6 +1458,30 @@ public sealed partial class Ui
             var glazed = Str(p, "socket") == "window";
             var engine = ShipDesigner.DesignEngines.Is(Str(p, "kind")); // an engine is the game's parts at their own size (DesignEngines)
             var real = Has(p, "realSizes"); // a piece built as a game part: its size is a pick of the game's (DesignRealParts)
+            if (Has(p, "fitVariant"))
+            {
+                // A catalogue fitting (Fittings, Karl 2026-12-06): its function is its kind; the maker and the maker's variant are picked here.
+                H3("Fitting");
+                var makers = Arr(p, "fitMakers").Select(x => x.GetString() ?? "").ToArray();
+                if (makers.Length > 1)
+                {
+                    Label("Maker");
+                    MatCombo("fitmaker" + pid, Str(p, "fitMaker"), makers, v => Cmd(C("setPiece", ("id", pid), ("maker", v))));
+                }
+                else
+                    Hint("Made by " + Str(p, "fitMaker") + ".");
+                var variants = Arr(p, "fitVariants").Select(x => x.GetString() ?? "").ToArray();
+                if (variants.Length > 1)
+                {
+                    Label("Variant");
+                    MatCombo("fitvariant" + pid, Str(p, "fitVariant"), variants, v => Cmd(C("setPiece", ("id", pid), ("variant", v))));
+                }
+                Hint(Str(p, "fitDesc"));
+                var uses = Arr(p, "fitUses").Select(x => x.GetString() ?? "").ToArray();
+                var wear = Arr(p, "fitWear").Select(x => x.GetString() ?? "").ToArray();
+                if (uses.Length + wear.Length > 0)
+                    Note((uses.Length > 0 ? "Uses " + string.Join(", ", uses).ToLowerInvariant() + ". " : "") + (wear.Length > 0 ? "Wears " + string.Join(", ", wear).ToLowerInvariant() + "." : ""));
+            }
             if (real)
             {
                 var sizes = Arr(p, "realSizes").Select(x => x.GetString() ?? "").ToArray();

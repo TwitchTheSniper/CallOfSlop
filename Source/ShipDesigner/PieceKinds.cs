@@ -113,6 +113,8 @@ public static class PieceKinds
         ..DesignArmour.Kinds,
         // Interior equipment that stands on a room's floor (Karl, 2026-11-27): DesignFurnishings.
         ..DesignFurnishings.Kinds,
+        // The fittings catalogue's functions, each built as its maker's variant (Karl, 2026-12-06: the wall-mounted fittings plan, phase 4): Fittings.
+        ..Fittings.Kinds,
         // Windows (Karl, 2026-11-29): one on the hull, one between two rooms, placed in the Hull and Plan views: DesignWindowPieces.
         .. DesignWindowPieces.Kinds,
         // Doors between rooms (Karl, 2026-12-02), placed in the Plan views as the Interior window is: DesignDoors.

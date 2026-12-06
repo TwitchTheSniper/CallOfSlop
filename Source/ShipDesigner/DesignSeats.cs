@@ -32,7 +32,7 @@ public static class DesignSeats
 
     /// <summary>A piece placed by a room's floor (a seat, an interior piece, a room light bar): the Plan tab places and moves it by a floor
     /// point (<see cref="Piece.At"/>).</summary>
-    public static bool Placeable(string kind) => IsSeat(kind) || DesignFurnishings.Of(kind) is not null || kind == DesignLightBars.Room || DesignSwitchPieces.Is(kind);
+    public static bool Placeable(string kind) => IsSeat(kind) || DesignFurnishings.Is(kind) || kind == DesignLightBars.Room || DesignSwitchPieces.Is(kind);
 
     public static readonly PieceKind[] Kinds =
     [
@@ -79,12 +79,12 @@ public static class DesignSeats
     /// </summary>
     public static DesignScene.Place? PlaceOf(ShipDesign d, Piece p)
     {
-        var fur = DesignFurnishings.Of(p.Kind);
+        var fur = DesignFurnishings.Of(p);
         if (!IsSeat(p.Kind) && fur is null || d.Hull(p.Hull) is not { } h || RoomOf(d, p) is not { } r)
             return null;
         var at = p.At ?? DesignScene.Where(h, p).O; // (placed in the Plan tab: its own floor point)
         var b = d.Box(r);
-        // An interior piece (DesignFurnishings) keeps its own half sizes in from the walls; a wall one backs onto the nearest wall.
+        // An interior piece (DesignFurnishings, Fittings) keeps its own half sizes in from the walls; a surface one backs onto the nearest wall.
         var s = Math.Max(0.25, p.Size);
         // (a piece built as a game part takes the part's own footprint and height, at its own size: DesignRealParts)
         var (fHx, fHz, fH) = (DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh ? (rh.Hx, rh.Hz, rh.H) : fur is null ? (0, 0, 0) : (fur.Hx * s, fur.Hz * s, fur.H * s);
@@ -121,7 +121,7 @@ public static class DesignSeats
         double[] face = d.Stacked ? [0, 1, 0] : [0, 0, -1]; // (a seat faces the bow; stacked: the dorsal side)
         var lift = fur is null ? 0 : DesignScene.FloorTop(r) + 0.004;
         o[upA] = d.Stacked ? b[5] - lift : b[2] + lift;
-        if (fur is { Wall: true })
+        if (fur is { Mount: Mount.Surface })
         {
             // The wall nearest the drop: its back against it, facing into the room, its width along the wall.
             double l0 = b[2 * al], l1 = b[2 * al + 1];
