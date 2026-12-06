@@ -282,6 +282,8 @@ public sealed partial class Ui
         WeaponPreview.Turn(0, 0, 0, reset: true);
         if (_wd.Mount == WeaponMount.Hardpoint)
             WeaponPreview.Turn(0, -0.9f, 0);
+        else if (_wd.Mount == WeaponMount.Casemate)
+            WeaponPreview.Turn(0.5f, -0.45f, 0); // (into the well from above its cut-away front: brief G1)
     }
 
     private bool WdInView(float2 m) => m.X >= _wdViewMin.X && m.Y >= _wdViewMin.Y && m.X <= _wdViewMax.X && m.Y <= _wdViewMax.Y;

@@ -8,8 +8,8 @@ public readonly record struct CasemateSpec(int N, int CollarInMm, int PivotHMm, 
 /// <summary>A spinal cradle's numbers as a key holds them (mm, per mille, kg).</summary>
 public readonly record struct SpinalSpec(int DMm, int GapMm, int RailMm, int DeepMm, int CollarPm, int Kg);
 
-/// <summary>A hardpoint's bed made to its guns (Weapon Designer brief G1, mm): the guns, their pitch, a receiver's width and height, the saddle's length along z, the guns' bottom sockets' z, the guns' seat height over the plug's face, and the saddle's middle's z from the guns' sockets.</summary>
-public readonly record struct BedSpec(int N, int PitchMm, int GunWMm, int GunHMm, int LenMm, int ZMm, int SeatMm, int OffMm);
+/// <summary>A hardpoint's bed made to its guns (Weapon Designer brief G1, mm): the guns, their pitch, a receiver's width and height, the saddle's length along z, the guns' bottom sockets' z, the guns' seat height over the plug's face, the saddle's middle's z from the guns' sockets, and the sides a piece on the gun takes (1: its left, -x, 2: its right), where no clamp cheek goes.</summary>
+public readonly record struct BedSpec(int N, int PitchMm, int GunWMm, int GunHMm, int LenMm, int ZMm, int SeatMm, int OffMm, int Taken = 0);
 
 public sealed partial class FixedMountParts
 {
@@ -50,6 +50,8 @@ public sealed partial class FixedMountParts
             foreach (var cz in new[] { zs - len * 0.3, zs + len * 0.3 })
                 foreach (var sx in new[] { -1, 1 })
                 {
+                    if ((s.Taken & (sx < 0 ? 1 : 2)) != 0)
+                        continue; // (a feed or an ammo box hangs on that side of the gun)
                     Solid(p, x + sx * (hw + 0.005), railTop, cz - 0.035 * k, x + sx * (hw + 0.005 + 0.035 * k), seat + gh * 0.33, cz + 0.035 * k, WeaponLook.Armour, "painted plating", paintable: true);
                     WeaponLook.Cyl(p, 0, P(0, seat + gh * 0.2, cz), 0.012 * k, x + sx * (hw + 0.005 + 0.035 * k), x + sx * (hw + 0.02 + 0.035 * k), WeaponLook.Machined, "steel", segments: 8, sign: sx);
                 }

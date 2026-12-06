@@ -741,6 +741,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 o["gun"] = new JsonObject { ["part"] = Kit != null ? Assembly : Gun, ["count"] = GunCount };
                 if (Fitted && SpacingCm != 0)
                     o["gun"]!["spacing"] = SpacingCm;
+                if (Fitted && FitPin != 0)
+                    o["mount"]!["fit"] = FitPin;
                 if (Kit != null)
                     o["gun"]!["kit"] = Kit.ToJson();
                 o["works"] = new JsonObject { ["box"] = Box };
@@ -804,6 +806,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 // Brief G1: a fixed mount made to its gun has no size; an older file's "size" M hardpoint carried two guns.
                 d.TurretGuns = (int?)gun?["count"] ?? (size == "M" && d.Mount == WeaponMount.Hardpoint ? 2 : 1);
                 d.SpacingCm = (int?)gun?["spacing"] ?? 0;
+                d.FitPin = (int?)mount["fit"] ?? 0;
             }
             if (d.Mount == WeaponMount.Turret)
             {

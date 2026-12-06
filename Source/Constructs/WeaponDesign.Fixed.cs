@@ -39,7 +39,24 @@ public sealed partial class WeaponDesign
     public const int CasemateMost = 2;
 
     /// <summary>The square plugs the part kit builds, smallest first (w across, l along; w &lt;= l).</summary>
-    private static readonly (int W, int L)[] SquarePlugs = [(1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)];
+    public static readonly (int W, int L)[] SquarePlugs = [(1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)];
+
+    /// <summary>The plugs a fitted mount may be pinned to (<see cref="FitPin"/> 1 to this; 0: the smallest it fits): a hardpoint's squares, a casemate's sides, a spinal mount's round plugs (m).</summary>
+    public static int FixedPins(WeaponMount m) => m switch
+    {
+        WeaponMount.Hardpoint => SquarePlugs.Length,
+        WeaponMount.Casemate => ModuleSocketTable.BuiltSide,
+        WeaponMount.Spinal => 4,
+        _ => 0,
+    };
+
+    /// <summary>A pinned plug in words ("2x3", "2x2", "2 m round").</summary>
+    public static string FixedPinWords(WeaponMount m, int pin) => m switch
+    {
+        WeaponMount.Hardpoint => $"{SquarePlugs[pin - 1].W}x{SquarePlugs[pin - 1].L}",
+        WeaponMount.Casemate => $"{pin}x{pin}",
+        _ => $"{pin} m round",
+    };
 
     private FixedFit? _fixed;
     private string? _fixedKey;
@@ -48,7 +65,7 @@ public sealed partial class WeaponDesign
     public FixedFit FixedFit()
     {
         var k = Kit;
-        var key = string.Create(CultureInfo.InvariantCulture, $"{Mount}|{(k != null ? $"{k.Pattern},{k.BoreCm},{k.BoreMm},{k.Calibres},{k.Barrel},{k.Splitter},{k.Action},{k.Feed},{k.Muzzle},{k.Optic},{k.Fitting}" : Gun)}|{TurretGuns}|{SpacingCm}|{Box}");
+        var key = string.Create(CultureInfo.InvariantCulture, $"{Mount}|{(k != null ? $"{k.Pattern},{k.BoreCm},{k.BoreMm},{k.Calibres},{k.Barrel},{k.Splitter},{k.Action},{k.Feed},{k.Muzzle},{k.Optic},{k.Fitting}" : Gun)}|{TurretGuns}|{SpacingCm}|{Box}|{FitPin}");
         if (_fixed != null && key == _fixedKey)
             return _fixed;
         var f = new FixedFit { Gun = Body(), N = Math.Max(1, TurretGuns) };
@@ -92,16 +109,25 @@ public sealed partial class WeaponDesign
         var hang = 0f;
         if (Kit is { Feed.Length: > 0 } kf && ConstructParts.Find(kf.Feed) is { } fd)
             hang = (fd.BoundsMax.Y - fd.BoundsMin.Y) / 2 - g.H / 2;
+        if (Box && ConstructParts.Find("Ammo Box") is { } bd) // (an ammo box on the gun's side, about its middle: as a feed)
+            hang = MathF.Max(hang, (bd.BoundsMax.Y - bd.BoundsMin.Y) / 2 - g.H / 2);
         var seat = MathF.Max(0.08f * MathF.Max(1, k), hang + 0.04f);
         var buffer = 0.14f * k;
         f.Length = g.Back - g.Muzzle + buffer + 0.08f;
         var side = ModuleSocketTable.Current.Side;
-        foreach (var (w, l) in SquarePlugs)
+        foreach (var (w, l) in FitPin > 0 && FitPin <= SquarePlugs.Length ? SquarePlugs[(FitPin - 1)..FitPin] : SquarePlugs)
             if (f.Span <= w + 2 * side - 0.004f && f.Length <= l + 2 * side - 0.004f)
             {
                 (f.W, f.L) = (w, l);
                 break;
             }
+        if (f.W == 0 && FitPin > 0)
+        {
+            var (pw, pl) = SquarePlugs[Math.Clamp(FitPin, 1, SquarePlugs.Length) - 1];
+            f.Why = f.Span > pw + 2 * side - 0.004f ? $"the row of guns is {f.Span:0.00} m across: it outgrows the pinned {pw}x{pl} plug; fewer guns, closer, or a bigger plug"
+                : $"the gun is {f.Length:0.00} m from breech to muzzle: it outgrows the pinned {pw}x{pl} plug; a shorter barrel or a bigger plug";
+            return;
+        }
         if (f.W == 0)
         {
             f.Why = f.Span > 3 + 2 * side ? $"the row of guns is {f.Span:0.00} m across: the biggest square plug (3x3) takes 3 m; fewer guns, closer, or a smaller receiver"
@@ -111,8 +137,9 @@ public sealed partial class WeaponDesign
         f.Limit = f.Span > f.Length - 1e-3f ? "the row of guns" : "the guns' length";
         // The guns' bottom sockets: the row centred on the plug, their length centred along it (the buffer behind), as the bed's frame is the plug's middle.
         var zSock = -(g.Back + buffer + g.Muzzle) / 2;
-        var len = MathF.Max(0.1f, (g.Back - g.Front) * 0.8f);
-        f.Bed = new BedSpec(f.N, Mm(pitch), Mm(g.Seat > 0 ? g.Seat : g.W), Mm(g.H), Mm(len), Mm(zSock), Mm(seat), Mm((g.Front + g.Back) / 2));
+        var len = MathF.Max(0.1f, g.Back - g.Front); // (the saddle as long as the gun's body: its buffer stands out behind it)
+        f.Bed = new BedSpec(f.N, Mm(pitch), Mm(g.Seat > 0 ? g.Seat : g.W), Mm(g.H), Mm(len), Mm(zSock), Mm(seat), Mm((g.Front + g.Back) / 2),
+            (Kit is { Feed.Length: > 0 } ? 1 : 0) | (Box || Kit is { Fitting.Length: > 0 } ? 2 : 0)); // (a feed on the gun's left, a box or a fitting on its right: FittedHardpointText)
         f.Depth = 0;
     }
 
@@ -146,16 +173,21 @@ public sealed partial class WeaponDesign
         var h = MathF.Ceiling((hp + 0.2f) / step - 1e-3f) * step;
         var co = ci + 0.06f + 0.04f;
         var d = 0;
-        for (var s = 1; s <= ModuleSocketTable.BuiltSide && d == 0; s++)
+        for (var s = FitPin > 0 ? FitPin : 1; s <= (FitPin > 0 ? FitPin : ModuleSocketTable.BuiltSide) && d == 0; s++)
             if (2 * co <= s - 0.02f) // (the collar stands on the plug's face, inside its frame)
                 d = s;
+        if (d == 0 && FitPin > 0)
+        {
+            f.Why = $"its collar is {2 * co:0.00} m square: it outgrows the pinned {FitPin}x{FitPin} plug; one gun, a smaller receiver or a bigger plug";
+            return;
+        }
         if (d == 0)
         {
             f.Why = $"its collar is {2 * co:0.00} m square: the biggest square plug (3x3) takes 3 m; one gun, or a smaller receiver";
             return;
         }
         // (a deep collar takes a bigger square: a socket's well is at most twice its short side deep)
-        while (d < ModuleSocketTable.BuiltSide && h > ModuleSocketTable.Current.MostDepth(d) + 1e-3f)
+        while (FitPin == 0 && d < ModuleSocketTable.BuiltSide && h > ModuleSocketTable.Current.MostDepth(d) + 1e-3f)
             d++;
         if (h > ModuleSocketTable.Current.MostDepth(d) + 1e-3f)
         {
@@ -195,16 +227,28 @@ public sealed partial class WeaponDesign
         var deep = MathF.Max(0.2f, g.H + 0.08f);
         var collar = MathF.Max(0.5f, (g.BarrelR * 2.2f + 0.04f) / 0.215f);
         var o = gap / 2 + rail;
-        for (var s = 1; s <= 4 && f.D == 0; s++)
+        for (var s = FitPin > 0 ? FitPin : 1; s <= (FitPin > 0 ? FitPin : 4) && f.D == 0; s++)
             if (o + 0.07f <= ModuleSocketParts.PlugHole(s) && deep / 2 + 0.06f <= ModuleSocketParts.PlugHole(s) && 0.25f * collar <= s * 0.5f - 0.05f)
                 f.D = s;
+        if (f.D == 0 && FitPin > 0)
+        {
+            f.Why = $"its cradle is {2 * (o + 0.07f):0.00} m across: it outgrows the pinned {FitPin} m round plug's hole; a smaller receiver or a bigger plug";
+            return;
+        }
         if (f.D == 0)
         {
             f.Why = $"its cradle is {2 * (o + 0.07f):0.00} m across: the biggest round plug's (4 m) hole is narrower; a smaller receiver";
             return;
         }
         f.Depth = MathF.Ceiling((depth + 0.37f) / ModuleSocketTable.Current.DepthStep - 1e-3f) * ModuleSocketTable.Current.DepthStep;
-        while (f.D < 4 && f.Depth > ModuleSocketTable.Current.MostDepth(f.D) + 1e-3f)
+        while (FitPin == 0 && f.D < 4 && f.Clear > ModuleSocketTable.DefaultAbove(f.D) - 0.05f)
+            f.D++; // (a long barrel takes a bigger plug: its muzzle inside the socket's room above, twice its width as set)
+        if (f.Clear > ModuleSocketTable.DefaultAbove(f.D) - 0.05f)
+        {
+            f.Why = $"its barrel reaches {f.Clear:0.00} m past the hull: a {f.D} m round socket's room above is {ModuleSocketTable.DefaultAbove(f.D):0.#} m; a shorter barrel";
+            return;
+        }
+        while (FitPin == 0 && f.D < 4 && f.Depth > ModuleSocketTable.Current.MostDepth(f.D) + 1e-3f)
             f.D++; // (a long cradle takes a bigger plug: a socket is at most twice its width deep)
         if (f.Depth > ModuleSocketTable.Current.MostDepth(f.D) + 1e-3f)
         {
@@ -245,6 +289,8 @@ public sealed partial class WeaponDesign
                 var depth = MathF.Max(0.2f, g.Back - g.Front) + 0.3f;
                 var rest = g.Back - g.Muzzle - KitBarrelM;
                 var need = (int)MathF.Ceiling((depth + SpinalClear - rest) / across - 1e-3f);
+                var reach = (int)MathF.Floor((depth + ModuleSocketTable.DefaultAbove(4) - 0.05f - rest) / across + 1e-3f); // (inside the biggest round socket's room above)
+                most = Math.Max(least - 1, Math.Min(most, reach));
                 return need <= most ? (Math.Max(least, need), most) : (least, most); // (past the die's longest: FixedFit says why)
             }
         }
@@ -271,6 +317,8 @@ public sealed partial class WeaponDesign
             return $"the guns stand 0 to {SpacingMostCm} cm apart";
         if (TurretGuns < 1)
             return "it carries at least one gun";
+        if (FitPin < 0 || FitPin > FixedPins(Mount))
+            return $"a {MountNames[(int)Mount]} is pinned to one of {FixedPins(Mount)} plugs, or none";
         var f = FixedFit();
         if (f.Why != null)
             return f.Why;

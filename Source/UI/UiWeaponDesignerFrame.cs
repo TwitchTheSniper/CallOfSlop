@@ -588,6 +588,9 @@ public sealed partial class Ui
                 }
                 ImGui.TextColored(ThDim, "Guns side by side on one pivot. The gunhouse, floor, pivot and ring are made to fit whatever you build: there is no size to pick."u8);
                 break;
+            case WeaponMount.Hardpoint or WeaponMount.Casemate or WeaponMount.Spinal when _wd.Fitted:
+                changed |= WdFixedMountRows(); // (made to its gun: UiWeaponDesignerFixed.cs)
+                break;
             case WeaponMount.Hardpoint:
                 // (no size to pick, Sean's rule: one gun or two, and the plug follows: 1x3 for one, 2x3 for a pair)
                 WdHeadS("GUNS");
@@ -638,7 +641,7 @@ public sealed partial class Ui
     private static readonly string[] WdMountSubs =
     [
         "turns and elevates on a round socket",
-        "fixed forward on a 1x3 socket",
+        "fixed forward, its plug made to it",
         "a ball in the hull side, 15 deg",
         "along the ship's axis, at the bow",
         "missiles: box, cells or a rack",
@@ -687,6 +690,13 @@ public sealed partial class Ui
         }
         if (_wd.Box)
             d.Box = true;
+        if (d.Kit != null && m != WeaponMount.Launcher)
+        {
+            // (the guns go across as far as the mount carries them: brief G1)
+            (d.TurretGuns, d.SpacingCm) = (Math.Clamp(_wd.GunCount, 1, m == WeaponMount.Turret ? WeaponDesign.GunsMost : WdFixedMost(m)), _wd.SpacingCm);
+            if (d.Refusal() != null)
+                (d.TurretGuns, d.SpacingCm) = (1, 0);
+        }
         if (m == WeaponMount.Casemate)
             WdCasemateFit(d);
         // (kept only when it passes there too: a spinal mount's Autocannon builds but its muzzle stays inside the hull)
@@ -1023,6 +1033,8 @@ public sealed partial class Ui
             WeaponMount.Spinal => "SPINAL",
             _ => "LAUNCHER",
         });
+        if (_wd.Fitted)
+            return WdInspectFixed();
         if (_wd.Mount != WeaponMount.Turret)
         {
             if (_wd.Mount == WeaponMount.Launcher && _wd.Launcher == "Pylon")
