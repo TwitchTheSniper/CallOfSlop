@@ -149,17 +149,30 @@ public static partial class ConstructRender
         var gpos = new float[gn * 3];
         if (gn > 0)
             gn = AddLook(c, i, l, gpos, new float[gn * 3], new uint[gn], 0, gn, Glass.Only);
-        return RunDentJob(pos, nor, col, n, gpos, gn, dents);
+        // What sits in the skin and doesn't move with it (a hull window, a hatch, a socket, armour): the skin round it stays put.
+        BandBox(c, i, l, out var blo, out var bhi);
+        var fixedBoxes = new List<(Vector3, Vector3)>();
+        for (var j = 0; j < c.PartCount; j++)
+        {
+            if (j == i || DesignParts.ElementOfDef(c.Parts[j].D) is not { Kind: "piece" or "armour" } || DesignParts.LookOf(c.Parts[j].D) is not { Vertices: > 0 } lj)
+                continue;
+            BandBox(c, j, lj, out var lo, out var hi);
+            var size = hi - lo;
+            if (MathF.Max(size.X, MathF.Max(size.Y, size.Z)) > 8f || lo.X > bhi.X + 0.5f || lo.Y > bhi.Y + 0.5f || lo.Z > bhi.Z + 0.5f || hi.X < blo.X - 0.5f || hi.Y < blo.Y - 0.5f || hi.Z < blo.Z - 0.5f)
+                continue;
+            fixedBoxes.Add((lo, hi));
+        }
+        return RunDentJob(pos, nor, col, n, gpos, gn, dents, [.. fixedBoxes]);
     }
 
-    private static Task<DentMesh?> RunDentJob(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents) =>
-        Task.Run(() => DentBand(pos, nor, col, n, gpos, gn, dents));
+    private static Task<DentMesh?> RunDentJob(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents, (Vector3, Vector3)[] fixedBoxes) =>
+        Task.Run(() => DentBand(pos, nor, col, n, gpos, gn, dents, fixedBoxes));
 
     /// <summary>The dented mesh of one band (on a worker): its triangles cut finer near each dent and moved by them.</summary>
-    private static DentMesh? DentBand(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents)
+    private static DentMesh? DentBand(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents, (Vector3, Vector3)[] fixedBoxes)
     {
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var job = new DentJob(dents, gpos, gn);
+        var job = new DentJob(dents, gpos, gn, fixedBoxes);
         for (var v = 0; v < n * 3; v++)
             pos[v] = MathF.Round(pos[v] * 10000f) / 10000f; // (to a tenth of a millimetre: a band and its neighbour cut a shared edge alike)
         for (var t = 0; t + 2 < n; t += 3)
@@ -176,11 +189,11 @@ public static partial class ConstructRender
         return m;
     }
 
-    private sealed class DentJob(HullDent[] dents, float[] gpos, int gn)
+    private sealed class DentJob(HullDent[] dents, float[] gpos, int gn, (Vector3, Vector3)[] fixedBoxes)
     {
         private readonly List<float> _pos = new(4096), _nor = new(4096);
         private readonly List<uint> _col = new(1400);
-        private readonly (Vector3 Lo, Vector3 Hi)[] _glass = GlassBoxes(gpos, gn);
+        private readonly (Vector3 Lo, Vector3 Hi)[] _glass = [.. GlassBoxes(gpos, gn), .. fixedBoxes];
         private readonly Vector3[] _t1 = Tangent(dents, 1), _t2 = Tangent(dents, 2);
         private const int MaxDepth = 8;
         private const float MinEdge = 0.03f;
@@ -322,13 +335,13 @@ public static partial class ConstructRender
             var move = pin + pout;
             if (move == Vector3.Zero)
                 return move;
-            // Skin by a window stays put (the glass and its frame don't move): eased in over 25 cm from it.
+            // Skin by a window stays put (the glass, its frame and the skin's reveal round it don't move): eased in over 30 cm past 15 cm.
             var near = float.MaxValue;
             foreach (var (lo, hi) in _glass)
                 near = MathF.Min(near, Vector3.Distance(Vector3.Clamp(p, lo, hi), p));
-            if (near < 0.3f)
+            if (near < 0.45f)
             {
-                var w = Math.Clamp((near - 0.05f) / 0.25f, 0f, 1f);
+                var w = Math.Clamp((near - 0.15f) / 0.3f, 0f, 1f);
                 move *= w * w * (3f - 2f * w);
                 bare *= w;
             }

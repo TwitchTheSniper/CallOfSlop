@@ -312,7 +312,7 @@ public static unsafe class HitMarks
             // Under a pixel: no mark (a hand gun's at 300 m).
             if (reach * gfx.Proj.M22 * 400f < dist)
                 continue;
-            var half = 0.05f + reach * (blast ? 0.08f : 0.25f); // (a blast's soot reaches only just behind the face: a room seen through a window stays seen)
+            var half = 0.05f + reach * (blast ? 0.14f : 0.25f); // (a blast's soot reaches only just behind the face: a room seen through a window stays seen)
             // The mark's x on the face: the round's way across the face (so an exit's tear leans the way it went), turned by its seed.
             var x = way - nn * Vector3.Dot(way, nn);
             if (x.LengthSquared() < 1e-4f)
