@@ -1570,6 +1570,8 @@ public sealed partial class Game
     /// <summary>Server: a zombie died at <paramref name="at"/> in round <paramref name="round"/>: maybe a part drops (DropTables.json).</summary>
     private void RollDrop(Vector3 at, int round, double now, float chanceMult = 1f)
     {
+        if (SandboxOn)
+            return; // (Sandbox's zombies, Survival and Creative, drop no weapon parts: Sean, 2026-12-06)
         var tables = RunTables.Current;
         var chance = (RunTables.RowFor(tables.DropChance, round)?.Chance ?? 0) * chanceMult; // Salvage Stout: the killer's perks
         if (ZRand() >= chance)
