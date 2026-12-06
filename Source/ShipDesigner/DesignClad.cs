@@ -1481,8 +1481,8 @@ public static partial class DesignScene
             neutral ? (r.Interior != "Off" ? DesignMesh.Tone(DesignMesh.Hex(r.PanelColour), 0.42) : DesignMesh.Hex(SteelWall)) :
             DesignMesh.Tone(DesignMesh.Hex(RoomKinds.Find(r.Kind)!.Colour), 0.55);
         var hex = $"#{colour.Item1:x2}{colour.Item2:x2}{colour.Item3:x2}";
-        var mates = d.Rooms.Where(o => o != r && r.Group != 0 && o.Group == r.Group).Select(d.Box).ToList();
-        bool InMate(double[] p) => mates.Any(o => p[0] > o[0] && p[0] < o[1] && p[1] > o[2] && p[1] < o[3] && p[2] > o[4] && p[2] < o[5]);
+        var (mates, others) = Mates(d, r);
+        bool InMate(double[] p) => InMates(mates, others, p);
         // probe: a point just beyond the wall's outer face (in a group-mate: the wall is open, left out).
         // flat: a cell of the floor or the ceiling (cut only by a hole through it), else of a wall (cut only by a door in it).
         // A box room's wall or ceiling where the skin closes in over its floor (a narrowing hull's sloped upper sides, Karl 2026-11-30): kept,
@@ -1559,7 +1559,7 @@ public static partial class DesignScene
         var shell = t >= 0.005;
         // (a glazed window's panes: the lining ends at the glass's own outline, cut once the shell is clipped to the skin: GlazeCut)
         if (shell && r.ToHull)
-            HullShell(d, r, t, colour, (p, flat) => Keep(p, p, false, flat), m, doors, strips, [.. voids.Where(v => v.Bore)]);
+            HullShell(d, r, t, colour, (p, flat) => Keep(p, p, false, flat), m, doors, strips, [.. voids.Where(v => v.Bore)], mates);
         double[] V(double a, double b2, double u) { var v = new double[3]; v[ax] = a; v[al] = b2; v[up] = u; return v; }
         // A slab: its extent on each world axis, cut along two of them (i, j), the third (n) its thickness; out is the side its outer face is on.
         // A door's opening edges on one world axis (Karl, 2026-11-25: both rooms cut the very same opening, so the cells split at its
@@ -1581,6 +1581,12 @@ public static partial class DesignScene
                     e.Add(q.At[k] - DoorHalf(q));
                     e.Add(q.At[k] + DoorHalf(q));
                     if (IsWindow(q) && !IsGlassWay(q) && k != up) { e.Add(q.At[k] - DoorHalf(q) + 0.04); e.Add(q.At[k] + DoorHalf(q) - 0.04); } // (a bent ceiling's opening is to the glass's sides)
+                }
+            if (k != up)
+                foreach (var o in mates) // (a group-mate's edges: a cell over the line where the mate's room starts is open or walled by its own middle)
+                {
+                    e.Add(o[2 * k]);
+                    e.Add(o[2 * k + 1]);
                 }
             foreach (var v in voids)
                 if (v.Bore) // (a module's bore: the cells split at its edges, so the hole is its own square, which its rim then lines: BoreFrames)
@@ -2199,9 +2205,37 @@ public static partial class DesignScene
     /// same four heights and the same 50 cm slices), so it follows the skin as the hologram does: its outer face 4 mm in from the hologram,
     /// its inner face t further in (Karl, 2026-11-25: inside its own room). A quad whose outside is in a door or a group-mate's room is left out.
     /// </summary>
-    private static void HullShell(ShipDesign d, Room r, double t, (byte, byte, byte) col, Func<double[], bool, bool> keep, DesignMesh m, List<Opening> doors, List<double[]>? strips, List<Void>? bores = null)
+    /// <summary>A room's group-mates (rooms merged with it) as the boxes a probe beyond its walls is tested against: a mate out to the hull by its
+    /// outer box, which reaches to the skin past its drawn box (Karl, 2026-12-06: merged rooms out to the hull kept a wall stub between their
+    /// drawn boxes and the skin), and the other rooms' boxes, which a mate's outer box never takes in.</summary>
+    internal static (List<double[]> Mates, List<double[]> Others) Mates(ShipDesign d, Room r)
+    {
+        if (r.Group == 0)
+            return ([], []);
+        var mates = d.Rooms.Where(o => o != r && o.Group == r.Group).Select(o => DesignScene.Outer(d, o)).ToList();
+        var others = mates.Count == 0 ? [] : d.Rooms.Where(o => o != r && o.Group != r.Group).Select(d.Box).ToList();
+        return (mates, others);
+    }
+
+    /// <summary>Is a point inside one of a room's group-mates (<see cref="Mates"/>)?</summary>
+    internal static bool InMates(List<double[]> mates, List<double[]> others, double[] p)
+    {
+        static bool In(double[] o, double[] p) => p[0] > o[0] && p[0] < o[1] && p[1] > o[2] && p[1] < o[3] && p[2] > o[4] && p[2] < o[5];
+        foreach (var o in mates)
+            if (In(o, p))
+            {
+                foreach (var q in others)
+                    if (In(q, p))
+                        return false;
+                return true;
+            }
+        return false;
+    }
+
+    private static void HullShell(ShipDesign d, Room r, double t, (byte, byte, byte) col, Func<double[], bool, bool> keep, DesignMesh m, List<Opening> doors, List<double[]>? strips, List<Void>? bores = null, List<double[]>? mates = null)
     {
         bores ??= [];
+        mates ??= [];
         const double g = ShellGap;
         var dk = d.DeckOf(r);
         var (s0, s1) = Span(d, r);
@@ -2268,6 +2302,12 @@ public static partial class DesignScene
                     if (e > 0.002 && e < hgt - 0.002)
                         us.Add(e);
         }
+        // A group-mate's ends along the room (Karl, 2026-12-06: merged rooms built a wall between them where a 50 cm slice straddled
+        // the line the mate starts at, kept by its middle): the slices split there, so each is open or walled by its own middle.
+        foreach (var o in mates)
+            foreach (var e in new[] { o[2 * va_], o[2 * va_ + 1] })
+                if (e > s0 + 0.002 && e < s1 - 0.002)
+                    vs.Add(e);
         // A module's bore (Bores): slices and rows split at its edges too, so its cells are kept or cut by their own middles (Sean, 2026-12-03).
         // Only a bore that reaches into this room's span, across and up: every bore in the ship split every room's rows once, and Karl's
         // Grafter's Cabin went from 138 hulls to 523, past the design's MaxHulls, so its doors, pieces and aft bands lost their colliders (2026-12-05).
@@ -2496,6 +2536,9 @@ public static partial class DesignScene
                     var (x0, x1) = Span(bv, 0);
                     xs.AddRange([x0, x1]); // (a module's bore through the end wall)
                 }
+            foreach (var o in mates)
+                if (o[2 * va_] < v + 0.3 && o[2 * va_ + 1] > v - 0.3)
+                    xs.AddRange([o[0], o[1]]); // (a group-mate beyond the end: open across its width only, Karl 2026-12-06)
             xs.Add(double.MaxValue);
             xs.Sort();
             for (var k = 0; k < nu; k++)
