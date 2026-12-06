@@ -151,30 +151,34 @@ public static partial class ConstructRender
             gn = AddLook(c, i, l, gpos, new float[gn * 3], new uint[gn], 0, gn, Glass.Only);
         // What sits in the skin and doesn't move with it (a hull window, a hatch, a socket, armour): the skin round it stays put.
         BandBox(c, i, l, out var blo, out var bhi);
-        var fixedBoxes = new List<(Vector3, Vector3)>();
+        var fixedBoxes = new List<(Vector3, Vector3, float)>();
         for (var j = 0; j < c.PartCount; j++)
         {
-            if (j == i || DesignParts.ElementOfDef(c.Parts[j].D) is not { Kind: "piece" or "armour" } || DesignParts.LookOf(c.Parts[j].D) is not { Vertices: > 0 } lj)
+            if (j == i || DesignParts.ElementOfDef(c.Parts[j].D) is not { Kind: "piece" or "armour" or "door" or "engine" or "join" } ej
+                || DesignParts.LookOf(c.Parts[j].D) is not { Vertices: > 0 } lj)
                 continue;
             BandBox(c, j, lj, out var lo, out var hi);
             var size = hi - lo;
-            if (MathF.Max(size.X, MathF.Max(size.Y, size.Z)) > 8f || lo.X > bhi.X + 0.5f || lo.Y > bhi.Y + 0.5f || lo.Z > bhi.Z + 0.5f || hi.X < blo.X - 0.5f || hi.Y < blo.Y - 0.5f || hi.Z < blo.Z - 0.5f)
+            var thin = MathF.Min(size.X, MathF.Min(size.Y, size.Z)) < 0.6f; // (a join is a ring: its box is thin across the hull, however wide)
+            if (ej.Kind == "join" ? !thin : MathF.Max(size.X, MathF.Max(size.Y, size.Z)) > 8f)
                 continue;
-            fixedBoxes.Add((lo, hi));
+            if (lo.X > bhi.X + 0.5f || lo.Y > bhi.Y + 0.5f || lo.Z > bhi.Z + 0.5f || hi.X < blo.X - 0.5f || hi.Y < blo.Y - 0.5f || hi.Z < blo.Z - 0.5f)
+                continue;
+            fixedBoxes.Add((lo, hi, ej.Kind == "join" ? 0f : 0.15f)); // (a join between hull sections: the skin eases to it over its last 15 cm; a piece set in it keeps 15 cm round it still)
         }
         return RunDentJob(pos, nor, col, n, gpos, gn, dents, [.. fixedBoxes]);
     }
 
-    private static Task<DentMesh?> RunDentJob(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents, (Vector3, Vector3)[] fixedBoxes) =>
+    private static Task<DentMesh?> RunDentJob(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents, (Vector3, Vector3, float)[] fixedBoxes) =>
         Task.Run(() => DentBand(pos, nor, col, n, gpos, gn, dents, fixedBoxes));
 
     /// <summary>The dented mesh of one band (on a worker): its triangles cut finer near each dent and moved by them.</summary>
-    private static DentMesh? DentBand(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents, (Vector3, Vector3)[] fixedBoxes)
+    private static DentMesh? DentBand(float[] pos, float[] nor, uint[] col, int n, float[] gpos, int gn, HullDent[] dents, (Vector3, Vector3, float)[] fixedBoxes)
     {
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var job = new DentJob(dents, gpos, gn, fixedBoxes);
         for (var v = 0; v < n * 3; v++)
             pos[v] = MathF.Round(pos[v] * 10000f) / 10000f; // (to a tenth of a millimetre: a band and its neighbour cut a shared edge alike)
+        var job = new DentJob(dents, gpos, gn, fixedBoxes);
         for (var t = 0; t + 2 < n; t += 3)
         {
             var a = new Vector3(pos[t * 3], pos[t * 3 + 1], pos[t * 3 + 2]);
@@ -189,24 +193,24 @@ public static partial class ConstructRender
         return m;
     }
 
-    private sealed class DentJob(HullDent[] dents, float[] gpos, int gn, (Vector3, Vector3)[] fixedBoxes)
+    private sealed class DentJob(HullDent[] dents, float[] gpos, int gn, (Vector3, Vector3, float)[] fixedBoxes)
     {
         private readonly List<float> _pos = new(4096), _nor = new(4096);
         private readonly List<uint> _col = new(1400);
-        private readonly (Vector3 Lo, Vector3 Hi)[] _glass = [.. GlassBoxes(gpos, gn), .. fixedBoxes];
+        private readonly (Vector3 Lo, Vector3 Hi, float Still)[] _glass = [.. GlassBoxes(gpos, gn), .. fixedBoxes];
         private readonly Vector3[] _t1 = Tangent(dents, 1), _t2 = Tangent(dents, 2);
         private const int MaxDepth = 8;
         private const float MinEdge = 0.03f;
 
-        private static (Vector3, Vector3)[] GlassBoxes(float[] g, int gn)
+        private static (Vector3, Vector3, float)[] GlassBoxes(float[] g, int gn)
         {
-            var o = new (Vector3, Vector3)[gn / 3];
+            var o = new (Vector3, Vector3, float)[gn / 3];
             for (var t = 0; t < o.Length; t++)
             {
                 var a = new Vector3(g[t * 9], g[t * 9 + 1], g[t * 9 + 2]);
                 var b = new Vector3(g[t * 9 + 3], g[t * 9 + 4], g[t * 9 + 5]);
                 var c = new Vector3(g[t * 9 + 6], g[t * 9 + 7], g[t * 9 + 8]);
-                o[t] = (Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c)));
+                o[t] = (Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c)), 0.15f);
             }
             return o;
         }
@@ -335,16 +339,21 @@ public static partial class ConstructRender
             var move = pin + pout;
             if (move == Vector3.Zero)
                 return move;
-            // Skin by a window stays put (the glass, its frame and the skin's reveal round it don't move): eased in over 30 cm past 15 cm.
-            var near = float.MaxValue;
-            foreach (var (lo, hi) in _glass)
-                near = MathF.Min(near, Vector3.Distance(Vector3.Clamp(p, lo, hi), p));
-            if (near < 0.45f)
+            // Skin by what doesn't move stays put: by a window, a hatch or a socket (its frame and the skin's reveal round it) still for
+            // 15 cm and eased in over 30 cm past that; at a join between hull sections eased in over 15 cm, so no step opens there.
+            var keep = 1f;
+            foreach (var (lo, hi, still) in _glass)
             {
-                var w = Math.Clamp((near - 0.15f) / 0.3f, 0f, 1f);
-                move *= w * w * (3f - 2f * w);
-                bare *= w;
+                var dist = Vector3.Distance(Vector3.Clamp(p, lo, hi), p);
+                var ease = still > 0f ? 0.3f : 0.15f;
+                if (dist < still + ease)
+                {
+                    var w = Math.Clamp((dist - still) / ease, 0f, 1f);
+                    keep = MathF.Min(keep, w * w * (3f - 2f * w));
+                }
             }
+            move *= keep;
+            bare *= keep;
             return move;
         }
 
