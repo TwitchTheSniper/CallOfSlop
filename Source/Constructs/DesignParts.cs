@@ -336,7 +336,6 @@ public static partial class DesignParts
             RegisterSwitches(k);
             RegisterStorage(k);
             RegisterPower(k);
-            RegisterCabinets(k); // DesignParts.Cabinets.cs
             RegisterBuckets(k); // DesignParts.Buckets.cs
             RegisterCatalogue(k); // DesignParts.Catalogue.cs
             RegisterEngines(k); // DesignParts.Engines.cs
@@ -437,8 +436,6 @@ public static partial class DesignParts
         foreach (var n in AddRisers(st)) // DesignParts.Risers.cs
             yield return n;
         foreach (var n in AddSystems(st)) // DesignParts.Systems.cs
-            yield return n;
-        foreach (var n in AddCabinets(st)) // DesignParts.Cabinets.cs (the hull cabinets' columns and tiers)
             yield return n;
         foreach (var n in AddLights(st)) // DesignParts.Lights.cs (each lit room's lamps)
             yield return n;
@@ -746,9 +743,7 @@ public static partial class DesignParts
             if ((variant = CutVariant(made, hash, id)) != null)
                 def = PartOf(made, variant, name);
         }
-        else if (!made.ById.TryGetValue(id, out k) && (variant = CabinetVariant(made, hash, id)) != null)
-            def = PartOf(made, variant, name); // (a cabinet tier with another fill: DesignParts.Cabinets.cs)
-        else if (variant == null && !made.ById.ContainsKey(id))
+        else if (!made.ById.TryGetValue(id, out k))
             LastRefusal = OldRoom(id)
                 ? $"\"{id}\" is a room's floor slab from before walkable rooms (protocol 475), whose shells are elements \"room<n>\" now: an old body keeps its other parts and loses that floor (spawn the design again for its rooms)"
                 : $"no element \"{id}\" in its design";
@@ -801,7 +796,7 @@ public static partial class DesignParts
             if (e.Id.Length > id.Length + 1 && e.Id.StartsWith(id, StringComparison.Ordinal) && e.Id[id.Length] == '.')
                 lost.Add(e.Id);
         if (lost.Count > 0)
-            Console.WriteLine($"[design] a body saved before protocol 476 holds piece \"{id}\" of design #{hash} without its own elements now ({string.Join(", ", lost)}): its door leaves or gun are missing (spawn the design again)");
+            Console.WriteLine($"[design] a body saved before protocol 476 holds piece \"{id}\" of design #{hash} without its own elements now ({string.Join(", ", lost)}): its door leaves, gun or window frame are missing (spawn the design again)");
     }
 
 
@@ -961,7 +956,7 @@ public static partial class DesignParts
     /// Whether F on a design part works the part itself rather than sitting the player at the ship's helm (<see cref="BoardSeat"/>,
     /// ConstructEdits.Use): a door, a ladder, a hitch, a dock or a lamp is used where it is.
     /// </summary>
-    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.Air != AirPart.None || d.Eva != EvaPart.None || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d) || d.Role == PartRole.Storage || d.ModPart == ModPart.Socket || CabinetTierOf(d, out _, out _, out _);
+    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.Air != AirPart.None || d.Eva != EvaPart.None || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d) || d.Role == PartRole.Storage || d.ModPart == ModPart.Socket;
 
     /// <summary>
     /// A design's body built in <paramref name="c"/> (ConstructBuild.BuildSteps, for a blueprint of <see cref="BlueprintOf"/>): its elements'
