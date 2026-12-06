@@ -18,6 +18,9 @@ shipdesign.json
 shipdesign.unread.json
 vehicledesign.json
 vehicledesign.unread.json
+buildingdesign.json
+buildingdesign.unread.json
+/BuildingDesigns/
 audio_mix.json
 AudioMixes/
 /Worlds/

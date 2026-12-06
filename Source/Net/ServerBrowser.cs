@@ -1017,7 +1017,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      so a host and client must agree on Pressing.json.
     // 584: launcher pieces made to their missile (Launcher Piece (box|well|door ...)) go on the wire by name (HullLoft.Read: LauncherPieces),
     //      fixed mounts brief L1, 2026-12-06.
-    public const ushort ProtocolVersion = 584;
+    // 585: fixed mounts made to their guns (Weapon Designer brief G1, 2026-12-06): new Turret Piece kinds (bed, ccradle, cyoke, spinal)
+    //      a client makes from their names, so a host and client must agree on the generator.
+    public const ushort ProtocolVersion = 585;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
