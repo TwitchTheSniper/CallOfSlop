@@ -213,6 +213,8 @@ public sealed class CurvedFlow
             for (var i = f.PatchI0; i <= f.PatchI1; i++)
             {
                 var k = j * N + i;
+                if (f.Floor[k])
+                    continue; // (a construct's floor stands over the dig: its height is the floor's, kept until the field is laid again)
                 var over = f.Up * (Vector3.Dot(f.Ground[k] - f.O, f.Up) + PatchOver);
                 var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell) + over;
                 var g = FaceSide(planet, f, k, p, planet.GroundUnder(p));
@@ -580,6 +582,7 @@ public sealed class CurvedFlow
                 }
                 f.Under[k] = under;
                 f.Floor[k] = false;
+                budget -= 1; // (its sphere tests: a field near many bodies is laid over more ticks)
                 if (!under)
                     continue;
                 budget -= ConstructFloorProbes;

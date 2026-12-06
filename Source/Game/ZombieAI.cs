@@ -435,13 +435,15 @@ public sealed partial class Game
     }
 
     /// <summary>The bodies a zombie field reaches (CurvedFlow.LayConstructs): their bounding spheres within <paramref name="reach"/> of <paramref name="at"/>.</summary>
+    private const float ZFlowBodyMin = 1.5f; // (m: a body smaller than a field cell isn't laid as floor or wall)
+
     private void ZFlowBodies(Vector3 at, float reach, List<Vector4> into)
     {
         foreach (var c in Constructs.Bodies)
         {
-            if (c.PartCount == 0 || c.CarriedBy != 0)
-                continue;
             var r = c.Radius;
+            if (c.PartCount == 0 || c.CarriedBy != 0 || r < ZFlowBodyMin)
+                continue; // (a loose plate, an ore chunk, a crate: a zombie shoves past it, and hundreds of them would cost every lay)
             var com = c.WorldCom;
             if (Vector3.DistanceSquared(com, at) < (reach + r) * (reach + r))
                 into.Add(new Vector4(com, r));
