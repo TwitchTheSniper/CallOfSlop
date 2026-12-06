@@ -148,6 +148,8 @@ public static class DepotCheck
             if (ConstructAmmo.FedFrom(w, c, k, out var from, out var part) && from == c && part == box)
                 guns++;
         Say(guns == 3, $"{guns} of {c.GunCount} roof guns fed from the Ammo Container");
+        var reserve = All("Ammo Crate").Where(i => c.Parts[i].Pos.Y > 8).Sum(i => (int)c.Parts[i].Rounds);
+        Say(reserve >= 3 * TangleDepot.SentryRoundsEach * 9 / 10, $"the roof guns' reserve: {reserve} rounds in their crates ({TangleDepot.SentryRoundsEach} each started; brief Q2 wants 3,500 to 4,500)");
         Console.WriteLine(fails == 0 ? $"{bp.Name}: the cache checks" : $"{bp.Name}: {fails} failure(s)");
         return fails;
     }
