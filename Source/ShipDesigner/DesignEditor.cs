@@ -605,7 +605,7 @@ public sealed class DesignEditor
                 // "deck": a new one, or window "id" (a RoomDoor of kind Window) moved there.
                 double[] at = [D(o, "x"), D(o, "y"), D(o, "z")];
                 var k = I(o, "id") == 0 ? null : d.Doors.Find(q => q.Id == I(o, "id") && q.Kind == "Window") ?? throw new InvalidOperationException("no such window");
-                var (a, b, t) = DesignWindowPieces.WallBetween(d, at, I(o, "deck"), k?.W ?? 1.2);
+                var (a, b, t) = DesignWindowPieces.WallBetween(d, at, I(o, "deck"), k?.W ?? 1.2, I(o, "room"));
                 if (a is null || b is null)
                     return "an Interior window goes in a wall two rooms share";
                 if (k is null)
@@ -621,9 +621,11 @@ public sealed class DesignEditor
                 // One door a pair of rooms: a wall whose rooms have another door already is refused (drag that one instead).
                 double[] at = [D(o, "x"), D(o, "y"), D(o, "z")];
                 var k = I(o, "id") == 0 ? null : d.Doors.Find(q => q.Id == I(o, "id") && q.Kind == "Door") ?? throw new InvalidOperationException("no such door");
-                var (a, b, t) = DesignWindowPieces.WallBetween(d, at, I(o, "deck"), k?.W ?? 0.9);
+                var (a, b, t) = DesignWindowPieces.WallBetween(d, at, I(o, "deck"), k?.W ?? 0.9, I(o, "room"),
+                    // (from the menu, a room's walls whose other room has a door already are passed over, so the next wall along is used)
+                    I(o, "room") != 0 ? (ra, rb) => d.Doors.Any(q => q != k && q.Kind == "Door" && q.Joins(ra, rb)) : null);
                 if (a is null || b is null)
-                    return "a door goes in a wall two rooms share";
+                    return I(o, "room") != 0 ? "this room has no wall shared with another room that a door fits in and that has no door yet" : "a door goes in a wall two rooms share";
                 if (d.Doors.Any(q => q != k && q.Kind == "Door" && q.Joins(a, b)))
                     return $"{DesignScene.Name(a)} and {DesignScene.Name(b)} have a door already: drag that one, or pick it to change it";
                 if (k is null)

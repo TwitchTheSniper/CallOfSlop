@@ -175,17 +175,19 @@ public static class DesignWindowPieces
     /// <summary>
     /// The wall two rooms on one deck share nearest a floor point (within 0.75 m on plan), for an Interior window of width
     /// <paramref name="width"/>: the rooms and where along the wall its middle goes (a window's T, 0 to 1 between the ends kept clear).
+    /// Given a <paramref name="room"/> (the right-click menu's room, Karl 2026-12-06: "Add a door here" in the middle of a room did nothing),
+    /// only that room's shared walls count, however far the point is from them; a pair <paramref name="skip"/> answers true for is passed over.
     /// </summary>
-    public static (Room? A, Room? B, double T) WallBetween(ShipDesign d, double[] at, int deck, double width)
+    public static (Room? A, Room? B, double T) WallBetween(ShipDesign d, double[] at, int deck, double width, int room = 0, Func<Room, Room, bool>? skip = null)
     {
         int al = d.Stacked ? 1 : 2;
         double u = at[0], v = at[al];
         (Room? A, Room? B, double T) best = (null, null, 0.5);
-        var bestD = 0.75;
+        var bestD = room != 0 ? double.MaxValue : 0.75;
         foreach (var a in d.Rooms)
             foreach (var b in d.Rooms)
             {
-                if (a.Id >= b.Id || a.Deck != deck || b.Deck != deck)
+                if (a.Id >= b.Id || a.Deck != deck || b.Deck != deck || room != 0 && a.Id != room && b.Id != room || skip?.Invoke(a, b) == true)
                     continue;
                 var oz = Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0);
                 var ox = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0);
