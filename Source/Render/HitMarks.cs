@@ -97,6 +97,7 @@ public static unsafe class HitMarks
             vec3 vY = cross(vN, vX);
             vec2 q = vec2(dot(d, vX), dot(d, vY));
             float lz = dot(d, vN);
+            float aa = fwidth(q.x) + fwidth(q.y); // (a pixel across the face, m: taken before any discard, for hard edges later)
             float reach = vInfo.x, half_ = vInfo.y, seed = vInfo.z, kind = vInfo.w;
             float exit = vMore.x, size = vMore.y, strength = vMore.z; // (exit: its stretch, negative for an entry)
         #if REVZ
@@ -132,14 +133,14 @@ public static unsafe class HitMarks
             {
                 // A blast: a dark soot core fading out, and streaks of uneven length, width and grain, none past 1.5 of its radius.
                 float t = length(q) / reach;
-                float core = 1.0 - smoothstep(0.0, 0.42, t * (0.85 + 0.3 * rag));
+                float core = 1.0 - smoothstep(0.0, 0.3, t * (0.85 + 0.3 * rag)); // (falls off fast: the dent under it still takes light)
                 float lane = Vn(vec2(ang * 5.0 + sd.x * 20.0, sd.y)) * 0.6 + Vn(vec2(ang * 13.0 + sd.y * 30.0, sd.x)) * 0.4; // (which way a streak runs, how far)
                 float len = 0.35 + 0.65 * lane * lane;
                 float grain = 0.55 + 0.45 * Vn(vec2(ang * 40.0, t * 9.0) + sd * 7.0);
                 float streak = (1.0 - smoothstep(len * 0.6, len, t)) * smoothstep(0.35, 0.7, lane) * grain;
-                float soot = max(core * 0.97, streak * 0.7);
+                float soot = max(core * 0.65, streak * 0.5); // (never to black: at most 65% darker)
                 float fleck = step(0.86, Fb(u * 3.0 + sd)) * (1.0 - smoothstep(0.2, 0.6, t)) * 0.6;
-                f = mix(1.0, 1.35, fleck * k) * (1.0 - soot * k * 0.95);
+                f = mix(1.0, 1.35, fleck * k) * (1.0 - soot * k);
             }
             else if (isExit)
             {
@@ -152,29 +153,37 @@ public static unsafe class HitMarks
                 {
                     if (i >= n)
                         break;
+                    // A petal: a torn triangle of plate with straight edges (each side kinked once, at its own place) and a pointed tip,
+                    // at most 1.2 holes long; now and then a short stub. It is bent up along its middle, so it shows two flat facets,
+                    // the one towards the light lit, the other in shadow.
                     float h = fract(sin(seed * 12.9898 + float(i) * 78.233) * 43758.5453);
+                    float h2 = fract(h * 13.37), h3 = fract(h * 5.91);
                     float a0 = (float(i) + 0.35 * (h - 0.5)) * 6.2831853 / float(n);
-                    float plen = hole + 0.5 + 1.1 * h;                   // (how far it is torn out)
-                    float pw = (0.55 + 0.35 * fract(h * 7.31)) * 3.14159 / float(n); // (its half width at the hole, as an angle)
-                    float da = atan(sin(ang - a0), cos(ang - a0));
-                    float taper = clamp((r - hole) / max(plen - hole, 1e-3), 0.0, 1.0);
-                    float w = pw * (1.0 - taper * taper) * (0.85 + 0.3 * Vn(vec2(r * 6.0, float(i) * 3.1)));
-                    float in_ = (r > hole * 0.9 && r < plen) ? 1.0 - smoothstep(w * 0.8, w, abs(da)) : 0.0;
-                    float lip = (r > hole * 0.9 && r < plen + 0.12) ? 1.0 - smoothstep(w, w * 1.25 + 0.04, abs(da)) : 0.0;
+                    bool stub = fract(h * 3.71) < 0.3;
+                    float plen = hole * (stub ? 1.3 + 0.3 * h : 1.7 + 0.5 * h); // (out to its tip, from the middle)
+                    float bw = hole * (0.35 + 0.5 * fract(h * 7.31)) * 3.0 / float(n); // (its half width at the hole)
+                    vec2 e = vec2(cos(a0), sin(a0)), pe = vec2(-e.y, e.x);
+                    float along = dot(u, e), across = dot(u, pe);
+                    float side = across >= 0.0 ? 1.0 : -1.0;
+                    float kink = mix(0.3, 0.7, side > 0.0 ? h2 : h3);                    // (where this side's edge bends)
+                    float kw = mix(0.45, 0.85, side > 0.0 ? h3 : h2);                    // (and how wide it is there)
+                    float x = (along - hole * 0.8) / max(plen - hole * 0.8, 1e-3);
+                    float half_w = x < kink ? mix(bw, bw * kw, x / kink) : mix(bw * kw, 0.0, (x - kink) / (1.0 - kink));
+                    float d = (x >= 0.0 && x <= 1.0) ? half_w - abs(across) : -1.0;
+                    float fw = max(aa / size, 1e-4);
+                    float in_ = clamp(d / fw + 0.5, 0.0, 1.0);                           // (a hard torn edge)
+                    float lip = clamp((d + 0.07) / fw + 0.5, 0.0, 1.0);                  // (a thin dark gap under it)
                     gap = max(gap, lip - in_);
                     if (in_ > best)
                     {
                         best = in_;
-                        // Its side edges: the one towards the light lit, the other in shadow; the petal itself tilted up from the hole.
-                        vec2 across = vec2(-sin(a0), cos(a0)) * sign(da);
-                        float rim = smoothstep(w * 0.45, w * 0.8, abs(da));
-                        edgeLit = rim * dot(across, sun) + 0.35 * dot(vec2(cos(a0), sin(a0)), sun) * (1.0 - taper);
+                        edgeLit = 0.55 * dot(pe * side, sun) + 0.3 * dot(e, sun);       // (its facet's light: flat, one value a facet)
                     }
                 }
                 float soot = (1.0 - smoothstep(0.0, 0.5, abs(r - hole - 0.9 - 0.3 * rag))) * 0.45;
                 f = mix(1.0, 1.0 - soot * 0.9, k);
                 f = mix(f, 0.25, gap * k);                                                   // (the dark gap under a lifted edge)
-                f = mix(f, clamp(0.78 + 0.75 * edgeLit, 0.3, 1.6), best * k);               // (bare torn metal, darker than paint, lit on one edge)
+                f = mix(f, clamp(0.72 + 0.7 * edgeLit, 0.3, 1.45), best * k);               // (bare torn metal, darker than paint, one facet lit)
                 f = mix(f, 0.06, (1.0 - smoothstep(hole * 0.85, hole, r * (0.95 + 0.1 * rag))) * k); // (the hole, black)
             }
             else
@@ -313,7 +322,7 @@ public static unsafe class HitMarks
             // Under a pixel: no mark (a hand gun's at 300 m).
             if (reach * gfx.Proj.M22 * 400f < dist)
                 continue;
-            var half = 0.05f + reach * 0.25f;
+            var half = 0.05f + reach * (blast ? 0.14f : 0.25f); // (a blast's soot reaches only just behind the face: a room seen through a window stays seen)
             // The mark's x on the face: the round's way across the face (so an exit's tear leans the way it went), turned by its seed.
             var x = way - nn * Vector3.Dot(way, nn);
             if (x.LengthSquared() < 1e-4f)

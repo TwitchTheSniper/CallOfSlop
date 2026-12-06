@@ -591,6 +591,8 @@ public static unsafe partial class Program
             PlanetRenderer.DugSkyOff = true; // dug ground on a planet takes the open sky everywhere, as before mining brief K2 (a before picture, a bench)
         if (args.Any(a => a.Equals("--no-hit-marks", StringComparison.OrdinalIgnoreCase)))
             HitMarks.On = false; // (no marks where rounds struck constructs: Render/HitMarks.cs)
+        if (args.Any(a => a.Equals("--no-dents", StringComparison.OrdinalIgnoreCase)))
+            ConstructRender.DentsDrawn = false; // (hull bands drawn whole, dents kept: Render/ConstructRenderDents.cs)
         if (args.Any(a => a.Equals("--no-under-dark", StringComparison.OrdinalIgnoreCase)))
             UnderSky.ForcedOff = true; // bodies, players, zombies, lamps and fog under dug ground as before lighting brief L2 (a before picture, a bench)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))

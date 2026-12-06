@@ -158,6 +158,8 @@ public sealed partial class ConstructWorld
     {
         if (part < 0 || part >= c.PartCount || normal.LengthSquared() < 1e-8f)
             return false;
+        if (DentsMade)
+            HullDents.FromHit(c, part, at, dir, size, kind, exit); // (the server's: a big hit on the skin dents it, HullDents.cs)
         if (HullHits.Length == 0)
             HullHits = new HullHit[MaxHullHits];
         c.WorldFrame(c.Parts[part].Seg, out var q, out var t);
