@@ -1006,7 +1006,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      pivot build other boxes from the same name, so a host and client must agree on the generator.
     // 579: generated receivers' kick and mass follow their round (Sean, 2026-12-05; ConstructWeaponParts.KickAndMass): the same part
     //      weighs and kicks differently, so a host and client must agree on the rule.
-    public const ushort ProtocolVersion = 579;
+    // 580: a module socket's Blanking cover setting (Sean, 2026-12-06): a new last setting (CfgKey.Walls, borrowed:
+    //      the enum is full) on module socket plates with a cover, so their settings count changes.
+    public const ushort ProtocolVersion = 580;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
