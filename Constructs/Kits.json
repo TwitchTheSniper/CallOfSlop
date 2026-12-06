@@ -9,6 +9,10 @@
     { "name": "Extruder kit", "parts": { "Extruder": 1, "Die Block": 1, "Run-out Table": 2, "Materials Bin": 2 } },
     { "name": "Building Station kit", "parts": { "Building Station": 1, "Bay Block": 4 } },
     { "name": "Bake Oven kit", "parts": { "Bake Oven": 1, "Oven Bed Block": 4 } },
-    { "name": "Panel Former kit", "parts": { "Panel Former": 1, "Bed Block": 4, "Out Table": 2 } }
+    { "name": "Panel Former kit", "parts": { "Panel Former": 1, "Bed Block": 4, "Out Table": 2 } },
+    { "name": "Laser Cutter kit", "parts": { "Laser Cutter": 1, "Laser Bed Block": 4, "Out Table": 2 } },
+    { "name": "Sawmill kit", "parts": { "Sawmill": 1, "Saw Block": 4, "Materials Bin": 2 } },
+    { "name": "Life Support spares", "parts": { "Circuit Board": 2, "Wiring Loom": 1 } },
+    { "name": "Depot stock", "parts": { "Battery": 4, "Bulkhead Light": 6, "Fuel Tank": 2 } }
   ]
 }

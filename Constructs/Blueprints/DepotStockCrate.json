@@ -1,0 +1,9 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Depot Stock Crate",
+  "group": "Factories",
+  "description": "A sealed crate of supply depot stock: batteries, lamps and fuel tanks a station buys. F with empty hands unpacks it.",
+  "steps": [
+    {"part": "Kit Crate 1 m", "text": ["Depot stock"]}
+  ]
+}

@@ -102,6 +102,7 @@ public partial class BlueprintScript
         public string? Finish; // (a material's name, Materials/Surfaces.json: the texture paint tool's; the interior builder's look, INTERIORS.md phase 12)
         public string[]? Text; // (a sign's messages, "text")
         public bool OrdersOnly; // (a machine built with an empty queue: "ordersOnly")
+        public int Setting = -1; // (its logic setting, "setting": a Belt Sorter's material; -1 the part's default)
     }
 
     private readonly List<string> _bill = new();
@@ -564,6 +565,15 @@ public partial class BlueprintScript
     }
 
     /// <summary>A machine that takes work orders built with an empty queue ("ordersOnly"): it waits for orders and never works its own settings.</summary>
+    /// <summary>A part's logic setting as built (the step's <c>"setting"</c>: a Belt Sorter's material, by index in its labels).</summary>
+    public void SetSetting(VPart p, int value)
+    {
+        if (value < 0 || value > 255)
+            throw new VehicleKitException($"a {p.Name}'s setting: 0 to 255");
+        _steps[p.Step].Setting = value;
+        C.Parts[p.Index].Setting = (byte)value;
+    }
+
     public void OrdersOnly(VPart p)
     {
         if (!WorkOrders.TakesOrders(p.Def))
@@ -730,6 +740,8 @@ public partial class BlueprintScript
                 sb.Append(", \"text\": [").Append(string.Join(", ", s.Text.Select(Quote))).Append(']');
             if (s.OrdersOnly)
                 sb.Append(", \"ordersOnly\": true");
+            if (s.Setting >= 0)
+                sb.Append(", \"setting\": ").Append(s.Setting);
             sb.Append(k + 1 < _steps.Count ? "},\n" : "}\n");
         }
         sb.Append("  ]");
