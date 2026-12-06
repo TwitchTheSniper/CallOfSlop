@@ -58,7 +58,7 @@ public static partial class DesignScene
         var lit = r.Lights;
         var glowCol = ind ? "#ffd890" : "#f4fbff";
         var offCol = "#6a7078";
-        var mates = d.Rooms.Where(o => o != r && r.Group != 0 && o.Group == r.Group).Select(d.Box).ToList();
+        var (mates, others) = Mates(d, r); // (a mate out to the hull by its outer box: Mates)
         // (a worn room's open cavities cost about 300 triangles each: its budget is larger, and the runs stop short of the last
         // WearReserve so the ribs and trim drawn after the walls are never left bare)
         var budget = r.Wear is "Worn" or "Wrecked" ? MaxWornTris : MaxInteriorTris;
@@ -120,8 +120,23 @@ public static partial class DesignScene
         }
         double[] W(double a, double l, double u) { var v = new double[3]; v[ax] = a; v[al] = l; v[up] = floor + sg * Warp(l, u); return v; }
         (double, double, double) T(double[] v) => (v[0], v[1], v[2]);
-        bool InBox(double[] p, double[] o) => p[0] > o[0] && p[0] < o[1] && p[1] > o[2] && p[1] < o[3] && p[2] > o[4] && p[2] < o[5];
         bool InHull(double[] p) => d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) > 0.01);
+        // An end that opens into a group-mate (Karl, 2026-12-06: merged rooms showed their shell's floor, ceiling and side walls in a strip
+        // across the join, the panels stopping a shell's depth short of an end wall that isn't there): what runs along the room runs on to
+        // its box's end there. Its floor and ceiling where the mate lies beyond any part of the end (under a wall that stands across the rest
+        // they are out of sight in it), each side wall where the mate lies beyond that side.
+        bool OpenAt(double l, double dir, double a) => mates.Count > 0 && InMates(mates, others, W(a, l + dir * 0.05, H / 2));
+        double[] sideL0 = [L0, L0], sideL1 = [L1, L1];
+        double LF0 = L0, LF1 = L1;
+        foreach (var (l, dir) in new[] { (sp0, -1.0), (sp1, 1.0) })
+        {
+            double al0 = Lft(l, H / 2) + 0.15, al1 = Rgt(l, H / 2) - 0.15;
+            bool o0 = OpenAt(l, dir, al0), o1 = OpenAt(l, dir, al1), om = OpenAt(l, dir, (al0 + al1) / 2);
+            if (dir < 0)
+                (sideL0[0], sideL0[1], LF0) = (o0 ? l : L0, o1 ? l : L0, o0 || o1 || om ? l : L0);
+            else
+                (sideL1[0], sideL1[1], LF1) = (o0 ? l : L1, o1 ? l : L1, o0 || o1 || om ? l : L1);
+        }
         // Its own openings (Karl, 2026-11-27: cladding ran across holes in the wall), each as the room-local box (a across, l along, u up) it
         // keeps clear, at its own size: a door in a wall from over the floor's dressing to its head, its half along the wall, reaching in from
         // the wall (out to the hull, on in to the skin's line); a hole through the floor (a well, a hatch, a collar) only what lies on the
@@ -215,7 +230,7 @@ public static partial class DesignScene
             var mid = W((a0 + a1) / 2, (l0 + l1) / 2, (u0 + u1) / 2);
             if (!InHull(mid))
                 return false;
-            if (probe is not null && mates.Any(o => InBox(probe, o)))
+            if (probe is not null && InMates(mates, others, probe))
                 return false;
             into.Box(Math.Min(c0[0], c1[0]), Math.Min(c0[1], c1[1]), Math.Min(c0[2], c1[2]), Math.Max(c0[0], c1[0]), Math.Max(c0[1], c1[1]), Math.Max(c0[2], c1[2]), col);
             budget -= 12;
@@ -328,7 +343,7 @@ public static partial class DesignScene
                 return false;
             if (!InHull(F((s0 + s1) / 2, (u0 + u1) / 2, (o0 + o1) / 2)))
                 return false;
-            if (probe is not null && mates.Any(o => InBox(probe, o)))
+            if (probe is not null && InMates(mates, others, probe))
                 return false;
             var c = DesignMesh.Hex(col);
             var rim = DesignMesh.Tone(c, 0.8);
@@ -391,7 +406,7 @@ public static partial class DesignScene
         {
             double FA0(double l) => Lft(l, FL) + P + hk;
             double FA1(double l) => Rgt(l, FL) - P - hk;
-            double fl0 = L0 + P, fl1 = L1 - P;
+            double fl0 = LF0 + P, fl1 = LF1 - P;
             var arc = FA1(fl0) - FA0(fl0);
             if (hull)
                 foreach (var l in gv)
@@ -466,10 +481,10 @@ public static partial class DesignScene
         double CL(double l) => Lft(l, H) + hk;
         double CR(double l) => Rgt(l, H) - hk;
         {
-            int nl = Math.Clamp((int)Math.Round((L1 - L0) / 1.0), 1, 60);
+            int nl = Math.Clamp((int)Math.Round((LF1 - LF0) / 1.0), 1, 60);
             for (var y = 0; y < nl; y++)
             {
-                double l0 = L0 + (L1 - L0) * y / nl + 0.015, l1 = L0 + (L1 - L0) * (y + 1) / nl - 0.015;
+                double l0 = LF0 + (LF1 - LF0) * y / nl + (y == 0 && LF0 != L0 ? 0 : 0.015), l1 = LF0 + (LF1 - LF0) * (y + 1) / nl - (y == nl - 1 && LF1 != L1 ? 0 : 0.015);
                 var lm = (l0 + l1) / 2;
                 var na = Math.Clamp((int)Math.Round((CR(lm) - CL(lm)) / 1.2), 1, 12);
                 for (var x = 0; x < na; x++)
@@ -832,8 +847,8 @@ public static partial class DesignScene
         var lm0 = (L0 + L1) / 2;
         if (!hull)
         {
-            Wall(true, A0, 1, L0, L1, []);
-            Wall(true, A1, -1, L0, L1, []);
+            Wall(true, A0, 1, sideL0[0], sideL1[0], []);
+            Wall(true, A1, -1, sideL0[1], sideL1[1], []);
             Wall(false, L0, 1, A0 + 0.04, A1 - 0.04, []);
             Wall(false, L1, -1, A0 + 0.04, A1 - 0.04, []);
         }
@@ -841,8 +856,8 @@ public static partial class DesignScene
         {
             // Its sides on the skin's surface, and its ends (a run-on end too: the shell closes it where it stops) as wide as the
             // skin there, each row of panels as wide as the skin is at that row's heights.
-            Wall(true, Lft(lm0, 1), 1, L0, L1, [], (s, u, o) => Side(0, s, u, o), null, lo[ax]);
-            Wall(true, Rgt(lm0, 1), -1, L0, L1, [], (s, u, o) => Side(1, s, u, o), null, hi[ax]);
+            Wall(true, Lft(lm0, 1), 1, sideL0[0], sideL1[0], [], (s, u, o) => Side(0, s, u, o), null, lo[ax]);
+            Wall(true, Rgt(lm0, 1), -1, sideL0[1], sideL1[1], [], (s, u, o) => Side(1, s, u, o), null, hi[ax]);
             foreach (var (l, inw) in new[] { (L0, 1.0), (L1, -1.0) })
             {
                 (double, double) Reach(double u0, double u1)
@@ -897,7 +912,7 @@ public static partial class DesignScene
                 {
                     // The corner itself; the chamfer runs from the wall at ch off the corner to the ceiling (or floor) at ch off it.
                     var o = W(wa + inw * P, l, top ? H - P : P);
-                    if (!Clear(W(wa, l0, top ? H - ch : 0), W(wa + inw * ch, l1, top ? H : ch)) || budget < 24 || mates.Any(mm => InBox(probe2, mm)))
+                    if (!Clear(W(wa, l0, top ? H - ch : 0), W(wa + inw * ch, l1, top ? H : ch)) || budget < 24 || InMates(mates, others, probe2))
                         continue;
                     var ua = W(wa + inw * P + inw, l, top ? H - P : P);
                     var uu = W(wa + inw * P, l, (top ? H - P : P) + 1);

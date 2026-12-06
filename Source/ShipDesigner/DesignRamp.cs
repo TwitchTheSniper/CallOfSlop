@@ -131,6 +131,9 @@ public static class DesignRamp
             m.Box(-r2, LeafY0, hingeZ + 0.004, r2, LeafY1, r2, PieceKinds.Gun); // (4 mm off the well's walls' faces)
             m.Box(-r2, LeafY0, -r2, r2, LeafY1, -hingeZ - 0.004, PieceKinds.Gun);
         }
+        // The slit the plate leaves at its free end (LeafInZ), closed by a lip level with it (Karl, 2026-12-06: a stern ramp's room wall
+        // cut to the hatch's full height no longer hid it, and the sky showed through). Not at the hinge: the plate swings through there.
+        m.Box(-leafHx - 0.01, LeafY0, -hz - 0.01, leafHx + 0.01, LeafY1, -hz + LeafInZ - 0.004, PieceKinds.Gun);
         if (r2 > leafHx + 0.03)
         {
             m.Box(-r2 + 0.004, LeafY0, -hingeZ + 0.003, -leafHx - 0.01, LeafY1, hingeZ - 0.003, PieceKinds.Gun);
