@@ -1996,9 +1996,11 @@ function shroudControls(p) {
     el("select", { "aria-label": `Shroud ${label.toLowerCase()}`, onchange: e => send({ [key]: e.target.value }) },
       ...(list || []).map(n => el("option", { value: n, ...(p[key] === n ? { selected: "" } : {}) }, n))));
   const out = [el("h3", {}, "Shroud"), pick("Style", "shroud", S.styles)];
-  if (p.shroud === "None") return [...out, el("p", { class: "hint" }, "A ring of hull skin round the engine's socket, for looks: Collar, Cowl, Boat-tail, Cage or Armoured box. It stays on the ship when the engine is ejected.")];
+  if (p.shroud === "None") return [...out, el("p", { class: "hint" }, "A ring of hull skin round the engine's socket, for looks: Collar, Cowl, Boat-tail, Petals (they open with the throttle and for an eject), Cage or Armoured box. It stays on the ship when the engine is ejected.")];
   out.push(slider("Length", p.shroudLen ?? 100, S.minLen ?? 30, S.maxLen ?? 150, S.lenStep ?? 5, "%", () => {}, v => send({ shroudLen: v }), S.defLen ?? 100));
   if (["Collar", "Cowl", "Boat-tail", "Armoured box"].includes(p.shroud)) out.push(pick("Edge", "shroudEdge", S.edges));
+  if (["Collar", "Cowl", "Boat-tail", "Armoured box"].includes(p.shroud))
+    out.push((() => { const cb = el("input", { type: "checkbox", "aria-label": "Join neighbours" }); cb.checked = p.shroudJoin !== false; cb.addEventListener("change", () => send({ shroudJoin: cb.checked })); return el("label", { class: "row" }, cb, " Join neighbours (one shroud round engines side by side)"); })());
   out.push(pick("Paint", "shroudPaint", S.paints),
     el("p", { class: "hint note" }, `${fmt(p.shroudL)} m long on a ${fmt(p.shroudD)} m socket. Looks only: it changes no thrust, heat or armour, and stays on the ship when the engine is ejected.`));
   return out;

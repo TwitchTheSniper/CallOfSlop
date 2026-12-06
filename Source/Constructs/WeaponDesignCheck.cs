@@ -77,7 +77,7 @@ public static class WeaponDesignCheck
         res.Tag = ModuleSocketTable.TagNames[(int)m.Primary];
         var behind = -m.Min.Y; // (the plug's rest frame: its face at y 0, the works below; as WeaponCheck reads it)
         res.Depth = d.Mount == WeaponMount.Casemate
-            ? MathF.Ceiling((float)FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0) / table.DepthStep - 0.001f) * table.DepthStep // (a casemate's well: as deep as its collar is tall, so the lip meets the hull)
+            ? MathF.Ceiling(d.CollarHeight / table.DepthStep - 0.001f) * table.DepthStep // (a casemate's well: as deep as its collar is tall, so the lip meets the hull)
             : d.Style == "Proud" ? 0 : MathF.Ceiling((behind + 0.1f) / table.DepthStep) * table.DepthStep;
         res.MostDepth = table.MostDepth(Math.Min(d.W, d.L));
         for (var k = 0; k < c.GunCount; k++)
@@ -131,7 +131,7 @@ public static class WeaponDesignCheck
         // A gun along the socket's normal (a casemate's, a spinal mount's) has its muzzle out past the hull: past a casemate's lip, past a spinal mount's face.
         if (d.Mount is WeaponMount.Casemate or WeaponMount.Spinal)
         {
-            var face = pAt.Y + plugDef.BoundsMax.Y + (d.Mount == WeaponMount.Casemate ? (float)FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0) : 0);
+            var face = pAt.Y + plugDef.BoundsMax.Y + (d.Mount == WeaponMount.Casemate ? d.CollarHeight : 0);
             for (var k = 0; k < c.GunCount; k++)
             {
                 ConstructWeapons.MuzzleWorld(c, k, out var muzzle, out _);
@@ -149,7 +149,7 @@ public static class WeaponDesignCheck
         else
             res.Checks.Add((res.Depth <= res.MostDepth, res.Depth <= res.MostDepth
                 ? d.Mount == WeaponMount.Casemate
-                    ? $"its collar stands {FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0):0.00} m: a well {res.Depth:0.00} m deep sets its lip at the hull (at most {res.MostDepth:0.##} m)"
+                    ? $"its collar stands {d.CollarHeight:0.00} m: a well {res.Depth:0.00} m deep sets its lip at the hull (at most {res.MostDepth:0.##} m)"
                     : $"its works reach {behind:0.00} m behind the plug: a socket {res.Depth:0.00} m deep holds it (at most {res.MostDepth:0.##} m)"
                 : $"it needs a socket {res.Depth:0.00} m deep, past the deepest {d.SocketName} ({res.MostDepth:0.##} m)"));
         if (d.Mount == WeaponMount.Launcher)

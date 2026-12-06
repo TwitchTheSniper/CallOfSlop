@@ -260,6 +260,8 @@ public static partial class DesignParts
         public bool AirShell;
         /// <summary>A storage piece (DesignParts.Storage.cs): where its game part's origin stands (the ship's frame while made, the part's after; NaN: not one) and the piece's size its part is scaled by.</summary>
         public Vector3 StoreAt = new(float.NaN);
+        /// <summary>An engine socket's Petals shroud (DesignParts.Shrouds.cs): the ship's frame while made, the part's after; null: none.</summary>
+        public PartPetals? Petals;
         public float StoreScale = 1f;
         /// <summary>A module socket's (DesignParts.Systems.cs, <see cref="PieceWeapons.Mount.Module"/>): the game's socket part it is, the kind
         /// of module it takes (PieceWeapons.Mount.Takes), the design it takes (a name, and a player design's JSON: Piece.Module, ModuleDesign) and
@@ -484,6 +486,8 @@ public static partial class DesignParts
             e.ThrustAt = Vector3.Transform(e.ThrustAt - e.Origin, back);
             if (!float.IsNaN(e.StoreAt.X))
                 e.StoreAt = Vector3.Transform(e.StoreAt - e.Origin, back);
+            if (e.Petals is { } pe)
+                e.Petals = pe with { At = Vector3.Transform(pe.At - e.Origin, back), Axis = Vector3.Transform(pe.Axis, back), Up = Vector3.Transform(pe.Up, back) };
             e.Look = e.Mesh?.Done(-e.Origin, back) ?? new Look();
             e.Mesh = null;
             if (e.Boxes != null)
