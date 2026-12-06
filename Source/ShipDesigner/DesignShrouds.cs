@@ -20,12 +20,12 @@ namespace CallOfSlop.ShipDesigner;
 /// element of its own, welded to the hull band under it). The page's controls are index.html's shroudControls, the game's UiShipDesignerEngines.
 /// </para>
 /// </summary>
-public static class DesignShrouds
+public static partial class DesignShrouds
 {
-    public const string None = "None", Collar = "Collar", Cowl = "Cowl", Boat = "Boat-tail", Cage = "Cage", Box = "Armoured box";
+    public const string None = "None", Collar = "Collar", Cowl = "Cowl", Boat = "Boat-tail", Petals = "Petals", Cage = "Cage", Box = "Armoured box";
 
     /// <summary>The styles offered, None first (the default).</summary>
-    public static readonly string[] Styles = [None, Collar, Cowl, Boat, Cage, Box];
+    public static readonly string[] Styles = [None, Collar, Cowl, Boat, Petals, Cage, Box];
 
     public const string Plain = "Plain", Chevron = "Chevron", Scarf = "Scarf cut";
     public static readonly string[] Edges = [Plain, Chevron, Scarf];
@@ -66,7 +66,7 @@ public static class DesignShrouds
     {
         if (!Has(p))
             return null;
-        var r = Diameter(p) * (p.Shroud switch { Collar => 0.67, Cowl => 0.60, Boat => 0.86, Cage => 0.61, Box => 0.72 * Math.Sqrt(1 + BoxFlat * BoxFlat), _ => 0.5 }) + 0.02;
+        var r = Diameter(p) * (p.Shroud switch { Collar => 0.67, Cowl => 0.60, Boat => 0.86, Petals => 0.61, Cage => 0.61, Box => 0.72 * Math.Sqrt(1 + BoxFlat * BoxFlat), _ => 0.5 }) + 0.02;
         var hs = Math.Max(0.05, p.Size * p.Hole);
         return (r / hs, r / hs, true);
     }
@@ -86,6 +86,7 @@ public static class DesignShrouds
             Cowl => t,
             Boat => 0.8 * t,
             Box => 0.6 * t,
+            Petals => 0.88 * t,
             Cage => 0.93 * t,
             _ => 0,
         };
@@ -201,6 +202,7 @@ public static class DesignShrouds
         Cowl => [new(0, 0.60, Hole), new(l - 0.06, 0.60, Hole, true, 0.06), new(l - 0.06, 0.625, 0.505, true, 0.06), new(l, 0.625, 0.505, true)],
         Boat => [new(0, 0.86, Hole), new(0.4 * l, 0.75, Hole), new(l, 0.565, Hole, true)],
         Box => [new(0, 0.72, Hole), new(l - 0.1, 0.72, Hole, true, 0.1), new(l, 0.62, Hole, true)],
+        Petals => [new(0, PetalBaseR, Hole), new(Math.Min(PetalHingeX, l), PetalBaseR, Hole)], // (the base ring only: the petals move, drawn on their own: DrawPetals, ConstructRender.DrawPetals)
         _ => [],
     };
 
@@ -283,7 +285,9 @@ public static class DesignShrouds
     /// Draws a piece's shroud at a place of it (its own, or a mirror's) in the ship's frame (<paramref name="m"/>'s frame is left as it was,
     /// its points written unmapped). Nothing for a piece without one.
     /// </summary>
-    public static void Draw(ShipDesign d, HullBody h, Piece p, DesignScene.Place w, DesignMesh m)
+    /// <param name="petals">Draw a Petals shroud's petals too, shut (the designer); the game draws them itself as the engine runs
+    /// (<see cref="PetalsOf"/>), so its element's look is the base ring only.</param>
+    public static void Draw(ShipDesign d, HullBody h, Piece p, DesignScene.Place w, DesignMesh m, bool petals = true)
     {
         if (!Has(p))
             return;
@@ -291,10 +295,110 @@ public static class DesignShrouds
         var dm = Diameter(p);
         var col = Colour(h, p, w);
         var l = Length(p) / dm;
+        if (GroupOf(d, h, p, f, dm) is { } g)
+        {
+            DrawJoined(h, p, f, dm, g, col, m); // (its share of a shroud joined with its neighbours': DesignShrouds.Join.cs)
+            return;
+        }
         if (p.Shroud == Cage)
             DrawCage(h, f, dm, l, col, m);
         else
             DrawShell(h, p, f, dm, l, col, m);
+        if (p.Shroud == Petals && petals)
+            DrawPetals(f, dm, l, col, m);
+    }
+
+    // ---- Petals (brief 2): twelve petals hinged on a base ring, shut on the bell at idle, opening with the throttle and swung wide for an
+    // eject or a pull. The base ring is hull skin as the other styles are; the petals are drawn as the engine runs (the game's
+    // ConstructRender.DrawPetals), from the numbers here, so the designer and the game draw the same petal.
+
+    /// <summary>The base ring's outer radius and where its petals are hinged (out along the axis, and round it), in D.</summary>
+    public const double PetalBaseR = 0.61, PetalHingeX = 0.14, PetalHingeR = 0.60;
+
+    /// <summary>A shut petal's tip: its middle's radius (between outer 0.45 and inner 0.405 D) and its thickness (D).</summary>
+    public const double PetalTipR = 0.4275, PetalThick = 0.045;
+
+    /// <summary>How many petals, and how wide each is (degrees round the axis).</summary>
+    public const int PetalCount = 12;
+    public const double PetalDeg = 26;
+
+    /// <summary>How far a petal swings out at full throttle (degrees).</summary>
+    public const double PetalThrottleDeg = 12;
+
+    /// <summary>A petal's width at its hinge and at its tip (D): rigid, so its tip keeps its shut width as it opens.</summary>
+    public static double PetalHingeW => 2 * PetalHingeR * Math.Sin(PetalDeg * Math.PI / 360);
+    public static double PetalTipW => 2 * PetalTipR * Math.Sin(PetalDeg * Math.PI / 360);
+
+    /// <summary>How far (radians) a petal of shroud length <paramref name="l"/> (D) swings out to stand fully open: its tip's outer face at
+    /// 0.72 D, clear of the 0.70 D the brief asks, and its inner face past the 0.51 D hole, so the engine comes out between the petals.</summary>
+    public static double PetalOpenFull(double l)
+    {
+        double vx = Math.Max(0.02, l - PetalHingeX), vr = PetalTipR - PetalHingeR;
+        var len = Math.Sqrt(vx * vx + vr * vr);
+        var want = 0.72 - PetalThick / 2 - PetalHingeR; // (the tip's middle out from the hinge's radius)
+        var at = want >= len ? Math.PI / 2 : Math.Asin(want / len);
+        return Math.Max(0, at - Math.Atan2(vr, vx));
+    }
+
+    /// <summary>A petal's tip (along the axis, out from it; D) swung out <paramref name="theta"/> radians from shut, for a shroud of length <paramref name="l"/> (D).</summary>
+    public static (double X, double R) PetalTip(double l, double theta)
+    {
+        double vx = Math.Max(0.02, l - PetalHingeX), vr = PetalTipR - PetalHingeR;
+        double c = Math.Cos(theta), s = Math.Sin(theta);
+        return (PetalHingeX + vx * c - vr * s, PetalHingeR + vx * s + vr * c);
+    }
+
+    /// <summary>The petals shut, for the designer: each a rigid slab from its hinge to its tip.</summary>
+    private static void DrawPetals(Frame f, double dm, double l, (byte, byte, byte) col, DesignMesh m)
+    {
+        var (tx, tr) = PetalTip(l, 0);
+        double hw = PetalHingeW / 2, tw = PetalTipW / 2, th = PetalThick / 2;
+        var dx = tx - PetalHingeX;
+        var dr = tr - PetalHingeR;
+        var len = Math.Sqrt(dx * dx + dr * dr);
+        double nx = -dr / len, nr = dx / len; // (the slab's outward normal in the x, r plane)
+        var shade = DesignMesh.Tone(col, 0.94);
+        for (var k = 0; k < PetalCount; k++)
+        {
+            var a = Math.PI / 2 + 2 * Math.PI * k / PetalCount;
+            double[] Pt(double x, double r, double side, double off)
+            {
+                // (x, r along the petal's middle line; side across it, m along the tangent; off along its normal)
+                double xx = x + nx * off, rr = r + nr * off;
+                var p = f.At(xx * dm, rr * dm, a);
+                var t = f.Dir(0, 1, a + Math.PI / 2);
+                return [p[0] + t[0] * side * dm, p[1] + t[1] * side * dm, p[2] + t[2] * side * dm];
+            }
+            var corners = new double[8][];
+            for (var c = 0; c < 8; c++)
+            {
+                var tip = (c & 1) != 0;
+                var w = (tip ? tw : hw) * ((c & 2) != 0 ? 1 : -1);
+                var o = (c & 4) != 0 ? th : -th;
+                corners[c] = tip ? Pt(tx, tr, w, o) : Pt(PetalHingeX, PetalHingeR, w, o);
+            }
+            var outN = f.Dir(nx, nr, a);
+            var along = f.Dir(dx, dr, a);
+            var tan = f.Dir(0, 1, a + Math.PI / 2);
+            double[] Neg(double[] v) => [-v[0], -v[1], -v[2]];
+            Face(m, corners[4], corners[6], corners[7], corners[5], outN, col); // (outer)
+            Face(m, corners[0], corners[2], corners[3], corners[1], Neg(outN), shade); // (inner)
+            Face(m, corners[1], corners[3], corners[7], corners[5], along, shade); // (tip)
+            Face(m, corners[2], corners[3], corners[7], corners[6], tan, shade); // (sides)
+            Face(m, corners[0], corners[1], corners[5], corners[4], Neg(tan), shade);
+        }
+    }
+
+    /// <summary>
+    /// A Petals shroud's frame for the game to draw its petals by, in the ship's frame (the plate's tilt applied): the axis's foot on the skin,
+    /// the axis out, the way to the first petal (the ship's up), D and L (m) and its colour; null for any other shroud.
+    /// </summary>
+    public static (double[] O, double[] A, double[] U, double D, double L, (byte, byte, byte) Colour)? PetalsOf(ShipDesign d, HullBody h, Piece p, DesignScene.Place w)
+    {
+        if (!Has(p) || p.Shroud != Petals)
+            return null;
+        var f = FrameOf(d, h, p, w) with { Tilt = null }; // (square: a tilted plate's part stands on a freeform weld that turns it, DesignParts.TiltPlate)
+        return (f.At(0, 0, 0), Unit(f.Dir(1, 0, 0)), Unit(f.Dir(0, 1, Math.PI / 2)), Diameter(p), Length(p), Colour(h, p, w));
     }
 
     /// <summary>The angles round a shroud, from U towards V: evenly, with every angle named in <paramref name="must"/>.</summary>
@@ -537,9 +641,11 @@ public static class DesignShrouds
         var f = FrameOf(d, h, p, w);
         var dm = Diameter(p);
         var l = Length(p) / dm;
+        if (GroupOf(d, h, p, f, dm) is { } g)
+            return JoinedHulls(p, f, dm, g, sectors);
         var st = Profile(p.Shroud, l);
         double ro = p.Shroud == Cage ? 0.61 : st.Max(s => s.Ro) * (p.Shroud == Box ? Math.Sqrt(1 + BoxFlat * BoxFlat) : 1);
-        double hi = p.Shroud == Cage ? l : HasEdge(p.Shroud) && p.ShroudEdge == Scarf ? 1.15 * l : HasEdge(p.Shroud) && p.ShroudEdge == Chevron ? l + ChevronOut : l;
+        double hi = p.Shroud == Petals ? Math.Min(PetalHingeX, l) : p.Shroud == Cage ? l : HasEdge(p.Shroud) && p.ShroudEdge == Scarf ? 1.15 * l : HasEdge(p.Shroud) && p.ShroudEdge == Chevron ? l + ChevronOut : l;
         var half = Math.PI / sectors;
         var ri = (p.Shroud == Cage ? 0.54 : Hole) / Math.Cos(half); // (the chord between two inner corners at the clear hole, not inside it)
         var roC = ro / Math.Cos(half);

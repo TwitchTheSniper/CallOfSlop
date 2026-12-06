@@ -75,7 +75,7 @@ public sealed partial class Ui
         MatCombo("shroud" + pid, style, Arr(cat, "styles").Select(x => x.GetString() ?? ""), v => Set("shroud", v));
         if (style == ShipDesigner.DesignShrouds.None)
         {
-            Hint("A ring of hull skin round the engine's socket, for looks: Collar, Cowl, Boat-tail, Cage or Armoured box. It stays on the ship when the engine is ejected.");
+            Hint("A ring of hull skin round the engine's socket, for looks: Collar, Cowl, Boat-tail, Petals (they open with the throttle and for an eject), Cage or Armoured box. It stays on the ship when the engine is ejected.");
             return;
         }
         Slider("Length", D(p, "shroudLen", ShipDesigner.DesignShrouds.DefLen), ShipDesigner.DesignShrouds.MinLen, ShipDesigner.DesignShrouds.MaxLen, ShipDesigner.DesignShrouds.LenStep, "%",
@@ -85,6 +85,8 @@ public sealed partial class Ui
             Label("Edge");
             MatCombo("shedge" + pid, Str(p, "shroudEdge"), Arr(cat, "edges").Select(x => x.GetString() ?? ""), v => Set("shroudEdge", v));
         }
+        if (ShipDesigner.DesignShrouds.Joins(style))
+            Checkbox("Join neighbours (one shroud round engines side by side)##shjoin" + pid, !p.TryGetProperty("shroudJoin", out var sj) || sj.ValueKind != JsonValueKind.False, v => Set("shroudJoin", v));
         Label("Paint");
         MatCombo("shpaint" + pid, Str(p, "shroudPaint"), Arr(cat, "paints").Select(x => x.GetString() ?? ""), v => Set("shroudPaint", v));
         Note($"{D(p, "shroudL"):0.##} m long on a {D(p, "shroudD"):0.##} m socket. Looks only: it changes no thrust, heat or armour, and stays on the ship when the engine is ejected.");

@@ -16,8 +16,11 @@ public static partial class DesignParts
     {
         if (!DesignShrouds.Has(p))
             return;
+        if (DesignShrouds.PetalsOf(d, h, p, w) is { } pe)
+            els[engine].Petals = new PartPetals(V(pe.O), Vector3.Normalize(V(pe.A)), Vector3.Normalize(V(pe.U)), (float)pe.D, (float)pe.L,
+                new Vector3(pe.Colour.Item1, pe.Colour.Item2, pe.Colour.Item3) / 255f); // (its petals, drawn as the engine runs: ConstructRender.DrawPetals)
         var m = new DesignMesh();
-        DesignShrouds.Draw(d, h, p, w, m);
+        DesignShrouds.Draw(d, h, p, w, m, petals: false);
         if (m.Tris == 0)
             return;
         var e = new Element { Id = els[engine].Id + ".shroud", Kind = "piece", Name = p.Kind + " shroud", Mesh = new LookBuilder() };
