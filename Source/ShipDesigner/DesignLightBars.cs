@@ -79,14 +79,24 @@ public static class DesignLightBars
     }
 
     /// <summary>
-    /// The cuts a hull bar makes in its body's cladding (none for Over): one rectangle per run of its line, so a bar that follows the skin's
-    /// curve is cleared along its whole length (one flat cut left plates over the ends of a long bar on a curved hull). Each is its place
-    /// (X across the bar, Y out of the skin, Z along it), its half sizes, and the gap the plates keep (the piece's own, or auto: Cut's
-    /// worked out from the plates' height, Flush's <see cref="FlushGap"/>).
+    /// A hull bar cutting its body's cladding (none for Over): one rectangle per run of its line, so a bar that follows the skin's curve is
+    /// cleared along its whole length (one flat cut left plates over the ends of a long bar on a curved hull). Each run's cut lies on its own
+    /// plane (X across the bar, N out of the skin, Z along it), through the cladding only, with the gap the plates keep (the piece's own, or
+    /// auto: Cut's worked out from the plates' height, Flush's <see cref="FlushGap"/>). The piece's own place: its copies are the skin's.
     /// </summary>
-    public static List<(DesignScene.Place W, double Hx, double Hz, double Gap)> Cuts(ShipDesign d, Piece p)
+    public sealed class HullBarCutter(ShipDesign d, Piece p) : ICutter
     {
-        var o = new List<(DesignScene.Place, double, double, double)>();
+        public void CutInto(Surface s)
+        {
+            if (s is SkinSurface sk && sk.Hull.Id == p.Hull)
+                foreach (var c in Runs(d, p))
+                    s.Add(c);
+        }
+    }
+
+    private static List<Cut> Runs(ShipDesign d, Piece p)
+    {
+        var o = new List<Cut>();
         if (p.Kind != Hull || p.BarClad == "Over" || LineOf(d, p) is not { } l)
             return o;
         var gap = p.Gap >= 0 ? p.Gap : p.BarClad == "Flush" ? FlushGap : -1;
@@ -105,7 +115,9 @@ public static class DesignLightBars
             // Each run's cut reaches a little past its ends, so the cuts of a curved bar overlap at its bends; the first and last past its end caps.
             double e0 = i == 0 ? cap : 0.01, e1 = i == l.P.Count - 2 ? cap : 0.01;
             var mid = Add(Lerp(a, b, 0.5), z, (e1 - e0) / 2);
-            o.Add((new DesignScene.Place(mid, x, y, z), hw, len / 2 + (e0 + e1) / 2, gap));
+            var hz = len / 2 + (e0 + e1) / 2;
+            o.Add(new Cut(-hw, hw, -hz, hz, CutKind.Bar, false)
+                { Prism = new CutPrism { O = mid, X = x, Z = z, N = y }, Gap = gap, CladOnly = true });
         }
         return o;
     }
