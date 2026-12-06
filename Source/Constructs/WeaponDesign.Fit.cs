@@ -101,6 +101,8 @@ public sealed partial class WeaponDesign
     /// <summary>The gun's body, as it stands on its bottom socket: a catalogue gun's solid boxes (its wide ones the body, the rest its barrel), or a kit's receiver scaled from its pattern's catalogue receiver and its barrel.</summary>
     public GunBody Body()
     {
+        if (Mount == WeaponMount.Launcher)
+            return LaunchBody(); // (a turreted launcher's box: WeaponDesign.Launch.cs)
         if (Kit is { } k)
         {
             var die = ReceiverDie;
@@ -202,7 +204,7 @@ public sealed partial class WeaponDesign
     /// <summary>The turret's derived pieces (a turret design only): worked out on a change of what it is built from, else the last.</summary>
     public TurretFit Fit()
     {
-        var key = string.Create(CultureInfo.InvariantCulture, $"{Gun}|{(Kit is { } kk ? $"{kk.Pattern},{kk.BoreCm},{kk.BoreMm},{kk.Calibres},{kk.Barrel},{kk.Splitter},{kk.Action},{kk.Feed},{kk.Muzzle},{kk.Optic},{kk.Fitting}" : "")}|{TurretGuns}|{SpacingCm}|{Pivot}|{ElevMin}|{ElevMax}|{House}|{BustleCm}|{ArmourMm}|{Sight}{Hatch}{Vents}|{FitPin}|{RingCm}|{Serves}|{Loader}|{Ready}|{ReadyX}");
+        var key = string.Create(CultureInfo.InvariantCulture, $"{Gun}|{(Kit is { } kk ? $"{kk.Pattern},{kk.BoreCm},{kk.BoreMm},{kk.Calibres},{kk.Barrel},{kk.Splitter},{kk.Action},{kk.Feed},{kk.Muzzle},{kk.Optic},{kk.Fitting}" : "")}|{TurretGuns}|{SpacingCm}|{Pivot}|{ElevMin}|{ElevMax}|{House}|{BustleCm}|{ArmourMm}|{Sight}{Hatch}{Vents}|{FitPin}|{RingCm}|{Serves}|{Loader}|{Ready}|{ReadyX}|{LaunchFitKey}");
         if (_fit != null && key == _fitKey)
             return _fit;
         var f = MakeFit();
@@ -214,7 +216,7 @@ public sealed partial class WeaponDesign
     {
         var f = new TurretFit { Gun = Body(), N = Math.Clamp(TurretGuns, 1, GunsMost), Kind = Pivot, Style = House };
         var g = f.Gun;
-        var k = f.K = MathF.Max(0.25f, MathF.Max(g.W / 0.32f, g.H / 0.30f));
+        var k = f.K = LaunchTurret ? MathF.Max(0.5f, g.H / 0.6f) : MathF.Max(0.25f, MathF.Max(g.W / 0.32f, g.H / 0.30f)); // (a launcher's box is wide and light for its size: its pieces go by its height)
         var cat = CatalogueTurret;
         f.Half = Rnd((g.W + SpacingCm / 100f) / 2);
         f.Hs = f.N * f.Half + (f.N > 1 || g.FeedW > 0 ? g.FeedW : 0);
@@ -327,7 +329,7 @@ public sealed partial class WeaponDesign
         for (var d = 1; d <= 4 && f.D == 0; d++)
         {
             var hole = ModuleSocketParts.PlugHole(d) - ShipWorksParts.TrunkT[f.Trunk] / 2;
-            string? why = f.RingCm > 80 * d ? $"the {f.RingCm / 100f:0.0#} m ring (a ring takes at most 80% of its socket)" : f.BodyR > d / 2f + side ? (House == HouseStyle.None ? "the guns' swing" : "the gunhouse's swing")
+            string? why = f.RingCm > 80 * d ? $"the {f.RingCm / 100f:0.0#} m ring (a ring takes at most 80% of its socket)" : f.BodyR > d / 2f + side ? (LaunchTurret ? "the box's swing" : House == HouseStyle.None ? "the guns' swing" : "the gunhouse's swing")
                 : Loader && LoaderBlank(serves).L / 100.0 > hole + 1e-6 ? "the Autoloader" : Ready && ReadyDepth + 0.005 > hole + 1e-6 ? "the ready magazine" : null;
             if (why == null)
                 f.D = d;
@@ -337,7 +339,7 @@ public sealed partial class WeaponDesign
         if (f.D == 0)
         {
             f.D = 4;
-            f.Why = $"{f.Limit} outgrows the biggest round socket (4 m): a smaller gun, fewer guns or a slimmer gunhouse";
+            f.Why = $"{f.Limit} outgrows the biggest round socket (4 m): {(LaunchTurret ? "a shorter missile or fewer cells across" : "a smaller gun, fewer guns or a slimmer gunhouse")}";
         }
         else if (FitPin > 0 && f.D > FitPin)
             f.Why = $"{f.Limit} outgrows a {FitPin} m socket: it needs a Round Module Socket {f.D} m";
@@ -392,7 +394,7 @@ public sealed partial class WeaponDesign
         var g = f.Gun;
         var kpm = (int)MathF.Round(f.K * 1000);
         var pivot = TurretPieces.PivotKey(new PartKit.Generators.PivotSpec((int)f.Kind, f.N, Mm(f.Half), Mm(f.Hs), kpm, Mm(f.Hp), Mm(f.LeafZ), Mm(g.H), (int)f.Min, (int)f.Max,
-            Math.Max(1, (int)MathF.Round(f.ElevKg)), Mm(f.MantZ0), Mm(f.BallR)));
+            Math.Max(1, (int)MathF.Round(f.ElevKg)), Mm(f.MantZ0), LaunchTurret ? -1 : Mm(f.BallR))); // (a launcher's box: no mantlet across its front)
         string? house = null;
         if (f.Style != HouseStyle.None)
             house = TurretPieces.HouseKey(new PartKit.Generators.HouseSpec((int)f.Style, (f.Sight ? 1 : 0) | (f.Hatch ? 2 : 0) | (f.Vents ? 4 : 0) | (f.Kind == PivotKind.Ball ? 8 : 0), f.N, kpm,
@@ -414,5 +416,5 @@ public sealed partial class WeaponDesign
     }
 
     /// <summary>The turret's trunk class (0 S, 1 M, 2 L): from the guns it serves.</summary>
-    public int Trunk => Mount == WeaponMount.Turret ? Fit().Trunk : Size == 'M' ? 1 : 0;
+    public int Trunk => Mount == WeaponMount.Turret || LaunchTurret ? Fit().Trunk : Size == 'M' ? 1 : 0;
 }

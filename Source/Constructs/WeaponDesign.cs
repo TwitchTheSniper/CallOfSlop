@@ -99,7 +99,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     };
 
     /// <summary>On a round plug (a turret, a spinal mount), else a square one.</summary>
-    public bool Round => Mount is WeaponMount.Turret or WeaponMount.Spinal;
+    public bool Round => Mount is WeaponMount.Turret or WeaponMount.Spinal || LaunchTurret; // (a turreted launcher: WeaponDesign.Launch.cs)
 
     /// <summary>The socket style it is made for: Opening (works behind the plate), Well (a casemate) or Proud (nothing behind the plate).</summary>
     public string Style => Mount switch
@@ -171,7 +171,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public const int RingStepCm = 10;
 
     /// <summary>The ring it stands on, across (cm).</summary>
-    public int RingAcross => Mount == WeaponMount.Turret ? Fit().RingCm : RingCm > 0 ? RingCm : RingLeastCm(Size);
+    public int RingAcross => Mount == WeaponMount.Turret || LaunchTurret ? Fit().RingCm : RingCm > 0 ? RingCm : RingLeastCm(Size);
 
     /// <summary>The least ring this turret takes (its trunk's own, or what carries its gunhouse and torque) and the widest its socket holds (cm).</summary>
     public int RingLeast()

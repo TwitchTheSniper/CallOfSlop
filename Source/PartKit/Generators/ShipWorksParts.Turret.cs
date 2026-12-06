@@ -115,7 +115,8 @@ public sealed partial class ShipWorksParts
                 }
                 WeaponLook.Add(p, P(armOut + 0.006, hp + lo.y, lo.z), P(pedIn - 0.007, hp + hi.y, hi.z), LeafSteel, "steel", shape: Kw(("shape", "arc"), ("segments", 10), ("inner", ArcIn), ("angle", 100), ("dir", 315)), side: "leaf");
             }
-            PivotMantlet(p, n, half, hp, k, M(s.MantZ0Mm));
+            if (s.BallRMm >= 0) // (-1: a turreted launcher's box, whose open front no mantlet crosses)
+                PivotMantlet(p, n, half, hp, k, M(s.MantZ0Mm));
         }
         foreach (var b in p.Boxes)
             if (!b.Has("side"))
