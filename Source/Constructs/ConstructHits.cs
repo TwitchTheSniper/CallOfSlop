@@ -8,6 +8,7 @@ public enum HitKind : byte
     Round, // a round that struck (or went through) a face
     Blast, // a blast's soot on a face near it
     Bore, // a heavy penetrating round's hole (ConstructBores.cs draws the hole; the hit adds the soot and chipped paint round it)
+    Puncture, // where a round that went on through went in (damage look brief 3): a pit with a black hole a few cm across at its middle, drawn only (no real hole: ConstructTorn.cs tears big rounds' real ones)
 }
 
 /// <summary>
@@ -94,10 +95,11 @@ public sealed partial class ConstructWorld
             if (!Raycast(pos, d, left, out var hit, ignore) || hit.RoutePlus1 > 0 || hit.TrackPlus1 > 0)
                 break;
             var c = hit.Body;
-            if (!hit.Glass && AddHit(c, hit.Part, hit.Point, hit.Normal, d, size, HitKind.Round, exit: false, now))
+            var stops = !through && !hit.Glass || travelled + hit.Distance >= len - 0.03f;
+            if (!hit.Glass && AddHit(c, hit.Part, hit.Point, hit.Normal, d, size, stops ? HitKind.Round : HitKind.Puncture, exit: false, now))
                 added++;
             // The round stopped in the part whose face its end is on (a Through shot's end is where it went into the last part).
-            if (!through && !hit.Glass || travelled + hit.Distance >= len - 0.03f)
+            if (stops)
                 break;
             var exit = ConstructBores.ExitFace(c, hit.Part, hit.Point, d, out var normal);
             var gone = hit.Distance + exit;
@@ -156,6 +158,8 @@ public sealed partial class ConstructWorld
     {
         if (part < 0 || part >= c.PartCount || normal.LengthSquared() < 1e-8f)
             return false;
+        if (DentsMade)
+            HullDents.FromHit(c, part, at, dir, size, kind, exit); // (the server's: a big hit on the skin dents it, HullDents.cs)
         if (HullHits.Length == 0)
             HullHits = new HullHit[MaxHullHits];
         c.WorldFrame(c.Parts[part].Seg, out var q, out var t);

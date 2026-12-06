@@ -503,6 +503,7 @@ public sealed partial class ConstructWorld
         var by = Get(s.Gun);
         Targets?.ShellBlast(s.Pos, s.Blast, s.Damage, s.Crater, s.Kind == ShellKind.Incendiary, by, s.GunPart);
         var near = Near(s.Pos, s.Blast + 1f, _blastNear);
+        ConstructTorn.Blast(this, near, s.Pos, s.Blast); // (torn holes in design skin it reaches: ConstructTorn.cs)
         var n = 0;
         for (var i = 0; i < near.Count && n < ShellMaxBodies; i++)
             _blastBodies[n++] = near[i].Id;

@@ -19,7 +19,8 @@ public sealed partial class Ui
     /// <summary>The yard to draw this frame (Program draws it behind the UI with the Ship Designer's renderer).</summary>
     public ShipDesignerFrame? BuildingYardFrame;
 
-    private enum BdTool { Select, Room, Solid, Door, Stair, Ladder }
+    private enum BdTool { Select, Room, Solid, Door, Stair, Ladder, Ring }
+    private string _bdOpenKind = "Doorway"; // (what the Opening tool cuts)
 
     private BuildingDesign _bd = DesignBuildings.Start("Bunker");
     private readonly List<string> _bdUndo = [], _bdRedo = [];
@@ -141,6 +142,7 @@ public sealed partial class Ui
             "room" or "wall" => _bd.Room(_bdSelId) is null,
             "solid" => _bd.Solid(_bdSelId) is null,
             "door" => _bd.Door(_bdSelId) is null,
+            "ring" => _bd.Ring(_bdSelId) is null,
             "riser" => _bd.Riser(_bdSelId) is null,
             _ => false,
         };
@@ -384,9 +386,10 @@ public sealed partial class Ui
         (BdTool.Select, "Select", "S", "Pick a room, a wall, a Solid, a doorway or a stair; drag a room or a Solid to move it, a room's handles to size it. Drag empty ground to turn the view."),
         (BdTool.Room, "Room", "R", "Drag on the storey to draw a room. Its walls grow outward round it; drawn a wall's thickness from another room, the two share the wall."),
         (BdTool.Solid, "Solid", "B", "Drag to draw a Solid: a block with no room (a plinth, a buttress, a pier, a column), or a ramp."),
-        (BdTool.Door, "Doorway", "D", "Click a wall to cut a doorway through it, as deep as the wall."),
+        (BdTool.Door, "Opening", "D", "Click a wall to cut the opening picked under the tools through it: a hole as deep as the wall, its reveal the wall's own faces."),
         (BdTool.Stair, "Stair", "T", "Click a room to put a stair's foot there: 1.75 m wide, it rises to the storey over this one. Turn it in Inspect."),
         (BdTool.Ladder, "Ladder", "L", "Click a room to put a ladder through a hatch to the storey over this one."),
+        (BdTool.Ring, "Roof ring", "G", "Click a room's flat roof to set a turret ring in it (the room's top storey). Size it in Inspect."),
     ];
 
     private void BdLeft()
@@ -403,6 +406,8 @@ public sealed partial class Ui
                 ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
                 ImGuiSafe.SetTooltip(tip);
+            if (tool == BdTool.Door && on && BdCombo("Cuts##bdok", _bdOpenKind, BdDoor.Kinds, out var ok))
+                _bdOpenKind = ok;
         }
         ImGui.Spacing();
         ImGui.Separator();
@@ -518,6 +523,7 @@ public sealed partial class Ui
         var gone = _bd.Rooms.Where(r => r.Storey == k).Select(r => r.Id).ToHashSet();
         _bd.Rooms.RemoveAll(r => gone.Contains(r.Id));
         _bd.Doors.RemoveAll(x => gone.Contains(x.Room) || x.Storey == k);
+        _bd.Rings.RemoveAll(x => gone.Contains(x.Room));
         _bd.Solids.RemoveAll(s => s.Storey == k);
         _bd.Risers.RemoveAll(x => x.Storey == k || x.Storey + 1 == k);
         foreach (var r in _bd.Rooms)
@@ -596,7 +602,11 @@ public sealed partial class Ui
     {
         var v = (float)value;
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.58f);
+        // (the grab see-through, so the value under it stays readable: the look check's note on the first screen)
+        ImGui.PushStyleColor(ImGuiCol.SliderGrab, new float4(ThAmber.X, ThAmber.Y, ThAmber.Z, 0.4f));
+        ImGui.PushStyleColor(ImGuiCol.SliderGrabActive, new float4(ThAmberHot.X, ThAmberHot.Y, ThAmberHot.Z, 0.55f));
         var changed = ImGui.SliderFloat(label, ref v, (float)min, (float)max, fmt);
+        ImGui.PopStyleColor(2);
         if (changed)
         {
             value = Math.Clamp(Math.Round(v / step) * step, min, max);
@@ -696,10 +706,12 @@ public sealed partial class Ui
                 BdWallSpec(shown, "bdw", over, r.Walls);
                 if (over.Empty)
                     r.Sides.Remove(side);
-                if (ImGui.Button("Add a doorway in its middle##bdwd"u8))
+                if (ImGui.Button($"Add a {(_bdOpenKind == "Doorway" ? "doorway" : _bdOpenKind.ToLowerInvariant())} in its middle##bdwd"))
                 {
                     var at = _bdSelSide < 2 ? (r.Z0 + r.Z1) / 2 : (r.X0 + r.X1) / 2;
                     var x = new BdDoor { Id = _bd.NewId(), Room = r.Id, Side = _bdSelSide, At = at, Storey = Math.Clamp(_bdStorey, r.Storey, r.Top) };
+                    x.Preset(_bdOpenKind);
+                    x.Clamp(_bd);
                     _bd.Doors.Add(x);
                     BdCommit();
                     BdSelect("door", x.Id);
@@ -742,18 +754,19 @@ public sealed partial class Ui
             }
             case "door" when _bd.Door(_bdSelId) is { } x && _bd.Room(x.Room) is { } r:
             {
-                BdHeading("Doorway", $"In the {DesignBuildings.SideWords[x.Side]} wall of {DesignBuildings.Name(_bd, r)}, through its whole {r.Wall(x.Side).Thick:0.##} m.");
-                var w = x.W;
-                BdSlider("Width##bddw", ref w, BdDoor.MinW, BdDoor.MaxW, 0.05, "%.2f m");
-                x.W = w;
-                var h = x.H;
-                BdSlider("Height##bddh", ref h, BdDoor.MinH, BdDoor.MaxH, 0.05, "%.2f m");
-                x.H = h;
-                var lo = x.Side < 2 ? r.Z0 : r.X0;
-                var hi = x.Side < 2 ? r.Z1 : r.X1;
-                var at = x.At;
-                BdSlider("Along##bdda", ref at, lo + x.W / 2, Math.Max(lo + x.W / 2, hi - x.W / 2), 0.05, "%.2f m", "Where along the wall its middle is.");
-                x.At = at;
+                BdInspectOpening(x, r);
+                return;
+            }
+            case "ring" when _bd.Ring(_bdSelId) is { } g && _bd.Room(g.Room) is { } r:
+            {
+                BdHeading("Roof ring", $"A turret ring on the roof of {DesignBuildings.Name(_bd, r)}, over a square hole it covers.");
+                var dd = g.D;
+                BdSlider("Diameter##bdgd", ref dd, BdRing.MinD, BdRing.MaxD, 0.1, "%.1f m", "The ring's outer diameter, in 0.1 m steps as sized round sockets are.");
+                g.D = dd;
+                double hr = g.D / 2, gx = g.X, gz = g.Z;
+                BdSlider("Across##bdgx", ref gx, r.X0 - r.Wall(0).Thick + hr, Math.Max(r.X0 - r.Wall(0).Thick + hr, r.X1 + r.Wall(1).Thick - hr), 0.05, "%.2f m", "Where its middle is, across (x).");
+                BdSlider("Along##bdgz", ref gz, r.Z0 - r.Wall(2).Thick + hr, Math.Max(r.Z0 - r.Wall(2).Thick + hr, r.Z1 + r.Wall(3).Thick - hr), 0.05, "%.2f m", "Where its middle is, along (z).");
+                (g.X, g.Z) = (gx, gz);
                 BdDeleteButton();
                 return;
             }
@@ -795,6 +808,115 @@ public sealed partial class Ui
     }
 
     private string BdStoreyName(int k) => k == _bd.Ground ? "the ground storey" : k < _bd.Ground ? $"{_bd.Ground - k} below ground" : $"storey {k - _bd.Ground + 1}";
+
+    private void BdInspectOpening(BdDoor x, BdRoom r)
+    {
+        var t = r.Wall(x.Side).Thick;
+        BdHeading(x.Kind, $"In the {DesignBuildings.SideWords[x.Side]} wall of {DesignBuildings.Name(_bd, r)}, {t:0.##} m thick.");
+        if (BdCombo("Kind##bdok2", x.Kind, BdDoor.Kinds, out var kind))
+        {
+            var at = x.At;
+            x.Preset(kind);
+            x.At = at;
+            x.Clamp(_bd);
+            BdCommit();
+        }
+        var (w0, w1, h0, h1, s0, s1, p0, p1) = BdDoor.Limits(x.Kind);
+        var step = x.Kind == "Socket" ? 0.1 : 0.05;
+        var room = x.Headroom(_bd);
+        if (x.Kind == "Pass-through" && BdCombo("Carries##bdop", x.Pass, BdDoor.PassKinds, out var pass))
+        {
+            x.Pass = pass;
+            (x.W, x.H) = BdDoor.PassSize(pass);
+            x.Clamp(_bd);
+            BdCommit();
+        }
+        if (x.Kind == "Vehicle door" && BdCombo("Leaf##bdov", x.Style, BdDoor.VehicleStyles, out var style))
+        {
+            x.Style = style;
+            BdCommit();
+        }
+        var w = x.W;
+        BdSlider("Width##bddw", ref w, w0, w1, step, "%.2f m", x.Kind == "Slit" ? "Its width at the outer face (a body doesn't fit through)." : x.Kind == "Casemate" ? "The gun's hole at the room's face." : null);
+        x.W = w;
+        var h = x.H;
+        BdSlider("Height##bddh", ref h, h0, Math.Max(h0, Math.Min(h1, room - x.Sill)), step, "%.2f m");
+        x.H = h;
+        if (s1 > 0)
+        {
+            var sill = x.Sill;
+            BdSlider("Sill##bdds", ref sill, s0, Math.Max(s0, Math.Min(s1, room - x.H)), 0.05, "%.2f m", "Its foot over the storey's floor.");
+            x.Sill = sill;
+        }
+        if (p1 > 0)
+        {
+            var sp = x.Splay;
+            BdSlider(x.Kind == "Slit" ? "Splay##bddp" : "Mouth##bddp", ref sp, Math.Max(p0, x.W), p1, 0.05, "%.2f m",
+                x.Kind == "Slit" ? "Its width at the room's face: it splays in from the narrow outside so a person can aim along it." : "Its width at the outer face: the gun's arc opens out through the wall.");
+            x.Splay = sp;
+        }
+        if (x.Kind is "Door" or "Vehicle door" or "Window")
+        {
+            var labels = (IReadOnlyList<string>)["Inner face", "Middle", "Outer face"];
+            var cur = x.Depth < 0.25 ? 0 : x.Depth > 0.75 ? 2 : 1;
+            if (x.Kind == "Window")
+            {
+                var dp = x.Depth;
+                BdSlider("Glass at##bddg", ref dp, 0, 1, 0.05, "%.2f", "Where the glass stands in the wall: 0 the inner face, 1 the outer face.");
+                x.Depth = dp;
+                var f = x.Frame;
+                BdSlider("Frame width##bddf", ref f, 0.03, 0.2, 0.01, "%.2f m", "The frame round the glass.");
+                x.Frame = f;
+                var sl = x.SlopedSill;
+                if (ImGui.Checkbox("Sloped sill##bddss"u8, ref sl))
+                {
+                    x.SlopedSill = sl;
+                    BdCommit();
+                }
+            }
+            else if (!(x.Kind == "Vehicle door" && x.Style == "Sliding") && BdCombo("Leaf at##bddl", labels[cur], labels, out var at))
+            {
+                x.Depth = at == "Inner face" ? 0 : at == "Middle" ? 0.5 : 1;
+                BdCommit();
+            }
+        }
+        if (x.Kind == "Socket")
+        {
+            var well = x.Well;
+            BdSlider("Well depth##bddwl", ref well, 0.1, 3, 0.05, "%.2f m", "How deep the well is cut in from the outer face: as deep as the module needs.");
+            x.Well = well;
+            var cv = x.Cover;
+            if (ImGui.Checkbox("Blanking cover##bddcv"u8, ref cv))
+            {
+                x.Cover = cv;
+                BdCommit();
+            }
+            if (x.Well > t + 1e-6)
+                ImGuiSafe.TextColoredWrapped(ThAmber, $"The well is deeper than the wall ({t:0.##} m): thicken this wall (Checks has the fix).");
+        }
+        if (x.Kind == "Casemate")
+        {
+            var mounts = DesignBuildings.Mounts();
+            if (mounts.Count > 0)
+            {
+                if (BdCombo("Mount##bddm", x.Mount.Length > 0 ? x.Mount : "(none)", mounts, out var mt))
+                {
+                    x.Mount = mt;
+                    BdCommit();
+                }
+            }
+            else
+                ImGuiSafe.TextColoredWrapped(ThDim, "No Weapon Designer designs saved yet: a stand-in mount is shown.");
+        }
+        if (x.CutW > BdDoor.LintelSpan)
+            ImGuiSafe.TextColoredWrapped(ThDim, $"Wider than {BdDoor.LintelSpan:0.#} m: a lintel goes over it.");
+        var lo = x.Side < 2 ? r.Z0 : r.X0;
+        var hi = x.Side < 2 ? r.Z1 : r.X1;
+        var al = x.At;
+        BdSlider("Along##bdda", ref al, lo + x.CutW / 2, Math.Max(lo + x.CutW / 2, hi - x.CutW / 2), 0.05, "%.2f m", "Where along the wall its middle is.");
+        x.At = al;
+        BdDeleteButton();
+    }
 
     private void BdDeleteButton()
     {
@@ -870,9 +992,11 @@ public sealed partial class Ui
             case "room" or "wall":
                 _bd.Rooms.RemoveAll(r => r.Id == _bdSelId);
                 _bd.Doors.RemoveAll(x => x.Room == _bdSelId);
+                _bd.Rings.RemoveAll(x => x.Room == _bdSelId);
                 break;
             case "solid": _bd.Solids.RemoveAll(s => s.Id == _bdSelId); break;
             case "door": _bd.Doors.RemoveAll(x => x.Id == _bdSelId); break;
+            case "ring": _bd.Rings.RemoveAll(x => x.Id == _bdSelId); break;
             case "riser": _bd.Risers.RemoveAll(x => x.Id == _bdSelId); break;
             default: return;
         }
@@ -941,9 +1065,26 @@ public sealed partial class Ui
 
     public void BuildingDesignerTestTool(string name)
     {
+        // (a tool by its name, "doorway" still the Opening tool; "opening KIND" picks what it cuts)
+        var words = name.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0)
+            return;
+        if (words[0].Equals("doorway", StringComparison.OrdinalIgnoreCase) || words[0].Equals("opening", StringComparison.OrdinalIgnoreCase))
+        {
+            _bdTool = BdTool.Door;
+            if (words.Length > 1 && BdDoor.Kinds.FirstOrDefault(k => k.Equals(words[1], StringComparison.OrdinalIgnoreCase)) is { } kind)
+                _bdOpenKind = kind;
+            BdChanged();
+            return;
+        }
         foreach (var (tool, n, _, _) in BdTools)
-            if (n.Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (n.Equals(name, StringComparison.OrdinalIgnoreCase) || (tool == BdTool.Ring && words[0].Equals("ring", StringComparison.OrdinalIgnoreCase)))
+            {
                 _bdTool = tool;
+                BdChanged();
+                return;
+            }
+        Console.WriteLine($"[building designer] tool run: no tool \"{name}\" (select, room, solid, opening [KIND], stair, ladder, ring)");
     }
 
     public void BuildingDesignerTestCut(string how)
@@ -954,9 +1095,9 @@ public sealed partial class Ui
 
     public void BuildingDesignerTestPick(string kind, int id) => BdSelect(kind, id);
 
-    public void BuildingDesignerTestView(float yaw, float pitch, float dist)
+    public void BuildingDesignerTestView(float yaw, float pitch, float dist, Vector3? at = null)
     {
         _bdFramePending = true;
-        _bdTestView = (yaw, pitch, dist);
+        _bdTestView = (yaw, pitch, dist, at);
     }
 }

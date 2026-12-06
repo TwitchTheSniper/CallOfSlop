@@ -472,7 +472,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
             (false, true) => $", with a ready magazine (an Ammo Container) bolted to its trunk, which turns with the gun{(Twin ? "s" : "")}",
             _ => "",
         };
-        var pivot = CatalogueTurret ? $"a Gun Trunnion {sz}" : AnA(PivotWords[(int)Pivot].ToLowerInvariant()) + (Pivot == PivotKind.Fixed ? $" at {ElevMin} deg" : $" ({ElevMin} to {ElevMax} deg)");
+        var pivot = CatalogueTurret ? $"a Gun Trunnion {sz}" : AnA(PivotWords[(int)Pivot].ToLowerInvariant()) + (Pivot == PivotKind.Fixed ? $" at {ElevMin} deg" : Capped ? $" ({SwingBuilt.Min} to {SwingBuilt.Max} deg, as far as its gunhouse lets the guns swing)" : $" ({ElevMin} to {ElevMax} deg)");
         var floor = CatalogueTurret ? RingPart() == $"Turret Ring {sz}" ? $"a Turret Floor and Turret Ring {sz}" : $"a Turret Floor {sz} and a {RingWords}" : $"a turret floor and a {RingWords}";
         return $"A {D} m round turret module designed at a Weapon Designer Console: {guns}{(SpacingCm > 0 && Twin ? $" {SpacingCm} cm apart" : "")} on {pivot}{house}, on {floor}{works}; the plug's Data 1 fires {(Twin ? "them" : "it")}";
     }
@@ -668,6 +668,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
                     o["mount"]!["ring"] = RingCm;
                 if (FitPin != 0)
                     o["mount"]!["fit"] = FitPin;
+                if (Capped) // (the gunhouse's cap on the swing, so a socket's turret is built to it without a check)
+                    o["mount"]!["cap"] = new JsonArray(CapMin, CapMax);
                 if (BustleCm != 0 || ArmourMm != 0 || !Sight || !Hatch || !Vents)
                     o["mount"]!["house"] = new JsonObject { ["bustle"] = BustleCm, ["armour"] = ArmourMm, ["sight"] = Sight, ["hatch"] = Hatch, ["vents"] = Vents };
                 o["gun"] = new JsonObject { ["part"] = Kit != null ? Assembly : Gun, ["count"] = GunCount };
@@ -773,6 +775,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 var band = PivotBand(d.Pivot);
                 d.ElevMin = (int?)mount["min"] ?? band.Min;
                 d.ElevMax = (int?)mount["max"] ?? band.Max;
+                if (mount["cap"] is JsonArray cap && cap.Count == 2 && (int?)cap[0] is { } c0 && (int?)cap[1] is { } c1 && c0 <= 0 && c1 >= 0)
+                    (d.CapMin, d.CapMax) = (c0, c1);
                 var hs = mount["gunhouse"] is JsonValue hv && hv.TryGetValue<string>(out var hn) ? Array.IndexOf(HouseNames, hn) : d.Gunhouse ? 0 : (int)HouseStyle.None;
                 d.House = hs < 0 ? (HouseStyle)255 : (HouseStyle)hs;
                 d.Gunhouse = d.House != HouseStyle.None;

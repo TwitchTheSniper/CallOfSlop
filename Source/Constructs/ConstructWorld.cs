@@ -1210,6 +1210,8 @@ public sealed partial class ConstructWorld
         // Bodies can split while we go: walk by index, re-finding parts by distance each time. The pieces that split off
         // join the walk (Create adds them while a blast is going off), as they did when the walk was over every body.
         var near = Near(centre, radius + 1f, _blastNear);
+        if (_blastDepth == 0)
+            ConstructTorn.Blast(this, near, centre, radius); // (torn holes in design skin it reaches: cut later by ConstructBores.Step)
         _blasting = near;
         for (var bi = 0; bi < near.Count; bi++)
         {
