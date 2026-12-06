@@ -110,8 +110,13 @@ public sealed partial class Ui
         if (ImGui.Begin("##modehud"u8, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.AlwaysAutoResize
                                        | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
         {
-            foreach (var (text, color) in lines)
-                ImGuiSafe.TextColored(new float4(color.X, color.Y, color.Z, color.W), text);
+            foreach (var line in lines)
+            {
+                var color = line.Color;
+                ImGuiSafe.TextColored(new float4(color.X, color.Y, color.Z, color.W), line.Text);
+                if (line.Bar >= 0)
+                    HudBar(line.Bar, color);
+            }
             if (arrow is { } rel)
             {
                 // Arrow pointing at the objective relative to where you're looking, then the distance.
@@ -130,6 +135,32 @@ public sealed partial class Ui
             ModeHudBottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y;
         }
         ImGui.End();
+    }
+
+    /// <summary>
+    /// A gauge on the end of the HUD line just written (a vehicle's charge): a dark track, filled to <paramref name="share"/> in the line's
+    /// colour, its last fifth (the first 20% from empty) red, filled or not, so a driver sees the reserve coming (survival brief Q3).
+    /// </summary>
+    private void HudBar(float share, System.Numerics.Vector4 color)
+    {
+        ImGui.SameLine();
+        var h = ImGui.GetTextLineHeight();
+        var w = 110 * _scale;
+        var at = ImGui.GetCursorScreenPos() + new float2(0, h * 0.2f);
+        var end = at + new float2(w, h * 0.6f);
+        var dl = ImGui.GetWindowDrawList();
+        var fifth = at.X + w * 0.2f;
+        share = Math.Clamp(share, 0, 1);
+        var fill = at.X + w * share;
+        dl.AddRectFilled(at, end, new ImColor8(20, 22, 26, 200));
+        dl.AddRectFilled(at, new float2(fifth, end.Y), new ImColor8(90, 24, 20, 220)); // (the reserve: dark red while charged past it)
+        if (fill > at.X)
+            dl.AddRectFilled(at, new float2(MathF.Min(fill, fifth), end.Y), new ImColor8(230, 60, 45, 255));
+        if (fill > fifth)
+            dl.AddRectFilled(new float2(fifth, at.Y), new float2(fill, end.Y),
+                new ImColor8((byte)(color.X * 255), (byte)(color.Y * 255), (byte)(color.Z * 255), 255));
+        dl.AddRect(at, end, new ImColor8(150, 150, 150, 160), 0, ImDrawFlags.None, _scale);
+        ImGui.Dummy(new float2(w, h));
     }
 
     /// <summary>Screen angle (0 = straight ahead, positive = to the right) and distance text to a point.</summary>

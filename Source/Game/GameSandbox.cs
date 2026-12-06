@@ -3208,7 +3208,7 @@ public sealed partial class Game
                                 + (gears != null ? $", gear {gears.SettingLabels[Math.Min(car.Gear, gears.SettingLabels.Length - 1)]}" : "")
                                 + (charge >= 0 ? car.PowerOn ? $", charge {charge}%" : ", flat" : "")
                                 + (car.Electrical && car.CanDrive && !car.EngineRunning ? ", engine off" : "");
-            dst.Add(new HudLine(_sbDrive.Text, white));
+            dst.Add(new HudLine(_sbDrive.Text, white, charge < 0 ? -1f : car.PowerOn ? charge / 100f : 0f)); // (the charge's gauge after the line: UiModes.HudBar)
             if (car.HeatOn && car.HeatShare < 0.995f)
             {
                 if (_sbHeat.Stale((long)MathF.Round(car.HeatShare * 100) + 1))

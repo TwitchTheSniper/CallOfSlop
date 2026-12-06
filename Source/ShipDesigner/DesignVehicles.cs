@@ -219,6 +219,24 @@ public static class DesignVehicles
         d.Pieces.Add(p);
     }
 
+    /// <summary>
+    /// The Flatbed's Battery Pack rows under the cab and the bed (z along each), three packs across a row: enough for the wreck run on
+    /// Tangle's track flat out, out empty and back with a full skip, with a fifth of the charge left (survival brief Q3,
+    /// <c>--part-built-check "Depot Flatbed (half-finished)" --range --cruise 20</c>).
+    /// </summary>
+    private static readonly double[] FlatbedCab = [1.4], FlatbedBed = [0.8, 1.6, 2.4];
+
+    /// <summary>A row of three pieces under the belly at z: one on the keel's middle and a mirrored pair out to each side.</summary>
+    private static void BellyRow(ShipDesign d, HullBody h, string kind, double z)
+    {
+        Belly(d, h, kind, z);
+        var keel = h.OnSkin(z, 0, 1).Y;
+        var p = new Piece { Id = d.NewId(), Kind = kind, Hull = h.Id, Z = z, Side = 1, T = h.NearestT(0.55, keel, z), Mirror = true, Pair = false };
+        DesignRealParts.Init(p);
+        p.Mirror = true;
+        d.Pieces.Add(p);
+    }
+
     /// <summary>The driver's seat in a room, and a second seat beside it when asked.</summary>
     private static void Seats(ShipDesign d, HullBody h, Room cab, double z, double x, bool passenger)
     {
@@ -271,8 +289,9 @@ public static class DesignVehicles
                 // The starter flatbed (brief V, the Tangle crash start: "a small electric flatbed whose bed is a tipping ore skip"): a depot
                 // runabout, not a military truck. A two-seat cab forward on six Off-Road Wheels, a low bed behind it with a tipping skip on
                 // top (DesignParts.Skips.cs) that tips over its starboard side, two work lights at the cab's front corners, a tow hitch on the
-                // bed's end for the starter drill rig, a Power Lead Socket on the bed's side (a Power Lead Reel charges it) and four Battery
-                // Packs under the floor for a round trip to the shuttle wreck (6 km) on a charge.
+                // bed's end for the starter drill rig, a Power Lead Socket on the bed's side (a Power Lead Reel charges it) and twelve Battery
+                // Packs under the floor, three across each row (240 MJ): the round trip to the shuttle wreck on Tangle's track flat out, back
+                // with a full skip, ends with a fifth of the charge left (survival brief Q3).
                 var h = Body(d, "Cab", Depot, St(0, Slab, 0.8, 0.5, 0.6), St(0.6, Slab, 0.85, 0.35, 1.0), St(1.0, Cab, 0.85, 0.35, 1.75), St(2.2, Cab, 0.85, 0.35, 1.75), St(2.25, Box, 0.85, 0.35, 1.0));
                 var bed = Body(d, "Bed", Chassis, St(0, Box, 0.85, 0.35, 0.6), St(3.0, Box, 0.85, 0.35, 0.6));
                 bed.Z = 2.15;
@@ -290,10 +309,10 @@ public static class DesignVehicles
                 d.Pieces.Add(new Piece { Id = d.NewId(), Kind = "Tow hitch", Hull = bed.Id, Surface = "aft", U = 0, V = 0.5, Mirror = false, Pair = false });
                 var socket = Side(d, bed, DesignCatalogue.Kind, 2.7, 0.65, mirror: false);
                 socket.Part = "Power Lead Socket";
-                Belly(d, h, Battery, 1.4);
-                Belly(d, bed, Battery, 0.8);
-                Belly(d, bed, Battery, 1.6);
-                Belly(d, bed, Battery, 2.4);
+                foreach (var z in FlatbedCab)
+                    BellyRow(d, h, Battery, z);
+                foreach (var z in FlatbedBed)
+                    BellyRow(d, bed, Battery, z);
                 break;
             }
             case "Light tank":
