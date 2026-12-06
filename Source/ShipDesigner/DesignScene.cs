@@ -1127,6 +1127,7 @@ public static partial class DesignScene
                         DesignFixes.Op("delDoor", ("id", k.Id)), $"Remove the {k.Kind.ToLowerInvariant()}", // (it opens nowhere; the rooms are the player's to move)
                         Fit: Fit.Over(SharedWall(ra, rb), k.W, "m of shared wall", false, [Centre(d.Box(ra)), Centre(d.Box(rb))], 0.5)));
             }
+        DesignDoors.SlideRoom(d, c); // (room in the wall beside each sliding door for its leaves)
 
         GlassChecks(d, c); // (DesignRoomGlass.cs)
 
