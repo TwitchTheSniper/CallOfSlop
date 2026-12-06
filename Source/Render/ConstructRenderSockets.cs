@@ -66,7 +66,7 @@ public static partial class ConstructRender
                 var s = c.ModSockets[si];
                 if (s.Stand || s.Module >= 0 || s.Style != ModStyle.Through || s.Plate >= c.PartCount || c.Parts[s.Plate].Broken)
                     continue;
-                if (c.DefOf(s.Plate).Blank is not { Socket: < 0 } blank || Vector3.DistanceSquared(c.SegToWorld(c.Parts[s.Plate].Seg, c.Parts[s.Plate].Pos), eye) > SocketRange * SocketRange)
+                if (c.DefOf(s.Plate).Blank is not { Socket: < 0 } blank || !ModuleSockets.BlankShown(c, s.Plate) || Vector3.DistanceSquared(c.SegToWorld(c.Parts[s.Plate].Seg, c.Parts[s.Plate].Pos), eye) > SocketRange * SocketRange)
                     continue;
                 DrawBlank(gfx, c, s.Plate, blank);
             }

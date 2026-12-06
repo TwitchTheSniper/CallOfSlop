@@ -301,6 +301,10 @@ public static class ModuleSockets
         if (d.ModPart == ModPart.Socket && !d.ModStand) // (Sean, 2026-11-21: the lock slider on the frame; after every older setting)
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModLock), Id = CfgKey.ModLock, Type = CfgType.Toggle, Label = "Locked", Group = "Module socket",
                 Tooltip = "On: the fitted module can't be ejected, pulled off with the physics gun or taken off by hand (a Module Fitter still cuts it free). The slider on the plate's side, or a high Lock wire, does the same." });
+        if (d.ModPart == ModPart.Socket && !d.ModStand && d.Blank is { Socket: < 0 }) // (Sean, 2026-12-06: a checkbox for the bolted cover; after every older setting, so saved slots keep. The CfgKey enum is full, so it
+            // borrows Walls, a Storage Volume's, which nothing reads on a socket)
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.Walls), Id = CfgKey.Walls, Type = CfgType.Toggle, Default = 1, Label = "Blanking cover", Group = "Module socket",
+                Tooltip = "On: an empty Opening socket shows a bolted cover across its hole. Off: the hole is left open. Looks only: a module fits either way." });
         if (d.ModPart == ModPart.Plug)
         {
             var opts = new string[1 + (int)ModTag.COUNT];
@@ -332,6 +336,9 @@ public static class ModuleSockets
         var plate = c.ModSockets[s].Plate;
         return c.Parts[plate].D.ModPart == ModPart.Socket && HideSet(c, plate);
     }
+
+    /// <summary>Does plate <paramref name="i"/> show its blanking cover while empty (its Blanking cover setting, on unless turned off)?</summary>
+    public static bool BlankShown(Construct c, int i) => ConstructConfig.Get(c.Parts[i], c.DefOf(i), CfgKey.Walls, 1) >= 0.5f; // (Walls: see AddSettings)
 
     /// <summary>Has the player hidden plate <paramref name="i"/>'s connector (its Hide connector setting)?</summary>
     public static bool HideSet(Construct c, int i)
