@@ -256,6 +256,17 @@ the ship as a slot in the lining (Sean's Grafter S side window, 2026-12-04). The
 chart, so a corner round a bend moves on the skin; the white selection outline still shows the flat place. Not yet: the bow or stern cap as a
 face a window runs onto (a wrapped window on a cap is laid flat), extra pane lines the player adds.
 
+**Solid glass that shoots out (Sean, 2026-12-06).** In game a Hull window's copy is two elements (`DesignParts.Windows.cs`): its glass,
+under the copy's own id (the air's Glass way, saves and the cracks name it), and its frame, `<id>.frame`. The glass collides as thin
+slabs laid on its panes (one a plane, 2 cm through, at most 24), which `ClipHulls` leaves alone, since it is what closes its own opening;
+the frame's hull is kept off the panes as a walkway's tube is (`PassKeeps`). A round stops on the glass and cracks it
+(`DesignGlassCracks.cs`); its health is `WindowHpPerM2` of its drawn surface (a 1.8 x 1.1 m window takes about seven rifle rounds) and at
+nothing it shatters alone, the frame staying round an open hole that vents its room. A glazed pane into a room out to the hull also
+cuts that room's shell colliders round it (`CutGlazedColliders`, the box round each `LiningCuts` cut), as its look was already cut, so the
+glass can be reached from inside and the hole walked through once it goes. `--design-check NAME --windows` meets every pane out of a
+compartment from inside and outside, then shoots the first out in space and watches its room vent. A body saved before this has no
+frame element (logged): spawn the design again.
+
 ## The right-click menu (Karl, 2026-11-30)
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
