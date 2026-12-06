@@ -137,6 +137,34 @@ public static unsafe class WeaponPreview
         return (_why == null || Boxes.Count > 0) && _drawn && !_glBroken ? _tex : 0;
     }
 
+    private static bool _cut;
+
+    /// <summary>
+    /// The cut-away (a launcher's Cut, brief L1): the half of the design nearer the eye left out, so a well's cells, racks and hoist
+    /// show from the side. A box goes when its middle, as turned, is on the eye's side of the design's middle.
+    /// </summary>
+    public static bool Cut
+    {
+        get => _cut;
+        set
+        {
+            if (value == _cut)
+                return;
+            _cut = value;
+            _dirty = true;
+        }
+    }
+
+    /// <summary>The view from straight above (a launcher's Top: a well's hatches as a grid), the design's front down the picture.</summary>
+    public static void TopView()
+    {
+        (_yaw, _pitch, _zoom) = (0, -1.45f, 1); // (the model tipped towards the eye: its top faces it)
+        _dirty = true;
+    }
+
+    /// <summary>Is the view the one from above (<see cref="TopView"/>, not turned since)?</summary>
+    public static bool FromAbove => _pitch < -1.4f && MathF.Abs(_yaw) < 0.01f;
+
     /// <summary>Turns the view (a drag: radians), zooms it (the wheel's steps) or puts it back (<paramref name="reset"/>).</summary>
     public static void Turn(float yaw, float pitch, float zoomSteps, bool reset = false)
     {
@@ -272,6 +300,7 @@ public static unsafe class WeaponPreview
             _posedWorld!.Remove(_posed);
         (_posed, _posedWorld, _posedDesign) = (null, null, null);
         (_elevRad, _traverse) = (0, 0);
+        _cut = false;
         _builtFor = _realKey = _trialKey = null;
         RealBoxes.Clear();
         TrialBoxes.Clear();
@@ -562,7 +591,10 @@ public static unsafe class WeaponPreview
                     b = b with { Color = b.Color * 0.3f + Backdrop * 0.5f }; // (what turns above the plate dimmed: the works under it stand out)
                 else if (_look == Look.DimAbove && role == 0)
                     b = b with { Color = Vector3.Lerp(b.Color, WorksTint, 0.3f) * 1.15f }; // (the works under the plate warmed and lifted: what the step is about)
-                Turned.Add(b with { Model = b.Model * turn });
+                var turned = b.Model * turn;
+                if (_cut && turned.Translation.Z < -0.02f)
+                    continue; // (the cut-away: the eye's half of the design left out)
+                Turned.Add(b with { Model = turned });
             }
             var view = Matrix4x4.CreateLookAt(Eye * (_radius * 3 + 1), Vector3.Zero, Vector3.UnitY);
             var half = Half();

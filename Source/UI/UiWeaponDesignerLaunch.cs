@@ -82,7 +82,7 @@ public sealed partial class Ui
         }
         SandboxTiles.WantFew();
         var changed = false;
-        if (WdCard(703, WdPartTile("Reload Hoist S"), "Reload Hoist", _wd.Hoist ? "on: reloads after a salvo" : "off: one salvo", _wd.Hoist, null, ref col,
+        if (WdCard(703, WdPartTile(_wd.MissileMeasure() is { } hm ? WeaponDesign.HoistFor(hm) : "Reload Hoist S"), "Reload Hoist", _wd.Hoist ? "on: reloads after a salvo" : "off: one salvo", _wd.Hoist, null, ref col,
                 _wd.Launcher == "Cells" ? "A Reload Hoist on the well's floor with two magazine racks: it loads the cells again after a salvo. Without it the well is shallow." : "A Reload Hoist under the plate with two magazine racks: it loads the box again after a salvo. Without it the box stands on a Proud socket."))
         {
             _wd.Hoist = !_wd.Hoist;
@@ -176,5 +176,25 @@ public sealed partial class Ui
         var d = _wd.Copy();
         d.Missile = key;
         return d.Refusal();
+    }
+
+    /// <summary>A scripted run's view (--sd-do "wview top|cut|uncut|frame"): the rail's Top, Cut on or off, or Frame.</summary>
+    public void WeaponDesignerTestView(string view)
+    {
+        switch (view)
+        {
+            case "top":
+                WeaponPreview.TopView();
+                break;
+            case "cut":
+                WeaponPreview.Cut = true;
+                break;
+            case "uncut":
+                WeaponPreview.Cut = false;
+                break;
+            default:
+                WdFrameView();
+                break;
+        }
     }
 }
