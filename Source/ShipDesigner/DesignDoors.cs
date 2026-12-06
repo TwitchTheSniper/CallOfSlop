@@ -50,7 +50,7 @@ public static class DesignDoors
     /// <summary>
     /// How door k between rooms a and b moves, from where its middle is (<paramref name="at"/>) and the ends its middle may go to on the wall
     /// (<paramref name="s0"/> low, <paramref name="s1"/> high: DesignScene's Placed), all on the ship's frame. <c>Hinge</c> is the end of the
-    /// wall its jamb is at (+1 the high end on the ship's frame, -1 the low): for a sliding door the side its one leaf runs into. <c>Into</c> is the way across the wall it
+    /// wall its jamb is at (+1 the high end on the ship's frame, -1 the low); a sliding door's leaves go where <see cref="Slides"/> says. <c>Into</c> is the way across the wall it
     /// swings (+1, -1 on the wall's normal axis, <paramref name="across"/>: 0 x, 2 z). The designer's plan and the game read the same answer.
     /// </summary>
     public static (int Hinge, int Into) Ways(ShipDesign d, RoomDoor k, Room a, Room b, double[] at, double[] s0, double[] s1, int across)
@@ -67,21 +67,112 @@ public static class DesignDoors
     /// <summary>The wall's normal axis for a door between a and b (0 x, 2 z), as <see cref="DesignScene.RoomDoorLeaf"/> takes it.</summary>
     public static int Across(Room a, Room b) => Math.Abs(a.X1 - b.X0) < 0.02 || Math.Abs(b.X1 - a.X0) < 0.02 ? 0 : 2;
 
+    /// <summary>A placed door's leaf (<see cref="DesignScene.RoomDoorLeaf"/> draws it, the game's DesignParts.Slide moves it): its edges
+    /// this far in from the doorway's, a pair's two halves this far either side of its middle, and a slide's travel this far past the
+    /// leaf's own width. Every rule about a leaf's run reads these (<see cref="LeafRun"/>).</summary>
+    public const double LeafInset = 0.02, PairGap = 0.005, LeafGap = 0.04;
+
+    /// <summary>How far past its doorway's edge (half <paramref name="half"/> wide) an open sliding leaf's far end runs: one leaf the doorway
+    /// wide, or one of a pair (<paramref name="pair"/>), each half of it.</summary>
+    public static double LeafRun(double half, bool pair)
+    {
+        var width = pair ? half - LeafInset - PairGap : 2 * (half - LeafInset);
+        return half - LeafInset + width + LeafGap - half; // (its far end shut, moved its travel, past the doorway's edge)
+    }
+
+    /// <summary>Where a sliding door's leaf goes and whether it fits: <see cref="Side"/> the way along its wall it slides (+1 to the high end
+    /// on the ship's frame, -1 the low; for a pair, the side short of room, or +1), the clear wall that way (<see cref="Free"/>), the run its
+    /// leaf needs (<see cref="Need"/>, <see cref="LeafRun"/>), and what stops the wall there (<see cref="Why"/>).</summary>
+    public readonly record struct SlideFit(int Side, double Free, double Need, string Why)
+    {
+        public bool Fits => Need - Free <= Tolerances.SlideLap;
+    }
+
     /// <summary>
-    /// Room beside a sliding door for its leaves (Karl, 2026-12-06: "a boundary check for sliding doors so that they have space on either
-    /// side for the doors"). A leaf slides along the middle of its wall by its own width and a little (DesignParts.Doors.cs), so the wall
-    /// beside the doorway must run on clear that far: one leaf on the side with more wall (as the game picks it), two leaves half as far
-    /// each side. What stops the run: another room past the shared wall's end (the leaf shows in it: Grafter2's Store door slid into
-    /// the Hold) or the skin there, another doorway or a window cut in the wall, a module's bore or a fitting's well through it; past the
-    /// wall's end behind a room's wall, in the space between it and the skin, the leaf runs on hidden. Placed hinged doors swing and are not held to it. Each short run is an
-    /// error with its numbers and the run it needs shaded; a placed door's fix slides it to the nearest place it fits, or makes it hinged.
+    /// Room beside sliding doors for their leaves (Karl, 2026-12-06: "a boundary check for sliding doors so that they have space on either
+    /// side for the doors"), one answer that the designer's check (<see cref="SlideRoom"/>) and the game's leaves (DesignParts.Doors.cs) both
+    /// read. A leaf slides along the middle of its wall (<see cref="LeafRun"/>), so the wall beside the doorway must run on clear that far: one
+    /// leaf into the side with more clear wall (the longer wall when both are clear alike), two leaves half as far each side. What stops the
+    /// run: another room past the shared wall's end (the leaf shows in it: Grafter2's Store door slid into the Hold) or the skin there,
+    /// another doorway or a window cut in the wall, a module's bore or a fitting's well through it; past the wall's end behind a room's wall,
+    /// in the space between it and the skin, the leaf runs on hidden. Built once per design: its windows and voids are found once.
+    /// </summary>
+    public sealed class Slides(ShipDesign d, DesignScene.Check c)
+    {
+        private List<Opening>? _windows;
+        private List<DesignScene.Void>? _voids;
+
+        /// <summary>The wall door q between rooms a and b stands in, its runs either side found.</summary>
+        public SlideWall Wall(Opening q, Room a, Room b) => new(d, c, q, a, b, _windows ??= DesignScene.WindowWays(d), _voids ??= DesignScene.PieceVoids(d));
+    }
+
+    /// <summary>The shared wall a sliding door stands in, as <see cref="Slides"/> finds it: its ends (<see cref="W0"/>, <see cref="W1"/>
+    /// along it), how far a leaf runs on past each end, and what stands in it.</summary>
+    public sealed class SlideWall
+    {
+        public readonly Opening Q;
+        public readonly int N, Al;
+        public readonly double W0, W1, Half;
+        private readonly List<(double S0, double S1, string What)> _blocks;
+        private readonly double _endHi, _endLo;
+        private readonly string _whyHi, _whyLo;
+
+        internal SlideWall(ShipDesign d, DesignScene.Check c, Opening q, Room a, Room b, List<Opening> windows, List<DesignScene.Void> voids)
+        {
+            Q = q;
+            N = Across(a, b);
+            Al = 2 - N;
+            (W0, W1) = Al == 2 ? (Math.Max(a.Z0, b.Z0), Math.Min(a.Z1, b.Z1)) : (Math.Max(a.X0, b.X0), Math.Min(a.X1, b.X1));
+            Half = DesignScene.DoorHalf(q);
+            _blocks = Blocks(d, c, q, N, Al, windows, voids);
+            // Past each end of the shared wall the leaf may run on hidden (behind a room's wall, between it and the skin) until it comes
+            // into another room or out through the skin.
+            (_endHi, _whyHi) = Beyond(d, a, q, N, Al, W1, 1, 2 * Half + 0.1);
+            (_endLo, _whyLo) = Beyond(d, a, q, N, Al, W0, -1, 2 * Half + 0.1);
+        }
+
+        /// <summary>The leaf's (or the pair's) slide with the door's middle at <paramref name="m"/> along the wall (its own middle when null).</summary>
+        public SlideFit Fit(bool pair, double? m = null)
+        {
+            var mid = m ?? Q.At[Al];
+            var need = LeafRun(Half, pair);
+            if (pair)
+            {
+                var (lo, hi) = (Run(mid, -1, need), Run(mid, 1, need));
+                return need - lo.Free > need - hi.Free ? lo : hi;
+            }
+            var (l, h) = (Run(mid, -1, need), Run(mid, 1, need));
+            if (Math.Abs(l.Free - h.Free) > 1e-6 && (l.Fits || h.Fits) != (l.Fits && h.Fits))
+                return l.Fits ? l : h; // (into the one side it fits)
+            return W1 - mid >= mid - W0 ? h : l; // (both or neither: into the longer wall, as the game always did)
+        }
+
+        // The clear wall from the doorway's edge on side with the door's middle at m.
+        private SlideFit Run(double m, int side, double need)
+        {
+            var e = m + side * Half;
+            double free = side > 0 ? _endHi - e : e - _endLo;
+            var why = side > 0 ? _whyHi : _whyLo;
+            foreach (var (b0, b1, what) in _blocks)
+            {
+                double near = side > 0 ? b0 - e : e - b1, far = side > 0 ? b1 - e : e - b0;
+                if (far > 1e-3 && near < free)
+                    (free, why) = (Math.Max(0, near), what);
+            }
+            return new(side, Math.Max(0, free), need, why);
+        }
+    }
+
+    /// <summary>
+    /// The designer's check of <see cref="Slides"/>: each sliding door (placed, or a doorway the designer added) whose leaves don't fit is
+    /// an error with its numbers and the run it needs shaded; a placed door's fix slides it to the nearest place it fits, or gives it one
+    /// leaf, or makes it hinged. Placed hinged doors swing and are not held to it.
     /// </summary>
     public static void SlideRoom(ShipDesign d, DesignScene.Check c)
     {
         if (d.Stacked)
             return; // (a stacked plan's rooms get no door leaves in the game)
-        List<Opening>? windows = null;
-        List<DesignScene.Void>? voids = null;
+        var slides = new Slides(d, c);
         foreach (var way in c.Ways)
         {
             if (way.Kind != "door" || way.Q is not { } q || q.IsHole || d.RoomById(way.A) is not { } a || d.RoomById(way.B) is not { } b)
@@ -89,30 +180,21 @@ public static class DesignDoors
             var k = way.Door != 0 ? d.Doors.Find(o => o.Id == way.Door) : null;
             if (k is { Style: Hinged })
                 continue;
-            int n = Across(a, b), al = 2 - n;
-            double w0 = al == 2 ? Math.Max(a.Z0, b.Z0) : Math.Max(a.X0, b.X0), w1 = al == 2 ? Math.Min(a.Z1, b.Z1) : Math.Min(a.X1, b.X1);
-            windows ??= DesignScene.WindowWays(d);
-            voids ??= DesignScene.PieceVoids(d);
-            double mid = q.At[al], half = DesignScene.DoorHalf(q), top = DesignScene.DoorTop(q);
-            var blocks = Blocks(d, c, q, n, al, windows, voids);
-            // Past each end of the shared wall the leaf may run on hidden (behind a room's wall, between it and the skin) until it comes
-            // into another room or out through the skin.
-            var (endHi, whyHi) = Beyond(d, a, q, n, al, w1, 1, 2 * half + 0.1);
-            var (endLo, whyLo) = Beyond(d, a, q, n, al, w0, -1, 2 * half + 0.1);
+            var wall = slides.Wall(q, a, b);
             var two = k is { Leaves: 2 };
-            var lack = Short(mid, two);
-            if (lack is not { } s)
+            var s = wall.Fit(two);
+            if (s.Fits)
                 continue;
             // The fix, for a placed door: the nearest place along its wall where its leaves fit; else one leaf if that fits; else hinged.
             var (fix, label) = ("", "");
             if (k is not null)
             {
-                double lo = w0 + k.W / 2, hi = w1 - k.W / 2;
+                double lo = wall.W0 + k.W / 2, hi = wall.W1 - k.W / 2;
                 var steps = Math.Max(0, (int)Math.Floor((hi - lo) / 0.05));
-                var fits = Enumerable.Range(0, steps + 1).Select(i => lo + i * 0.05).Where(m => Short(m, two) is null).OrderBy(m => Math.Abs(m - mid)).Cast<double?>().FirstOrDefault();
+                var fits = Enumerable.Range(0, steps + 1).Select(i => lo + i * 0.05).Where(m => wall.Fit(two, m).Fits).OrderBy(m => Math.Abs(m - q.At[wall.Al])).Cast<double?>().FirstOrDefault();
                 if (fits is { } m)
                     (fix, label) = (DesignFixes.Op("setDoor", ("id", k.Id), ("t", hi > lo ? Math.Clamp((m - lo) / (hi - lo), 0, 1) : 0.5)), "Slide it where its leaves fit");
-                else if (two && Short(mid, false) is null)
+                else if (two && wall.Fit(false).Fits)
                     (fix, label) = (DesignFixes.Op("setDoor", ("id", k.Id), ("leaves", 1)), "Give it one leaf");
                 else
                     (fix, label) = (DesignFixes.Op("setDoor", ("id", k.Id), ("style", Hinged)), "Make it hinged");
@@ -120,38 +202,15 @@ public static class DesignDoors
             double[] P(double along, double up)
             {
                 var p = (double[])q.At.Clone();
-                p[al] = along;
+                p[wall.Al] = along;
                 p[1] += up;
                 return p;
             }
-            var edge = mid + s.Side * half;
+            var edge = q.At[wall.Al] + s.Side * wall.Half;
             c.Issues.Add(new("error",
                 $"The sliding door between {DesignScene.Name(a)} and {DesignScene.Name(b)} has {s.Free:0.00} m of wall {(two ? "on one side " : "")}for its leaf to slide into, and needs {s.Need:0.00} m: {s.Why} in the way",
                 $"room:{a.Id}", fix, label,
-                Fit: Fit.Over(s.Free, s.Need, "m of wall for the leaf", false, [P(edge, 0), P(edge + s.Side * s.Need, top)], 0.1)));
-
-            // The worst side short of room for the leaves with the door's middle at m, or null when they fit.
-            (double Free, double Need, int Side, string Why)? Short(double m, bool pair)
-            {
-                (double Free, double Need, int Side, string Why)? worst = null;
-                var need = pair ? half - 0.005 : 2 * half - 0.02; // (a leaf's far end, open, past the doorway's edge: RoomDoorLeaf's run and Slide's travel)
-                var sides = pair ? new[] { -1, 1 } : [w1 - m >= m - w0 ? 1 : -1];
-                foreach (var side in sides)
-                {
-                    var e = m + side * half;
-                    double free = side > 0 ? endHi - e : e - endLo;
-                    var why = side > 0 ? whyHi : whyLo;
-                    foreach (var (b0, b1, what) in blocks)
-                    {
-                        double near = side > 0 ? b0 - e : e - b1, far = side > 0 ? b1 - e : e - b0;
-                        if (far > 1e-3 && near < free)
-                            (free, why) = (Math.Max(0, near), what);
-                    }
-                    if (need - free > Tolerances.SlideLap && (worst is null || need - free > worst.Value.Need - worst.Value.Free))
-                        worst = (Math.Max(0, free), need, side, why);
-                }
-                return worst;
-            }
+                Fit: Fit.Over(s.Free, s.Need, "m of wall for the leaf", false, [P(edge, 0), P(edge + s.Side * s.Need, DesignScene.DoorTop(q))], 0.1)));
         }
     }
 

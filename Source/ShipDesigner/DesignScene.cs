@@ -1357,9 +1357,11 @@ public static partial class DesignScene
             return DoorAt(q, half, DoorTopDefault, hole: true);
         }
         // A door in the wall: on the face nearest the socket, at the floor.
-        var w = op is { } o2 ? Math.Max(DoorHalfDefault, o2.Hx * size) : DoorHalfDefault;
-        if (kind.Socket == "cargo" && op is { } o3)
-            w = Math.Max(DoorHalfDefault, (o3.Hx * p.Hole + 0.03) * size); // (a cargo hatch's well is its opening wide, Hole and all: the cut ends inside the well's 6 cm side, 2026-11-29 --gaps)
+        // A cargo hatch has a well (PieceKinds.CargoHatch) from the skin in to the room's wall (not on a stacked plan, whose rooms' walls
+        // are not made so): its cut takes in the well's inner end, and ends inside the well's 6 cm sides (2026-11-29, --gaps).
+        var well = kind.Socket == "cargo" && !d.Stacked && op is not null && d.Hull(p.Hull) is not null;
+        var side = well ? WellSide / 2 : 0;
+        var w = op is { } o2 ? Math.Max(DoorHalfDefault, (o2.Hx * p.Hole + side) * size) : DoorHalfDefault; // (its opening wide, Hole and all)
         // (the face the socket lies farthest out past: one at a corner of the box, as a cargo hatch on the aft face over a hold's side wall,
         // once took the side wall and left the aft wall's collider whole across the hatch; Karl 2026-12-01, the Grafter's hold)
         double outX = Math.Max(lo[ax] - at[ax], at[ax] - hi[ax]), outL = Math.Max(lo[al] - at[al], at[al] - hi[al]);
@@ -1377,53 +1379,42 @@ public static partial class DesignScene
         q[up] = fl;
         var top = DoorTopDefault;
         var sill = double.MaxValue;
-        var cargo = false;
-        if (kind.Socket == "cargo" && !d.Stacked && d.Hull(p.Hull) is { } ah)
+        if (op is { } o4 && d.Hull(p.Hull) is { } sh)
         {
-            cargo = true;
-            // A cargo hatch's cut reaches its 3 m opening's top (Karl, 2026-11-27: a door's 2.1 m left its upper part walled, a dark panel
-            // from inside and out), however its sloping skin tilts it.
-            var w0 = Where(ah, p);
-            double s = p.Size, ex = op!.Value.Hx * s * p.Hole, dz = op!.Value.Hz * s * p.Hole;
-            var (cw, ckx, ckz) = CargoWellSlant(d, p, kind);
-            // (a hatch's opening on the skin and at its well's inner end; into a box room only the inner end, where its well meets the wall: cut
-            // to the skin's corners, the wall stood open over the tilted well and the void behind the wall showed; 2026-11-29, --gaps on New Horizon)
-            foreach (var inner in r.ToHull ? new[] { false, true } : [true])
+            // Every way aboard's cut takes in its whole opening, however the piece is turned and its skin tilts it (Karl, 2026-11-27: a
+            // cargo hatch's 3 m opening cut a door's 2.1 m, its upper part a dark panel; 2026-12-06: a boarding ramp in a stern 2.25 m tall
+            // kept a door's cut and the wall over it showed through the hatch as a dark band; a gangway turned up its side was cut its length
+            // wide and a door tall): its corners where it meets the room, each a little inside the cut. Its hole is its opening times
+            // Size x Hole. It meets the room at the skin, or for a well at the well's inner end (on a slant: CargoWellSlant); into a room out
+            // to the hull a well's mouth at the skin too (into a box room only the inner end, where the well meets the wall: cut to the
+            // skin's corners, the wall stood open over the tilted well and the void behind it showed; 2026-11-29, --gaps on New Horizon).
+            var w0 = Where(sh, p);
+            double ex = o4.Hx * size * p.Hole, ez = o4.Hz * size * p.Hole, sg = d.Stacked ? -1 : 1, wide = 0;
+            var lip = well ? WellLip : WayLip;
+            var (cw, ckx, ckz) = well ? CargoWellSlant(d, p, kind) : (0, 0, 0);
+            foreach (var inner in !well ? [false] : r.ToHull ? new[] { false, true } : [true])
                 foreach (var sx in new[] { -1.0, 1 })
                     foreach (var sz in new[] { -1.0, 1 })
                     {
-                        var de = inner ? Math.Max(0.15, cw + ckx * sx * op!.Value.Hx * p.Hole + ckz * sz * op!.Value.Hz * p.Hole) * s + p.Recess : p.Recess;
-                        var h = w0.O[up] - w0.Y[up] * de + w0.X[up] * sx * ex + w0.Z[up] * sz * dz - fl;
-                        top = Math.Max(top, h + 0.1);
-                        sill = Math.Min(sill, h - 0.1);
+                        var de = inner ? Math.Max(0.15, cw + ckx * sx * o4.Hx * p.Hole + ckz * sz * o4.Hz * p.Hole) * size + p.Recess : p.Recess;
+                        double Pt(int k) => w0.O[k] - w0.Y[k] * de + w0.X[k] * sx * ex + w0.Z[k] * sz * ez;
+                        var h = sg * (Pt(up) - fl);
+                        top = Math.Max(top, h + lip);
+                        sill = Math.Min(sill, h - lip);
+                        wide = Math.Max(wide, Math.Abs(Pt(along) - q[along]) + side * size);
                     }
+            w = Math.Max(w, Math.Min(wide, Math.Max(0.3, wallLen / 2 - 0.05)));
             // (one reached through a connector keeps a door's cut: the connector comes in at the floor; DesignPassage)
             var n = along == al ? ax : al;
-            if (Math.Abs(w0.O[n] - q[n]) > kind.Reach * s + 0.05)
+            if (Math.Abs(w0.O[n] - q[n]) > kind.Reach * size + 0.05)
                 sill = double.MaxValue;
-        }
-        else if (op is { } o4 && d.Hull(p.Hull) is { } sh)
-        {
-            // Every other way aboard's cut takes in its opening on the skin, however the piece is turned (Karl, 2026-12-06: a boarding ramp
-            // in a stern 2.25 m tall kept a door's 2.1 m cut, and the wall over it showed through the top of the hatch as a dark band; a
-            // gangway turned up its side was cut its length wide and a door tall). Its hole is its opening times Size x Hole.
-            var w0 = Where(sh, p);
-            double ex = o4.Hx * size * p.Hole, ez = o4.Hz * size * p.Hole, sg = d.Stacked ? -1 : 1, wide = 0;
-            foreach (var sx in new[] { -1.0, 1 })
-                foreach (var sz in new[] { -1.0, 1 })
-                {
-                    double Pt(int k) => w0.O[k] - w0.Y[k] * p.Recess + w0.X[k] * sx * ex + w0.Z[k] * sz * ez;
-                    top = Math.Max(top, sg * (Pt(up) - fl) + 0.02);
-                    wide = Math.Max(wide, Math.Abs(Pt(along) - q[along]));
-                }
-            w = Math.Max(w, Math.Min(wide, Math.Max(0.3, wallLen / 2 - 0.05)));
         }
         top = Math.Min(top, hi[up] - lo[up] - 0.05);
         // A hatch high in a sloping side is cut from its opening's bottom up (2026-11-29, --gaps on Karl's Zero Day: cut from the floor, the
         // bare skin showed under it from the hold). One at the floor keeps a door's cut.
         // A cargo hatch's door carries a 7th number, its sill (0: none), which also marks it as a hatch's: in a room out to the hull it cuts
         // its wall out on the skin (DesignClad.Keep), as other sockets' doors don't.
-        if (cargo)
+        if (well)
             return new(q) { Half = w, Top = top, Kind = OpeningKind.Door, Cargo = true, Sill = sill > 0.3 && sill < top - 0.5 ? sill : 0 };
         return DoorAt(q, w, top);
     }

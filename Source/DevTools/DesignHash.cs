@@ -133,6 +133,8 @@ public static class DesignHash
         b.Append("|l").Append(string.Join(",", e.Links)).Append("|w").Append(string.Join(",", e.Wires));
         if (e.Door is { } dr)
             b.Append("|door").Append(F(dr.Pivot.X)).Append(',').Append(F(dr.Pivot.Y)).Append(',').Append(F(dr.Pivot.Z));
+        if (e.Door is { } dm)
+            b.Append(dm.Slide ? "|slide" : "|swing").Append(dm.Axis).Append(',').Append(F(dm.Travel));
         return b.ToString();
     }
 

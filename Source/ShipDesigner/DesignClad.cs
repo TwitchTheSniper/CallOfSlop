@@ -1378,6 +1378,11 @@ public static partial class DesignScene
     /// <summary>How near a room's floor a door's foot must be to be in its walls (m); a hole's, its floor or its ceiling (plus the deck between).</summary>
     public const double DoorLevel = 0.1, HoleLevel = 0.4;
 
+    /// <summary>A way aboard's wall cut (DesignScene.SocketDoor) past its opening's corners: up and down a little (<see cref="WayLip"/>), or
+    /// for a cargo hatch's well, whose sides are <see cref="WellSide"/> thick in its frame's units, past them (<see cref="WellLip"/>, so the
+    /// cut ends inside the well's sides and its frame and no lining shows at its edge).</summary>
+    public const double WayLip = 0.02, WellLip = 0.1, WellSide = 0.06;
+
     public static Opening DoorAt(double[] p, double half = DoorHalfDefault, double top = DoorTopDefault, bool hole = false) =>
         new(p) { Half = half, Top = top, Kind = hole ? OpeningKind.Hole : OpeningKind.Door };
 
@@ -2011,7 +2016,7 @@ public static partial class DesignScene
         if (d.Stacked || IsHole(q))
             return null;
         var along = 2 - n;
-        double half = DoorHalf(q) - 0.02, bot = q.At[1] + Math.Max(FloorTop(a), FloorTop(b)) + 0.004, top = q.At[1] + DoorTop(q) - 0.004;
+        double half = DoorHalf(q) - DesignDoors.LeafInset, bot = q.At[1] + Math.Max(FloorTop(a), FloorTop(b)) + 0.004, top = q.At[1] + DoorTop(q) - 0.004;
         if (half < 0.2 || top - bot < 0.5)
             return null;
         var m = new DesignMesh();
@@ -2022,8 +2027,8 @@ public static partial class DesignScene
             (lo[n], hi[n], lo[along], hi[along], lo[1], hi[1]) = (q.At[n] + n0, q.At[n] + n1, q.At[along] + l0, q.At[along] + l1, y0, y1);
             m.Box(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], col);
         }
-        // The leaf's run along the wall: the whole, or a half with 5 mm either side of the middle; its pull strips at the end named.
-        double s0 = part > 0 ? 0.005 : -half, s1 = part < 0 ? -0.005 : half;
+        // The leaf's run along the wall: the whole, or a half with a pair's gap either side of the middle; its pull strips at the end named.
+        double s0 = part > 0 ? DesignDoors.PairGap : -half, s1 = part < 0 ? -DesignDoors.PairGap : half;
         if (part != 0)
             pull = -part; // (a pair's strips are at their meeting edges)
         B(-0.02, 0.02, s0, s1, bot, top, PieceKinds.Armour);
