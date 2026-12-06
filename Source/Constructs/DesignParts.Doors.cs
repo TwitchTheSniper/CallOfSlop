@@ -26,7 +26,7 @@ public static partial class DesignParts
 {
     public const float DoorSeconds = 1.2f, HatchSeconds = 2f; // a door between rooms; a socket's door or hatch
     public const float DoorKgPerM2 = DesignStats.DoorKgPerM2; // a leaf's drawn surface (both its faces: about 1 cm of steel)
-    private const float LeafGap = 0.04f; // a slide's travel past its leaf's own width
+    private const float LeafGap = (float)DesignDoors.LeafGap; // a slide's travel past its leaf's own width (the designer's number: DesignDoors.LeafRun)
     private const float LeafSample = 0.1f, LeafSlant = 0.04f; // a leaf's surface sampled this often; a slanting leaf's cells each this much of its slant deep
     private const int LeafCells = 16; // a slanting leaf's cells each way at most
 
@@ -39,6 +39,16 @@ public static partial class DesignParts
         var check = st.Check ??= DesignScene.Run(d);
         yield return els.Count;
         int Shell(Room r) => els.FindIndex(e => e.Id == $"room{d.Rooms.IndexOf(r)}" || e.Id == $"room{d.Rooms.IndexOf(r)}.h0");
+        // Where each sliding leaf goes, the designer's own answer (DesignDoors.Slides): its check errs on a leaf that doesn't fit, and the
+        // game slides it there all the same, with a line in the log.
+        var slides = new DesignDoors.Slides(d, check);
+        DesignDoors.SlideFit SlideOf(Opening q, Room a, Room b, bool pair)
+        {
+            var s = slides.Wall(q, a, b).Fit(pair);
+            if (!s.Fits)
+                Console.WriteLine($"[design] \"{d.Name}\": the sliding door between {DesignScene.Name(a)} and {DesignScene.Name(b)} has {s.Free:0.00} m of wall for its leaf and needs {s.Need:0.00} m ({s.Why} in the way): its leaf shows past the wall when open (the designer's checks say so)");
+            return s;
+        }
         // Placed doors between rooms (the designer's RoomDoor of kind Door), each in the doorway the two shells cut for it.
         foreach (var k in d.Doors)
         {
@@ -54,6 +64,9 @@ public static partial class DesignParts
             var (hinge, into) = DesignDoors.Ways(d, k, a, b, at, s0, s1, across0);
             var hinged = k.Style == DesignDoors.Hinged;
             var two = !hinged && k.Leaves == 2;
+            var slide = q == null || hinged ? default : SlideOf(q, a, b, two);
+            if (!hinged)
+                hinge = slide.Side; // (one sliding leaf: the end it slides to; its pull strips at the other)
             if (q == null || DesignScene.RoomDoorLeaf(d, q, a, b, out var across, two ? -1 : 0, -hinge) is not { } leaf)
             {
                 Console.WriteLine($"[design] \"{d.Name}\": the door between {DesignScene.Name(a)} and {DesignScene.Name(b)} has no doorway of its own cut for it (a second door on one wall): it gets no leaf");
@@ -67,9 +80,6 @@ public static partial class DesignParts
             {
                 // Two leaves, each sliding into the wall on its own side, worked as one (a staged group of leads alone: either's F moves both).
                 var e2 = Leaf($"door{k.Id}.1", name, leaf2, 0, leaf2.Tris, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
-                var ax2 = across == 0 ? 2 : 0;
-                if (Math.Min(Math.Abs(at[ax2] - s0[ax2]), Math.Abs(s1[ax2] - at[ax2])) + 0.05 < k.W / 2)
-                    Console.WriteLine($"[design] \"{d.Name}\": the door between {DesignScene.Name(a)} and {DesignScene.Name(b)} has two leaves, and the wall on one side is too short for its leaf (it shows past the wall's end)");
                 Slide(e, -along, DoorSeconds);
                 Slide(e2, along, DoorSeconds);
                 var seq = (ushort)(els.Count + 1); // (unique on the body: the leaf's element index, as a boarding hatch's group)
@@ -83,13 +93,10 @@ public static partial class DesignParts
                 }
                 continue;
             }
-            // One sliding leaf goes into the wall on the side with more of it (Placed's S0 and S1 are where the door's middle may go, half
-            // its width in from the wall's ends); a wall too short that side for the leaf, or a hinged door: it swings, on its jamb at the
-            // hinge's end, into the room it opens into.
-            var ax = across == 0 ? 2 : 0;
-            var room = hinge * (s1[ax] - s0[ax]) >= 0 ? Math.Abs(s1[ax] - at[ax]) : Math.Abs(at[ax] - s0[ax]);
+            // One sliding leaf goes into the wall where DesignDoors.Slides says; a hinged door swings, on its jamb at the hinge's end, into
+            // the room it opens into.
             var width = MathF.Abs(Vector3.Dot(e.BoxMax - e.BoxMin, along));
-            if (!hinged && room + 0.05 >= width)
+            if (!hinged)
                 Slide(e, way, DoorSeconds);
             else
             {
@@ -106,26 +113,20 @@ public static partial class DesignParts
                     Weld(els, s, els.Count - 1);
         }
         // The doorways the designer added itself (no door placed: Karl, 2026-11-29, pressurised rooms: "every automatic doorway gets a
-        // sliding door"), so every room can hold its own air: a leaf of the placed door's kind in each, sliding into the longer run of wall.
+        // sliding door"), so every room can hold its own air: a leaf of the placed door's kind in each, sliding where DesignDoors.Slides says.
         foreach (var w in check.Ways)
         {
             if (w.Kind != "door" || w.Door != 0 || w.Q is not { } q || d.RoomById(w.A) is not { } a || d.RoomById(w.B) is not { } b)
                 continue;
-            if (DesignScene.RoomDoorLeaf(d, q, a, b, out var across) is not { } leaf)
+            var slide = SlideOf(q, a, b, false);
+            if (DesignScene.RoomDoorLeaf(d, q, a, b, out var across, 0, -slide.Side) is not { } leaf)
             {
                 Console.WriteLine($"[design] \"{d.Name}\": the doorway between {DesignScene.Name(a)} and {DesignScene.Name(b)} is too small for a door leaf: it stays open");
                 continue;
             }
             var along = across == 0 ? Vector3.UnitZ : Vector3.UnitX;
             var e = Leaf(AutoDoorId(a.Id, b.Id), $"Door ({DesignScene.Name(a)} to {DesignScene.Name(b)})", leaf, 0, leaf.Tris, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
-            // Into the wall on the side with more of it: the shared wall's ends (on plan), from the two rooms.
-            var ax = across == 0 ? 2 : 0;
-            double w0 = across == 0 ? Math.Max(a.Z0, b.Z0) : Math.Max(a.X0, b.X0), w1 = across == 0 ? Math.Min(a.Z1, b.Z1) : Math.Min(a.X1, b.X1);
-            double room0 = q.At[ax] - w0, room1 = w1 - q.At[ax];
-            var width = MathF.Abs(Vector3.Dot(e.BoxMax - e.BoxMin, along));
-            Slide(e, room1 >= room0 ? along : -along, DoorSeconds);
-            if (Math.Max(room0, room1) - width / 2 < width)
-                Console.WriteLine($"[design] \"{d.Name}\": the door between {DesignScene.Name(a)} and {DesignScene.Name(b)} slides {width:0.0} m into a wall {Math.Max(room0, room1) - width / 2:0.0} m long (its leaf shows past the wall's end)");
+            Slide(e, slide.Side * along, DoorSeconds); // (into the wall where DesignDoors.Slides says)
             els.Add(e);
             foreach (var r in new[] { a, b })
                 if (Shell(r) is var s and >= 0)

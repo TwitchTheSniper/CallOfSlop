@@ -159,9 +159,12 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
   Cutaway or Top (op `placeInteriorDoor`, as the Interior window's `placeInteriorWindow`; one door a pair of rooms), or added from a
   room's right-click menu. A picked door switches between Sliding, with one leaf or two parting in the middle (the game's two leaves are
   one staged group: F on either works both), and Hinged, choosing the room it opens into and the end of the wall its hinge is at; the plan
-  draws a hinged leaf part open that way. `DesignDoors.Ways` gives the designer's drawing and the game's leaves the same answer. Automatic
-  doorways stay sliding. A sliding door needs its wall to run on clear beside it for its leaves (2026-12-06, `DesignDoors.SlideRoom`):
-  one leaf its width on the side the game slides it to, two leaves half that each side; another doorway, a window, a bore or well, or
+  draws a hinged leaf part open that way. `DesignDoors.Ways` gives the designer's drawing and the game's hinged leaves the same answer,
+  and `DesignDoors.Slides` the sliding ones': the designer's check and the game's leaf read it, with the leaf's numbers (`LeafInset`,
+  `PairGap`, `LeafGap`, `LeafRun`) in one place. Automatic doorways stay sliding. A sliding door needs its wall to run on clear beside it
+  for its leaves (2026-12-06, `DesignDoors.SlideRoom`): one leaf its width, into the side with more clear wall (the longer wall when both
+  fit or neither does), two leaves half that each side; the game slides a leaf that doesn't fit all the same, with a log line, never
+  hinging it in its place. Another doorway, a window, a bore or well, or
   past the shared wall's end another room or the skin is an error with the metres found and needed (`Tolerances.SlideLap` of slack); a
   placed door's fix slides it where it fits, else gives it one leaf, else hinges it. Placed doors are drawn and dragged along their wall; Ladder and Lift on the left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
