@@ -845,7 +845,6 @@ public sealed partial class Construct
         CountSpecials();
         ShipAir.Build(this); // (the parts that hold its air: ShipAir.cs)
         ShipRooms.Build(this); // (a design's compartments: ShipRooms.cs)
-        ShipNetworkState.Build(this); // (and its service cables: ShipNetworkState.cs)
         BuildFreeChain();
         Root = PickRoot();
         FinishRebuild();

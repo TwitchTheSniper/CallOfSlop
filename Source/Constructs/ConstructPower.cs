@@ -17,7 +17,7 @@ public static class ConstructPower
 
     /// <summary>Does part <paramref name="i"/> work as far as power goes (always, on a construct that isn't electrical, or for a part that needs none)?</summary>
     public static bool On(Construct c, int i) =>
-        i >= 0 && i < c.PartCount && (c.Parts[i].NetCut || c.ShortCount > 0 && ConstructShorts.Shorted(c, i)) ? false // (a design's part whose service cable is cut: ShipNetworkState.cs; a part a Spider's stinger shorted: ConstructShorts)
+        i >= 0 && i < c.PartCount && c.ShortCount > 0 && ConstructShorts.Shorted(c, i) ? false // (a part a Spider's stinger shorted: ConstructShorts)
         : i >= 0 && i < c.PartCount && c.PtoDriven[i] ? ConstructPhysics.PtoLive(c) // (a joint on a power take-off runs from the engine; not one a generator set alone runs)
         : !c.Electrical || i < 0 || i >= c.PartCount || !c.Parts[i].D.Electric || c.PowerOn && c.Parts[i].Powered;
 

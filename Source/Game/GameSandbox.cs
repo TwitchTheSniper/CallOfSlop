@@ -124,9 +124,6 @@ public enum CActKind : byte
     SlicePieces, // u16 body, u16 part (a Planner Console, 2026-11-30), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
     PlanBlueprint, // u16 body, u16 part (a Planner Console), u8 own, str name, [u32 bytes, the own blueprint's JSON]: built at the console's final assembly station (protocol 520; GameSandboxPlanBlueprint.cs)
     SpiderCut, // u8 op: 0 the trigger let go, 1 held (cut where the Spider stands), 2 crawl through the open hole in reach (protocol 525; GameSpiderCutter.cs)
-    NetworkRounds, // u16 body, u8 on: a design's Service Shells go round its low-Tune machines, or don't (protocol 528; the Services map, GameNetworkShells.cs)
-    NetworkLink, // u16 body, u16 part (an Engineer's panel), u8 shell (254: any, 255: let go): drive a Service Shell (protocol 531; GameNetworkDrive.cs)
-    NetworkDrive, // u16 body, u8 shell, u8 node, u8 run, u8 next, u8 along (0..255), u8 op (1: splice): the driven shell's place (protocol 531; GameNetworkDrive.cs)
     Flashlight, // u8 on: the player's flashlight on or off (protocol 546; GameSandboxFlashlight.cs)
 }
 
@@ -855,22 +852,6 @@ public sealed partial class Game
             foreach (var c in Constructs.Bodies)
                 if (c.RoomAir != null && ShipRooms.Write(w, c))
                     Net.Broadcast(w.Span, PacketReliability.Unreliable); // (a lost one is made good within the refresh)
-        if (ServerTick % ShipRooms.SendTicks == 9)
-            foreach (var c in Constructs.Bodies)
-                if (c.NetState != null && ShipNetworkState.Write(w, c))
-                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's cut cables: on a change, and every few seconds while any is cut, for joiners)
-        if (ServerTick % ShipRooms.SendTicks == 13)
-            foreach (var c in Constructs.Bodies)
-                if (c.NetState is { DotCount: > 0 } && NetShells.Write(w, c))
-                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's autonomous Service Shells: on a change, every few seconds while one is out)
-        if (ServerTick % ShipRooms.SendTicks == 11)
-            foreach (var c in Constructs.Bodies)
-                if (c.NetState is { Guns.Length: > 0 } && RailTotes.Write(w, c))
-                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's rail totes and its guns' feed: on a change, every few seconds while one rides)
-        if (ServerTick % ShipRooms.SendTicks == 13)
-            foreach (var c in Constructs.Bodies)
-                if (c.NetState is { } ns && (ns.Spares.Length > 0 || ns.TubeCount > 0) && ShipTubes.Write(w, c))
-                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's tube carriers and its machines' spares: on a change, every few seconds while one rides)
         if (ServerTick % 3 == 1)
             foreach (var c in Constructs.Bodies)
                 if (c.SpiderCuts != null && ShellCutter.Write(w, c))
@@ -1405,8 +1386,6 @@ public sealed partial class Game
                     return podded; // (in a robot shell, F in an empty shell pod's frame: folded away, back to the body; GameShellPod.cs)
                 if (ShellDockUse(p, eye, body, part, out var docked))
                     return docked; // (in a robot shell, F on a free Robot Shell Dock: clamped on, back to the body; GameRobotShell.cs)
-                if (Constructs.Get(body) is { NetState.Cuts: > 0 } nc && part < nc.PartCount && DesignParts.PlainForSplice(nc.DefOf(part)) && NetSpliceUse(p, eye, body) is { } spliced)
-                    return spliced; // (a cut service cable within reach of a design's floor or wall: spliced by hand through its hatch, GameServiceNetwork.cs)
                 var used = hands.Use(Constructs, p.Id, eye, body, part);
                 if (used == ConstructEdits.NothingToUse && Constructs.Get(body) is { Anchored: false, Loose: false } gc && OutsideOf(p, gc))
                     return SandboxGrabOn(p, gc, part) is { } nogrip ? used : null; // (a vehicle's side from outside it: grab on and climb aboard)
@@ -1576,12 +1555,6 @@ public sealed partial class Game
                 return SandboxPlanBlueprintAct(p, ref r); // (a blueprint sent to the works from a Planner Console: GameSandboxPlanBlueprint.cs)
             case CActKind.SpiderCut:
                 return SpiderCutAct(p, r.U8()); // (the Spider's cutter and its crawl: GameSpiderCutter.cs)
-            case CActKind.NetworkRounds:
-                return NetworkRoundsAct(p, r.U16(), r.U8() != 0); // (the Services map's toggle: GameNetworkShells.cs)
-            case CActKind.NetworkLink:
-                return NetworkLinkAct(p, r.U16(), r.U16(), r.U8()); // (a Service Shell driven from the panel: GameNetworkDrive.cs)
-            case CActKind.NetworkDrive:
-                return NetworkDriveAct(p, r.U16(), r.U8(), r.U8(), r.U8(), r.U8(), r.U8(), r.U8());
             case CActKind.SpawnPlace:
             {
                 var token = r.U16();
@@ -1828,9 +1801,6 @@ public sealed partial class Game
         {
             case CActKind.SpiderCut:
                 w.U8((byte)part); // (the cutter's order: GameSpiderCutter.cs)
-                break;
-            case CActKind.NetworkRounds:
-                w.U16(body).U8((byte)part); // (the Services map's rounds toggle: GameNetworkShells.cs)
                 break;
             case CActKind.Tool:
                 w.U8((byte)part);

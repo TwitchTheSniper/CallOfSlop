@@ -113,7 +113,6 @@ public static unsafe partial class Program
                 SaveScreenshot("sd_" + w[1]);
                 break;
             case "design": Ui.ShipDesignerTestLoad(step[7..].Trim()); break; // a design file (path or a shipped name), as Load does
-            case "service": Ui.ShipDesignerTestService(w.Length < 2 || w[1] != "off"); break; // Plan's Service network layer on or off
             case "cmd": Ui.ShipDesignerTestCmd(step[4..]); break; // a designer command's JSON (no ';' in it)
             case "mode": Ui.ShipDesignerMode(w[1]); break; // a tab: hull, pieces, interior, plan, slice
             case "deck": Ui.ShipDesignerTestDeck((int)F(1)); break; // the deck shown (Interior, Plan), from 0

@@ -257,8 +257,8 @@ public static class ShellCutter
     /// <summary>
     /// Server: the ring closed on record <paramref name="k"/> of <paramref name="c"/>: the hole through every layer it goes through now, all of
     /// them or none. Every layer's cut part is made first; any refused, nothing is cut and the reason comes back. Then each part is swapped
-    /// for its cut self at once (a pane among them shatters), the record's depth and compartments follow what was cut, and the service runs
-    /// through it are cut (ShipNetworkState.Hit). Returns null when it went through, else why not.
+    /// for its cut self at once (a pane among them shatters), and the record's depth and compartments follow what was cut.
+    /// Returns null when it went through, else why not.
     /// </summary>
     public static string? CutThrough(ConstructWorld world, Construct c, ref SpiderCut k, out int cut)
     {
@@ -293,9 +293,6 @@ public static class ShellCutter
         world.StructureDirty.Add(c.Id);
         k.Depth = depth;
         (k.CompIn, k.CompOut) = Comps(c, k.At, k.N, depth);
-        // (the cables, tube and rail behind the skin: at the hole's middle down its depth, and just past its far face)
-        ShipNetworkState.Hit(c, c.ToWorld(k.At - k.N * (depth * 0.5f)), ShipNetworkState.HitDamage);
-        ShipNetworkState.Hit(c, c.ToWorld(k.At - k.N * (depth + 0.1f)), ShipNetworkState.HitDamage);
         cut = n;
         return null;
     }

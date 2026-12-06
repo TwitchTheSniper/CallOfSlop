@@ -74,8 +74,6 @@ public static unsafe partial class Program
             Ui.CloseLinked();
             Ui.CloseRoomLights();
             Ui.CloseCrewMuster();
-            Ui.CloseServicesMap(); // (the Engineer's panel's Services map: Program.SandboxServicesMap.cs)
-            NetDriveLeave(send: false); // (a driven Service Shell: the server lets go when the body moves or is hurt, Program.SandboxNetDrive.cs)
             ClosePlannerPanel(); // (the Planner Console's panel and slicer: Program.SandboxPlanner.cs)
             CloseWeaponDesigner(); // (the Weapon Designer: Program.SandboxWeaponDesigner.cs)
             CloseReactorDesigner(); // (the Reactor Designer: Program.SandboxReactorDesigner.cs)
@@ -141,7 +139,6 @@ public static unsafe partial class Program
             DrawLinkedInMatch(now);
             DrawRoomLightsInMatch();
             DrawCrewMusterInMatch(); // (the crew console's panel: Program.SandboxCrewMuster.cs)
-            DrawServicesMapInMatch(now); // (the Engineer's panel's Services map: Program.SandboxServicesMap.cs)
             DrawPlannerInMatch(now); // (the Planner Console's panel and slicer: Program.SandboxPlanner.cs)
             DrawWeaponDesignerInMatch(); // (the Weapon Designer Console's designer: Program.SandboxWeaponDesigner.cs)
             DrawReactorDesignerInMatch(); // (the Reactor Designer, from its console or a stack's piece: Program.SandboxReactorDesigner.cs)

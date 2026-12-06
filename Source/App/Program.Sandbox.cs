@@ -33,7 +33,6 @@ public static unsafe partial class Program
     private static long _sbPieceKey = -1; // what a machine holds under the crosshair, and its look line
     private static long _sbConsoleKey = -1; // a Station Console under the crosshair, and its look line
     private static string _sbConsoleText = "";
-    private static string? _sbEngPanelText, _sbEngPanelFar; // an Engineer's panel's look lines (made once)
     private static string? _sbCrewConsoleText, _sbCrewConsoleFar, _sbCrewBenchText, _sbCrewBenchFar; // a crew console's and a crew hiring bench's look lines (made once)
     private static string? _sbPlannerText, _sbPlannerFar; // a Planner Console's look lines (made once)
     private static string _sbPieceText = "";
@@ -121,8 +120,6 @@ public static unsafe partial class Program
             return false;
         }
         g.SandboxLookText = "";
-        if (_nsdOn && g.Local is not { Alive: true })
-            NetDriveLeave(send: false); // (dead: the server lets go of the shell, and the death camera is the view)
         if (SandboxKeys.Refresh(_settings.Binds))
             SandboxLookReset();
         SandboxRemoverTick(g, g.Local is { Alive: true } lp && g.SandboxHands.Hand(lp.Id).Tool == ConstructTool.Remover && _mouseCaptured && !MenusOpen); // (the remover's question ends when its tool isn't out; Program.SandboxRemover.cs)
@@ -139,8 +136,6 @@ public static unsafe partial class Program
         }
         ref var h = ref g.SandboxHands.Hand(me.Id);
         LeverSettle(g, now); // (a value just let go stays as shown until the server's answer is in: Program.SandboxLever.cs)
-        if (NetDriveFrame(g, me, now))
-            return true; // (driving a Service Shell in the ducts: its keys only, Program.SandboxNetDrive.cs)
         if (Pressed(GameAction.Noclip) && g.NoclipCreative)
             g.ToggleNoclip(); // creative only (GameNoclip.cs; the server has the last word)
         if (Pressed(GameAction.NoclipBoard) && g.NoclipAllowed(me))
@@ -499,13 +494,7 @@ public static unsafe partial class Program
         var plannerConsole = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && PlannerNet.IsPlanner(hit.Body.DefOf(hit.Part)) && !_scrTook;
         if (plannerConsole)
             g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbPlannerText ??= SandboxKeys.Line("Planner Console", "the works' planner", null, SandboxKeys.Do(SandboxKeys.Use, "open the planner")) : _sbPlannerFar ??= SandboxKeys.Line("Planner Console", "the works' planner", null, null);
-        // A design's Engineer's panel: the Services map (UiServicesMap.cs: the service network and its shells).
-        var engPanel = !crewConsole && !crewBench && aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && hit.Body.NetState != null && DesignParts.IsEngineersPanel(hit.Body.DefOf(hit.Part));
-        if (engPanel)
-            g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbEngPanelText ??= SandboxKeys.Line("Engineer's panel", "the ship's systems and service network", null, SandboxKeys.Do(SandboxKeys.Use, "open the Services map")) : _sbEngPanelFar ??= SandboxKeys.Line("Engineer's panel", "the ship's systems and service network", null, null);
-        if (engPanel && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
-            OpenServicesMap(hit.Body.Id, hit.Part);
-        else if ((crewConsole || crewBench) && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
+        if ((crewConsole || crewBench) && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
             OpenCrewMuster(g, hit.Body.Id, hit.Part, crewBench);
         else if (plannerConsole && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
             OpenPlanner(g, hit.Body.Id, hit.Part);
