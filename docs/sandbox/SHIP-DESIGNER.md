@@ -392,7 +392,7 @@ in a round engine socket (Sean, 2026-12-03: "the sockets on the ship still aren'
 fitted module is) with the bell on its top's middle (a Retro pod keeps its pod). Every module's way in (a socketed engine's bell and
 train, a module socket's module) is a bore (`DesignScene.Bores`, Sean 2026-12-03): the room linings it goes through leave out their
 cells in it, cut at its edges, so their colliders open too, and a box room's wall, floor or ceiling square to it gets a dark frame
-round the hole (`BoreFrames`), with thin dark walls lining its sides from that lining out to the skin, so the space between the skins isn't seen (Sean 2026-12-04); `--gaps` doesn't count the skin seen down a bore. The hull's collider plates leave the bore open past the drawn cut (the drawn hole is the plate's size), and a socket's guide (eject, the physics gun's pull) slides a module out until none of it is left behind the face (`ModuleGuide.ClearOut`: a through socket's train) before it lets go. `--design-check` logs each fitted module drawn straight out (`pull-out`: what it would catch on); `--eject` ejects them all and says how far each came out. A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind it, back through plug and plate: the drive cores,
+round the hole (`BoreFrames`), with thin dark walls lining its sides from that lining out to the skin, so the space between the skins isn't seen (Sean 2026-12-04); `--gaps` doesn't count the skin seen down a bore. The hull's collider plates leave the bore open past the drawn cut (the drawn hole is the plate's size), and a socket's guide (eject, the physics gun's pull) slides a module out until none of it is left behind the face (`ModuleGuide.ClearOut`: a through socket's train) before it lets go. `--design-check` logs each fitted module drawn straight out (`pull-out`: what it would catch on); `--eject` ejects them all and says how far each came out. The physics gun's pull catches a held module by its plug near the socket's face or near its mouth (clear of the face by all it reaches behind the plug, so an engine's train never has to touch the plate first), has no contact with that ship once caught, goes straight in from where it is when it is on the axis but can't get out to the mouth (the ground under a landed belly socket), and says once why a socket near it won't take it (Sean 2026-12-06); `--eject --refit` takes each ejected module in a player's gun beside its mouth and checks it is drawn back onto its seat. A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind it, back through plug and plate: the drive cores,
 fuel pumps and coolant exchanger, and every XS train piece (Reaction Chamber, Fuel Injector, Turbopump Drive, Cooling Jacket and the rest,
 the Train Spacer and the Bore Adapter). A new engine starts with the works its bell needs. The panel (game and page alike) lists the train
 with Up, Down and Remove, and adds an add-on at the back. Parts are drawn as the game draws them (Sean, 2026-12-02): in the game from its
@@ -406,6 +406,20 @@ bell's "train" socket, each a real part, so the engine is a module: it ejects, l
 engine on a plug of that size fits the socket, and `ConstructWorks` finds the train (through the plug and plate) and decides the push. A design's fuel tanks
 feed its engines and their injectors with no pipes. `--design-check` prints a line per engine with what the game made of it. Not yet: a Bore
 Adapter always faces bell-forward, so a train can step its bore one way only.
+
+### The Dynamic engine (Sean, 2026-12-06)
+
+"Dynamic engine" in the Engines group is one engine at any **diameter**, 0.3 m to 25 m in 0.1 m steps (`Piece.EngineD`, saved as
+`engineD`; a Diameter slider and field in the panel), with any **stack** of the engine-train kit behind its bell (the same piece list as
+the other engines; it starts with Reaction Chamber, Fuel Injector and Igniter, and adds a Turbopump Drive when grown past 2 MN). Every
+piece is the kit's XS part pressed to size on the Housing die (`Pressed Part (housing.P hollow WxWxL steel)`, `DesignEngines.KeyOf`):
+across is the diameter, length keeps the XS piece's aspect, and a chamber and injector are lengthened so what they serve keeps up with
+the bell, which pushes by its area (750 kN/m2: 21 kN at 0.3 m, 3 MN at 2 m, 96 MN at 20 m; `PressParts.ToPress` drivenozzle). The
+socket is a round module socket of the bell's width, at least 0.8 m: the 1-4 m files at whole metres, else a pressed round socket
+(module-sockets.md "Round sized sockets"), with the plug to match; so a capital engine still plugs in, ejects and swaps whole. The
+designer draws the stretched XS parts (`DesignEngines.KitPart`); the game builds the pressed parts. For neighbours (the shroud thread):
+`DesignEngines.SocketDiameter(p)` and `LipOut(p)` give the hole's diameter and how far the bell's lip stands off the skin. Not yet:
+the diameter field on the web page.
 
 ### Socket plates follow the skin (Sean, 2026-12-04)
 

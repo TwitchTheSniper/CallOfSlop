@@ -12,5 +12,5 @@
   "map": "Tangle",
   "opening": "TangleCrash.json",
   "tutorial": "none",
-  "kit": [] // no kit: what you need is in the depot (brief W; a placeholder until then)
+  "kit": [] // no kit: what you need is in the depot (briefs W and X), the same however many play (Sean, 2026-12-06); each person wakes with their own sidearm and Cap Lamp
 }

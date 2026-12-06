@@ -131,7 +131,15 @@ a rejoin carries on. A place the map hasn't got is logged as REFUSED and its mar
   a crash start on Tangle, late afternoon, the sidearm with two spare magazines and a Cap Lamp, no kit, a depot about 450 m
   off: the Tangle Depot (brief W, `Source/PartKit/Generators/TangleDepot.cs`: Smelter, Foundry, a bare Press with six dies on racks,
   painted floor bays, bunk room, genset, roof sentries, four dormant walkers), the Depot Shuttle wreck on its pad 2.5 km west with its
-  four lift engine modules in the depot's east bay. The crash wreck is still a burnt Limpet (look work). Survival and Creative.
+  lift engine modules in the depot's east bay. The crash wreck is still a burnt Limpet (look work). Survival and Creative.
+  The cache (brief X, 2026-12-06), the same however many play (Sean: each person brings only their own sidearm and Cap Lamp): a
+  Kit Crate in each of six floor bays (Extruder, Building Station, Bake Oven, Panel Former, Laser Cutter, Sawmill: `Constructs/Kits.json`),
+  58 steel blanks on a Piece Rack chuted into the Press, Life Support spares (2 Circuit Boards, a Wiring Loom), a Planner Console,
+  a Power Lead Reel for the flatbed, the Rotary Drill Rig loose (1.1 t), three crates of depot stock (Batteries, Bulkhead Lights, Fuel
+  Tanks: parts Caledon Highport buys), a battery lamp on the genset. The Smelter's hydrogen goes by a Belt Sorter into a Gas
+  Compressor set to Fuel and on into the genset's tanks (380 l: about 30 h idle, about 3 h with the line running flat out); the
+  Foundry's rounds go by a second sorter into an Ammo Container whose feeds reach the three roof guns (their boxes are the reserve).
+  `--depot-check [--seconds S]` builds it as the site start does and runs it headless: fuel from tipped dirt, rounds to the guns, the cache.
 - `Ground` (the default): the map picked on the menu, the shipped start kit round its parts rack in Survival, no opening: what every
   Sandbox world was before the openings.
 - `PenalColony` was removed with the colony and its induction (2026-11-17): a world made with it plays the any-map start.

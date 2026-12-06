@@ -72,8 +72,11 @@ public static class ConstructBores
         return MathF.Min((punch - ImpliedFloor) * ImpliedPerPunch, (effects & GunEffect.Explosive) != 0 ? ImpliedBurst : ImpliedMax);
     }
 
-    /// <summary>The budget one part takes: its cost and its armour times the metal crossed.</summary>
-    public static float Cost(float armour, float metres) => CostBase + armour * MathF.Max(0.05f, metres) * CostArmour;
+    /// <summary>
+    /// The budget one part takes: its cost, its armour times the metal crossed, and its material's depth rate
+    /// (<paramref name="stop"/>, "stopPerM" in Constructs/Extrusion.json: ConstructWeapons.StopOf) times the metres crossed.
+    /// </summary>
+    public static float Cost(float armour, float metres, float stop = 0f) => CostBase + armour * MathF.Max(0.05f, metres) * CostArmour + stop * MathF.Max(0f, metres);
 
     /// <summary>The hole's radius for a round of this damage.</summary>
     public static float Calibre(float damage) => Math.Clamp(0.06f + damage * 0.00015f, 0.06f, 0.4f); // (the Zero Day Railgun's 900: 0.2 m)
@@ -102,7 +105,7 @@ public static class ConstructBores
             var share = FloorShare + (1f - FloorShare) * Math.Clamp(budget / b0, 0f, 1f);
             var dealt = damage * share;
             var body = h.Body;
-            float exit, armour;
+            float exit, armour, stop = 0f;
             if (h.TrackPlus1 > 0)
             {
                 exit = 0.3f;
@@ -119,8 +122,9 @@ public static class ConstructBores
             {
                 armour = ConstructWorks.ArmourOf(body, h.Part); // (an engine train's Armour Collars too)
                 exit = ConstructWeapons.ExitDistance(body, h.Part, at, dir); // (before the damage: the part may go)
+                stop = ConstructWeapons.StopOf(body, h.Part); // (a thick wall's depth: the material's rate per metre)
                 if (Holes && holed < MaxHoleParts && !h.Glass && h.SlotPlus1 == 0 && body.Parts[h.Part].Health > dealt
-                    && Cut(world, body, h.Part, at, dir, calibre, budget - Cost(armour, exit) <= 0 ? exit * 0.5f : exit + HoleOver))
+                    && Cut(world, body, h.Part, at, dir, calibre, budget - Cost(armour, exit, stop) <= 0 ? exit * 0.5f : exit + HoleOver))
                     holed++;
                 world.DamageAt = at;
                 if (h.SlotPlus1 > 0)
@@ -131,9 +135,9 @@ public static class ConstructBores
             }
             Bored++;
             if (!h.Glass)
-                budget -= Cost(armour, exit);
+                budget -= Cost(armour, exit, stop);
             if (Trace)
-                Console.WriteLine($"  bore {n}: {(h.RoutePlus1 > 0 ? "a link" : body.PartCount > h.Part ? body.DefOf(h.Part).Name : "?")} armour {armour:0} through {exit:0.00} m, dealt {dealt:0}, health {(h.RoutePlus1 == 0 && body.PartCount > h.Part ? body.Parts[h.Part].Health : 0):0} of {(h.RoutePlus1 == 0 && body.PartCount > h.Part ? body.DefOf(h.Part).Health : 0):0}, budget left {budget:0}");
+                Console.WriteLine($"  bore {n}: {(h.RoutePlus1 > 0 ? "a link" : body.PartCount > h.Part ? body.DefOf(h.Part).Name : "?")} armour {armour:0} stop {stop:0}/m through {exit:0.00} m, dealt {dealt:0}, health {(h.RoutePlus1 == 0 && body.PartCount > h.Part ? body.Parts[h.Part].Health : 0):0} of {(h.RoutePlus1 == 0 && body.PartCount > h.Part ? body.DefOf(h.Part).Health : 0):0}, budget left {budget:0}");
             var outAt = at + dir * exit;
             if (budget <= 0)
             {

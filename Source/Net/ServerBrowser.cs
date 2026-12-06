@@ -1012,9 +1012,14 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      cabinet columns and tiers are no longer elements.
     // 582: solid hull windows (Sean, 2026-12-06; DesignParts.Windows.cs): a design's hull window copy is two elements, its glass (its own id,
     //      slab hulls on its panes) and its frame (id.frame), and glazed panes cut a room's shell colliders, so a host and client must agree.
-    // 583: fixed mounts made to their guns (Weapon Designer brief G1, 2026-12-06): new Turret Piece kinds (bed, ccradle, cyoke, spinal)
+    // 583: the Dynamic engine (Ship Designer, 2026-12-06): pressed round module sockets, plugs and stands (Plate die patterns
+    //      roundsocket/roundplug/roundstand, any size in 0.1 m steps) and a pressed drive nozzle's thrust by blank area,
+    //      so a host and client must agree on Pressing.json.
+    // 584: launcher pieces made to their missile (Launcher Piece (box|well|door ...)) go on the wire by name (HullLoft.Read: LauncherPieces),
+    //      fixed mounts brief L1, 2026-12-06.
+    // 585: fixed mounts made to their guns (Weapon Designer brief G1, 2026-12-06): new Turret Piece kinds (bed, ccradle, cyoke, spinal)
     //      a client makes from their names, so a host and client must agree on the generator.
-    public const ushort ProtocolVersion = 583;
+    public const ushort ProtocolVersion = 585;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

@@ -128,8 +128,8 @@ public static class ModuleSockets
         d.ModCells = cells;
         d.ModFine = fine;
         d.ModRound = ConstructParts.Opt(e, "round") is { ValueKind: JsonValueKind.True };
-        if ((cells || fine) && d.ModRound)
-            throw new ConstructPartException($"{file}: a cell-class or fine \"{key}\" is square-cornered");
+        if (cells && d.ModRound)
+            throw new ConstructPartException($"{file}: a cell-class \"{key}\" is square-cornered");
         if (cells && ConstructParts.Opt(e, "stand") != null)
             throw new ConstructPartException($"{file}: a cell-class \"{key}\" is square-cornered and no stand");
         if (d.ModRound && w != l)
@@ -219,7 +219,7 @@ public static class ModuleSockets
         var z = -0.5f + fromEdge;
         if (!d.ModRound)
             return new Vector3(d.ModWm - 0.5f, CtlY, z);
-        float c = (d.ModW - 1) * 0.5f, r = d.ModW * 0.5f;
+        float c = (d.ModWm - 1) * 0.5f, r = d.ModWm * 0.5f; // (a sized round one's W counts tenths: ModWm)
         var dz = z - c;
         return new Vector3(c + MathF.Sqrt(MathF.Max(0, r * r - dz * dz)), CtlY, z);
     }
@@ -241,7 +241,7 @@ public static class ModuleSockets
     /// <summary>A Module Socket's lamp in its own frame, on its face (<see cref="LampAt(bool, double, double)"/>).</summary>
     public static Vector3 LampAt(ConstructPartDef d)
     {
-        var (x, z) = LampAt(d.ModRound, d.ModRound ? d.ModW : d.ModWm, d.ModRound ? d.ModW : d.ModLm);
+        var (x, z) = LampAt(d.ModRound, d.ModWm, d.ModLm);
         return new Vector3((float)x, LampFace, (float)z);
     }
 
@@ -1201,7 +1201,7 @@ public static class ModuleSockets
     }
 
     /// <summary>Does hull <paramref name="hl"/> of part <paramref name="j"/> (in socket frame <paramref name="tilt"/> as it lies) meet the cylinder in room <paramref name="lo"/>..<paramref name="hi"/> along <paramref name="normal"/>, seen down that axis?</summary>
-    private static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal, int tilt)
+    internal static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal, int tilt)
     {
         var ax = MathF.Abs(normal.X) > 0.5f ? 0 : MathF.Abs(normal.Y) > 0.5f ? 1 : 2;
         int ux = (ax + 1) % 3, vx = (ax + 2) % 3;

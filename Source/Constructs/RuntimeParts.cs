@@ -131,6 +131,7 @@ public static class RuntimeParts
         Ordnance.Forget(Doomed);
         ModularRack.Forget(Doomed);
         TurretPieces.Forget(Doomed);
+        LauncherPieces.Forget(Doomed);
         PartMaterials.Forget(Doomed);
         lock (Extrusion.Gate)
         {

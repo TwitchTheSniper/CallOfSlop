@@ -55,10 +55,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     /// <summary>The missile the shipped batteries carry, which a new launcher starts with.</summary>
     public const string ShippedMissile = MissileModuleParts.Missile;
 
-    /// <summary>The widest missile a launcher's racks take (cm): their stations are 28 cm apart.</summary>
-    public const int MissileMostCm = 25;
-
-    /// <summary>The most stations a pylon's rack has, across its 1 m plug.</summary>
+    /// <summary>A new pylon's stations (it takes up to PylonStationsMost: WeaponDesign.Launch.cs).</summary>
     public const int PylonMost = 3;
 
     /// <summary>The longest name a design may have (it names its blueprint, PlayerBlueprints.NameRefusal).</summary>
@@ -92,13 +89,14 @@ public sealed partial class WeaponDesign : IPreviewDesign
         WeaponMount.Hardpoint or WeaponMount.Casemate when Fitted => FixedFit() is { W: > 0 } f ? f.W : 3, // (made to its gun, brief G1; a refused one shows on the biggest)
         WeaponMount.Hardpoint => Size == 'M' ? 2 : 1,
         WeaponMount.Casemate => Size == 'M' ? 3 : 2,
-        WeaponMount.Launcher => Launcher switch { "Cells" => 3, "Pylon" => 1, _ => 2 },
+        WeaponMount.Launcher => LaunchPlug().W, // (made to its missile: WeaponDesign.Launch.cs)
         _ => D,
     };
     public int L => Mount switch
     {
         WeaponMount.Hardpoint when Fitted => FixedFit() is { L: > 0 } f ? f.L : 3,
-        WeaponMount.Launcher or WeaponMount.Hardpoint => 3, // (a hardpoint's plug as long as a ship gun: a Cannon is 2.2 m)
+        WeaponMount.Launcher => LaunchPlug().L,
+        WeaponMount.Hardpoint => 3, // (a hardpoint's plug as long as a ship gun: a Cannon is 2.2 m)
         _ => W,
     };
 
@@ -110,7 +108,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     {
         WeaponMount.Turret or WeaponMount.Spinal => "Opening",
         WeaponMount.Casemate => "Well",
-        WeaponMount.Launcher when Launcher != "Pylon" => "Opening",
+        WeaponMount.Launcher => LaunchStyle(),
         _ => "Proud",
     };
 
@@ -131,12 +129,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
     };
 
     /// <summary>The missiles it holds as built: on its stations, and in the hoist's magazine.</summary>
-    public int Missiles => Mount != WeaponMount.Launcher ? 0 : Launcher switch
-    {
-        "Box" => 6,
-        "Cells" => 4,
-        _ => Count,
-    } + (Launcher != "Pylon" && Hoist ? 2 * Magazine : 0);
+    public int Missiles => Mount != WeaponMount.Launcher ? 0 : Salvo + Reloads;
 
     public WeaponDesign Copy()
     {
@@ -435,18 +428,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 break;
             }
             case WeaponMount.Launcher:
-                if (Array.IndexOf(Launchers, Launcher) < 0)
-                    return $"a launcher is a {string.Join(", ", Launchers)}";
-                if (OrdnanceDesign.Parse(Missile, out var bad) is not { } od)
-                    return $"its missile doesn't read: {bad}";
-                if (od.Kind != OrdKind.Missile)
-                    return "its racks take missiles, not bombs";
-                if (od.DiameterCm > MissileMostCm)
-                    return $"its missile is {od.DiameterCm} cm across: the racks take {MissileMostCm} cm at most";
-                if (Launcher == "Pylon" && (Count < 1 || Count > PylonMost))
-                    return $"a pylon's rack has 1 to {PylonMost} stations";
-                if (Launcher != "Pylon" && (Magazine < 0 || Magazine > MissileModuleParts.MagazineMost))
-                    return $"a magazine rack holds 0 to {MissileModuleParts.MagazineMost} missiles";
+                if (LauncherRefusal() is { } lw) // (WeaponDesign.Launch.cs)
+                    return lw;
                 break;
         }
         if (PlayerBlueprints.NameRefusal(Name) is { } why) // (the host keeps its blueprint under this name)
@@ -580,29 +563,6 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 Step(Gun, 1, "breech", "back"),
             ], [2], [2]);
 
-    /// <summary>A launcher: the box and the cells through the part kit's own writers (MissileModuleParts), the pylon here: one rack on the plug's face, its missiles under it.</summary>
-    private string LauncherText(double depth, string? about, string by)
-    {
-        var mag = Hoist ? " A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship." : "";
-        switch (Launcher)
-        {
-            case "Box":
-                return MissileModuleParts.BoxBlueprint(Name, Missile, Hoist, Magazine, Words(about ?? About(), $"Fit it to a Module Socket 2x3 in Opening style at least {Num(depth)} m deep, the box's front clear: it fires along the socket's -z.{mag}", ""), by);
-            case "Cells":
-                return MissileModuleParts.CellsBlueprint(Name, Missile, Hoist, Magazine, Words(about ?? About(), $"Fit it to a Module Socket 3x3 in Opening style at least {Num(depth)} m deep.{mag}", ""), by);
-        }
-        var steps = new List<string>
-        {
-            PlugStep(ModTag.Missile),
-            Step(MissileModuleParts.RackName(Count), 0, "s0.1", "top", ", \"config\": { \"fireOrder\": 1 }"),
-        };
-        for (var k = 0; k < Count; k++)
-            steps.Add(Step(Missile, 1, $"lug{k}", "lug"));
-        var text = Blueprint(Name, Words(about ?? About(), "Fit it to a Module Socket 1x3 in Proud style, under a wing or the hull, its front clear: it fires along the socket's -z.", by),
-            SquareModule("missile"), steps, [1], []);
-        return text.Replace("  \"links\": [\n\n  ]\n", "  \"links\": []\n");
-    }
-
     /// <summary>
     /// A turret: the plug, the ring on its middle, the floor, the trunnion and gun(s), the trunk's segments, the works on the last one, the
     /// gunhouse; the plug's Data 1 wired into every gun, its Ammo A fed into the ring's Ammo in.
@@ -725,6 +685,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 o["mount"] = new JsonObject { ["kind"] = "launcher", ["launcher"] = Launcher };
                 o["missile"] = new JsonObject { ["part"] = Missile, ["stations"] = Count };
                 o["works"] = new JsonObject { ["hoist"] = Hoist, ["magazine"] = Magazine };
+                LauncherToJson(o);
                 break;
             default:
                 o["mount"] = Fitted ? new JsonObject { ["kind"] = MountNames[(int)Mount] } // (no size: made to its gun, brief G1)
@@ -799,6 +760,8 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 d.SpacingCm = (int?)gun?["spacing"] ?? 0;
                 d.FitPin = (int?)mount["fit"] ?? 0;
             }
+            if (d.Mount == WeaponMount.Launcher)
+                d.LauncherFromJson(mount);
             if (d.Mount == WeaponMount.Turret)
             {
                 // Brief 1: a turret has no size. An older file's "size" reads as its guns (S one, M a twin pair); its gunhouse flag as Slab or None.

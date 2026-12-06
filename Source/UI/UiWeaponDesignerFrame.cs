@@ -293,7 +293,8 @@ public sealed partial class Ui
             WeaponMount.Launcher => d.Launcher == "Pylon" ? "reloaded by hand" : d.Hoist ? $"Reload Hoist, {2 * d.Magazine} in racks" : "no reloads",
             _ => "fed by the ship",
         };
-        _wdSummary[3] = d.Mount == WeaponMount.Turret ? $"{WeaponDesign.HouseWords[(int)d.House]}, {WeaponDesign.PivotWords[(int)d.Pivot].ToLowerInvariant()}" : d.Mount == WeaponMount.Casemate ? "its own collar" : d.Mount == WeaponMount.Hardpoint ? "open bed" : "none";
+        _wdSummary[3] = d.Mount == WeaponMount.Turret ? $"{WeaponDesign.HouseWords[(int)d.House]}, {WeaponDesign.PivotWords[(int)d.Pivot].ToLowerInvariant()}"
+            : d.Mount == WeaponMount.Launcher ? WdLaunchArmourSummary(d) : d.Mount == WeaponMount.Casemate ? "its own collar" : d.Mount == WeaponMount.Hardpoint ? "open bed" : "none";
         Array.Clear(_wdStepBad);
         if (r.Refused != null)
             _wdStepBad[WdStepOf(r.Refused)] = true;
@@ -614,25 +615,7 @@ public sealed partial class Ui
                 ImGui.TextColored(ThDim, "The cradle follows the gun: a 2x2 plug and a well 1 m deep for an Autocannon, a 3x3 for a Cannon."u8);
                 break;
             case WeaponMount.Launcher:
-                WdHeadS("LAUNCHER");
-                var c3 = 0;
-                for (var k = 0; k < WeaponDesign.Launchers.Length; k++)
-                {
-                    var l = WeaponDesign.Launchers[k];
-                    var (name, sub) = l switch
-                    {
-                        "Box" => ("Box 2x3", "six missiles behind doors"),
-                        "Cells" => ("Cells 3x3", "four cells nose up, flush"),
-                        _ => ("Pylon 1x3", "an open rack, one to three"),
-                    };
-                    if (WdCard(420 + k, -1, name, sub, _wd.Launcher == l, null, ref c3) && _wd.Launcher != l)
-                    {
-                        _wd.Launcher = l;
-                        changed = true;
-                    }
-                }
-                if (c3 == 1)
-                    ImGui.NewLine();
+                changed |= WdLeftLaunchKinds(); // (UiWeaponDesignerLaunch.cs)
                 break;
         }
         return changed;
@@ -772,7 +755,7 @@ public sealed partial class Ui
         OrdnanceStore.EnsureLoaded();
         _wdMissiles = [("M25 radar-guided (shipped)", WeaponDesign.ShippedMissile)];
         foreach (var (name, key) in OrdnanceStore.Designs)
-            if (OrdnanceDesign.Parse(key, out _) is { Kind: OrdKind.Missile, DiameterCm: <= WeaponDesign.MissileMostCm } && key != WeaponDesign.ShippedMissile)
+            if (OrdnanceDesign.Parse(key, out _) is { Kind: OrdKind.Missile } && key != WeaponDesign.ShippedMissile)
                 _wdMissiles.Add((name, key));
     }
 
@@ -780,13 +763,14 @@ public sealed partial class Ui
     {
         var changed = false;
         WdHeadS("MISSILES");
-        ImGui.TextColored(ThDim, "Missiles designed at an Ordnance Bench, 25 cm across or less, are listed beside the shipped one."u8);
+        ImGui.TextColored(ThDim, "Missiles designed at an Ordnance Bench are listed beside the shipped one: the launcher grows to the one picked."u8);
         WdMissileList();
         var col = 0;
         for (var i = 0; i < _wdMissiles!.Count; i++)
         {
             var (name, key) = _wdMissiles[i];
-            if (WdCard(600 + i, -1, name, i == 0 ? "the shipped batteries' missile" : "from your Ordnance Bench", key == _wd.Missile, null, ref col) && key != _wd.Missile)
+            var why = key == _wd.Missile ? null : WdMissileWhy(key);
+            if (WdCard(600 + i, -1, name, i == 0 ? "the shipped batteries' missile" : "from your Ordnance Bench", key == _wd.Missile, why, ref col, why) && key != _wd.Missile && why == null)
             {
                 _wd.Missile = key;
                 changed = true;
@@ -838,16 +822,8 @@ public sealed partial class Ui
                     changed = true;
                 }
                 break;
-            case WeaponMount.Launcher when _wd.Launcher != "Pylon":
-                if (WdCard(703, WdPartTile("Reload Hoist S"), "Reload Hoist", _wd.Hoist ? "on: reloads after a salvo" : "off: one salvo", _wd.Hoist, null, ref col,
-                        "A Reload Hoist under the plate with two magazine racks: it loads the launcher again after a salvo. Without it the socket can be shallow."))
-                {
-                    _wd.Hoist = !_wd.Hoist;
-                    changed = true;
-                }
-                break;
             case WeaponMount.Launcher:
-                ImGui.TextColored(ThDim, "An open rack is reloaded by hand: no works under it."u8);
+                changed |= WdLeftLaunchWorks(ref col); // (UiWeaponDesignerLaunch.cs)
                 break;
             default:
                 ImGui.TextColored(ThDim, "A spinal gun is fed from the ship through its plug: nothing to add."u8);
@@ -858,6 +834,8 @@ public sealed partial class Ui
 
     private bool WdLeftArmour()
     {
+        if (_wd.Mount == WeaponMount.Launcher)
+            return WdLeftLaunchArmour(); // (UiWeaponDesignerLaunch.cs)
         var changed = false;
         if (_wd.Mount != WeaponMount.Turret)
         {
@@ -1037,15 +1015,8 @@ public sealed partial class Ui
             return WdInspectFixed();
         if (_wd.Mount != WeaponMount.Turret)
         {
-            if (_wd.Mount == WeaponMount.Launcher && _wd.Launcher == "Pylon")
-            {
-                var n = Math.Clamp(_wd.Count, 1, WeaponDesign.PylonMost);
-                if (WdRowInt(30, "Stations", ref n, 1, WeaponDesign.PylonMost, "%.0f", "Missiles on the open rack, side by side.") && n != _wd.Count)
-                {
-                    _wd.Count = n;
-                    changed = true;
-                }
-            }
+            if (_wd.Mount == WeaponMount.Launcher)
+                changed |= WdInspectLaunchMount(); // (UiWeaponDesignerLaunch.cs)
             else
                 ImGuiSafe.TextColoredWrapped(ThDim, WdMounts[(int)_wd.Mount].Tip);
             return changed;
@@ -1096,15 +1067,6 @@ public sealed partial class Ui
         var changed = false;
         WdHeadS("MISSILE");
         ImGuiSafe.TextColored(ThText, WdMissileName(_wd.Missile));
-        if (_wd.Launcher != "Pylon" && _wd.Hoist)
-        {
-            var m = Math.Clamp(_wd.Magazine, 0, MissileModuleParts.MagazineMost);
-            if (WdRowInt(40, "On each rack", ref m, 0, MissileModuleParts.MagazineMost, "%.0f", "Missiles on each of the hoist's two magazine racks.") && m != _wd.Magazine)
-            {
-                _wd.Magazine = m;
-                changed = true;
-            }
-        }
         return changed;
     }
 
@@ -1254,7 +1216,7 @@ public sealed partial class Ui
         if (_wd.Mount != WeaponMount.Turret)
         {
             if (_wd.Mount == WeaponMount.Launcher)
-                return WdInspectLauncher();
+                return WdInspectLaunchWorks();
             WdHeadS("WORKS");
             ImGui.TextColored(ThDim, "Nothing to tune: a fixed mount's gun is fed straight from the ship's feed through its plug."u8);
             return false;
@@ -1300,6 +1262,8 @@ public sealed partial class Ui
 
     private bool WdInspectArmour()
     {
+        if (_wd.Mount == WeaponMount.Launcher)
+            return WdInspectLaunchArmour(); // (UiWeaponDesignerLaunch.cs)
         var changed = false;
         if (_wd.Mount != WeaponMount.Turret)
         {
@@ -1379,7 +1343,7 @@ public sealed partial class Ui
         }
         ImGuiSafe.TextColored(ThDim, _wdPartsLine);
         if (r.Missiles > 0)
-            ImGuiSafe.TextColoredWrapped(ThText, $"{r.Missiles} missiles aboard: a salvo of {r.Missiles - (_wd.Hoist && _wd.Launcher != "Pylon" ? 2 * _wd.Magazine : 0)}{(_wd.Hoist && _wd.Launcher != "Pylon" ? $", {2 * _wd.Magazine} in the racks for the hoist" : ", no reloads")}.");
+            ImGuiSafe.TextColoredWrapped(ThText, $"{r.Missiles} missiles aboard: a salvo of {_wd.Salvo}{(_wd.Reloads > 0 ? $", {_wd.Reloads} in the racks for the hoist" : ", no reloads")}.");
         if (r.Guns.Count > 0)
             WdStatBars(r, WdTrialCheck());
         ImGui.Spacing();
