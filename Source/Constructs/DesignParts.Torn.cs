@@ -227,7 +227,7 @@ public static partial class DesignParts
     }
 
     /// <summary>
-    /// A big hole's torn metal (Fable's look check, 2026-12-06): five to eight broad flaps, each over 25-45 degrees of the rim, uneven
+    /// A big hole's torn metal (Fable's look check, 2026-12-06): six to eight broad flaps, each over 25-45 degrees of the rim, uneven
     /// (10-35% of the hole's half size long), hinged on the far face and bent 40-80 degrees off the skin along the shot, with bare rim
     /// between some. Bare grey metal on the side away from the shot, burnt on the side that faced it and at the root.
     /// </summary>
@@ -235,7 +235,7 @@ public static partial class DesignParts
     {
         var n = outline.Count;
         var r = MathF.Min(t.W, t.H);
-        var flaps = 5 + (int)(Dice(t.Seed, 8000) * 4);
+        var flaps = 6 + (int)(Dice(t.Seed, 8000) * 3); // (6 to 8: fewer read sparse, look check 2)
         var burnt = Pack(TornBurnt);
         var bare = Pack(TornBare);
         var root = Pack(Vector3.Lerp(TornBurnt, TornBare, 0.3f));
@@ -263,7 +263,7 @@ public static partial class DesignParts
             }
             if (count < 2)
                 continue;
-            var len = r * (0.1f + 0.25f * Dice(t.Seed, 8300 + f));
+            var len = r * (0.35f - 0.25f * Dice(t.Seed, 8300 + f) * Dice(t.Seed, 8350 + f)); // (10-35% of the radius, most near the top)
             var bend = (40f + 40f * Dice(t.Seed, 8400 + f)) * MathF.PI / 180f;
             // The tip: from the middle of the base, the metal that was in the hole (toward the middle) turned bend degrees down the shot.
             var midC = Vector2.Zero;
