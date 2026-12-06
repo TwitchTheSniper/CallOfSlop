@@ -44,6 +44,7 @@ public sealed partial class Ui
     private static readonly string[] WdFitText = [.. WdSlotNames.Select(n => n + ": let go to fit")];
 
     private WeaponPreview.Look WdLookNow => _wdLookHand >= 0 ? (WeaponPreview.Look)_wdLookHand
+        : _wd.Mount == WeaponMount.Casemate ? (_wdStep == 1 ? WeaponPreview.Look.GhostHouse : WeaponPreview.Look.Solid)
         : _wd.Mount != WeaponMount.Turret ? WeaponPreview.Look.Solid
         : _wdStep switch { 1 => WeaponPreview.Look.GhostHouse, 2 => WeaponPreview.Look.DimAbove, _ => WeaponPreview.Look.Solid };
 

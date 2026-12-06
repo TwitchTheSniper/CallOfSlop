@@ -79,8 +79,8 @@ public sealed partial class Ui
         ImGuiSafe.TextColoredWrapped(ThDim, _wd.Mount switch
         {
             WeaponMount.Hardpoint => $"Made to the gun: a {f.W}x{f.L} plug, the row {f.Span:0.00} m across and {f.Length:0.00} m long with its recoil buffers. {char.ToUpperInvariant(f.Limit[0])}{f.Limit[1..]} sets its size.",
-            WeaponMount.Casemate => $"Made to the gun: a {f.W}x{f.W} plug, a collar {f.CollarH:0.00} m tall (the well's depth), its ball {f.Case.BallRMm / 1000f:0.00} m across the middle, swinging {f.Case.Swing} deg either way.",
-            _ => $"Made to the gun: a {f.D} m round plug, the breech {f.Spinal.DMm / 1000f:0.00} m behind the plate, the muzzle {f.Clear:0.00} m out past it. A socket {f.Depth:0.00} m deep takes it.",
+            WeaponMount.Casemate => $"Made to the gun: a {f.W}x{f.W} plug, a collar {f.CollarH:0.00} m tall (the well's depth), its ball {2 * f.Case.BallRMm / 1000f:0.00} m across at the hull's face, swinging {f.Case.Swing} deg either way.",
+            _ => $"Made to the gun: a {f.D} m round plug, the breech {f.Spinal.DMm / 1000f:0.00} m behind the plate, the muzzle {f.Clear:0.00} m out past it. A socket {f.Depth:0.00} m deep takes it. {char.ToUpperInvariant(f.Limit[0])}{f.Limit[1..]} sets its size.",
         });
         return changed;
     }

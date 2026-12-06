@@ -3,7 +3,7 @@ using static CallOfSlop.PartKit.PartKitMath;
 namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>A casemate's geometry (m, deg, kg): its guns, the collar's inner half side, the pivot over the cradle's base, the cradle's leaf socket and the yoke's post, the ball's radius, the lip over the pivot, the swing either way, the guns' pitch (two in one ball), and the joints' numbers.</summary>
-public readonly record struct CasemateGeom(int N, double CollarIn, double PivotH, double Sock, double Post, double BallR, double LipOver, int Swing, double Pitch, double CradleKg, double CradleHp, double YokeKg, double YokeHp, double Power, int Speed, int Torque);
+public readonly record struct CasemateGeom(int N, double CollarIn, double PivotH, double Sock, double Post, double BallR, double LipOver, int Swing, double Pitch, double CradleKg, double CradleHp, double YokeKg, double YokeHp, double Power, int Speed, int Torque, double BallH = 0); // (BallH: a ball made to its gun, so tall and its top proud of the lip, brief G1 look check; 0: the catalogue's)
 
 /// <summary>
 /// Fixed gun mounts (weapon assemblies sheet 08 and 11, the Weapon Designer's fixed mounts, 2026-12-01): the casemate's ball mount. A
@@ -140,7 +140,7 @@ public sealed partial class FixedMountParts : IPartGenerator
     {
         var (hp, b, r) = (g.PivotH - g.Sock, g.Post, g.BallR); // (hp: the pivot over the yoke's own base)
         var p = new Part(name, Small, Section,
-            $"A casemate's ball and its yaw joint: {where} and stand the gun{(g.N > 1 ? "s" : "")} on {(g.N > 1 ? "its breeches" : "its breech")} by the gun's back, {(g.N > 1 ? "their barrels" : "its barrel")} up through the ball. It swings the gun{(g.N > 1 ? "s" : "")} up to {g.Swing} deg either way, rated {g.Torque} N m. Signal 1: right, -1: left, 0: straight. A generic ship fitting: it fits any ship.",
+            $"A casemate's ball and its yaw joint: {where} and stand the gun on its breech by the gun's back{(g.N > 1 ? " and the second gun on the first's right" : "")}, {(g.N > 1 ? "their barrels" : "its barrel")} up through the ball. It swings the gun{(g.N > 1 ? "s" : "")} up to {g.Swing} deg either way, rated {g.Torque} N m. Signal 1: right, -1: left, 0: straight. A generic ship fitting: it fits any ship.",
             role: "joint", tool: "wrench", material: "steel", color: WeaponLook.Frame, group: Group);
         if (g.N > 1) // (the posts the breeches stand on, on a bar across)
         {
@@ -154,21 +154,35 @@ public sealed partial class FixedMountParts : IPartGenerator
         foreach (var sz in new[] { -1, 1 })
             WeaponLook.Cyl(p, 2, P(0, hp, 0), 0.045, sz * (r - 0.02), sz * (r + 0.03), WeaponLook.Gunmetal, "steel", segments: 12, sign: sz); // (gunmetal: the leaf's bolts are machined steel, and a base box shares no colour with the leaf)
         // (the moving side: the ball, its sleeve over it and a bolt ring on its top)
-        WeaponLook.Cyl(p, 1, P(0, 0, 0), r, hp - 0.14, hp + 0.1, BallTone, "painted plating", inner: BallIn, segments: 20, side: "leaf");
-        WeaponLook.Cyl(p, 1, P(0, 0, 0), r * 0.82, hp + 0.096, hp + 0.17, BallTone, "painted plating", inner: BallIn / 0.82 * 0.96, taper: 0.85, segments: 20, side: "leaf");
-        WeaponLook.BoltRing(p, P(0, hp + 0.1, 0), 1, 1, r * 0.87, boltRadius: 0.013, height: 0.016, count: 10, side: "leaf");
+        if (g.BallH > 0)
+        {
+            // (a ball made to its gun, brief G1 look check: bands following a sphere of radius r round the pivot, up to where a band
+            // would be narrower than the guns' hole; its top stands proud of the collar's lip, so the ball shows at the hull's face)
+            double[] at = [-0.6, -0.3, 0, 0.22, 0.4, 0.52, 0.62];
+            double Rad(double y) => r * Math.Sqrt(1 - y * y);
+            for (var i = 0; i + 1 < at.Length; i++)
+            {
+                var below = at[i + 1] <= 0; // (under the middle a band widens upward: drawn from its top down, tapering)
+                var (wide, narrow) = below ? (Rad(at[i + 1]), Rad(at[i])) : (Rad(at[i]), Rad(at[i + 1]));
+                WeaponLook.Cyl(p, 1, P(0, 0, 0), wide, hp + at[i] * r - (i > 0 ? 0.004 : 0), hp + at[i + 1] * r, BallTone, "painted plating",
+                    inner: Math.Min(0.97, BallIn * r / wide), taper: narrow / wide, segments: 20, sign: below ? -1 : 1, side: "leaf");
+            }
+            WeaponLook.BoltRing(p, P(0, hp + 0.62 * r, 0), 1, 1, r * 0.77, boltRadius: 0.013, height: 0.016, count: 10, side: "leaf");
+        }
+        else
+        {
+            var (lo, mid, top) = (hp - 0.14, hp + 0.1, hp + 0.17);
+            WeaponLook.Cyl(p, 1, P(0, 0, 0), r, lo, mid, BallTone, "painted plating", inner: BallIn, segments: 20, side: "leaf");
+            WeaponLook.Cyl(p, 1, P(0, 0, 0), r * 0.82, mid - 0.004, top, BallTone, "painted plating", inner: BallIn / 0.82 * 0.96, taper: 0.85, segments: 20, side: "leaf");
+            WeaponLook.BoltRing(p, P(0, mid, 0), 1, 1, r * 0.87, boltRadius: 0.013, height: 0.016, count: 10, side: "leaf");
+        }
         WeaponLook.Cyl(p, 1, P(0, 0, 0), r * 1.02, hp - 0.02, hp + 0.02, WeaponLook.Bronze, "brass", inner: 0.92, segments: 20, side: "leaf"); // (the brass race round the ball's middle)
         foreach (var bx in p.Boxes)
             if (!bx.Has("side"))
                 bx["side"] = "base";
         p.Sock("base", P(0, 0, 0), "-y");
-        if (g.N > 1)
-        {
-            p.Sock("breech", P(-g.Pitch / 2, b, 0), "+y");
-            p.Sock("breech2", P(g.Pitch / 2, b, 0), "+y");
-        }
-        else
-            p.Sock("breech", P(0, b, 0), "+y");
+        // (a joint has one leaf socket: a pair's first gun stands on it, the second on the first's side as a turret's row, the other post under its back)
+        p.Sock("breech", P(g.N > 1 ? -g.Pitch / 2 : 0, b, 0), "+y");
         p.Set(("power", g.Power),
             ("joint", Kw(("type", "motor"), ("axis", "+z"), ("pivot", Py.L(0, Py.Round(hp, 4), 0)), ("min", -g.Swing), ("max", g.Swing), ("leaf", "breech"), ("speed", g.Speed), ("strength", g.Torque), ("give", 20), ("overloadDamage", 0))),
             ("config", Limits(g.Speed, g.Torque, g.Swing)),

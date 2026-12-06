@@ -157,24 +157,51 @@ public sealed partial class WeaponDesign
             f.Why = $"a casemate's ball holds 1 or {CasemateMost} guns";
             return;
         }
+        if (f.N > 1 && Box)
+        {
+            f.Why = "two guns in one ball stand side to side, where an ammo box goes: feed them from the ship (no ammo box), or one gun";
+            return;
+        }
         var swing = FixedMountParts.Swing;
         var sin = MathF.Sin(swing * MathF.PI / 180);
-        var pitch = f.N > 1 ? g.W + g.FeedW + SpacingCm / 100f + 0.04f : 0;
+        // (a pair: the second gun on the first's right side, a spacer between them as a turret's row; the yaw axis between them)
+        var seatW = g.Seat > 0 ? g.Seat : g.W;
+        var pitch = f.N > 1 ? seatW + SpacingCm / 100f : 0;
         var across = pitch + g.W + 2 * g.FeedW; // (the guns' width across x, their feeds on the outer sides)
-        var (sock, post) = (0.12f * MathF.Min(1.5f, MathF.Max(1, k)), 0.06f);
-        var breech = sock + post;
         var body = MathF.Max(0.2f, g.Back - g.Front);
-        var hp = breech + body * 0.8f;
         var r = MathF.Max(0.2f, (across / 2 + 0.05f) / 0.74f);
         r = MathF.Max(r, (g.H / 2 + 0.05f) / 0.74f);
-        var reach = (hp - breech) * sin;
-        var ci = MathF.Max(r + 0.1f, reach + MathF.Max(across / 2, g.H / 2) + 0.06f);
+        // The ball at the hull's face (the look check): its middle a quarter of its radius under the lip, its top proud of it; the guns'
+        // bodies inside the collar under it, their fronts just over the pivot inside the ball, so only ball and barrels show at the face.
+        var post = 0.06f;
+        var sockLeast = 0.12f * Math.Clamp(k, 1, 1.5f);
+        var under = body * 0.92f;
+        var lip = MathF.Max(0.05f, 0.25f * r);
         var step = ModuleSocketTable.Current.DepthStep;
-        var h = MathF.Ceiling((hp + 0.2f) / step - 1e-3f) * step;
+        var h = MathF.Ceiling((sockLeast + post + under + lip) / step - 1e-3f) * step;
+        var hp = h - lip;
+        var sock = hp - under - post;
+        var breech = sock + post;
+        // (the guns' bodies under the pivot swing both ways at once, pitch then yaw: the farthest corner, x or z, off the axis at full swing)
+        var half = MathF.Max(across / 2, g.H / 2);
+        var cos = MathF.Cos(swing * MathF.PI / 180);
+        var far = 0f;
+        void Corner(float across1, float y) // (a point across1 off the yoke's axis, y over the pivot, swung both ways at once: yaw about z, then pitch about x)
+        {
+            var (x1, y1) = (across1 * cos + MathF.Abs(y) * sin, MathF.Abs(y) * cos);
+            var z1 = across1 * cos + MathF.Abs(y1) * sin;
+            far = MathF.Max(far, MathF.Max(x1, z1));
+        }
+        Corner(half, breech - hp); // (the guns' bodies, their feeds on the outer sides)
+        Corner(half, -0.05f);
+        Corner(pitch / 2 + 0.07f, sock - hp); // (the post's foot)
+        foreach (var (off, along) in ReceiverCorners()) // (every box of the receiver, its details too: a shell receiver's breech lever stands out past its bounds)
+            Corner(pitch / 2 + off, MathF.Min(0, breech + along - hp));
+        var ci = MathF.Max(r + 0.1f, far + 0.06f);
         var co = ci + 0.06f + 0.04f;
         var d = 0;
         for (var s = FitPin > 0 ? FitPin : 1; s <= (FitPin > 0 ? FitPin : ModuleSocketTable.BuiltSide) && d == 0; s++)
-            if (2 * co <= s - 0.02f) // (the collar stands on the plug's face, inside its frame)
+            if (2 * co <= s - 0.19f) // (the collar stands on the plug's face between its corner lugs, each 9 cm in from the edge)
                 d = s;
         if (d == 0 && FitPin > 0)
         {
@@ -199,7 +226,36 @@ public sealed partial class WeaponDesign
         var arm = hp - breech;
         var torque = (int)Math.Clamp(MathF.Round(g.Mass * f.N * MathF.Max(0.3f, arm) * 9.81f * 3 / 50) * 50, 2000, 80000);
         var speed = (int)Math.Clamp(MathF.Round(30 / MathF.Sqrt(MathF.Max(1, g.Mass * f.N / 200))), 8, 30);
-        f.Case = new CasemateSpec(f.N, Mm(ci), Mm(hp), Mm(sock), Mm(post), Mm(r), Mm(h - hp), swing, Mm(pitch), torque, speed);
+        f.Case = new CasemateSpec(f.N, Mm(ci), Mm(hp), Mm(sock), Mm(post), Mm(r), Mm(lip), swing, Mm(pitch), torque, speed);
+    }
+
+    /// <summary>
+    /// A kit receiver's box corners as (how far off its axis, how far up from its "back" socket), the axis a casemate's gun stands on
+    /// (GunBody's height runs from its bottom socket, and a shell receiver's breech lever poked out of the collar at full swing).
+    /// </summary>
+    private IEnumerable<(float Off, float Along)> ReceiverCorners()
+    {
+        if (Kit == null || ConstructParts.Find(KitReceiver()) is not { } d)
+            yield break;
+        var back = Array.FindIndex(d.Sockets, s => s.Name == "back");
+        if (back < 0)
+            yield break;
+        var at = d.Sockets[back].At;
+        foreach (var b in d.Boxes)
+        {
+            var (lo, hi) = (b.Center - b.Half - at, b.Center + b.Half - at);
+            var off = MathF.Max(MathF.Max(-lo.X, hi.X), MathF.Max(-lo.Y, hi.Y));
+            yield return (off, MathF.Max(0, -hi.Z)); // (the box's end nearest the back: the farthest from the pivot over it)
+        }
+    }
+
+    /// <summary>A spacer between a casemate's two guns standing apart (null: none), as a turret's row has.</summary>
+    private string? CasemateSpacer()
+    {
+        var f = FixedFit();
+        var g = f.Gun;
+        var gapMm = Mm(f.Case.PitchMm / 1000f - (g.Seat > 0 ? g.Seat : g.W));
+        return f.N > 1 && gapMm >= 5 ? TurretPieces.SpacerKey(new SpacerSpec(gapMm, Math.Max(20, Mm(g.H * 0.5f)), Math.Max(20, Mm(MathF.Min(g.Back, -g.Front) * 1.2f)))) : null;
     }
 
     /// <summary>The least a spinal gun's muzzle clears the plug's face by (m): past its blast collar.</summary>
@@ -241,6 +297,7 @@ public sealed partial class WeaponDesign
             return;
         }
         f.Depth = MathF.Ceiling((depth + 0.37f) / ModuleSocketTable.Current.DepthStep - 1e-3f) * ModuleSocketTable.Current.DepthStep;
+        var reachD = f.D;
         while (FitPin == 0 && f.D < 4 && f.Clear > ModuleSocketTable.DefaultAbove(f.D) - 0.05f)
             f.D++; // (a long barrel takes a bigger plug: its muzzle inside the socket's room above, twice its width as set)
         if (f.Clear > ModuleSocketTable.DefaultAbove(f.D) - 0.05f)
@@ -261,7 +318,7 @@ public sealed partial class WeaponDesign
             f.Why = $"its barrel ends {(f.Clear < 0 ? $"{-f.Clear:0.00} m inside the hull" : $"only {f.Clear:0.00} m past the hull")}: a spinal gun's muzzle clears the plug's face by {SpinalClear:0.0} m; a longer barrel";
             return;
         }
-        f.Limit = "its cradle";
+        f.Limit = f.D > reachD ? $"the barrel's reach: a socket's room above is twice its width, so {f.Clear:0.00} m out takes a {f.D} m plug" : "its cradle";
         var kg = (int)MathF.Round(220 * depth / (float)ShipWorksParts.CradleD * MathF.Max(0.5f, k));
         f.Spinal = new SpinalSpec(Mm(depth), Mm(gap), Mm(rail), Mm(deep), (int)MathF.Round(collar * 1000), Math.Max(20, kg));
     }
@@ -370,13 +427,23 @@ public sealed partial class WeaponDesign
         var (_, cradle, yoke, _) = FixedParts();
         var steps = new List<string> { PlugStep(ModTag.Turret), Step(cradle!, 0, ModuleSocketParts.CentreTop(W, W), "base"), Step(yoke!, 1, "yoke", "base") };
         var guns = new List<int>();
-        for (var g = 0; g < f.N; g++)
-            guns.Add(KitByBack(steps, 2, g == 0 ? "breech" : "breech2"));
+        guns.Add(KitByBack(steps, 2, "breech"));
+        if (f.N > 1) // (the second gun on the first's right side, as a turret's row: one leaf carries both, so both yaw with the ball)
+        {
+            var on = guns[0];
+            if (CasemateSpacer() is { } spacer)
+            {
+                steps.Add(Step(spacer, on, "right", "left"));
+                on = steps.Count - 1;
+            }
+            steps.Add(Step(KitReceiver(), on, "right", "left", KitConfig() + ", \"spin\": 2")); // (spin 2: its front up beside the first's; a side socket leaves the roll free)
+            guns.Add(steps.Count - 1);
+        }
         if (Box)
             foreach (var g in guns.ToArray())
                 steps.Add(Step("Ammo Box", g, "right", "left", Kit!.Ammo.Length > 0 ? $", \"config\": {{ \"ammoType\": \"{Kit.Ammo}\" }}" : ""));
         for (var g = 0; g < guns.Count; g++)
-            KitSteps(steps, guns[g], g == 0 ? "left" : "right", action: false, fitSide: Box || f.N > 1 ? null : "right");
+            KitSteps(steps, guns[g], g == 0 ? "left" : "right", action: g > 0, fitSide: Box || f.N > 1 ? null : "right"); // (the second gun's action on its back, over the other post)
         return Blueprint(Name, Words(about ?? About(), $"Fit it to a {SocketName} in Well style {Num(depth)} m deep, so the collar's lip meets the hull and the gun{(f.N > 1 ? "s point" : " points")} out along the socket's normal: the ship aims {(f.N > 1 ? "them" : "it")}, the ball trims {(f.N > 1 ? "them" : "it")}. Run the ship's ammo feed into the plate's Ammo A.", by),
             SquareModule("turret"), steps, guns, guns);
     }

@@ -297,13 +297,13 @@ public static unsafe class WeaponPreview
             Array.Clear(SlotOn);
         try
         {
+            (_framePlug, _wellDepth) = d is WeaponDesign wdf && wdf.Mount is not (WeaponMount.Turret or WeaponMount.Launcher)
+                ? (true, wdf.Mount == WeaponMount.Casemate ? wdf.CollarHeight : 0) : (false, 0f);
             if (d.Refusal() is { } refused)
             {
                 _why = refused;
                 return;
             }
-            (_framePlug, _wellDepth) = d is WeaponDesign wdf && wdf.Mount is not (WeaponMount.Turret or WeaponMount.Launcher)
-                ? (true, wdf.Mount == WeaponMount.Casemate ? wdf.CollarHeight : 0) : (false, 0f);
             var bp = ConstructBuild.ParseBlueprint(d.PreviewText(), $"{d.Name}.json");
             var world = new ConstructWorld { CreativeRecycling = true };
             var c = ConstructBuild.Build(world, bp, Vector3.Zero, Quaternion.Identity, out var whyNot);
@@ -386,7 +386,8 @@ public static unsafe class WeaponPreview
         for (var i = 0; i < c.PartCount; i++)
         {
             var d = c.DefOf(i);
-            var house = d.Name.StartsWith("Turret Piece (house", StringComparison.Ordinal) || d.Name.StartsWith("Gunhouse", StringComparison.Ordinal);
+            var house = d.Name.StartsWith("Turret Piece (house", StringComparison.Ordinal) || d.Name.StartsWith("Gunhouse", StringComparison.Ordinal)
+                || d.Name.StartsWith("Turret Piece (ccradle", StringComparison.Ordinal) || d.Name.StartsWith("Casemate Cradle", StringComparison.Ordinal); // (a casemate's collar is its house: ghosted on the Gun step)
             var plug = d.Name.StartsWith("Module Plug", StringComparison.Ordinal) || d.Name.StartsWith("Round Module Plug", StringComparison.Ordinal);
             foreach (var b in d.Boxes)
             {
