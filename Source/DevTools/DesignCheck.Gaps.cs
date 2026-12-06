@@ -273,7 +273,7 @@ public static partial class DesignCheck
 
     private static int Gaps(Run run, ShipDesign d, IReadOnlyList<DesignParts.Element> els)
     {
-        var bores = DesignScene.Bores(d);
+        var bores = DesignScene.Bores(d).Concat(ShipDesigner.Fittings.Wells(d)).ToList(); // (a recessed fitting's well is a cut too)
         var t0 = Stopwatch.GetTimestamp();
         var gapAt = run.Args.ToList().IndexOf("--gap-cm");
         var gap = gapAt >= 0 && gapAt + 1 < run.Args.Length && float.TryParse(run.Args[gapAt + 1], System.Globalization.CultureInfo.InvariantCulture, out var gcm) ? gcm / 100f : 0.02f;

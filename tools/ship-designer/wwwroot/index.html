@@ -1963,6 +1963,10 @@ function makerControls(p) {
     ...pick("Maker", p.fitMaker, p.fitMakers || [], "maker"),
     ...((p.fitMakers || []).length > 1 ? [] : [el("p", { class: "hint" }, `Made by ${p.fitMaker}.`)]),
     ...pick("Variant", p.fitVariant, p.fitVariants || [], "variant"),
+    // (how it meets its wall, as its variant allows, and its foot's height off the floor: a mount the wall can't take turns it red, and the check says why)
+    ...pick("Mount", p.fitMount, p.fitMounts || [], "mount"),
+    ...((p.fitMounts || []).includes("floor") ? [] : [el("div", { class: "row" }, el("span", { class: "lbl" }, "Height off floor (m)"),
+      num(p.fitUp || 0, v => send({ up: Math.max(0, Math.min(3, v)) }), 0.05, "fitup"))]),
     el("p", { class: "hint" }, p.fitDesc),
     ...(uses.length + wear.length ? [el("p", { class: "hint note" }, (uses.length ? `Uses ${uses.join(", ").toLowerCase()}. ` : "") + (wear.length ? `Wears ${wear.join(", ").toLowerCase()}.` : ""))] : [])];
 }

@@ -43,7 +43,9 @@
       "part": "Power Board",
       "file": "Interior/Furniture/PowerBoard.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi",
+        "flush"
       ],
       "size": [
         1.2,
@@ -58,7 +60,8 @@
       "part": "Life Support Unit",
       "file": "Eva/LifeSupportUnit.json",
       "mounts": [
-        "surface"
+        "surface",
+        "flush"
       ],
       "size": [
         1.4,
@@ -73,7 +76,8 @@
       "part": "Air Scrubber",
       "file": "ShipFittings/AirScrubber.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi"
       ],
       "size": [
         1.0,
@@ -103,7 +107,9 @@
       "part": "Shelf Bay 0.5",
       "file": "Shelves/Small/ShelfBay0p5.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi",
+        "flush"
       ],
       "size": [
         0.5,
@@ -119,7 +125,9 @@
       "part": "Shelf Bay 1",
       "file": "Shelves/Small/ShelfBay1.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi",
+        "flush"
       ],
       "size": [
         1.0,
@@ -199,7 +207,8 @@
       "part": "Tool Rack",
       "file": "Interior/Furniture/ToolRack.json",
       "mounts": [
-        "surface"
+        "surface",
+        "flush"
       ],
       "size": [
         1.6,
@@ -214,7 +223,8 @@
       "part": "Smart Terminal",
       "file": "Shelves/SmartTerminal.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi"
       ],
       "size": [
         0.98,
@@ -245,7 +255,9 @@
       "part": "Locker",
       "file": "Interior/Furniture/Locker.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi",
+        "flush"
       ],
       "size": [
         0.6,
@@ -260,7 +272,8 @@
       "part": "Space Suit Locker",
       "file": "Eva/SpaceSuitLocker.json",
       "mounts": [
-        "surface"
+        "surface",
+        "flush"
       ],
       "size": [
         1.0,
@@ -275,7 +288,8 @@
       "part": "Gun Rack",
       "file": "Interior/Furniture/GunRack.json",
       "mounts": [
-        "surface"
+        "surface",
+        "flush"
       ],
       "size": [
         1.4,
@@ -290,7 +304,8 @@
       "part": "MMU Dock",
       "file": "Eva/MMUDock.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi"
       ],
       "size": [
         1.2,
@@ -350,7 +365,9 @@
       "part": "Crew Console",
       "file": "ShipFittings/CrewConsole.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi",
+        "flush"
       ],
       "size": [
         1.1,
@@ -395,7 +412,9 @@
       "part": "Utilities Console",
       "file": "ShipFittings/UtilitiesConsole.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi",
+        "flush"
       ],
       "size": [
         1.2,
@@ -410,7 +429,9 @@
       "part": "Engineer's Panel",
       "file": "Interior/Furniture/EngineersPanel.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi",
+        "flush"
       ],
       "size": [
         1.6,
@@ -440,7 +461,8 @@
       "part": "Galley Coffee Station",
       "file": "CrewFittings/GalleyCoffeeStation.json",
       "mounts": [
-        "surface"
+        "surface",
+        "semi"
       ],
       "size": [
         0.8,

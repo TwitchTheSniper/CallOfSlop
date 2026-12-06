@@ -436,6 +436,10 @@ public sealed class Piece
     public string Part = "";
     /// <summary>A catalogue fitting's maker and variant, by name (<see cref="Fittings"/>; its kind is its function). Written for fittings only.</summary>
     public string Maker = "", Variant = "";
+    /// <summary>A fitting's mount when it isn't its variant's first (null: that one; <see cref="Fittings.MountOf"/>), and how far its foot
+    /// is lifted off its floor (m). Each written only when set.</summary>
+    public Mount? Mounted;
+    public double Up;
     /// <summary>An engine's add-ons, front to back behind its bell (DesignEngines, Karl 2026-12-01): part names. Written for engines only.</summary>
     public List<string> Train = [];
     /// <summary>A socketed engine's decorative shroud (DesignShrouds, Sean 2026-12-06): its style ("None": none), Length (%), trailing Edge,

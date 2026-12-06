@@ -6,9 +6,10 @@ public static partial class DesignScene
     /// A space a piece through the skin keeps clear inside the hull (Karl, 2026-11-27: an open hangar or airlock showed a room's shell
     /// across it, so nothing could be seen or flown through): a box in the piece's own frame, O its middle on the skin, X/Y/Z unit axes
     /// (Y out of the skin), from <c>Lo</c> to <c>Hi</c> on each. <c>Bore</c>: a module's way in through the rooms (<see cref="Bores"/>), whose
-    /// cut a room's shell lines and splits its cells at; <c>Round</c>: a round socket's, lined round (<see cref="BoreFrames"/>).
+    /// cut a room's shell lines and splits its cells at; <c>Round</c>: a round socket's, lined round (<see cref="BoreFrames"/>); <c>Well</c>: a
+    /// recessed fitting's well through its room's wall (<see cref="Fittings.Wells"/>), a bore whose sleeve is its bezel.
     /// </summary>
-    public readonly record struct Void(double[] O, double[] X, double[] Y, double[] Z, double[] Lo, double[] Hi, bool Bore = false, bool Round = false)
+    public readonly record struct Void(double[] O, double[] X, double[] Y, double[] Z, double[] Lo, double[] Hi, bool Bore = false, bool Round = false, bool Well = false)
     {
         public bool Holds(double[] p)
         {
@@ -40,6 +41,7 @@ public static partial class DesignScene
                     o.Add(new Void(pl.O, pl.X, pl.Y, pl.Z, lo, hi));
         }
         o.AddRange(Bores(d));
+        o.AddRange(Fittings.Wells(d));
         return o;
     }
 
@@ -144,7 +146,8 @@ public static partial class DesignScene
         int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
         double fl = d.Stacked ? hi[up] : lo[up];
         const double g = ShellGap;
-        var rim = DesignMesh.Hex(BoreRimColour);
+        var boreRim = DesignMesh.Hex(BoreRimColour);
+        var bezel = DesignMesh.Hex(Fittings.BezelColour);
         // A room out to the hull: its faces reach out to its outer box (its walls are on the skin), and its end walls stand at its Span.
         var ob = r.ToHull ? Outer(d, r) : null;
         var (sp0, sp1) = r.ToHull ? Span(d, r) : (0.0, 0.0);
@@ -157,6 +160,7 @@ public static partial class DesignScene
         {
             if (!v.Bore)
                 continue;
+            var rim = v.Well ? bezel : boreRim;
             var n = Math.Abs(v.Y[0]) > 0.9 ? 0 : Math.Abs(v.Y[1]) > 0.9 ? 1 : Math.Abs(v.Y[2]) > 0.9 ? 2 : -1;
             if (n < 0)
                 continue; // (a bore at a slant: its cells cut, no rim)

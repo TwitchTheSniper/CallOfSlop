@@ -77,17 +77,34 @@ public static class DesignSeats
     /// A seat's place: on its room's floor (its frame's Y up out of the floor, Z the way the sitter faces: the bow, turned by Turn), at the room's
     /// point nearest where it was dropped, kept <see cref="Inset"/> in from its walls. Null for any other piece, or a seat with no room.
     /// </summary>
-    public static DesignScene.Place? PlaceOf(ShipDesign d, Piece p)
+    public static DesignScene.Place? PlaceOf(ShipDesign d, Piece p) => PlaceOf(d, p, out _);
+
+    /// <summary>
+    /// The wall a wall piece backs onto: its world axis (the wall's normal), the way into the room along it (+1 or -1), the room box's face
+    /// on that axis, and whether the wall there follows the hull (a room out to the hull's side out on its skin) rather than being a plane of
+    /// the box.
+    /// </summary>
+    public readonly record struct WallSpot(int Axis, int Sign, double Plane, bool OnSkin);
+
+    /// <summary>An interior piece's half width, half depth and height as it is placed (a game part's own, else its furniture's at its size).</summary>
+    public static (double Hx, double Hz, double H) Size(Piece p, DesignFurnishings.Fur? fur)
     {
+        var s = Math.Max(0.25, p.Size);
+        return (DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh ? (rh.Hx, rh.Hz, rh.H) : fur is null ? (0, 0, 0) : (fur.Hx * s, fur.Hz * s, fur.H * s);
+    }
+
+    /// <summary>A piece's place (<see cref="PlaceOf(ShipDesign, Piece)"/>), and for a wall piece the wall it backs onto.</summary>
+    public static DesignScene.Place? PlaceOf(ShipDesign d, Piece p, out WallSpot? spot)
+    {
+        spot = null;
         var fur = DesignFurnishings.Of(p);
         if (!IsSeat(p.Kind) && fur is null || d.Hull(p.Hull) is not { } h || RoomOf(d, p) is not { } r)
             return null;
         var at = p.At ?? DesignScene.Where(h, p).O; // (placed in the Plan tab: its own floor point)
         var b = d.Box(r);
         // An interior piece (DesignFurnishings, Fittings) keeps its own half sizes in from the walls; a surface one backs onto the nearest wall.
-        var s = Math.Max(0.25, p.Size);
         // (a piece built as a game part takes the part's own footprint and height, at its own size: DesignRealParts)
-        var (fHx, fHz, fH) = (DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh ? (rh.Hx, rh.Hz, rh.H) : fur is null ? (0, 0, 0) : (fur.Hx * s, fur.Hz * s, fur.H * s);
+        var (fHx, fHz, fH) = Size(p, fur);
         // (and stands on its shell's floor, clear of its walls: DesignScene.FloorTop, ShellDepth)
         var wall = fur is null ? 0 : DesignScene.ShellDepth(r) + (r.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0); // (a worn room's panels stand further off its walls)
         double inX = fur is null ? Inset : fHx + 0.02 + wall, inZ = fur is null ? Inset : fHz + 0.02 + wall;
@@ -120,8 +137,8 @@ public static class DesignSeats
         double[] up = d.Stacked ? [0, 0, -1] : [0, 1, 0];
         double[] face = d.Stacked ? [0, 1, 0] : [0, 0, -1]; // (a seat faces the bow; stacked: the dorsal side)
         var lift = fur is null ? 0 : DesignScene.FloorTop(r) + 0.004;
-        o[upA] = d.Stacked ? b[5] - lift : b[2] + lift;
-        if (fur is { Mount: Mount.Surface })
+        o[upA] = d.Stacked ? b[5] - lift - p.Up : b[2] + lift + p.Up; // (a fitting lifted off its floor: Piece.Up)
+        if (fur is { Mount: not Mount.Floor })
         {
             // The wall nearest the drop: its back against it, facing into the room, its width along the wall.
             double l0 = b[2 * al], l1 = b[2 * al + 1];
@@ -137,6 +154,12 @@ public static class DesignSeats
             if (Hi(w.Axis) - Lo(w.Axis) <= 2 * inZ)
                 o[w.Axis] = (Lo(w.Axis) + Hi(w.Axis)) / 2;
             o[other] = In(at[other], Lo(other), Hi(other), inX);
+            // A recessed fitting sinks back into its wall (Fittings.MiddleOff), where the wall is a plane of the room's box: a side out on the
+            // hull's skin keeps it on the surface (its check says so).
+            var onSkin = w.Axis == ax && (w.Sign > 0 ? bl : br);
+            spot = new(w.Axis, w.Sign, w.Sign > 0 ? b[2 * w.Axis] : b[2 * w.Axis + 1], onSkin);
+            if (!onSkin && Fittings.MountOf(p) is var mt && Fittings.Recessed(mt))
+                o[w.Axis] = spot.Value.Plane + w.Sign * (Fittings.WallFace(r) + Fittings.MiddleOff(mt, 2 * fHz));
         }
         else
         {
@@ -146,6 +169,8 @@ public static class DesignSeats
         }
         // (a piece built as a game part turns in square steps only, as its part does: DesignRealParts)
         var turn = DesignRealParts.Is(p.Kind) || DesignReactors.Is(p.Kind) ? Math.Round(p.Turn / 90) * 90 : p.Turn;
+        if (spot is { OnSkin: false } && Fittings.Recessed(Fittings.MountOf(p)))
+            turn = 0; // (a recessed fitting faces out of its well)
         if (turn != 0)
         {
             // Turned about the floor's normal (positive: to the right, seen from above).

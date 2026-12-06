@@ -1476,6 +1476,16 @@ public sealed partial class Ui
                     Label("Variant");
                     MatCombo("fitvariant" + pid, Str(p, "fitVariant"), variants, v => Cmd(C("setPiece", ("id", pid), ("variant", v))));
                 }
+                // How it meets its wall (Fittings.MountOf, wall fittings phase 5): on the surface, half sunk or flush, as its variant allows,
+                // and how high its foot is lifted off the floor. A mount the wall can't take turns the piece red, and the check says why.
+                var mounts = Arr(p, "fitMounts").Select(x => x.GetString() ?? "").ToArray();
+                if (mounts.Length > 1)
+                {
+                    Label("Mount");
+                    MatCombo("fitmount" + pid, Str(p, "fitMount"), mounts, v => Cmd(C("setPiece", ("id", pid), ("mount", v))));
+                }
+                if (Array.IndexOf(mounts, "floor") < 0)
+                    Slider("Height off the floor", Math.Round(D(p, "fitUp") * 100), 0, ShipDesigner.Fittings.MaxUp * 100, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("up", v / 100))), "fitup" + pid, 0);
                 Hint(Str(p, "fitDesc"));
                 var uses = Arr(p, "fitUses").Select(x => x.GetString() ?? "").ToArray();
                 var wear = Arr(p, "fitWear").Select(x => x.GetString() ?? "").ToArray();

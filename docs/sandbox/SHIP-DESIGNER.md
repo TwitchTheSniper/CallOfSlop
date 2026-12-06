@@ -397,12 +397,25 @@ The wall pieces that are generic functions come from a catalogue: **function x m
 (`Constructs/Fittings/Functions.json`) is a piece kind: Battery, Power board, Life support unit, Air scrubber, Tank, Shelf, Rack, Storage
 terminal, Bunk, Locker, Suit dock, Console, Control panel and Galley unit, each with the generic consumables and wear parts any maker's unit
 takes. A maker (`Constructs/Fittings/Makers/*.json`, one file each) is a named manufacturer with its seed and its modifiers; the first is
-Haldane Cold Works. A variant is how that maker builds a function: the game part it is, its mounts (`Mount`: surface for now), its size and
+Haldane Cold Works. A variant is how that maker builds a function: the game part it is, its mounts (`Mount`, below), its size and
 its description. A placed piece keeps its function as `kind` and names `maker` and `variant`; its panel picks them. Today's 28 variants are
 the parts the old pieces were (the Console's are the Sensor, Gunnery, Comms and Crew consoles, the Crew hiring bench and the Repair bench;
 the Locker's are the Locker, Suit locker and Gun rack; the Control panel's the Utilities console and Engineer's panel), so every design
 builds the same parts; phase 6 gives Haldane its own. The modifiers are read and checked, and applied from phase 6 (base stats) and phase 7
 (wear). A wrong file or entry is refused with a `[fittings] REFUSED` line; the web page reads its built-in copies (`Api.cs`).
+
+**Mounts and height (phase 5).** A variant lists the mounts it allows, its first the default: `surface` (its back 2 cm off the wall),
+`semi` (sunk to its middle) or `flush` (its front 4 mm proud of the wall's face). A piece saves `mount` and `up` (its foot over the floor, 0
+to 3 m) only when they aren't the default, so older designs are unchanged; the panel picks both. A recessed fitting cuts its **well**:
+`Fittings.Wells` adds a bore (`DesignScene.Void` with `Well`) round its body, 5 mm clear (`Tolerances.ShadowGap`), so the room's shell
+leaves out its cells there, the interior panels are cut round it and the sleeve through the lining is a dark bezel (`BoreFrames`). It is
+placed at the wall's face (`Fittings.WallFace`: the shell, and the interior's panels where it has them; `DesignSeats.PlaceOf`), faces
+straight out (its turn is ignored), and only in a wall that is a plane of the room's box: on a side out on the skin it stays on the surface.
+The checks (`Fittings.Family.MountCheck`) are errors that turn the piece red with their numbers and spot (`Fit`) and a fix: a lifted
+fitting's top must stay under the ceiling (`FitGap`); a recessed one must not be on a side out on the skin, and the wall behind it must
+have its body's depth and `Tolerances.DepthMargin` before another room's box or `SkinClear` from the skin (9 rays back over its body; the
+fix offers semi where that fits, else surface). Not yet: sloped walls and tilt with the hull, deckhead and deck mounts, through mounts, a
+well's bezel in the maker's own look, and a door or window crossing a well.
 
 Fixtures stay as they were (`DesignFurnishings`, with `Mount` in place of the old wall flag): Toilet, Shower, Basin and the garden racks.
 The Medicine cabinet piece was deleted (Karl, 2026-12-06); the game's Medicine Cabinet part stays for buildings and blueprints. Old designs'
