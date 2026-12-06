@@ -992,7 +992,6 @@ public static class DesignRoomFill
             d.Rooms.Clear();
             d.Doors.Clear();
             d.Passages.Clear();
-            d.Cabinets.Clear();
             foreach (var p in d.Pieces)
                 p.Room = 0;
         }

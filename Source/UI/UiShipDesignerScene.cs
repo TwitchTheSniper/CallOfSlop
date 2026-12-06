@@ -768,7 +768,6 @@ public sealed partial class Ui
         // The ladder in each Shaft room's well, as the game's part is (not picked: the shaft room is).
         foreach (var lm in Arr(S, "shaftLadders"))
             Add(GeoOf(lm), new Mat(0xffffff, Metal: 0.5f, Order: 5), null, false, default, true);
-        DrawCabinets(); // (the hull cabinets: UiShipDesignerCabinets.cs)
     }
 
     // The service network as the game builds it (DesignService.cs, phase B2): one mesh in the ship's frame, its lamps unlit. Not picked.
