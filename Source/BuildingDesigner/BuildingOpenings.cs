@@ -65,7 +65,7 @@ public sealed partial class BuildingSolids
             // A triangle in (depth, along), stood from y0 to y1; draw says which of its five faces show (bottom, top, then the three sides).
             void Splay((double D, double A) p, (double D, double A) q, (double D, double A) u, double y0, double y1, bool[] draw)
             {
-                var pr = new BdPrism { Kind = BlockKind.Wall, Mat = mat, Hide = [] };
+                var pr = new BdPrism { Kind = BlockKind.Wall, Mat = mat, Hide = [], Shade = 0.72 };
                 pr.P.AddRange([Pt(p.D, p.A, y0), Pt(q.D, q.A, y0), Pt(u.D, u.A, y0), Pt(p.D, p.A, y1), Pt(q.D, q.A, y1), Pt(u.D, u.A, y1)]);
                 pr.Faces.AddRange([[0, 1, 2], [3, 5, 4], [0, 3, 4, 1], [1, 4, 5, 2], [2, 5, 3, 0]]);
                 for (var i = 0; i < 5; i++)

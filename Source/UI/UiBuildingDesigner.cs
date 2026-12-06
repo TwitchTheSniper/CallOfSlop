@@ -1095,9 +1095,9 @@ public sealed partial class Ui
 
     public void BuildingDesignerTestPick(string kind, int id) => BdSelect(kind, id);
 
-    public void BuildingDesignerTestView(float yaw, float pitch, float dist)
+    public void BuildingDesignerTestView(float yaw, float pitch, float dist, Vector3? at = null)
     {
         _bdFramePending = true;
-        _bdTestView = (yaw, pitch, dist);
+        _bdTestView = (yaw, pitch, dist, at);
     }
 }

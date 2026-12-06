@@ -22,7 +22,7 @@ public sealed partial class Ui
 
     private BdDragState? _bdDrag;
     private bool _bdFramePending;
-    private (float Yaw, float Pitch, float Dist)? _bdTestView;
+    private (float Yaw, float Pitch, float Dist, Vector3? At)? _bdTestView;
     private Vector3 _bdTarget = new(0, 2, 0);
     private float _bdYaw = 0.7f, _bdPitch = 0.55f, _bdDist = 40;
     private Matrix4x4 _bdView, _bdProj;
@@ -220,7 +220,11 @@ public sealed partial class Ui
             _bdFramePending = false;
             BdFrame();
             if (_bdTestView is { } tv)
+                {
                 (_bdYaw, _bdPitch, _bdDist, _bdTestView) = (tv.Yaw, tv.Pitch, tv.Dist, null);
+                if (tv.At is { } at)
+                    _bdTarget = at;
+            }
         }
         var aspect = MathF.Max(1, max.X - min.X) / MathF.Max(1, max.Y - min.Y);
         _bdView = Matrix4x4.CreateLookAt(BdEye, _bdTarget, Vector3.UnitY);

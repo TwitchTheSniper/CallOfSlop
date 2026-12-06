@@ -18,6 +18,8 @@ public sealed class BdPrism
     public int Mat;
     /// <summary>Faces not drawn (they lie on a face of the grid's mass and would fight it), still counted in its volume.</summary>
     public HashSet<int>? Hide;
+    /// <summary>A shade on its colour (a slit's splay a tone darker, so the slit reads from afar).</summary>
+    public double Shade = 1;
 
     /// <summary>Its volume (a fan of tetrahedra from its first corner over each face).</summary>
     public double Volume

@@ -156,7 +156,7 @@ public static class BuildingMesh
 
         foreach (var pr in s.Prisms)
         {
-            var col = Pack(Colour(pr.Kind, s.Materials[pr.Mat]), 1);
+            var col = Pack(Colour(pr.Kind, s.Materials[pr.Mat]), pr.Shade);
             for (var fi = 0; fi < pr.Faces.Count; fi++)
             {
                 if (pr.Hide?.Contains(fi) == true)

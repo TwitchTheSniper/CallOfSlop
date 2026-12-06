@@ -69,7 +69,7 @@ ladders; every room reached and stood in). The bill is the material's volume tim
 `--building-design-check [NAME|FILE|all]` builds the starts (Bunker, Watchtower, Garage, Warehouse hall, Barracks, Wall and gate,
 Blank plot) or a file headless and prints the grid, blocks, timings, numbers, round trip and findings to `callofslop.log`
 (`[building]` lines; exit code = designs with a fault). The window's `--sd-do` has `page building`, `bstart NAME`, `bstorey N`,
-`btool NAME`, `bcut on|off|auto`, `bpick KIND ID` and `bview YAW PITCH DIST`.
+`btool NAME`, `bcut on|off|auto`, `bpick KIND ID` and `bview YAW PITCH DIST [X Y Z]`.
 
 ## Not yet
 
