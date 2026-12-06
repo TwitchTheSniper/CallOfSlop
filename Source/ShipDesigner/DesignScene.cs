@@ -2073,7 +2073,6 @@ public static partial class DesignScene
         var sb = new StringBuilder(1 << 16);
         sb.Append("{\"name\":").Append(Q(d.Name)).Append(",\"roomView\":").Append(!roomOnly ? "null" : "[" + string.Join(',', shown!) + "]")
           .Append(",\"plan\":").Append(plan is { } pj ? "{\"deck\":" + pj.Deck + ",\"floor\":" + ShipDesign.S(pj.Floor) + ",\"cut\":" + ShipDesign.S(pj.Cut) + ",\"rooms\":[" + string.Join(',', pj.Rooms) + "]}" : "null");
-        ServiceJson(d, c, shapes, plans, plan?.Deck, sb); // (the Service layer: DesignScene.Service.cs)
         sb.Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
         for (var i = 0; i < d.Hulls.Count; i++)
         {
@@ -2352,7 +2351,6 @@ public static partial class DesignScene
             sb.Append('}');
         }
         sb.Append(']');
-        NetworkMeshJson(d, c, shapes, plans, shown is not null, sb); // (the service network's runs, fittings and cables: DesignScene.Service.cs)
         sb.Append(",\"shaftLadders\":[");
         {
             // The ladder in each Shaft room's well (on up from a boarding hatch under it), drawn as the game's part is.

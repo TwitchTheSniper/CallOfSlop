@@ -33,10 +33,6 @@ public sealed class BuildContext
     /// Null: off. Set by the session's "view" op (which clears <see cref="RoomView"/>) and kept until it is set again.</summary>
     public int? Plan;
 
-    /// <summary>Plan view's Service layer (the service network: DesignNetwork.Service.cs) is shown: the scene carries its "service" block.
-    /// Set by the session's "view" op when it names it, and kept until it is set again.</summary>
-    public bool Service;
-
     /// <summary>The last body whose cladding hit the cap (its name), for the page's log; empty when none did.</summary>
     public string CladCapped = "";
 
@@ -61,7 +57,6 @@ public sealed class BuildContext
     internal (string Key, List<List<DesignScene.WinMember>> G)? WinGroups; // (DesignWindowGroups: the merged windows, under all they read)
     internal readonly Dictionary<string, DesignScene.WindowLay> WinLaid = []; // (each merged panel laid, by its members; cleared with WinGroups, capped at 64)
     internal readonly Dictionary<string, (string Key, double Kg)> Kg = []; // (each piece's and connection's mass for the stats, under its mesh's key: DesignScene.Flight)
-    internal (string Key, ShipNetwork N)? Network; // (the service network, under all it reads: DesignScene.Service.cs)
     internal long Made;
 
     [ThreadStatic] private static BuildContext? _current;

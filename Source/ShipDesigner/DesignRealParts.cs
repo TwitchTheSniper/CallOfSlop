@@ -31,7 +31,7 @@ public static partial class DesignRealParts
     /// in a room. <paramref name="Back"/>: the part faces its own -z (a seat's sitter: Construct.SeatForward), so it is turned half round to
     /// face the piece's way. On the skin, <paramref name="Out"/> is the part's own axis that points out of the skin ("+y" stands on its pad,
     /// "-y" hangs from it: a grapple, a cutter; "-x" a hoist's trunk going in along +x), and <paramref name="Inside"/> puts it under the skin
-    /// with no pad (a magazine, a hoist, an ammo socket: the part's face towards the skin just under the skin's lowest point over its footprint).
+    /// with no pad (a magazine, an ammo socket: the part's face towards the skin just under the skin's lowest point over its footprint).
     /// </summary>
     /// <paramref name="Kit"/>: a kind made of several parts (brief E, DesignRealParts.Kits.cs): an RCS quad's four jets round a block, a leg pod's moving parts.
     public sealed record Real(string Kind, (string Part, string File)[] Sizes, bool Skin, bool Back = false, string Out = "+y", bool Inside = false, KitKind Kit = KitKind.None);
@@ -147,7 +147,6 @@ public static partial class DesignRealParts
         new("Breaching cutter", [("Breaching Cutter", "Boarding/BreachingCutter.json")], true, Out: "-y"),
         new("Ammo socket", [("Ammo Socket", "Ammo/AmmoSocket.json")], true, Inside: true),
         new("Shell magazine", [("Shell Magazine Large", "Systems/Weapons/ShellMagazineLarge.json"), ("Shell Magazine Medium", "Systems/Weapons/ShellMagazineMedium.json")], true, Inside: true),
-        new("Ammo hoist", [("Ammo Hoist Medium 8 m", "Systems/Weapons/AmmoHoistMedium8m.json"), ("Ammo Hoist Large 8 m", "Systems/Weapons/AmmoHoistLarge8m.json")], true, Out: "-x", Inside: true),
         // Brief D's new parts (ShipFittingParts in the part kit): the designer's drawings made loose parts.
         new("Fuel tank S", [Tanks[0], Tanks[1]], false),
         new("Fuel tank L", [Tanks[1], Tanks[0]], false),

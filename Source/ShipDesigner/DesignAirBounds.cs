@@ -6,8 +6,7 @@ namespace CallOfSlop.ShipDesigner;
 /// Where a design's compartments are (docs/sandbox/PRESSURE.md), with no game types: which rooms make one compartment (the segments of one
 /// room, by <see cref="Room.Group"/>), each room's box out to the hull (<see cref="DesignScene.Outer"/>) and, for a room out to the hull, its
 /// walls sampled (<see cref="DesignScene.Edges"/>), so a point can be put in its compartment with nothing allocated. The game's air layout
-/// (Constructs/DesignParts.Air.cs, <c>AirLayout</c>) and the service network (DesignNetwork.Route.cs) both ask this one query, so the network's
-/// flap valves fall where the game's bulkheads are, in the game and on the designer page alike.
+/// (Constructs/DesignParts.Air.cs, <c>AirLayout</c>) asks this query.
 /// </summary>
 public static class DesignAirBounds
 {

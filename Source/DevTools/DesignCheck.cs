@@ -335,12 +335,6 @@ public static partial class DesignCheck
             if (Array.FindIndex(args, x => x.Equals("--ops-save", StringComparison.OrdinalIgnoreCase)) is var os and >= 0 && os + 1 < args.Length)
                 File.WriteAllText(args[os + 1], json);
         }
-        // The in-wall service network is shelved (DesignNetwork.Shelved, Sean 2026-12-02): its checks say so and pass, with nothing run.
-        if (DesignNetwork.Shelved && Array.Find(["--network", "--cuts", "--tubes", "--totes", "--shells"], run.Has) is { } shelvedFlag)
-        {
-            Console.WriteLine($"[design] {shelvedFlag}: the service network is shelved (DesignNetwork.Shelved): nothing to check");
-            return run.Fails;
-        }
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
         {
@@ -352,13 +346,6 @@ public static partial class DesignCheck
         Console.WriteLine($"[design] the designer's checks: {issues.Count(i => i.Level == "error")} errors, {issues.Count(i => i.Level == "warn")} warnings");
         foreach (var i in issues)
             Console.WriteLine($"[design]   {i.Level}: {i.Text}");
-        if (run.Has("--network"))
-        {
-            // (the service network alone, routed as the designer and the game route it: DesignCheck.Network.cs)
-            Network(run, ShipDesign.FromJson(text), hash);
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
         if (run.Has("--ascent"))
             return Ascent(run, what, hash); // (flown from a planetoid's ground into orbit by its helm, and the fuel to a station worked out: DesignCheck.Ascent.cs)
         if (run.Has("--gaps"))
@@ -537,24 +524,6 @@ public static partial class DesignCheck
         if (run.Has("--stores"))
         {
             Stores(run); // DesignCheck.Stores.cs
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
-        if (run.Has("--cuts"))
-        {
-            Cuts(run); // DesignCheck.Cuts.cs (the service cables cut and spliced on the spawned body)
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
-        if (run.Has("--tubes"))
-        {
-            TubesCheck(run); // DesignCheck.Tubes.cs (ship logistics' tubes on a host and a joined client)
-            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
-            return run.Fails;
-        }
-        if (run.Has("--totes"))
-        {
-            TotesCheck(run); // DesignCheck.Totes.cs (ship logistics' rail totes on a host and a joined client)
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }

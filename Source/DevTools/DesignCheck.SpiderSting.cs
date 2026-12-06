@@ -6,7 +6,7 @@ public static partial class DesignCheck
 {
     /// <summary>
     /// <c>--design-check NAME --spider-cut --net --sting</c>: a Spider's stinger on a real host with a joined client (GameSpiderSting.cs). The
-    /// client's Spider stands on the ship; the host's jab is aimed at one of its doors, a powered part and a wall over a service run in turn,
+    /// client's Spider stands on the ship; the host's jab is aimed at one of its doors and a powered part in turn,
     /// and the host's own player, suited, is holed. Each effect is read on the host and on the client.
     /// </summary>
     private static void SpiderStingNet(Run run, Game server, Game a, Player sp, Construct ship, Action<Game, Game, double> pump)
@@ -67,40 +67,6 @@ public static partial class DesignCheck
             Console.WriteLine($"[sting] powered part {ship.Parts[machine].D.Name} (part {machine}, {how}): stung {jabbed}, shorted {ConstructShorts.Shorted(ship, machine)} ({ConstructShorts.SecondsLeft(ship, machine):0} s), on {ConstructPower.On(ship, machine)}, health {hp:0} -> {ship.Parts[machine].Health:0}");
             if (jabbed && (!ConstructShorts.Shorted(ship, machine) || ConstructPower.On(ship, machine)))
                 run.Fail("--sting: the stung part isn't shorted");
-        }
-        // A wall over a service run.
-        if (ship.NetState is { } S)
-        {
-            var cutsWas = S.Cuts;
-            var stung = false;
-            for (var e = 0; e < S.N.Edges.Count && !stung; e++)
-            {
-                var ed = S.N.Edges[e];
-                if (!ed.Power || S.EdgeCut[e] != 0)
-                    continue;
-                var (na, nb) = (S.N.Nodes[ed.A], S.N.Nodes[ed.B]);
-                var midL = new Vector3((float)(na.X + nb.X) * 0.5f, (float)(na.Y + nb.Y) * 0.5f, (float)(na.Z + nb.Z) * 0.5f);
-                var mid = ship.ToWorld(midL);
-                foreach (var d in (ReadOnlySpan<Vector3>)[Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ])
-                {
-                    var dW = Vector3.Transform(d, ship.Rot);
-                    var from = mid - dW * 0.6f;
-                    if (!w.Raycast(from, dW, Game.SpiderStingReach, out var hit, only: ship) || hit.RoutePlus1 > 0 || ConstructDoor.EventDoor(ship, hit.Part) >= 0 || ship.Parts[hit.Part].D.Electric)
-                        continue;
-                    if (server.CheckSpiderSting(sp, from, dW))
-                    {
-                        Console.WriteLine($"[sting] a wall ({ship.Parts[hit.Part].D.Name}) over run {e} ({ShipNetworkState.FrameOf(S, e):0} frame): cut bits {S.EdgeCut[e]}, cuts {cutsWas} -> {S.Cuts}; the alarm \"{S.Alarm}\"");
-                        stung = true;
-                        break;
-                    }
-                }
-            }
-            pump(server, a, 2.5);
-            Console.WriteLine($"[sting] the client's network: {cs?.NetState?.Cuts ?? -1} cut run(s), the host's {S.Cuts}");
-            if (!stung)
-                run.Fail("--sting: no wall over a service run took a jab");
-            else if (cs?.NetState?.Cuts != S.Cuts)
-                run.Fail("--sting: the client's cut runs aren't the host's");
         }
         // The host's own player, suited, holed.
         if (server.Local is { } host)

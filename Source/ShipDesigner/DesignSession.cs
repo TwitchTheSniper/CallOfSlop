@@ -111,9 +111,6 @@ public sealed class DesignSession
             _ctx.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
             // Plan view (Karl, 2026-11-28): {op:"view", plan: deck} looks down on that deck; Room view and Plan view are one or the other.
             _ctx.Plan = _ctx.RoomView is null && o["plan"] is JsonValue pv && pv.TryGetValue<int>(out var pd) ? pd : null;
-            // The Service layer (Plan view's service network, DesignNetwork.Service.cs): {op:"view", ..., service: true} shows it, false hides it.
-            if (o["service"] is JsonValue sv && sv.TryGetValue<bool>(out var svOn))
-                _ctx.Service = svOn;
             return Answer("");
         }
         var err = _ed.Apply(o.ToJsonString());
@@ -202,7 +199,7 @@ public sealed class DesignSession
     {
         var sb = new StringBuilder("{\"pieces\":[");
         var starts = ground ? DesignVehicles.Starts : DesignTemplates.Starts;
-        sb.AppendJoin(',', PieceKinds.All.Where(k => (!DesignNetwork.Shelved || k.Group != DesignService.Group) && (ground ? DesignVehicles.Offered(k.Name, k.Group) : !DesignVehicles.GroundOnly(k.Group))).Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
+        sb.AppendJoin(',', PieceKinds.All.Where(k => (ground ? DesignVehicles.Offered(k.Name, k.Group) : !DesignVehicles.GroundOnly(k.Group))).Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
         sb.Append("],\"rooms\":[");
         sb.AppendJoin(',', RoomKinds.All.Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"colour\":{DesignScene.Q(k.Colour)},\"desc\":{DesignScene.Q(k.Desc)}}}"));
         sb.Append("],\"sections\":[");
@@ -211,7 +208,6 @@ public sealed class DesignSession
         sb.Append("],\"starts\":[").AppendJoin(',', starts.Select(DesignScene.Q));
         sb.Append("],\"startRoles\":[").AppendJoin(',', starts.Select(n => DesignScene.Q(ground ? DesignVehicles.StartRole(n) : DesignTemplates.StartRole(n))));
         sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H).Append(']');
-        sb.Append(",\"serviceNetwork\":").Append(DesignNetwork.Shelved ? "false" : "true"); // (the Service layer offered: DesignNetwork.Shelved)
         DesignHelp.Json(sb); // (the key sheet and the colours: usability step 8)
         return sb.Append('}').ToString();
     }

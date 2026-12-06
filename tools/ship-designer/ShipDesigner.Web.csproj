@@ -73,7 +73,7 @@
     <EmbeddedResource Include="../../Constructs/Parts/Systems/Launch/DockingClamp*.json;../../Constructs/Parts/Systems/Launch/MagneticLock*.json" LogicalName="parts/Systems/Launch/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Boarding/HullGrapple.json;../../Constructs/Parts/Boarding/BreachingCutter.json" LogicalName="parts/Boarding/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Ammo/AmmoSocket.json" LogicalName="parts/Ammo/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../Constructs/Parts/Systems/Weapons/ShellMagazineMedium.json;../../Constructs/Parts/Systems/Weapons/ShellMagazineLarge.json;../../Constructs/Parts/Systems/Weapons/AmmoHoistMedium8m.json;../../Constructs/Parts/Systems/Weapons/AmmoHoistLarge8m.json" LogicalName="parts/Systems/Weapons/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Systems/Weapons/ShellMagazineMedium.json;../../Constructs/Parts/Systems/Weapons/ShellMagazineLarge.json" LogicalName="parts/Systems/Weapons/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Weapons/AmmoCrate.json" LogicalName="parts/Weapons/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/ShipFittings/*.json" LogicalName="parts/ShipFittings/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Ship/RCSThruster.json;../../Constructs/Parts/Ship/HeavyRCSThruster.json" LogicalName="parts/Ship/%(Filename)%(Extension)" />
