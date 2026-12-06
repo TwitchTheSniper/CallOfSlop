@@ -950,7 +950,7 @@ public static class ConstructConfig
                 CfgKey.StartOn => d.Logic is CLogic.Timer or CLogic.Switch or CLogic.Toggle or CLogic.Cargo || d.IsSpawner,
                 CfgKey.SizeX or CfgKey.SizeY or CfgKey.SizeZ or CfgKey.AtX or CfgKey.AtY or CfgKey.AtZ => ConstructCargo.HasBox(d),
                 CfgKey.Hole => d.IsEnvelope || d.AirShell, // (a design's compartment wall: the holes hits made in it, ShipRooms.cs)
-                CfgKey.Walls => d.IsVolumeStore,
+                CfgKey.Walls => d.IsVolumeStore || d.ModPart == ModPart.Socket && !d.ModStand && d.Blank is { Socket: < 0 }, // (a Module Socket's: its Blanking cover, ModuleSockets.BlankShown)
                 CfgKey.Reverse => d.Surface is { Control: > 0 } || d.Rotor != null || d.ThrustGimbal > 0,
                 CfgKey.Trim => d.Surface is { Control: > 0 },
                 CfgKey.Hand or CfgKey.Pusher or CfgKey.TorqueMix or CfgKey.BladeLost or (>= CfgKey.Blade0 and <= CfgKey.Blade3) => d.Rotor != null,
