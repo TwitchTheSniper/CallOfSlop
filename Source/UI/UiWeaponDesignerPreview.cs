@@ -283,7 +283,7 @@ public sealed partial class Ui
         WeaponPreview.Turn(0, 0, 0, reset: true);
         if (_wd.Mount == WeaponMount.Hardpoint)
             WeaponPreview.Turn(0, -0.9f, 0);
-        else if (_wd.Mount == WeaponMount.Launcher && _wd.Launcher is "Cells" or "Pylon")
+        else if (_wd.Mount == WeaponMount.Launcher && _wd.Launcher is "Cells" or "Pylon" or "Popout")
             WeaponPreview.Turn(0, -0.75f, 0); // (from above the plate: a well's hatches and a pylon's stations, the well or the rack's missiles below)
     }
 
@@ -297,13 +297,19 @@ public sealed partial class Ui
         var bs = 34 * _scale;
         var bw = 58 * _scale;
         var any = false;
-        Span<int> kinds = stackalloc int[4]; // (0 Frame, 1 Ghost, 2 Swing, 3 Top, 4 Cut)
+        Span<int> kinds = stackalloc int[5]; // (0 Frame, 1 Ghost, 2 Swing, 3 Top, 4 Cut, 5 Raise)
         var buttons = 0;
         kinds[buttons++] = 0;
         if (_wd.Mount == WeaponMount.Launcher)
         {
             kinds[buttons++] = 3;
             kinds[buttons++] = 4;
+            if (WeaponPreview.Lifts)
+                kinds[buttons++] = 5; // (a pop-out: its box stowed or raised, brief L2)
+            else
+                WeaponPreview.Raised = false;
+            if (WeaponPreview.Turns)
+                kinds[buttons++] = 2; // (a turreted launcher: its head turning round)
         }
         else
         {
@@ -318,11 +324,11 @@ public sealed partial class Ui
             var b0 = at + new float2(10 * _scale, 10 * _scale + bi * (bs + 6 * _scale));
             var b1 = b0 + new float2(bw, bs);
             var hot = mouse.X >= b0.X && mouse.Y >= b0.Y && mouse.X < b1.X && mouse.Y < b1.Y && !_wdDragging;
-            var on = i switch { 1 => WdLookNow == WeaponPreview.Look.GhostHouse, 2 => _wdSwing, 3 => WeaponPreview.FromAbove, 4 => WeaponPreview.Cut, _ => false };
+            var on = i switch { 1 => WdLookNow == WeaponPreview.Look.GhostHouse, 2 => _wdSwing, 3 => WeaponPreview.FromAbove, 4 => WeaponPreview.Cut, 5 => WeaponPreview.Raised, _ => false };
             dl.AddRectFilled(b0, b1, hot ? Sd8(ThSurfaceHot) : on ? Sd8(ThSurfaceOn) : new ImColor8(28, 34, 42, 230), 5 * _scale);
             dl.AddRect(b0, b1, on ? Sd8(ThAmber) : Sd8(ThLine), 5 * _scale);
             var ink = on ? Sd8(ThAmber) : hot ? White8 : Dim8;
-            var label = i switch { 0 => "FRAME", 1 => "GHOST", 2 => "SWING", 3 => "TOP", _ => "CUT" };
+            var label = i switch { 0 => "FRAME", 1 => "GHOST", 2 => "SWING", 3 => "TOP", 5 => "RAISE", _ => "CUT" };
             var ts = ImGui.CalcTextSize(label);
             DlText(dl, (b0 + b1) * 0.5f - ts * 0.5f, ink, label);
             if (!hot)
@@ -334,6 +340,7 @@ public sealed partial class Ui
                 0 => "Frame: the whole design in view again, from the usual side. (Or double-click the picture.)",
                 2 => _wdSwing ? "Swing: on. The head turns round at its ring's speed; the ring on the plate is what it sweeps. Click to stop it." : "Swing: turn the head round at its ring's speed and show what it sweeps, to judge the gunhouse and the barrels' reach round the socket.",
                 3 => "Top: the launcher from straight above, its doors or hatches as the ship's deck shows them. Frame goes back.",
+                5 => WeaponPreview.Raised ? "Raise: on. The box is up on its piston, as it fires. Click to stow it." : "Raise: push the box up out of its well on its piston, as the plug's Data 1 does before the salvo.",
                 4 => WeaponPreview.Cut ? "Cut: on. The half nearer you is left out, so the cells, racks and hoist inside show. Click to close it." : "Cut: leave out the half nearer you, to see the cells, racks, magazine and hoist inside the well or box.",
                 _ => _wdLookHand < 0 ? "Ghost: the gunhouse see-through or solid by hand. Now it follows the step (ghosted on Gun, the top dimmed on Works)."
                     : "Ghost: set by hand. Click again to go back to following the step.",
@@ -356,6 +363,9 @@ public sealed partial class Ui
                         break;
                     case 4:
                         WeaponPreview.Cut = !WeaponPreview.Cut;
+                        break;
+                    case 5:
+                        WeaponPreview.Raised = !WeaponPreview.Raised;
                         break;
                     default:
                         _wdLookHand = _wdLookHand < 0 ? (int)(WdLookNow == WeaponPreview.Look.GhostHouse ? WeaponPreview.Look.Solid : WeaponPreview.Look.GhostHouse)

@@ -248,14 +248,20 @@ public static unsafe class WeaponPreview
     /// <summary>A gun's up is its elevating hinge's positive turn (the pivots' limits run from the lowest to the highest, -10 to 70 on a trunnion cradle).</summary>
     private const float ElevSign = 1f;
 
+    /// <summary>A pop-out launcher's piston pushed out (the preview's Raise, brief L2), and whether the design has a piston to push.</summary>
+    public static bool Raised;
+    public static bool Lifts { get; private set; }
+    private static bool _raisedNow;
+
     private static bool IsElevating(in CJoint j) => j.Type is JointType.Motor or JointType.Passive or JointType.Swivel && MathF.Abs(j.Axis.Y) < 0.5f;
 
     private static void Limits(Construct c)
     {
-        Elevates = Turns = false;
+        Elevates = Turns = Lifts = false;
         for (var j = 0; j < c.JointCount; j++)
         {
             ref readonly var jt = ref c.Joints[j];
+            Lifts |= jt.Type == JointType.Piston;
             if (jt.Type == JointType.Turntable && !Turns)
                 (Turns, TurnAt) = (true, jt.Pivot);
             else if (IsElevating(jt) && !Elevates && jt.Max > jt.Min)
@@ -271,7 +277,7 @@ public static unsafe class WeaponPreview
         for (var j = 0; j < c.JointCount; j++)
         {
             ref var jt = ref c.Joints[j];
-            var a = jt.Type == JointType.Turntable ? _traverse : IsElevating(jt) ? _elevRad * ElevSign : float.NaN;
+            var a = jt.Type == JointType.Turntable ? _traverse : jt.Type == JointType.Piston ? (_raisedNow ? jt.Max : jt.Min) : IsElevating(jt) ? _elevRad * ElevSign : float.NaN;
             if (float.IsNaN(a))
                 continue;
             if (jt.Max > jt.Min)
@@ -287,9 +293,9 @@ public static unsafe class WeaponPreview
     public static void Pose(float elevDeg, float traverse)
     {
         var e = elevDeg * MathF.PI / 180;
-        if (e == _elevRad && traverse == _traverse)
+        if (e == _elevRad && traverse == _traverse && Raised == _raisedNow)
             return;
-        (_elevRad, _traverse) = (e, traverse);
+        (_elevRad, _traverse, _raisedNow) = (e, traverse, Raised);
         if (_posed == null)
             return;
         ApplyPose(_posed);

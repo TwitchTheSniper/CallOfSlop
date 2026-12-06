@@ -276,6 +276,8 @@ public static unsafe partial class SandboxTiles
         {
             var d = c.DefOf(i);
             var seg = c.Parts[i].Seg > 0 && c.Parts[i].Seg <= c.JointCount ? ConstructRender.SegMatrix(c, c.Parts[i].Seg, 1f) : Matrix4x4.Identity;
+            // (a turret ring's deck and a motor hinge's leaf plate go round with what they carry, as ConstructRender draws them: the Weapon Designer's posed preview)
+            var leafSeg = d.Role == PartRole.Joint && d.JointType is JointType.Swivel or JointType.Turntable or JointType.Motor && c.JointOf(i) is var lj and >= 0 ? ConstructRender.SegMatrix(c, lj + 1, 1f) : seg;
             var drop = Matrix4x4.Identity;
             for (var k = 0; k < c.WheelCount; k++)
                 if (c.Wheels[k].Part == i)
@@ -289,7 +291,7 @@ public static unsafe partial class SandboxTiles
                 var rest = d.Boxes[b].Model(c.Parts[i].Rot, centre);
                 if (d.Boxes[b].Rig != BoxRig.None)
                     rest = rig.Model(in d.Boxes[b], in c.Parts[i], rest);
-                boxes.Add(new TileBox(rest * drop * seg, d.Boxes[b].Color, d.Boxes[b].Shape, d.Boxes[b].Glass));
+                boxes.Add(new TileBox(rest * drop * (d.Boxes[b].IsLeaf ? leafSeg : seg), d.Boxes[b].Color, d.Boxes[b].Shape, d.Boxes[b].Glass));
             }
         }
     }

@@ -270,7 +270,7 @@ public sealed partial class WeaponDesign
             if (Launcher == "Turret" && Doors != 3)
                 return "a turreted box has an open front: doors can't swing on a turret's pivot";
             if (Launcher == "Turret" && Hoist)
-                return "a turreted box has no Reload Hoist yet: reload it by hand or leave the hoist off";
+                return "a turreted box is reloaded by hand: a Turret Ring's well has no room for a Reload Hoist's magazine racks round its trunk; leave the hoist off";
             if (Launcher == "Turret" && (Pivot is not (PivotKind.Cradle or PivotKind.Fixed) || House != HouseStyle.None || TurretGuns != 1 || Loader || Ready || SpacingCm != 0))
                 return "a turreted box stands on a trunnion cradle or a fixed-elevation mount, with no gunhouse and no gun works";
             if (Launcher == "Turret" && PivotBand(Pivot) is var band && (ElevMin < band.MinLo || ElevMin > band.MinHi || Pivot != PivotKind.Fixed && (ElevMax < band.MaxLo || ElevMax > band.MaxHi)))

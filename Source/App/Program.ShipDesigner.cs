@@ -125,6 +125,7 @@ public static unsafe partial class Program
             case "wstep": Ui.WeaponDesignerTestStep((int)F(1)); break; // the Weapon Designer's step tab, from 0 (Mount, Gun, Works, Armour)
             case "wdesign": Ui.WeaponDesignerTestLoad(step[8..].Trim()); break; // a Weapon Designer design file
             case "wview": Ui.WeaponDesignerTestView(w.Length > 1 ? w[1] : "frame"); break; // the Weapon Designer's view: frame, top, cut or uncut
+            case "wraise": WeaponPreview.Raised = F(1) > 0.5f; break; // the Weapon Designer's Raise (a pop-out launcher's box up on its piston)
             case "wpose": Ui.WeaponDesignerTestPose(F(1), w.Length > 2 ? F(2) : float.NaN); break; // the Weapon Designer's elevation preview (deg) and Swing at a turn (deg)
             case "page": Ui.TestMenuPage(w[1], _settings, AudioSystem); break; // a main menu page or screen (main, single, multi, settings, designers, music, appearance, maps) or a designer by id (UiBack.cs)
             case "quit": QuitBecause("the Ship Designer tool run's quit step"); break;

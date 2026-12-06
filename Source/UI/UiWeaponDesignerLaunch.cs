@@ -10,8 +10,10 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Ui
 {
-    private static readonly string[] WdLaunchSubs = ["missiles in an armoured box, doors in front", "cells nose up in a well, flush", "an open rack under the hull"];
-    private static readonly string[] WdLaunchTiles = ["Missile Box Shell", "Missile Cell Well", "Reload Hoist S"];
+    private static readonly string[] WdLaunchSubs = ["missiles in an armoured box, doors in front", "cells nose up in a well, flush", "an open rack under the hull", "a box that rises from a flush well", "a box on a turret's ring and pivot"];
+    private static readonly string[] WdLaunchWords = ["Box", "Cells", "Pylon", "Pop-out", "Turreted"]; // (the cards' names; the kinds' own are the file's)
+    private static string WdLaunchWord(string kind) => Array.IndexOf(WeaponDesign.Launchers, kind) is var i and >= 0 ? WdLaunchWords[i] : kind;
+    private static readonly string[] WdLaunchTiles = ["Missile Box Shell", "Missile Cell Well", "Reload Hoist S", "Piston 3x3 Long", "Turret Ring M"];
     private static readonly string[] WdBoxDoorSubs = ["each cell its own hinged flap", "a row behind two side-hinged leaves", "a row behind one door that rolls up", "nothing in front: lightest, no cover"];
     private static readonly string[] WdHatchSubs = ["a hinged lid over each cell", "one cover that slides off them all"];
 
@@ -25,7 +27,7 @@ public sealed partial class Ui
         for (var k = 0; k < WeaponDesign.Launchers.Length; k++)
         {
             var l = WeaponDesign.Launchers[k];
-            if (WdCard(420 + k, WdPartTile(WdLaunchTiles[k]), l, WdLaunchSubs[k], _wd.Launcher == l, null, ref col) && _wd.Launcher != l)
+            if (WdCard(420 + k, WdPartTile(WdLaunchTiles[k]), WdLaunchWords[k], WdLaunchSubs[k], _wd.Launcher == l, null, ref col) && _wd.Launcher != l)
             {
                 _wd.SetLauncher(l);
                 changed = true;
@@ -67,17 +69,82 @@ public sealed partial class Ui
                 changed = true;
             }
         }
+        if (_wd.Launcher == "Popout")
+            changed |= WdInspectPopout();
+        else if (_wd.Launcher == "Turret")
+            changed |= WdInspectLaunchTurret();
         var (w, l) = _wd.LaunchPlug();
-        ImGuiSafe.TextColoredWrapped(ThDim, $"A salvo of {_wd.Salvo}, on a {w}x{l} plug ({_wd.Style}){WdPlugSetBy(w, l)}.");
+        ImGuiSafe.TextColoredWrapped(ThDim, _wd.Round ? $"A salvo of {_wd.Salvo}, on a {w} m round plug ({_wd.Style}): {_wd.FitWords()}" : $"A salvo of {_wd.Salvo}, on a {w}x{l} plug ({_wd.Style}){WdPlugSetBy(w, l)}.");
+        return changed;
+    }
+
+    /// <summary>A pop-out's rows (brief L2): how far the box rises clear of the hull, and whether it stows when the fire signal ends.</summary>
+    private bool WdInspectPopout()
+    {
+        var changed = false;
+        var r = _wd.RiseCm;
+        if (WdRowInt(33, "Rise", ref r, WeaponDesign.RiseLeastCm, WeaponDesign.RiseMostCm, "%.0f cm", "How far the box's floor clears the hull when raised: its piston pushes it up through the plug's hole first, then the salvo goes.") && r != _wd.RiseCm)
+        {
+            _wd.RiseCm = r;
+            changed = true;
+        }
+        var stow = _wd.Stow;
+        if (WdRowCheck(34, "Stow after", ref stow, "On: the box goes down into its well again when the fire signal ends. Off: a latch holds it up once raised.") && stow != _wd.Stow)
+        {
+            _wd.Stow = stow;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>A turreted launcher's rows (brief L2): its pivot (a trunnion cradle or a fixed-elevation mount) and its angles.</summary>
+    private bool WdInspectLaunchTurret()
+    {
+        var changed = false;
+        var fixedMount = _wd.Pivot == PivotKind.Fixed;
+        if (WdRowCheck(35, "Fixed angle", ref fixedMount, "Off: a trunnion cradle the gunner elevates. On: a fixed-elevation mount, lighter, held at one angle; the ring still trains it.") && fixedMount != (_wd.Pivot == PivotKind.Fixed))
+        {
+            _wd.Pivot = fixedMount ? PivotKind.Fixed : PivotKind.Cradle;
+            (_wd.ElevMin, _wd.ElevMax) = fixedMount ? (30, 30) : (WeaponDesign.TurretElevMin, WeaponDesign.TurretElevMax);
+            changed = true;
+        }
+        var band = WeaponDesign.PivotBand(_wd.Pivot);
+        if (_wd.Pivot == PivotKind.Fixed)
+        {
+            var a = _wd.ElevMin;
+            if (WdRowInt(36, "Angle", ref a, band.MinLo, band.MinHi, "%.0f deg", "The angle the box is held at.") && a != _wd.ElevMin)
+            {
+                (_wd.ElevMin, _wd.ElevMax) = (a, a);
+                changed = true;
+            }
+            return changed;
+        }
+        var lo = _wd.ElevMin;
+        if (WdRowInt(36, "Lowest", ref lo, band.MinLo, band.MinHi, "%.0f deg", "How far the gunner can depress the box.") && lo != _wd.ElevMin)
+        {
+            _wd.ElevMin = lo;
+            changed = true;
+        }
+        var hi = _wd.ElevMax;
+        if (WdRowInt(37, "Highest", ref hi, band.MaxLo, band.MaxHi, "%.0f deg", "How far the gunner can raise the box: higher lifts its pivot, so the box's back clears the floor.") && hi != _wd.ElevMax)
+        {
+            _wd.ElevMax = hi;
+            changed = true;
+        }
         return changed;
     }
 
     /// <summary>The Works step's left panel for a launcher: the Reload Hoist on or off.</summary>
     private bool WdLeftLaunchWorks(ref int col)
     {
-        if (_wd.Launcher == "Pylon")
+        if (_wd.Launcher is "Pylon" or "Popout" or "Turret")
         {
-            ImGui.TextColored(ThDim, "An open rack is reloaded by hand: no works under it."u8);
+            ImGuiSafe.TextColoredWrapped(ThDim, _wd.Launcher switch
+            {
+                "Popout" => "A pop-out box rides its piston up out of the well: no hoist can follow it, so it is reloaded by hand.",
+                "Turret" => "A turreted box is reloaded by hand: the Turret Ring's well has no room round the trunk for a hoist's magazine racks.",
+                _ => "An open rack is reloaded by hand: no works under it.",
+            });
             return false;
         }
         SandboxTiles.WantFew();
@@ -109,7 +176,7 @@ public sealed partial class Ui
         var (salvo, reloads, secs) = _wd.LaunchNumbers();
         ImGuiSafe.TextColoredWrapped(ThText, reloads > 0
             ? $"Salvo {salvo}, {reloads} reloads: the hoist loads a salvo again in about {secs:0} s."
-            : $"Salvo {salvo}, no reloads{(_wd.Launcher == "Pylon" ? ": reload it by hand" : "")}.");
+            : $"Salvo {salvo}, no reloads{(_wd.Launcher is "Pylon" or "Popout" or "Turret" ? ": reload it by hand" : "")}.");
         return changed;
     }
 
@@ -125,6 +192,22 @@ public sealed partial class Ui
         }
         var cells = _wd.Launcher == "Cells";
         WdHeadS(cells ? "HATCHES" : "FRONT");
+        if (_wd.Launcher is "Popout" or "Turret")
+        {
+            ImGuiSafe.TextColoredWrapped(ThDim, _wd.Launcher == "Popout"
+                ? "An open front: stowed, the box sits in its well under the hull, and a door can't swing on a piston."
+                : "An open front: a door can't swing on a turret's pivot.");
+            ImGui.Spacing();
+            var c2 = 0;
+            if (WdCard(870, -1, "Blast vents", _wd.Vents ? "on: louvres on the back" : "off: a plain back", _wd.Vents, null, ref c2, "Louvres on the box's back that let a cooking-off missile's blast out."))
+            {
+                _wd.Vents = !_wd.Vents;
+                return true;
+            }
+            if (c2 == 1)
+                ImGui.NewLine();
+            return false;
+        }
         var words = cells ? WeaponDesign.HatchWords : WeaponDesign.BoxDoorWords;
         var subs = cells ? WdHatchSubs : WdBoxDoorSubs;
         var col = 0;
