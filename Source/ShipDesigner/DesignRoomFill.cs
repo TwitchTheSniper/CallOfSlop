@@ -1040,4 +1040,93 @@ public static class DesignRoomFill
         ["missing"] = new JsonArray([.. p.Missing.Select(m => (JsonNode)m)]),
         ["remarks"] = new JsonArray([.. p.Remarks.Select(m => (JsonNode)m)]),
     };
+
+    // ---- one room in the free floor
+
+    /// <summary>
+    /// The room "Add a room here" lays: the biggest box of free floor on the deck that holds the cell under the pointer (plan point u, v),
+    /// bounded by the hull and the rooms already there, and whether it goes out to the hull and on into the nose or the stern as the fill's
+    /// rooms do. Null when there is no free floor there (a stacked ship, a point off the floor or in a room).
+    /// </summary>
+    public static (double X0, double X1, double Z0, double Z1, bool ToHull, bool RunOn, bool RunAft)? FreeBox(ShipDesign d, int deck, double u, double v)
+    {
+        if (d.Stacked || deck < 0 || deck >= d.Decks.Count)
+            return null;
+        var gs = Grids(d, true, []);
+        if (gs is null)
+            return null;
+        Reserves(d, gs, []);
+        var g = gs[deck];
+        var s = g.S;
+        int ic = (int)Math.Floor((u - g.U0) / s), jc = (int)Math.Floor((v - g.V0) / s);
+        if (!g.Free(ic, jc))
+        {
+            // (a point on a wall or just past a room's edge: the nearest free cell within half a metre)
+            var reach = (int)Math.Ceiling(0.5 / s);
+            var near = int.MaxValue;
+            var (bi, bj) = (ic, jc);
+            for (var dj = -reach; dj <= reach; dj++)
+                for (var di = -reach; di <= reach; di++)
+                    if (di * di + dj * dj < near && g.Free(ic + di, jc + dj))
+                        (near, bi, bj) = (di * di + dj * dj, ic + di, jc + dj);
+            if (near == int.MaxValue)
+                return null;
+            (ic, jc) = (bi, bj);
+        }
+        // Each row's free run left and right of the pointer's column, then every band of rows through the pointer's row: the band as
+        // wide as its narrowest row; the biggest wins (the squarer on a tie).
+        int Left(int j)
+        {
+            if (!g.Free(ic, j))
+                return -1;
+            var n = 0;
+            while (g.Free(ic - n - 1, j))
+                n++;
+            return n;
+        }
+        int Right(int j)
+        {
+            if (!g.Free(ic, j))
+                return -1;
+            var n = 0;
+            while (g.Free(ic + n + 1, j))
+                n++;
+            return n;
+        }
+        var lf = new int[g.Nv];
+        var rt = new int[g.Nv];
+        for (var j = 0; j < g.Nv; j++)
+            (lf[j], rt[j]) = (Left(j), Right(j));
+        double best = -1;
+        (int I0, int J0, int I1, int J1) q = (ic, jc, ic + 1, jc + 1);
+        int l0 = int.MaxValue, r0 = int.MaxValue;
+        for (var ja = jc; ja >= 0 && lf[ja] >= 0; ja--)
+        {
+            (l0, r0) = (Math.Min(l0, lf[ja]), Math.Min(r0, rt[ja]));
+            int l = l0, r = r0;
+            for (var jb = jc; jb < g.Nv && lf[jb] >= 0; jb++)
+            {
+                (l, r) = (Math.Min(l, lf[jb]), Math.Min(r, rt[jb]));
+                int w = l + r + 1, len = jb - ja + 1;
+                var sc = w * len - 0.001 * Math.Abs(w - len);
+                if (sc > best)
+                    (best, q) = (sc, (ic - l, ja, ic + r + 1, jb + 1));
+            }
+        }
+        var (i0, j0, i1, j1) = q;
+        // Out to the hull on a side with no room beyond it over the box's length; on into the nose or the stern past an end with no floor.
+        bool Taken(int a, int b)
+        {
+            for (var j = j0; j < j1; j++)
+                for (var i = Math.Max(a, 0); i < Math.Min(b, g.Nu); i++)
+                    if (g.C[j * g.Nu + i] == 2)
+                        return true;
+            return false;
+        }
+        bool left = !Taken(0, i0), right = !Taken(i1, g.Nu);
+        var toHull = left || right;
+        var runOn = toHull && !AnyFloor(g, i0, i1, j0 - 2, j0 - 1);
+        var runAft = toHull && !AnyFloor(g, i0, i1, j1 + 1, j1 + 2);
+        return (Math.Round(g.X(i0), 3), Math.Round(g.X(i1), 3), Math.Round(g.Z(j0), 3), Math.Round(g.Z(j1), 3), toHull, runOn, runAft);
+    }
 }

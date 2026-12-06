@@ -282,6 +282,10 @@ rooms round them, then rooms, else empty deck. The list comes from one place, `D
 copy, cut, paste, duplicate; a piece's turns, mirror, pair, centre and room link; a room's Solo, out to the hull, a door, hull or
 interior window at the point clicked, ladders and lifts up or down; a body's settings and mirrored pair; delete;
 and the Checks' own Fix commands for that thing (Fix all on empty space, which also has Paste, Undo, Redo, Add a room here and Frame).
+Add a room here (Karl, 2026-12-06) lays a Cabin over the biggest box of free floor that holds the point clicked
+(`DesignRoomFill.FreeBox`, on the room fill's grid: the deck's floor inside the hull, less the rooms there and the weapon mounts'
+reserves), out to the hull on a side with no room beyond and on into the nose or stern past an end with no floor, as the fill's rooms
+are. A sliver under a metre across gets no entry; a stacked ship, or a point off the deck's floor, gets a 3 m square as before.
 An entry is an editor command (`op`, one undo step, with `after`/`select` for what is picked next) or an editor-side `act` (the
 clipboard, undo, Solo, picking a room, placing a door or a riser), which each editor drops when it can't do it now.
 

@@ -1039,6 +1039,9 @@ public sealed class DesignEditor
                 var r = new Room { Id = d.NewId(), Deck = deck, Kind = RoomKinds.Find(Str(o, "kind"))?.Name ?? "Cabin" };
                 r.KindDefaults();
                 SetBox(r, o);
+                if (o["toHull"] is not null) r.ToHull = (bool)o["toHull"]!;
+                if (o["runOn"] is not null) r.RunOn = (bool)o["runOn"]!;
+                if (o["runAft"] is not null) r.RunAft = (bool)o["runAft"]!;
                 d.Rooms.Add(r);
                 o["id"] = r.Id;
                 return "";
