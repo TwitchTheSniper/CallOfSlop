@@ -151,7 +151,7 @@ public static partial class WeaponCheck
         else // (a square socket, a design's hardpoint or casemate: on a floor wide enough for a 3x3, as the batteries' stand)
         {
             deck = s.Root("Steel Floor 4x4 m", new Vector3(0, 4, 0), Orient.Upright);
-            plate = s.Socket(deck, "t0_0", mb.W, mb.L, ModKind.Turret, style, standDepth, by: "b00.00");
+            plate = s.Socket(deck, mb.W <= 3 && mb.L <= 3 ? "t0_0" : "t7_7", mb.W, mb.L, ModKind.Turret, style, standDepth, by: mb.W <= 3 && mb.L <= 3 ? "b00.00" : "bc"); // (a big pressed socket has no small corner sockets: its first cell's middle)
             box = s.Onto(deck, "b15_15", "Ammo Container", "-y"); // (under the floor, clear of the socket's room)
         }
         var gate = s.Onto(box, "+x", "NOT Gate", "-x");

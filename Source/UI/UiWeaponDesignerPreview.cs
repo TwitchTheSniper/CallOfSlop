@@ -66,9 +66,9 @@ public sealed partial class Ui
         WeaponPreview.SetLook(WdLookNow);
         if (MathF.Abs(WeaponPreview.ViewAspect - w / h) > 0.01f)
             WeaponPreview.ViewAspect = w / h; // (drawn again framed for the view's shape)
-        if (_wd.Mount != _wdViewMount)
+        if (_wd.Mount != _wdViewMount || _wd.Mount == WeaponMount.Launcher && _wd.Launcher != _wdViewLauncher)
         {
-            _wdViewMount = _wd.Mount;
+            (_wdViewMount, _wdViewLauncher) = (_wd.Mount, _wd.Launcher); // (a launcher's kind too: a box from the side, a well or a pylon from above)
             WdFrameView();
         }
 
@@ -190,6 +190,7 @@ public sealed partial class Ui
     }
 
     private WeaponMount _wdViewMount = (WeaponMount)255;
+    private string? _wdViewLauncher;
     private bool _wdSwing, _wdElevDrag;
     private float _wdSwingAt, _wdElevDeg;
     private object? _wdSweepFor;
@@ -282,11 +283,13 @@ public sealed partial class Ui
         WeaponPreview.Turn(0, 0, 0, reset: true);
         if (_wd.Mount == WeaponMount.Hardpoint)
             WeaponPreview.Turn(0, -0.9f, 0);
+        else if (_wd.Mount == WeaponMount.Launcher && _wd.Launcher is "Cells" or "Pylon")
+            WeaponPreview.Turn(0, -0.75f, 0); // (from above the plate: a well's hatches and a pylon's stations, the well or the rack's missiles below)
     }
 
     private bool WdInView(float2 m) => m.X >= _wdViewMin.X && m.Y >= _wdViewMin.Y && m.X <= _wdViewMax.X && m.Y <= _wdViewMax.Y;
 
-    /// <summary>The rail's two buttons at the view's top left. True while the mouse is on one.</summary>
+    /// <summary>The rail's buttons at the view's top left: Frame and Ghost always, Swing for a turret, Top and Cut for a launcher. True while the mouse is on one.</summary>
     private bool WdRail(float2 at)
     {
         var dl = ImGui.GetWindowDrawList();
@@ -294,36 +297,71 @@ public sealed partial class Ui
         var bs = 34 * _scale;
         var bw = 58 * _scale;
         var any = false;
-        var buttons = WeaponPreview.Turns ? 3 : 2; // (Swing: a turret's head turning round at its ring's speed, its sweep drawn on the plate)
-        for (var i = 0; i < buttons; i++)
+        Span<int> kinds = stackalloc int[4]; // (0 Frame, 1 Ghost, 2 Swing, 3 Top, 4 Cut)
+        var buttons = 0;
+        kinds[buttons++] = 0;
+        if (_wd.Mount == WeaponMount.Launcher)
         {
-            var b0 = at + new float2(10 * _scale, 10 * _scale + i * (bs + 6 * _scale));
+            kinds[buttons++] = 3;
+            kinds[buttons++] = 4;
+        }
+        else
+        {
+            WeaponPreview.Cut = false; // (a turret or a fixed gun is never cut: the launcher's Cut ends with the mount)
+            kinds[buttons++] = 1;
+            if (WeaponPreview.Turns)
+                kinds[buttons++] = 2; // (Swing: a turret's head turning round at its ring's speed, its sweep drawn on the plate)
+        }
+        for (var bi = 0; bi < buttons; bi++)
+        {
+            var i = kinds[bi];
+            var b0 = at + new float2(10 * _scale, 10 * _scale + bi * (bs + 6 * _scale));
             var b1 = b0 + new float2(bw, bs);
             var hot = mouse.X >= b0.X && mouse.Y >= b0.Y && mouse.X < b1.X && mouse.Y < b1.Y && !_wdDragging;
-            var on = i == 1 ? WdLookNow == WeaponPreview.Look.GhostHouse : i == 2 && _wdSwing;
+            var on = i switch { 1 => WdLookNow == WeaponPreview.Look.GhostHouse, 2 => _wdSwing, 3 => WeaponPreview.FromAbove, 4 => WeaponPreview.Cut, _ => false };
             dl.AddRectFilled(b0, b1, hot ? Sd8(ThSurfaceHot) : on ? Sd8(ThSurfaceOn) : new ImColor8(28, 34, 42, 230), 5 * _scale);
             dl.AddRect(b0, b1, on ? Sd8(ThAmber) : Sd8(ThLine), 5 * _scale);
             var ink = on ? Sd8(ThAmber) : hot ? White8 : Dim8;
-            var label = i == 0 ? "FRAME" : i == 1 ? "GHOST" : "SWING";
+            var label = i switch { 0 => "FRAME", 1 => "GHOST", 2 => "SWING", 3 => "TOP", _ => "CUT" };
             var ts = ImGui.CalcTextSize(label);
             DlText(dl, (b0 + b1) * 0.5f - ts * 0.5f, ink, label);
             if (!hot)
                 continue;
             any = true;
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            WdTip(i == 0 ? "Frame: the whole design in view again, from the usual side. (Or double-click the picture.)"
-                : i == 2 ? (_wdSwing ? "Swing: on. The head turns round at its ring's speed; the ring on the plate is what it sweeps. Click to stop it." : "Swing: turn the head round at its ring's speed and show what it sweeps, to judge the gunhouse and the barrels' reach round the socket.")
-                : _wdLookHand < 0 ? "Ghost: the gunhouse see-through or solid by hand. Now it follows the step (ghosted on Gun, the top dimmed on Works)."
-                : "Ghost: set by hand. Click again to go back to following the step.");
+            WdTip(i switch
+            {
+                0 => "Frame: the whole design in view again, from the usual side. (Or double-click the picture.)",
+                2 => _wdSwing ? "Swing: on. The head turns round at its ring's speed; the ring on the plate is what it sweeps. Click to stop it." : "Swing: turn the head round at its ring's speed and show what it sweeps, to judge the gunhouse and the barrels' reach round the socket.",
+                3 => "Top: the launcher from straight above, its doors or hatches as the ship's deck shows them. Frame goes back.",
+                4 => WeaponPreview.Cut ? "Cut: on. The half nearer you is left out, so the cells, racks and hoist inside show. Click to close it." : "Cut: leave out the half nearer you, to see the cells, racks, magazine and hoist inside the well or box.",
+                _ => _wdLookHand < 0 ? "Ghost: the gunhouse see-through or solid by hand. Now it follows the step (ghosted on Gun, the top dimmed on Works)."
+                    : "Ghost: set by hand. Click again to go back to following the step.",
+            });
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             {
-                if (i == 0)
-                    WdFrameView();
-                else if (i == 2)
-                    _wdSwing = !_wdSwing;
-                else
-                    _wdLookHand = _wdLookHand < 0 ? (int)(WdLookNow == WeaponPreview.Look.GhostHouse ? WeaponPreview.Look.Solid : WeaponPreview.Look.GhostHouse)
-                        : _wdLookHand == (int)WeaponPreview.Look.GhostHouse ? (int)WeaponPreview.Look.Solid : -1;
+                switch (i)
+                {
+                    case 0:
+                        WdFrameView();
+                        break;
+                    case 2:
+                        _wdSwing = !_wdSwing;
+                        break;
+                    case 3:
+                        if (WeaponPreview.FromAbove)
+                            WdFrameView();
+                        else
+                            WeaponPreview.TopView();
+                        break;
+                    case 4:
+                        WeaponPreview.Cut = !WeaponPreview.Cut;
+                        break;
+                    default:
+                        _wdLookHand = _wdLookHand < 0 ? (int)(WdLookNow == WeaponPreview.Look.GhostHouse ? WeaponPreview.Look.Solid : WeaponPreview.Look.GhostHouse)
+                            : _wdLookHand == (int)WeaponPreview.Look.GhostHouse ? (int)WeaponPreview.Look.Solid : -1;
+                        break;
+                }
             }
         }
         return any;

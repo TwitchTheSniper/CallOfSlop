@@ -22,7 +22,10 @@ public partial class BlueprintScript
             throw new VehicleKitException($"a module socket is W x L in whole metres, W <= L: not {w} x {l}");
         if (round && w != l)
             throw new VehicleKitException($"a round module socket is one diameter: not {w} x {l}");
-        var p = Onto(on, socket, round ? $"Round Module Socket {w} m" : $"Module Socket {ModuleSocketTable.SizeText(w, l)}", by, spin);
+        var name = round ? $"Round Module Socket {w} m" : $"Module Socket {ModuleSocketTable.SizeText(w, l)}";
+        if (!round && ConstructParts.Find(name) == null) // (a size no file has: the socket pressed to size on a Plate die, PR #1085)
+            name = WeaponDesign.SquareSocket(w, l);
+        var p = Onto(on, socket, name, by, spin);
         var set = new List<(string, object)>();
         if (kind != ModKind.Generic)
             set.Add((ConstructConfig.KeyName(CfgKey.ModKind), (int)kind));

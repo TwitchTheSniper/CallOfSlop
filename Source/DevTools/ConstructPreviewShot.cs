@@ -3,7 +3,7 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--preview-shot NAME|FILE [--out OUT.png] [--views iso,back,side,top,front,...] [--cut Y] [--size N] [--links]</c>: the preview's model drawn
+/// <c>--preview-shot NAME|FILE [--out OUT.png] [--views iso,back,side,top,front,...] [--cut Y] [--cut-x X] [--size N] [--links]</c>: the preview's model drawn
 /// straight to a PNG by a small software rasteriser, with no window, browser or GPU: a sheet of views (by default the four corners at
 /// three quarters, so every side of a part is seen), each tile fitted to the model. For an agent's own look at a part it is
 /// designing in seconds: <c>--gen-parts NAME</c> (which copies what it writes into the build's data too), then this; no rebuild, no
@@ -82,6 +82,7 @@ public static partial class ConstructPreview
             }
         var size = int.TryParse(Flag(args, "--size"), out var sz) ? Math.Clamp(sz, 64, 2048) : 600;
         float? cut = float.TryParse(Flag(args, "--cut"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cy) ? cy : null;
+        _cutX = float.TryParse(Flag(args, "--cut-x"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cx0) ? cx0 : null; // (a section: what lies short of x is left out, so the side view (from -x) sees into a well)
         var outFile = Flag(args, "--out") ?? Path.Combine(AppContext.BaseDirectory, "preview", Safe(Path.GetFileNameWithoutExtension(what)) + ".png");
         _shotLinks = args.Any(a => a.Equals("--links", StringComparison.OrdinalIgnoreCase));
         if (Export(what, out var bp, out var parts, out _) is null)
@@ -100,6 +101,8 @@ public static partial class ConstructPreview
         return 0;
     }
 
+    private static float? _cutX;
+
     /// <summary>One view into a size-square tile at (ox, oy): orthographic, fitted to the model's bounds, z-buffered, glass last.</summary>
     private static void DrawTile(byte[] rgb, int stride, int ox, int oy, int size, Vector3 eye, float? cut)
     {
@@ -114,7 +117,7 @@ public static partial class ConstructPreview
         float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
         foreach (var v in pos)
         {
-            if (cut is { } c0 && v.Y > c0)
+            if (cut is { } c0 && v.Y > c0 || _cutX is { } k0 && v.X < k0)
                 continue;
             float x = Vector3.Dot(v, right), y = Vector3.Dot(v, upv);
             (x0, x1, y0, y1) = (MathF.Min(x0, x), MathF.Max(x1, x), MathF.Min(y0, y), MathF.Max(y1, y));
@@ -135,7 +138,7 @@ public static partial class ConstructPreview
                 if ((L.Glass > 0) != (pass == 1))
                     continue;
                 Vector3 a = pos[t * 3], b = pos[t * 3 + 1], c = pos[t * 3 + 2];
-                if (cut is { } ct && a.Y > ct && b.Y > ct && c.Y > ct)
+                if (cut is { } ct && a.Y > ct && b.Y > ct && c.Y > ct || _cutX is { } kx && (a.X < kx || b.X < kx || c.X < kx))
                     continue;
                 var n = Vector3.Normalize(nrm[t * 3] + nrm[t * 3 + 1] + nrm[t * 3 + 2]);
                 if (Vector3.Dot(n, d) < 0)

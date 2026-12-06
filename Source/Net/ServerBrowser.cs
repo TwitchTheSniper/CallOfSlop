@@ -1015,7 +1015,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 583: the Dynamic engine (Ship Designer, 2026-12-06): pressed round module sockets, plugs and stands (Plate die patterns
     //      roundsocket/roundplug/roundstand, any size in 0.1 m steps) and a pressed drive nozzle's thrust by blank area,
     //      so a host and client must agree on Pressing.json.
-    public const ushort ProtocolVersion = 583;
+    // 584: launcher pieces made to their missile (Launcher Piece (box|well|door ...)) go on the wire by name (HullLoft.Read: LauncherPieces),
+    //      fixed mounts brief L1, 2026-12-06.
+    public const ushort ProtocolVersion = 584;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
