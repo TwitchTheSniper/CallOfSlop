@@ -947,7 +947,7 @@ ghost is gone the body is whole. The starter flatbed uses it (brief V); the shut
 
 - **Data**: `Constructs/PartBuilt.json` (`"format": "call-of-slop-part-built/1"`, a `"partBuilt"` list). Each entry names a shipped
   design (`Constructs/Designs`) and its `"missing"` parts by part name, `"Name xN"` for N of them (the first N in part order). Flags: `"loose"` (the missing parts dropped loose in a row on the body's +x side), `"emptyTanks"`,
-  `"flatBattery"` and `"unowned"` (owner 255 and a wreck, as a wreck is: the first part fitted to it ends its wreck state, `ConstructJoin.Merge`). A joint's part can't be left off (refused, logged). Bad entries are logged REFUSED.
+  `"fuel"` (litres left in its tanks; survival brief Q3), `"flatBattery"` and `"unowned"` (owner 255 and a wreck, as a wreck is: the first part fitted to it ends its wreck state, `ConstructJoin.Merge`). A joint's part can't be left off (refused, logged). Bad entries are logged REFUSED.
   A name is a part file's name or a design part's element id (`"p20.0"`).
 - **Whole modules** (brief S, 2026-12-05): `"module NAME"` in `"missing"` takes the module (plug, bell, train and any submodule on it)
   off each socket whose plate is NAME, as an eject cuts it (`ConstructEdits.CutModule`); the plate stays on, every module part is a
@@ -963,7 +963,12 @@ ghost is gone the body is whole. The starter flatbed uses it (brief V); the shut
 - **Fitting**: after each rebuild the server's flush calls `ConstructPlans.Settle`: a part of the same def on the same segment within
   5 cm of a ghost (and turned the same way, but a wheel) takes it off. A loose part merged in (`ConstructJoin.Merge`) carries its own
   ghosts over. The look text shows what is still missing.
-- **Check**: `--part-built-check [NAME] [--range]` (an entry without `"loose"` is checked with its parts laid beside it, so each is
-  fitted back; modules are seated on their empty sockets first).
+- **Check**: `--part-built-check [NAME] [--range [--cruise M/S]]` (an entry without `"loose"` is checked with its parts laid beside it, so each is
+  fitted back; modules are seated on their empty sockets first). `--range` drives the wreck run on the flat drive floor, each leg as long
+  as Tangle's `start.track.wreck` (at least 3 km), out empty and back with a full skip, and pays the track's climbs out of the charge
+  (mass x g x height / motor efficiency); it fails when the run at the cruise speed leaves under 20% (`RangeReserve`). The Depot Flatbed
+  carries 12 Battery Packs (240 MJ) for that flat out (brief Q3, 2026-12-06: 27% left).
+- **Breakdowns**: a body with ghosts left runs no breakdown clock, and when its last part goes on the first breakdown is a full
+  `maxMinutes` away, so the repaired shuttle doesn't creak on its first ascent (`GameSandboxBreakdowns.cs`, brief Q3).
 - **Shipped**: "Depot Flatbed (half-finished)" (brief V) and "Depot Shuttle (wreck)" (brief S: its six belly lift modules `p20`, `p25`, `p26`,
-  life support, oxygen tank and four RCS thrusters missing, tanks empty, unowned; the parts come from the warehouse cache).
+  life support, oxygen tank and four RCS thrusters missing, 500 L in its tanks for the hop to the depot, unowned; the parts come from the warehouse cache).
