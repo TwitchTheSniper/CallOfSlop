@@ -40,7 +40,21 @@ public static partial class DesignParts
     /// <summary>Petals: their length as a share of the hole's half size, and at most (m), so one never reaches far into a room behind the skin.</summary>
     public const float PetalShare = 0.5f, PetalMax = 0.35f;
 
-    private static readonly Vector3 TornSoot = new(0.045f, 0.04f, 0.035f), TornBare = new(0.42f, 0.4f, 0.37f), TornEdge = new(0.1f, 0.085f, 0.07f);
+    private static readonly Vector3 TornSoot = new(0.045f, 0.04f, 0.035f), TornBare = new(0.36f, 0.35f, 0.33f), TornBurnt = new(0.09f, 0.07f, 0.055f),
+        TornEdge = new(0.11f, 0.095f, 0.08f), TornLip = new(0.4f, 0.39f, 0.37f);
+
+    /// <summary>
+    /// Soot round a torn hole drawn in its own mesh (vertex colours on the skin's pieces). Off once the hit marks (damage look brief 1,
+    /// ConstructHits.cs) draw the soot and streaks over any surface as decals, seamless across facets and elements (Fable's look check,
+    /// 2026-12-06): it changes every torn part's mesh, so it is the same on every PC (a constant, never a setting).
+    /// </summary>
+    public const bool TornMeshSoot = true;
+
+    /// <summary>Holes this wide (half size, m) and over are a blast's or a big round's: broad flaps; smaller ones keep a ring of small petals.</summary>
+    public const float FlapHalf = 0.4f;
+
+    /// <summary>The torn edge's drawn width along the shot at most, as a share of the hole's half size (plate thickness, whatever the skin's slant).</summary>
+    public const float EdgeShare = 0.12f;
 
     /// <summary>Are <paramref name="a"/> and <paramref name="b"/> the same design element, cut or not (their keys alike up to <see cref="CutMark"/>)?</summary>
     public static bool SameElement(ConstructPartDef a, ConstructPartDef b)
@@ -78,7 +92,11 @@ public static partial class DesignParts
         return (x & 0xffffff) / 16777216f;
     }
 
-    /// <summary>The ragged outline: <see cref="RoundHoles.Sides"/> corners on rays of the round outline, each pulled in a random share (a few deep notches).</summary>
+    /// <summary>
+    /// The ragged outline: <see cref="RoundHoles.Sides"/> corners on rays of the round outline, each pulled in a random share (a few deep
+    /// notches). No cracks in the mesh (Fable's look check, 2026-12-06: cracks are the hit marks' streaks, drawn over any surface; thin
+    /// wedges cut in the outline made the fills' pieces cross the hole).
+    /// </summary>
     private static List<Vector2> TornOutline(float w, float h, uint seed)
     {
         var n = RoundHoles.Sides(MathF.Max(w, h));
@@ -90,16 +108,6 @@ public static partial class DesignParts
             o.Add(RoundHoles.Corner(w * k, h * k, i, n, false));
         }
         return o;
-    }
-
-    /// <summary>The cracks: the outline corners (by index) a crack runs out from, three to five of them.</summary>
-    private static bool IsCrack(uint seed, int corner, int n)
-    {
-        var cracks = 3 + (int)(Dice(seed, 501) * 3);
-        for (var c = 0; c < cracks; c++)
-            if ((int)(Dice(seed, 600 + c) * n) == corner)
-                return true;
-        return false;
     }
 
     /// <summary>The skin's colour at <paramref name="p"/> round a torn hole: sooty at the ragged edge, fading out to the scorch square, darker along a crack.</summary>
@@ -116,15 +124,6 @@ public static partial class DesignParts
         var edge = rn < 1e-4f ? TornScorch : TornScorch * rn / MathF.Max(MathF.Abs(nu), MathF.Abs(nv));
         var k = Math.Clamp(1f - (rn - TornRagMin) / MathF.Max(edge - TornRagMin, 0.05f), 0f, 1f);
         k = 0.88f * k * k;
-        // A crack: a corner's ray (the fill pieces have a corner on it at the square's edge), so the dark runs out in a narrow wedge that
-        // thins to nothing at the square's edge; the corners on the ragged edge are dark already.
-        var n = t.Outline!.Count;
-        var a = MathF.Atan2(nv, nu);
-        var step = MathF.Tau / n;
-        var i = (int)MathF.Round((a / step) - 0.5f);
-        var on = rn > 1.05f && MathF.Abs(a - step * (i + 0.5f)) < 0.06f; // (the fills' rays start at the ragged outline's middle, a hair off the hole's: a little slack)
-        if (on && IsCrack(t.Seed, ((i % n) + n) % n, n))
-            k = MathF.Max(k, 0.8f * Math.Clamp(1f - (rn - 1f) / MathF.Max(edge - 1f, 0.05f), 0f, 1f));
         var r = (colour & 0xff) / 255f;
         var g = (colour >> 8 & 0xff) / 255f;
         var b = (colour >> 16 & 0xff) / 255f;
@@ -144,6 +143,7 @@ public static partial class DesignParts
         var outline = t.Outline!;
         var n = outline.Count;
         var grow = 1f + inset / MathF.Max(MathF.Min(t.W, t.H), 0.01f);
+        var maxEdge = MathF.Max(0.01f, MathF.Min(t.W, t.H) * EdgeShare);
         // The triangles in the tunnel's reach within this span (by bounds), then each corner's near and far face along it.
         var tris = new List<int>(64);
         for (var v0 = 0; v0 + 2 < l.Vertices; v0 += 3)
@@ -172,9 +172,10 @@ public static partial class DesignParts
             if (a > b)
                 (a, b) = (dMin, dMax); // (no face under this corner: the span's)
             near[i] = a;
-            far[i] = MathF.Max(b, a + minThick);
+            far[i] = a + Math.Clamp(b - a, MathF.Min(minThick, maxEdge), maxEdge); // (plate thickness: a skin the shot crosses on a slant isn't smeared long)
         }
         var edge = Pack(TornEdge);
+        var lip = Pack(TornLip);
         Span<Vector3> q = stackalloc Vector3[4];
         for (var i = 0; i < n; i++)
         {
@@ -190,11 +191,16 @@ public static partial class DesignParts
             q[1] = a1 + t.D * near[j];
             q[2] = a1 + t.D * far[j];
             q[3] = a0 + t.D * far[i];
-            Quad(q, normal, edge, edge, pos, nor, col, clad, twoSided: false);
+            Quad(q, normal, lip, edge, pos, nor, col, clad, twoSided: false); // (a thin lighter lip where it meets the face the shot came in by)
+        }
+        if (MathF.Min(t.W, t.H) >= FlapHalf)
+        {
+            Flaps(t, outline, far, grow, pos, nor, col, clad);
+            return;
         }
         // The petals: on about two edges in three, each a tongue from its edge out along the tunnel, narrowing to its tip.
         var reach = MathF.Min(MathF.Min(t.W, t.H) * PetalShare, PetalMax);
-        var baseColour = Pack(Vector3.Lerp(TornSoot, TornBare, 0.25f));
+        var baseColour = Pack(TornBurnt);
         var tipColour = Pack(TornBare);
         for (var i = 0; i < n; i++)
         {
@@ -217,6 +223,81 @@ public static partial class DesignParts
             if (nrm.LengthSquared() < 1e-12f)
                 continue;
             Quad(q, Vector3.Normalize(nrm), baseColour, tipColour, pos, nor, col, clad, twoSided: true);
+        }
+    }
+
+    /// <summary>
+    /// A big hole's torn metal (Fable's look check, 2026-12-06): five to eight broad flaps, each over 25-45 degrees of the rim, uneven
+    /// (10-35% of the hole's half size long), hinged on the far face and bent 40-80 degrees off the skin along the shot, with bare rim
+    /// between some. Bare grey metal on the side away from the shot, burnt on the side that faced it and at the root.
+    /// </summary>
+    private static void Flaps(in Cutter t, List<Vector2> outline, ReadOnlySpan<float> far, float grow, List<float> pos, List<float> nor, List<uint> col, List<byte>? clad)
+    {
+        var n = outline.Count;
+        var r = MathF.Min(t.W, t.H);
+        var flaps = 5 + (int)(Dice(t.Seed, 8000) * 4);
+        var burnt = Pack(TornBurnt);
+        var bare = Pack(TornBare);
+        var root = Pack(Vector3.Lerp(TornBurnt, TornBare, 0.3f));
+        var start = Dice(t.Seed, 8001) * MathF.Tau;
+        var used = 0f;
+        for (var f = 0; f < flaps; f++)
+        {
+            var span = (25f + 20f * Dice(t.Seed, 8100 + f)) * MathF.PI / 180f;
+            var a0 = start + used;
+            used += span + (MathF.Tau / flaps - span) * (0.4f + 0.6f * Dice(t.Seed, 8200 + f)); // (a gap of bare rim after it, some wider)
+            if (used > MathF.Tau + span * 0.5f)
+                break;
+            // The rim corners the flap's base runs along: those whose angle lies in [a0, a0 + span].
+            int first = -1, count = 0;
+            for (var i = 0; i < n; i++)
+            {
+                var c = outline[i];
+                var ang = MathF.Atan2(c.Y / MathF.Max(t.H, 1e-4f), c.X / MathF.Max(t.W, 1e-4f));
+                var rel = ((ang - a0) % MathF.Tau + MathF.Tau) % MathF.Tau;
+                if (rel > span)
+                    continue;
+                if (first < 0 || rel < ((MathF.Atan2(outline[first].Y / MathF.Max(t.H, 1e-4f), outline[first].X / MathF.Max(t.W, 1e-4f)) - a0) % MathF.Tau + MathF.Tau) % MathF.Tau)
+                    first = i;
+                count++;
+            }
+            if (count < 2)
+                continue;
+            var len = r * (0.1f + 0.25f * Dice(t.Seed, 8300 + f));
+            var bend = (40f + 40f * Dice(t.Seed, 8400 + f)) * MathF.PI / 180f;
+            // The tip: from the middle of the base, the metal that was in the hole (toward the middle) turned bend degrees down the shot.
+            var midC = Vector2.Zero;
+            var baseFar = 0f;
+            for (var k = 0; k < count; k++)
+            {
+                midC += outline[(first + k) % n] * grow;
+                baseFar += far[(first + k) % n];
+            }
+            midC /= count;
+            baseFar /= count;
+            var inward2 = midC.LengthSquared() > 1e-8f ? -Vector2.Normalize(midC) : Vector2.Zero;
+            var tip = t.O + t.U * (midC.X + inward2.X * len * MathF.Cos(bend)) + t.V * (midC.Y + inward2.Y * len * MathF.Cos(bend)) + t.D * (baseFar + len * MathF.Sin(bend));
+            for (var k = 0; k + 1 < count; k++)
+            {
+                var c0 = outline[(first + k) % n] * grow;
+                var c1 = outline[(first + k + 1) % n] * grow;
+                var p0 = t.O + t.U * c0.X + t.V * c0.Y + t.D * far[(first + k) % n];
+                var p1 = t.O + t.U * c1.X + t.V * c1.Y + t.D * far[(first + k + 1) % n];
+                var nrm = Vector3.Cross(p1 - p0, tip - p0);
+                if (nrm.LengthSquared() < 1e-12f)
+                    continue;
+                nrm = Vector3.Normalize(nrm);
+                // (the face toward where the shot came from is burnt, the other bare metal; the root burnt on both)
+                var faceShot = Vector3.Dot(nrm, t.D) < 0;
+                var front = faceShot ? burnt : bare;
+                var back = faceShot ? bare : burnt;
+                AddVert(p0, nrm, root, 0, pos, nor, col, clad);
+                AddVert(p1, nrm, root, 0, pos, nor, col, clad);
+                AddVert(tip, nrm, front, 0, pos, nor, col, clad);
+                AddVert(p0, -nrm, root, 0, pos, nor, col, clad);
+                AddVert(tip, -nrm, back, 0, pos, nor, col, clad);
+                AddVert(p1, -nrm, root, 0, pos, nor, col, clad);
+            }
         }
     }
 

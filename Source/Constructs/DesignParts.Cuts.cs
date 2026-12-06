@@ -515,7 +515,7 @@ public static partial class DesignParts
                     Clip(poly, planes[q].N, planes[q].C, scratch);
                 if (poly.Count < 3)
                     continue;
-                var scorch = t.Torn && piece >= 6; // (a torn hole's skin round it: scorched toward the edge, cracks out of it)
+                var scorch = TornMeshSoot && t.Torn && piece >= 6; // (a torn hole's skin round it: scorched toward the edge, cracks out of it)
                 for (var f = 1; f + 1 < poly.Count; f++)
                 {
                     var p1 = poly[f];
