@@ -769,7 +769,7 @@ public static partial class ConstructRender
         }
         // A linear rail draws one carriage, on the section that has it, going with what hangs on it (ConstructLinear.cs).
         var railShown = !d.IsRail || c.RailShowsCarriage(i);
-        var leafMoves = d.IsRail || d.Role == PartRole.Joint && (d.JointType is JointType.Swivel or JointType.Turntable or JointType.Motor || d.JointType == JointType.Piston && !DesignParts.IsDesign(d)); // (a turret ring's turning deck and a motor hinge's leaf plate go round with what they carry: weapon looks, 2026-11-30; a piston's head rides out on its rod, brief L2; leaf boxes are detail boxes, "Joint sides", so nothing but the drawing moves)
+        var leafMoves = d.IsRail || d.Role == PartRole.Joint && d.JointType is JointType.Swivel or JointType.Turntable or JointType.Motor; // (a turret ring's turning deck and a motor hinge's leaf plate go round with what they carry: weapon looks, 2026-11-30; leaf boxes are detail boxes, "Joint sides", so nothing but the drawing moves)
         var railSeg = leafMoves && railShown && c.JointOf(i) is var rj and >= 0 ? SegMatrix(c, rj + 1, alpha) : seg;
         var workPart = d.HasWork ? WorkPart(c, i, d) : -1; // (a block machine's cell shows its Core's work, a Run-out Table its Extruder's)
         var working = d.Rig != null ? d.HasWork && !p.Broken && RigLook(gfx, world, c, i, seg * body) // (a rig's drum and sheave turn by the rope, a fairlead swings, a shoe steps: ConstructRender.Rigs.cs)

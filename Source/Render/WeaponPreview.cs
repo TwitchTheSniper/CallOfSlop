@@ -50,6 +50,7 @@ public static unsafe class WeaponPreview
     private static readonly List<TileBox> RealBoxes = new(1024), TrialBoxes = new(1024); // (the real design's and the last trial's boxes)
     private static readonly List<int> Roles = new(1024), RealRoles = new(1024), TrialRoles = new(1024); // (each box's role: RoleHouse, RoleAbove or 0, in the low byte; its part plus one above it, for the cut-away)
     private const byte RoleHouse = 1, RoleAbove = 2, RolePlug = 3, RoleWell = 4;
+    private const int RoleKeep = 0x40; // (a turret's ring, floor, pivot and trunk: the cut-away never takes them, only the launcher's box on them)
     private const int RoleBody = 0x80; // (with a role: a launcher's box or well, its hoist, or the plug, which the cut-away cuts through)
 
     /// <summary>Is the plug framed with the weapon (a fixed mount: its plate's edge is part of the picture, brief G1), and how deep a casemate's well is drawn cut away round it (0: none).</summary>
@@ -148,6 +149,45 @@ public static unsafe class WeaponPreview
     private static float[] PartZ = [];
     private static int[] PartN = [];
 
+    /// <summary>
+    /// How far a box's middle lies behind the cut (negative: on the eye's side), across the ground only: the cut is an upright plane through
+    /// the design's middle facing the eye, so a plate low in a view from above isn't counted near (the turn's pitch left out).
+    /// </summary>
+    private static float CutZ(in Matrix4x4 model, in Matrix4x4 turn) => Vector3.Transform(model.Translation - _centre, Matrix4x4.CreateRotationY(_yaw)).Z;
+
+    /// <summary>
+    /// A box of a launcher's box, well or plug against the cut: false when it lies wholly on the eye's side; one that crosses the cut is
+    /// cut down to its far side along its own axis that faces the eye most (a plate keeps its far half, a near wall goes, the floor stays).
+    /// </summary>
+    private static bool CutBox(ref TileBox b)
+    {
+        var yaw = Matrix4x4.CreateRotationY(_yaw);
+        var n = new Vector3(yaw.M13, yaw.M23, yaw.M33); // (the cut's normal, away from the eye, across the ground)
+        var m = b.Model;
+        var z = Vector3.Dot(m.Translation - _centre, n);
+        Span<float> along = [Vector3.Dot(new Vector3(m.M11, m.M12, m.M13), n), Vector3.Dot(new Vector3(m.M21, m.M22, m.M23), n), Vector3.Dot(new Vector3(m.M31, m.M32, m.M33), n)];
+        var half = 0.5f * (MathF.Abs(along[0]) + MathF.Abs(along[1]) + MathF.Abs(along[2]));
+        if (z + half < 0.02f)
+            return false;
+        if (z - half >= -0.02f)
+            return true;
+        var k = 0;
+        for (var j = 1; j < 3; j++)
+            if (MathF.Abs(along[j]) > MathF.Abs(along[k]))
+                k = j;
+        if (MathF.Abs(along[k]) < 1e-4f)
+            return z >= -0.02f;
+        var t0 = Math.Clamp(-z / along[k], -0.5f, 0.5f); // (where the cut crosses that axis, in the box's own -0.5..0.5)
+        var (lo, hi) = along[k] > 0 ? (t0, 0.5f) : (-0.5f, t0);
+        if (hi - lo < 0.01f)
+            return false;
+        var scale = new Vector3(k == 0 ? hi - lo : 1, k == 1 ? hi - lo : 1, k == 2 ? hi - lo : 1);
+        var mid = (lo + hi) * 0.5f;
+        var shift = new Vector3(k == 0 ? mid : 0, k == 1 ? mid : 0, k == 2 ? mid : 0);
+        b = b with { Model = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(shift) * m };
+        return true;
+    }
+
     /// <summary>Which parts the cut-away leaves out: a part whose boxes' middles, as turned, lie on average on the eye's side. Only when the view changes.</summary>
     private static void CutParts(Matrix4x4 turn)
     {
@@ -161,7 +201,7 @@ public static unsafe class WeaponPreview
         for (var i = 0; i < Boxes.Count && i < Roles.Count; i++)
             if ((Roles[i] & RoleBody) == 0 && Roles[i] >> 8 is var p and > 0)
             {
-                PartZ[p - 1] += (Boxes[i].Model * turn).Translation.Z;
+                PartZ[p - 1] += CutZ(Boxes[i].Model, turn);
                 PartN[p - 1]++;
             }
         for (var k = 0; k < PartNear.Length; k++)
@@ -448,15 +488,19 @@ public static unsafe class WeaponPreview
             var house = d.Name.StartsWith("Turret Piece (house", StringComparison.Ordinal) || d.Name.StartsWith("Gunhouse", StringComparison.Ordinal)
                 || d.Name.StartsWith("Turret Piece (ccradle", StringComparison.Ordinal) || d.Name.StartsWith("Casemate Cradle", StringComparison.Ordinal); // (a casemate's collar is its house: ghosted on the Gun step)
             var plug = d.ModPart == ModPart.Plug; // (a catalogue plug or a pressed one: one quiet colour whatever its size)
-            var body = plug || d.Name.StartsWith("Launcher Piece (box", StringComparison.Ordinal) || d.Name.StartsWith("Launcher Piece (well", StringComparison.Ordinal)
+            var body = plug || d.Name.StartsWith("Launcher Piece (box", StringComparison.Ordinal) || d.Name.StartsWith("Launcher Piece (well", StringComparison.Ordinal) || d.Name.StartsWith("Launcher Piece (pwell", StringComparison.Ordinal)
                 || d.Name is "Missile Box Shell" or "Missile Cell Well" || d.Name.StartsWith("Reload Hoist", StringComparison.Ordinal); // (a hoist cut through too: its magazine racks never float off it)
+            var keep = d.Name.Contains("Turret Ring", StringComparison.Ordinal) || d.Name.StartsWith("Turret Trunk", StringComparison.Ordinal)
+                || d.Name.StartsWith("Turret Piece (floor", StringComparison.Ordinal) || d.Name.StartsWith("Turret Piece (pivot", StringComparison.Ordinal);
             foreach (var b in d.Boxes)
             {
                 if (b.Hidden)
                     continue;
                 var at = Roles.Count < Boxes.Count ? Boxes[Roles.Count].Model.Translation.Y : 0;
-                Roles.Add((house ? RoleHouse : plug ? RolePlug : at > floorY ? RoleAbove : 0) | (body ? RoleBody : 0) | (i + 1) << 8);
+                Roles.Add((house ? RoleHouse : plug ? RolePlug : at > floorY ? RoleAbove : 0) | (body ? RoleBody : keep ? RoleKeep : 0) | (i + 1) << 8);
             }
+            if (SandboxTiles.DrawsRod(c, i, out _))
+                Roles.Add((i + 1) << 8); // (a piston's rod, drawn after its boxes: a pop-out's, its roles kept in step with the boxes)
         }
         while (Roles.Count < Boxes.Count)
             Roles.Add(0);
@@ -510,11 +554,11 @@ public static unsafe class WeaponPreview
         var mx = new Vector3(float.MinValue);
         var anyOther = false;
         for (var i = 0; i < Boxes.Count && !anyOther && !_framePlug; i++) // (a fixed mount frames its plate too, brief G1)
-            anyOther = i >= Roles.Count || (Roles[i] & 0x7F) != RolePlug;
+            anyOther = i >= Roles.Count || (Roles[i] & 0x3F) != RolePlug;
         for (var i = 0; i < Boxes.Count; i++)
         {
             var b = Boxes[i];
-            if (anyOther && i < Roles.Count && (Roles[i] & 0x7F) == RolePlug)
+            if (anyOther && i < Roles.Count && (Roles[i] & 0x3F) == RolePlug)
                 continue;
             for (var k = 0; k < 8; k++)
             {
@@ -524,7 +568,7 @@ public static unsafe class WeaponPreview
             }
         }
         for (var i = 0; i < KeepBoxes.Count; i++) // (the guns at their highest, when framing a design that elevates: in the boxes' order, so the plug stays out)
-            for (var k = 0; k < 8 && !(anyOther && i < Roles.Count && (Roles[i] & 0x7F) == RolePlug); k++)
+            for (var k = 0; k < 8 && !(anyOther && i < Roles.Count && (Roles[i] & 0x3F) == RolePlug); k++)
             {
                 var p = Vector3.Transform(new Vector3((k & 1) == 0 ? -0.5f : 0.5f, (k & 2) == 0 ? -0.5f : 0.5f, (k & 4) == 0 ? -0.5f : 0.5f), KeepBoxes[i].Model);
                 mn = Vector3.Min(mn, p);
@@ -662,7 +706,7 @@ public static unsafe class WeaponPreview
             for (var i = 0; i < Boxes.Count; i++)
             {
                 var b = Boxes[i];
-                var role = i < Roles.Count ? (byte)(Roles[i] & 0x7F) : (byte)0;
+                var role = i < Roles.Count ? (byte)(Roles[i] & 0x3F) : (byte)0;
                 if (role == RolePlug)
                     b = b with { Color = b.Color * 0.25f + new Vector3(0.16f, 0.18f, 0.2f) }; // (the plug's plate quiet, whatever the step: the weapon on it is the subject)
                 else if (_look == Look.GhostHouse && role == RoleHouse)
@@ -671,10 +715,21 @@ public static unsafe class WeaponPreview
                     b = b with { Color = b.Color * 0.3f + Backdrop * 0.5f }; // (what turns above the plate dimmed: the works under it stand out)
                 else if (_look == Look.DimAbove && role == 0)
                     b = b with { Color = Vector3.Lerp(b.Color, WorksTint, 0.3f) * 1.15f }; // (the works under the plate warmed and lifted: what the step is about)
-                var turned = b.Model * turn;
-                if (_cut && (i >= Roles.Count || (Roles[i] & RoleBody) != 0 ? turned.Translation.Z < -0.02f : Roles[i] >> 8 is var pp && pp > 0 && pp <= PartNear.Length && PartNear[pp - 1]))
-                    continue; // (the cut-away: the box or well and the plug cut through, a box at a time; what is in them left out whole, never sliced)
-                Turned.Add(b with { Model = turned });
+                if (_cut)
+                {
+                    if (i < Roles.Count && ((Roles[i] & RoleKeep) != 0 || (Roles[i] & (RoleBody | 0x3F)) == (RoleBody | RolePlug) && _posedDesign is { LaunchTurret: true }))
+                    {
+                        // (a turreted launcher's mount and plate stay whole: the cut opens its box)
+                    }
+                    else if (i >= Roles.Count || (Roles[i] & RoleBody) != 0)
+                    {
+                        if (!CutBox(ref b))
+                            continue; // (the cut-away: the box or well and the plug sliced through, their far halves kept)
+                    }
+                    else if (Roles[i] >> 8 is var pp && pp > 0 && pp <= PartNear.Length && PartNear[pp - 1])
+                        continue; // (what is in them left out whole, never sliced)
+                }
+                Turned.Add(b with { Model = b.Model * turn });
             }
             var view = Matrix4x4.CreateLookAt(Eye * (_radius * 3 + 1), Vector3.Zero, Vector3.UnitY);
             var half = Half();
