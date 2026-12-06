@@ -149,8 +149,8 @@ public sealed partial class ConstructWorld
     private const uint SubJobsTag = 0x4A425553; // "SUBJ": its stations' sub-blueprint jobs (ConstructStationTree.SaveBytes), after USES
     private const uint LinkTag = 0x4B4E4C4C; // "LLNK": its linked logistics parts (LinkedLogistics.SaveBytes), after SUBJ
     private const uint CrewTag = 0x57455243; // "CREW": its crew (Source/Crew/CrewWorld.cs SaveBytes)
-    private const uint PlanTag = 0x4E414C50; // "PLAN": a part-built body's missing parts (ConstructPlans.SaveBytes), after TUBE
-    private const uint SpiderCutTag = 0x54435053; // "SPCT": Spider cuts in a body, cut or waiting (ShellCutter.SaveBytes), after NETC
+    private const uint PlanTag = 0x4E414C50; // "PLAN": a part-built body's missing parts (ConstructPlans.SaveBytes), after SPCT
+    private const uint SpiderCutTag = 0x54435053; // "SPCT": Spider cuts in a body, cut or waiting (ShellCutter.SaveBytes), after CREW
 
     /// <summary>A body's crew for its save (the game's crews: Game.Crew.SaveBytes); null: no crews in this world.</summary>
     public Func<ushort, byte[]?>? CrewBytes;

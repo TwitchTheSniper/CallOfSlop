@@ -9,7 +9,7 @@ public static partial class DesignCheck
     /// <summary>
     /// <c>--design-check NAME --spider-cut [--net [--sting]]</c>: a Spider's cut in the design (GameSpiderCutter.cs, ShellCutter.cs, DesignParts.Cuts.cs),
     /// headless: a spot on its skin over a room found, the layers the cut goes through, the hole cut through them (meshes, hulls and boxes; a
-    /// ray down its middle passes, one beside it is stopped), the kerf's leak and the hole's venting in vacuum, the cables behind it, the
+    /// ray down its middle passes, one beside it is stopped), the kerf's leak and the hole's venting in vacuum, the
     /// records through a save, and the crawl's legs walked. <c>--net</c> then plays it on a real host with a joined client: the client's
     /// Spider on the hull holds Fire (the cut's work 20 times faster), the plug goes, it crawls in through the hole and out again, and both
     /// sides' records, parts and feet are compared (<c>--punch</c>: with the Punch Ram on its back). <c>--trace</c> names every spot tried.
