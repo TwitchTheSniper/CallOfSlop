@@ -796,7 +796,7 @@ public static partial class DesignParts
             if (e.Id.Length > id.Length + 1 && e.Id.StartsWith(id, StringComparison.Ordinal) && e.Id[id.Length] == '.')
                 lost.Add(e.Id);
         if (lost.Count > 0)
-            Console.WriteLine($"[design] a body saved before protocol 476 holds piece \"{id}\" of design #{hash} without its own elements now ({string.Join(", ", lost)}): its door leaves or gun are missing (spawn the design again)");
+            Console.WriteLine($"[design] a body saved before protocol 476 holds piece \"{id}\" of design #{hash} without its own elements now ({string.Join(", ", lost)}): its door leaves, gun or window frame are missing (spawn the design again)");
     }
 
 
@@ -891,6 +891,8 @@ public static partial class DesignParts
             fn.Finish?.Invoke(e, def);
         def.Mass = Math.Clamp(e.Kg, 0.5f, ConstructParts.MaxPartMass);
         def.Health = Math.Clamp(e.Kg * HpPerKg, 1f, ConstructParts.MaxPartHealth);
+        if (e.Glass && e.Kind == "piece")
+            def.Health = Math.Clamp(e.Area * WindowHpPerM2, def.Health, ConstructParts.MaxPartHealth); // (a hull window's armoured glass: a few rifle rounds crack it before it goes, DesignParts.Windows.cs)
         def.SurfaceOverride = 0;
         def.MatBase = null;
         def.IsNamedRuntime = true;

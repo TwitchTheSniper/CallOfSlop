@@ -366,7 +366,7 @@ public static partial class DesignParts
         Element? copy = null;
         var best = float.MaxValue;
         foreach (var e in els)
-            if (e.Kind == "piece" && (e.Id == baseId || e.Id.StartsWith(baseId + ".", StringComparison.Ordinal) && e.Id.IndexOf('.', baseId.Length + 1) < 0))
+            if (e.Kind == "piece" && !e.Id.EndsWith(FrameSuffix, StringComparison.Ordinal) && (e.Id == baseId || e.Id.StartsWith(baseId + ".", StringComparison.Ordinal) && e.Id.IndexOf('.', baseId.Length + 1) < 0))
             {
                 var dd = Vector3.DistanceSquared((e.BoxMin + e.BoxMax) * 0.5f, at);
                 if (dd < best)

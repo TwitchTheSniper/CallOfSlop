@@ -113,6 +113,7 @@ public static partial class DesignParts
                     c[k] = new Vector3((float)tmp.P[k * 3], (float)tmp.P[k * 3 + 1], (float)tmp.P[k * 3 + 2]);
                 hulls.Add(c);
             }
+            CutGlazedColliders(d, r, solids, hulls); // (round each glazed pane, as its look is: DesignParts.Windows.cs)
             yield return els.Count;
             MergeBoxes(solids); // (a step of its own)
             if (solids.Count == 0 && hulls.Count == 0)
