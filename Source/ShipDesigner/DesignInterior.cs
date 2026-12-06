@@ -862,13 +862,65 @@ public static partial class DesignScene
                     WBox(m, k0 + 0.04 + k * 0.4, k0 + 0.24 + k * 0.4, P + 0.025 + dp, P + 0.032 + dp, P + 0.02, skirt - 0.02, tHex);
             }
         }
+        // ---- corners at a group-mate (Karl, 2026-12-06): where a mate lies beyond an end and a wall stands across the rest of that end
+        // (a store off a hold, the cabin between them), the wall's end is an outside corner, lined from both rooms. The end wall's panels stop
+        // at the back of the mate's side panels, and the mate's side panels run on past their own end to the front of this end wall's panels,
+        // so the two meet as a corner. Before, the end wall's panels ran on by whole panels into the opening, hanging off the wall's end, and
+        // the side panels stopped short of it, with the shells' corner open between them.
+        var mateRooms = r.Group == 0 ? [] : d.Rooms.Where(o => o != r && o.Group == r.Group).ToList();
+        double MateEnd(Room o) => o.Interior == "Off" ? ShellDepth(o) : ShellDepth(o) + 0.003 + P + 0.02 + (o.Wear is "Worn" or "Wrecked" ? WearDepth : 0); // its end panels' front
+        double MateSide(Room o) => o.Interior == "Off" ? ShellDepth(o) : ShellDepth(o) + (o.ToHull ? HullSideOff : 0) + P; // its side panels' back
+        Room? MateOf(double[] q)
+        {
+            if (!InMates(mates, others, q))
+                return null;
+            foreach (var o in mateRooms)
+            {
+                var ob = Outer(d, o);
+                if (q[0] > ob[0] && q[0] < ob[1] && q[1] > ob[2] && q[1] < ob[3] && q[2] > ob[4] && q[2] < ob[5])
+                    return o;
+            }
+            return null;
+        }
+        var endCuts = new[] { new List<Cut>(), new List<Cut>() };
+        if (mateRooms.Count > 0)
+            foreach (var (l, dir, e) in new[] { (sp0, -1.0, 0), (sp1, 1.0, 1) })
+            {
+                // Its side walls: past this end, a mate whose end wall goes on across beyond the side (outside the room there, and not a mate)?
+                for (var k = 0; k < 2; k++)
+                {
+                    if ((e == 0 ? sideL0[k] : sideL1[k]) != l)
+                        continue; // (not open to a mate at this end)
+                    var a = k == 0 ? Lft(l, H / 2) - sd - 0.05 : Rgt(l, H / 2) + sd + 0.05;
+                    var q1 = W(a, l + dir * 0.05, H / 2);
+                    if (!InHull(q1) || MateOf(q1) is not { } o || InMates(mates, others, W(a, l - dir * 0.05, H / 2)))
+                        continue;
+                    if (e == 0) sideL0[k] = l - MateEnd(o); else sideL1[k] = l + MateEnd(o);
+                }
+                // Its end wall: open across each mate beyond it, to the back of the mate's side panels where a wall stands beside the mate.
+                foreach (var o in mateRooms)
+                {
+                    var ob = Outer(d, o);
+                    if (ob[2 * al] > l + dir * 0.05 || ob[2 * al + 1] < l + dir * 0.05)
+                        continue;
+                    double c0 = ob[0], c1 = ob[1];
+                    var lin = W(c0 - 0.05, l + dir * 0.05, H / 2);
+                    if (InHull(lin) && !InMates(mates, others, lin))
+                        c0 += MateSide(o);
+                    var hin = W(c1 + 0.05, l + dir * 0.05, H / 2);
+                    if (InHull(hin) && !InMates(mates, others, hin))
+                        c1 -= MateSide(o);
+                    if (c1 > c0)
+                        endCuts[e].Add(new Cut(c0, c1, -1, H + 1, CutKind.Other, false));
+                }
+            }
         var lm0 = (L0 + L1) / 2;
         if (!hull)
         {
             Wall(true, A0, 1, sideL0[0], sideL1[0], []);
             Wall(true, A1, -1, sideL0[1], sideL1[1], []);
-            Wall(false, L0, 1, A0 + 0.04, A1 - 0.04, []);
-            Wall(false, L1, -1, A0 + 0.04, A1 - 0.04, []);
+            Wall(false, L0, 1, A0 + 0.04, A1 - 0.04, endCuts[0]);
+            Wall(false, L1, -1, A0 + 0.04, A1 - 0.04, endCuts[1]);
         }
         else
         {
@@ -876,7 +928,7 @@ public static partial class DesignScene
             // skin there, each row of panels as wide as the skin is at that row's heights.
             Wall(true, Lft(lm0, 1), 1, sideL0[0], sideL1[0], [], (s, u, o) => Side(0, s, u, o), null, lo[ax]);
             Wall(true, Rgt(lm0, 1), -1, sideL0[1], sideL1[1], [], (s, u, o) => Side(1, s, u, o), null, hi[ax]);
-            foreach (var (l, inw) in new[] { (L0, 1.0), (L1, -1.0) })
+            foreach (var (l, inw, ends) in new[] { (L0, 1.0, endCuts[0]), (L1, -1.0, endCuts[1]) })
             {
                 (double, double) Reach(double u0, double u1)
                 {
@@ -889,7 +941,7 @@ public static partial class DesignScene
                 foreach (var u in gu)
                     (w0, w1) = (Math.Min(w0, Lft(l, Math.Min(u, H))), Math.Max(w1, Rgt(l, Math.Min(u, H))));
                 if (w1 - w0 > 0.3)
-                    Wall(false, l, inw, w0 + hk + 0.03, w1 - hk - 0.03, [], null, Reach);
+                    Wall(false, l, inw, w0 + hk + 0.03, w1 - hk - 0.03, ends, null, Reach);
             }
         }
 
