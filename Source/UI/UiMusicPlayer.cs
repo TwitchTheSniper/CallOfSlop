@@ -156,11 +156,13 @@ public sealed partial class Ui
         var vp = ImGui.GetMainViewport();
         var width = MathF.Min(1120 * _scale, vp.WorkSize.X - 24 * _scale);
         var height = MathF.Min(820 * _scale, vp.WorkSize.Y - 64 * _scale);
-        CenterNext(back: true); // (under the Back button's strip: UiBack.cs)
+        CenterNext();
         ImGui.SetNextWindowSize(new float2(width, height), ImGuiCond.Always);
         ImGui.SetNextWindowBgAlpha(0.88f);
+        var back = false;
         if (ImGui.Begin("##musicplayer"u8, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
         {
+            back = PanelBack("Back to the main menu. Key: Esc", esc: false); // (first, top left: UiBack.cs; Esc below)
             Title("Music player - every track in the game");
             ImGui.SetNextItemWidth(320 * _scale);
             ImGui.InputTextWithHint("##mpfilter"u8, "Filter: name, style, key, mode, BPM"u8, _mpFilter!);
@@ -168,13 +170,13 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(Dim, $"{_mpShownCount} of {_mpAll.Length}");
 
             var frame = ImGui.GetFrameHeightWithSpacing();
-            var transport = 2 * frame + 64 * _scale + 2 * ImGui.GetStyle().ItemSpacing.Y; // (no BACK at the foot: it is in the top-left corner, UiBack.cs)
+            var transport = 2 * frame + 64 * _scale + 2 * ImGui.GetStyle().ItemSpacing.Y; // (no BACK at the foot: it is at the top left, UiBack.cs)
             MpList(music, new float2(0, ImGui.GetContentRegionAvail().Y - transport));
             MpTransport(s, music);
         }
         ImGui.End();
         MpAdvance(music);
-        if (_page == Page.Music && (ScreenBack("Back to the main menu. Key: Esc", esc: false)
+        if (_page == Page.Music && (back
                                     || ImGui.IsKeyPressed(ImGuiKey.Escape, false) && !ImGui.GetIO().WantTextInput))
             CloseMusicPlayer(s);
     }
