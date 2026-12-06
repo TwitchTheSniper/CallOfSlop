@@ -2343,27 +2343,11 @@ public static partial class DesignScene
         // Its ceiling at each slice (RoomTop: under a skin's spine lower than the deck's height, the spine's own face), and a slice where it
         // passes a row, so a row's height clamped under it (Up) stays straight along each slice.
         var dkTop = d.DeckOf(r);
-        {
-            var extra = new List<double>();
-            for (var i = 0; i + 1 < vs.Count; i++)
-            {
-                double ta = RoomTop(d, r, dkTop, vs[i]), tb = RoomTop(d, r, dkTop, vs[i + 1]);
-                foreach (var u in us)
-                    if (u > 0.002 && (ta - u) * (tb - u) < 0)
-                        extra.Add(vs[i] + (vs[i + 1] - vs[i]) * (u - ta) / (tb - ta));
-            }
-            vs.AddRange(extra);
-            vs.Sort();
-            for (var q = vs.Count - 1; q > 0; q--)
-                if (vs[q] - vs[q - 1] < 0.002)
-                    vs.RemoveAt(q == vs.Count - 1 ? q - 1 : q);
-        }
+        RoomRowCrossings(d, r, dkTop, vs, us);
         var tops = vs.Select(v => RoomTop(d, r, dkTop, v)).ToArray();
         var nv = vs.Count - 1;
-        var nu = us.Count - 1;
         (double, double, double) P(double u, double v, double up) { var w = d.World(dk, u, v, up); return (w[0], w[1], w[2]); }
         double V(int i) => vs[i];
-        double Up(int k) => us[k];
         var side = DesignMesh.Tone(col, 0.9);
         // Both faces of a strip of shell: inner (off by g) and outer (off by g + t), dir the plan offset per unit of push.
         // A strip's collider joins the one before it in its lane (a wall's row, the floor, the ceiling) while the run stays a straight piece
@@ -2446,25 +2430,42 @@ public static partial class DesignScene
             return true;
         }
         var pieceLanes = new Dictionary<(int, double, double), int>();
+        Span<double> cha = stackalloc double[HullBody.MaxLoft], chb = stackalloc double[HullBody.MaxLoft];
+        Span<bool> cba = stackalloc bool[HullBody.MaxLoft], cbb = stackalloc bool[HullBody.MaxLoft];
         for (var i = 0; i < nv; i++)
         {
             double va = V(i), vb = V(i + 1);
-            for (var k = 0; k < nu; k++)
+            // Its rows: each of us clamped under each end's ceiling (RoomTop), and the skin's profile corners between floor and ceiling
+            // (RoomCorners), each keyed so a row is the same row at both ends and joins its lane in the next slice. Rows that meet at both
+            // ends (clamped onto the ceiling) are one; each strip between two rows is one flat face of the hull's segment.
+            double ta = tops[i], tb = tops[i + 1];
+            var rows = new List<(int Key, double A, double B)>(us.Count + 8);
+            for (var k = 0; k < us.Count; k++)
+                rows.Add((k, Math.Min(us[k], ta), Math.Min(us[k], tb)));
+            var nca = RoomCorners(d, r, dkTop, va + 1e-6, cha, cba);
+            var ncb = RoomCorners(d, r, dkTop, vb - 1e-6, chb, cbb);
+            if (nca == ncb)
+                for (var k = 1; k < nca - 1; k++)
+                    if ((cba[k] || cbb[k]) && Math.Min(cha[k], chb[k]) > 0.002 && cha[k] < ta - 0.002 && chb[k] < tb - 0.002)
+                        rows.Add((100 + k, cha[k], chb[k]));
+            rows.Sort((x, y) => (x.A + x.B).CompareTo(y.A + y.B));
+            for (var q = rows.Count - 1; q > 0; q--)
+                if (Math.Abs(rows[q].A - rows[q - 1].A) < 0.002 && Math.Abs(rows[q].B - rows[q - 1].B) < 0.002)
+                    rows.RemoveAt(rows[q].Key < 100 && rows[q - 1].Key >= 100 ? q - 1 : q); // (a fixed row kept over a corner it meets)
+            for (var k = 0; k + 1 < rows.Count; k++)
             {
-                // (each end's rows stop under its ceiling, RoomTop: a row wholly over it at both ends is left out, the one that reaches it
-                // closes on the ceiling's outer face as the top row does)
-                double ua = Up(k), ub = Up(k + 1), ta = tops[i], tb = tops[i + 1];
-                double uaA = Math.Min(ua, ta), ubA = Math.Min(ub, ta), uaB = Math.Min(ua, tb), ubB = Math.Min(ub, tb);
+                double uaA = rows[k].A, uaB = rows[k].B, ubA = rows[k + 1].A, ubB = rows[k + 1].B;
                 if (ubA - uaA < 0.002 && ubB - uaB < 0.002)
                     continue;
-                bool topA = ub >= ta - 1e-6, topB = ub >= tb - 1e-6;
+                bool topA = ubA >= ta - 1e-6, topB = ubB >= tb - 1e-6;
+                var lane = 2 + 2 * rows[k].Key;
                 var (a0, b0) = Edges(d, r, va, uaA);
                 var (a1, b1) = Edges(d, r, vb, uaB);
                 var (a2, b2) = Edges(d, r, va, ubA);
                 var (a3, b3) = Edges(d, r, vb, ubB);
                 // Its first and last rows reach on to the floor's and ceiling's outer faces, so the corners close.
-                Two(o => (P(a0 - o, va, k == 0 ? uaA - o : uaA), P(a1 - o, vb, k == 0 ? uaB - o : uaB), P(a3 - o, vb, topB ? ubB + o : ubB), P(a2 - o, va, topA ? ubA + o : ubA)), col, false, 2 + 2 * k, i, va, vb);
-                Two(o => (P(b0 + o, va, k == 0 ? uaA - o : uaA), P(b1 + o, vb, k == 0 ? uaB - o : uaB), P(b3 + o, vb, topB ? ubB + o : ubB), P(b2 + o, va, topA ? ubA + o : ubA)), col, false, 3 + 2 * k, i, va, vb);
+                Two(o => (P(a0 - o, va, k == 0 ? uaA - o : uaA), P(a1 - o, vb, k == 0 ? uaB - o : uaB), P(a3 - o, vb, topB ? ubB + o : ubB), P(a2 - o, va, topA ? ubA + o : ubA)), col, false, lane, i, va, vb);
+                Two(o => (P(b0 + o, va, k == 0 ? uaA - o : uaA), P(b1 + o, vb, k == 0 ? uaB - o : uaB), P(b3 + o, vb, topB ? ubB + o : ubB), P(b2 + o, va, topA ? ubA + o : ubA)), col, false, lane + 1, i, va, vb);
             }
             // The floor and the ceiling split across at the edges of each hole in this slice (Karl, 2026-11-27: a strip ran the room's whole
             // width, so a lift platform's well through the floor took the floor beside it too, and a person fell through), each piece
@@ -2571,10 +2572,11 @@ public static partial class DesignScene
                     xs.AddRange([o[0], o[1]]); // (a group-mate beyond the end: open across its width only, Karl 2026-12-06)
             xs.Add(double.MaxValue);
             xs.Sort();
-            var te = sg < 0 ? tops[0] : tops[^1]; // (up to its ceiling there, RoomTop)
-            for (var k = 0; k < nu; k++)
+            var te = sg < 0 ? tops[0] : tops[^1]; // (up to its ceiling there, RoomTop, split at the skin's corners: RoomRows)
+            var er = RoomRows(d, r, dkTop, v + (sg < 0 ? 1e-6 : -1e-6), us);
+            for (var k = 0; k + 1 < er.Count; k++)
             {
-                double ua = Math.Min(Up(k), te), ub = Math.Min(Up(k + 1), te);
+                double ua = Math.Min(er[k], te), ub = Math.Min(er[k + 1], te);
                 if (ub - ua < 0.002)
                     continue;
                 var (a0, b0) = Edges(d, r, v, ua);
