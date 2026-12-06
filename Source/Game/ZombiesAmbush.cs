@@ -223,6 +223,8 @@ public sealed partial class Game
         var lurk = z.Lurk;
         z.Lurk = ZombieLurk.None;
         WildWoke[(int)lurk]++;
+        if (z.Kind.Gait < 0 && z.Speed == ZSpeed.Walk)
+            z.Speed = ZSpeed.Run; // (roused, it comes at a run: a walker woken in a building 20 m off took 15 s to arrive and stood as good as still; survival brief Q2, P2. A type with its own gait keeps it)
         if (target != null)
         {
             z.Target = target.Id;
@@ -287,10 +289,14 @@ public sealed partial class Game
     {
         if (!WildLurkPlace(lurk, ref at, out var yaw) || CheckSpawnZombie(at, typeKey, now) is not { } z)
             return null;
-        z.Speed = ZSpeed.Walk;
+        if (z.Kind.Gait < 0)
+            z.Speed = ZSpeed.Walk; // (until it wakes: LurkWake; a type with its own gait keeps it)
         LurkStart(z, lurk, at, yaw, now);
         return z;
     }
+
+    /// <summary>Checks (<c>--zombie-planet-check --floors</c>): a laid lurker woken at once, as a person close by wakes it.</summary>
+    internal void CheckWakeLurker(Zombie z, Player? target, double now) => LurkWake(z, target, now);
 
     /// <summary>Every new match: the ambush counters start again.</summary>
     private void ResetAmbush()

@@ -98,13 +98,16 @@ public sealed partial class Ui
 
         var vp = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X / 2, vp.WorkPos.Y + vp.WorkSize.Y / 2), ImGuiCond.Always, new float2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(new float2(MathF.Min(1180 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 2 * BackBand))); // (under the Back button: UiBack.cs)
+        ImGui.SetNextWindowSize(new float2(MathF.Min(1180 * _scale, vp.WorkSize.X - 40), MathF.Min(760 * _scale, vp.WorkSize.Y - 40)));
         ImGui.SetNextWindowBgAlpha(0.93f);
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
                                        | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoTitleBar;
+        var back = false;
         if (ImGui.Begin("##mapselect"u8, flags))
         {
             // ---- Header ------------------------------------------------------------------------------
+            back = PanelBack("Back without changing the map. Key: Esc", esc: false); // (top left, as on every page: UiBack.cs; Esc and Backspace: the keyboard block above)
+            ImGui.SameLine(0, 14 * _scale);
             ImGui.PushFont(default, 28);
             ImGui.TextColored(Orange, "CHOOSE MAP"u8);
             ImGui.PopFont();
@@ -194,7 +197,7 @@ public sealed partial class Ui
             }
         }
         ImGui.End();
-        if (_msOpen && ScreenBack("Back without changing the map. Key: Esc", esc: false)) // (Esc and Backspace: the keyboard block above)
+        if (back)
             _msOpen = false;
     }
 

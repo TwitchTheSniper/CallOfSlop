@@ -29,7 +29,7 @@ public sealed unsafe partial class Renderer
     // ---- A design body's baked room light (ShipLightBake.cs; Lighting.Glsl's ShipLight) --------------------------------------------
 
     /// <summary>The texture units of a ship's light grid (0-24 are taken: VideoFeeds.Unit, SheetUnit).</summary>
-    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27, ShipUnitS = 33; // (28-30 are the clouds', 31 and 32 taken)
+    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27, ShipUnitS = 34; // (28-30 are the clouds', 31-33 taken: 33 is UnderSky's sampler2D, and a sampler3D on the same unit made Mesa refuse every design draw)
 
     /// <summary>A baked ship light grid on the GPU: its two 3D textures and where they lie in the body's rest frame.</summary>
     public sealed class ShipGridGpu
@@ -630,6 +630,18 @@ public sealed unsafe partial class Renderer
         Native.glBindBuffer(GL_ARRAY_BUFFER, _vbo);
         _vao.Bind();
         return m;
+    }
+
+    /// <summary>Vertices <paramref name="first"/> to <paramref name="first"/> + <paramref name="count"/> of <paramref name="m"/> drawn as nothing (zeroed: their triangles fold to a point), as a dented band's are once it is drawn on its own (ConstructRenderDents.cs).</summary>
+    public void HideDesignRange(DesignGpu m, int first, int count)
+    {
+        if (m.Vao.Id == 0 || count <= 0 || first < 0 || first + count > m.Count)
+            return;
+        var zero = new float[count * 7];
+        Native.glBindBuffer(GL_ARRAY_BUFFER, m.Vbo);
+        fixed (float* p = zero)
+            Native.glBufferSubData(GL_ARRAY_BUFFER, (nint)first * 7 * sizeof(float), zero.Length * sizeof(float), p);
+        Native.glBindBuffer(GL_ARRAY_BUFFER, _vbo);
     }
 
     /// <summary>Its GPU buffers go (on the render thread).</summary>

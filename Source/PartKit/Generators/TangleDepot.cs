@@ -53,6 +53,9 @@ public sealed partial class TangleDepot : IPartGenerator
     /// <summary>The Fluid Hose Reels on the shuttle pad.</summary>
     public static int FuelReels => Script.FuelReelAt.Length;
 
+    /// <summary>Rounds each roof sentry's crate starts with.</summary>
+    public const int SentryRoundsEach = Script.SentryRounds;
+
     public static float RigMostKg => Script.RigMostKg;
 
     /// <summary>The depot's small loose bodies, each its own blueprint (the site start lays them with the depot: its "loose").</summary>
@@ -909,8 +912,12 @@ public sealed partial class TangleDepot : IPartGenerator
 
         // ---------------------------------------------------------------- the sentries (brief T)
 
-        /// <summary>Rounds each roof sentry's Ammo Box starts with: the depot's reserve (brief W: about night one alone, thin through night two).</summary>
-        public const int SentryRounds = 150;
+        /// <summary>
+        /// Rounds each roof sentry's Ammo Crate starts with: the depot's reserve (brief W: about night one alone, thin through night two, dry in
+        /// night three). Brief Q2 measured the genset's noise waves: about 175 zombies a day and night, 12 rounds a kill, so 3,500 to 4,500
+        /// rounds in all; three full crates (1,200 each, an Ammo Box held only 300) give 3,600.
+        /// </summary>
+        public const int SentryRounds = 1200;
 
         public const int SentryRange = 35; // m (the shipped Zombie Sentry's sensor is 25)
 
@@ -932,7 +939,7 @@ public sealed partial class TangleDepot : IPartGenerator
         }
 
         /// <summary>
-        /// Three zombie sentries on the roof (brief T's: a Mounted MG on a turntable, its Ammo Box, a Proximity Sensor watching zombies
+        /// Three zombie sentries on the roof (brief T's: a Mounted MG on a turntable, its Ammo Crate, a Proximity Sensor watching zombies
         /// wired into it through an AND Gate with the genset's switch), at the two front corners over the yard and the middle of the back, so
         /// they sleep until the genset is started; their boxes start with <see cref="SentryRounds"/>, the reserve a gun falls back on when its feed from the
         /// refinery's Ammo Container is dry (<see cref="LaySentryFeeds"/>).
@@ -947,7 +954,7 @@ public sealed partial class TangleDepot : IPartGenerator
                 var fb2 = Paint(Onto(tt, "top", "Frame Block", "-y"), Steel);
                 var mg = Onto(fb2, "+y", "Mounted MG", "bottom");
                 _guns.Add(mg);
-                var box = Onto(mg, "back", "Ammo Box", "front");
+                var box = Onto(mg, "back", "Ammo Crate", "front"); // (an Ammo Crate, not a box: SentryRounds)
                 Rounds(box, SentryRounds);
                 var eyeP = Onto(slab, eye, "Proximity Sensor", "-y");
                 Config(eyeP, ("radius", SentryRange), ("mode", 1));

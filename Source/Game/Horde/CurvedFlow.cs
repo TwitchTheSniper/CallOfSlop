@@ -110,6 +110,12 @@ public sealed class CurvedFlow
         public readonly bool[] Block = new bool[N * N];
         public readonly bool[] Solid = new bool[N * N]; // blocked by a trunk or a rock (BlockTile): a dig beside it leaves it blocked
         public readonly bool[] DugCell = new bool[N * N]; // on or beside dug ground when laid or patched (FaceSide): an edge here is an earthwork's
+        public readonly bool[] WallE = new bool[N * N], WallN = new bool[N * N]; // a construct between cell k and its +R (+1) or +North (+N) neighbour at a body's height (LayConstructs)
+        public bool Walls; // any wall set (cleared when laid again)
+        public readonly List<Vector4> Bodies = new(16); // the constructs near it while it is laid (centre, radius)
+        public readonly bool[] Under = new bool[N * N]; // under a construct's bounding sphere (LayConstructs' first pass)
+        public readonly bool[] Floor = new bool[N * N]; // its ground is a construct's floor top (LayConstructs' first pass)
+        public int ConsLaid; // cells looked at for constructs so far (building; -1: none near)
         public readonly float[] Wade = new float[N * N]; // the pace there (1 dry, less in shallows: WadeMult)
         public readonly float[][] Dist = [new float[N * N], new float[N * N], new float[N * N]]; // by way of moving (ZMove)
         public byte Solved; // the ways whose distances are solved from Target
@@ -207,6 +213,8 @@ public sealed class CurvedFlow
             for (var i = f.PatchI0; i <= f.PatchI1; i++)
             {
                 var k = j * N + i;
+                if (f.Floor[k])
+                    continue; // (a construct's floor stands over the dig: its height is the floor's, kept until the field is laid again)
                 var over = f.Up * (Vector3.Dot(f.Ground[k] - f.O, f.Up) + PatchOver);
                 var p = f.O + f.R * ((i - N / 2 + 0.5f) * Cell) + f.North * ((j - N / 2 + 0.5f) * Cell) + over;
                 var g = FaceSide(planet, f, k, p, planet.GroundUnder(p));
@@ -300,7 +308,7 @@ public sealed class CurvedFlow
     /// <summary>Milliseconds solving and laying since the start (check).</summary>
     public double SolveMs, LayMs;
 
-    public double LastMs, WorstMs, WorstLay, WorstTile, WorstSolve;
+    public double LastMs, WorstMs, WorstLay, WorstTile, WorstSolve, WorstCons;
 
     /// <summary>Everything forgotten (a new map, the last zombie gone).</summary>
     public void Clear()
@@ -435,6 +443,13 @@ public sealed class CurvedFlow
         GravityFrames.Frame(at, out f.R, out f.Up, out f.North);
         f.Laid = 0;
         f.TilesDone = 0;
+        f.ConsLaid = 0;
+        if (f.Walls)
+        {
+            Array.Clear(f.WallE);
+            Array.Clear(f.WallN);
+            f.Walls = false;
+        }
         _building[slot] = true;
     }
 
@@ -496,7 +511,131 @@ public sealed class CurvedFlow
             f.TilesDone++;
             budget -= N * N / (Tiles * Tiles); // (a tile's gather and tests cost about as much as laying its cells)
         }
-        return f.TilesDone >= Tiles * Tiles;
+        if (f.TilesDone < Tiles * Tiles)
+            return false;
+        return LayConstructs(f, ref budget);
+    }
+
+    /// <summary>
+    /// A construct probe for the fields (set by the game): a ray against the world's constructs from a point along a direction
+    /// for a length; true with the hit point and its normal. Null: constructs are left out, as before (survival brief Q2).
+    /// </summary>
+    public delegate bool ConstructRay(Vector3 from, Vector3 dir, float length, out Vector3 point, out Vector3 normal);
+
+    public ConstructRay? Ray;
+
+    /// <summary>The constructs near a field (set by the game): their bounding spheres (centre, radius in W) within the given reach of a point, into the list.</summary>
+    public Action<Vector3, float, List<Vector4>>? BodiesNear;
+
+    /// <summary>What a cell under a construct costs of a tick's probes (<see cref="CellsPerTick"/>): its floor ray, then its four wall
+    /// rays. A ray through a big body's parts is far dearer than a ground probe (the Tangle Depot: about 0.03 ms a ray on the cloud
+    /// box), so a slice stays near 2 ms and a field round a building takes some seconds to see it; the field before it is used meanwhile.</summary>
+    public const int ConstructFloorProbes = 12, ConstructWallProbes = 48;
+
+    /// <summary>A body's height (m over its floor) the wall rays between cells go at, and how far over the ground a floor's top is looked for.</summary>
+    public const float WallHeight = 1.0f, FloorReach = 2.0f;
+
+    /// <summary>The lower wall ray's height: just over what a body steps up (<see cref="World.StepHeight"/>), so a roller bed or a
+    /// low crate a walker can't step onto walls a way too (the Tangle Depot's Roller Tiles held a woken sleeper 8 m off).</summary>
+    public const float KneeHeight = World.StepHeight + 0.15f;
+
+    /// <summary>
+    /// Survival brief Q2 (P2, walkers held up inside the Tangle Depot): the constructs over the field, laid a slice at a time after
+    /// the ground and the blocks. Under a construct each cell takes the floor it stands on (the top of a slab or a deck within
+    /// <see cref="FloorReach"/> of the ground) as its ground, and a ray at <see cref="WallHeight"/> (and one at <see cref="KneeHeight"/>) from its middle to its +R and
+    /// +North neighbours' says whether a wall, a machine or a closed door stands between them (<see cref="Field.WallE"/>,
+    /// <see cref="Field.WallN"/>): the field leads round a building's walls and through its open doorways instead of straight into
+    /// them. Only cells within a body's bounding sphere are probed; a field with no construct near costs nothing more. A
+    /// construct that moves or changes is seen when the field is next laid (its player walks <see cref="Recentre"/> m).
+    /// </summary>
+    private static bool Ledge(Field f, int a, int b) =>
+        (f.Floor[a] || f.Floor[b]) && MathF.Abs(f.Height[a] - f.Height[b]) > KneeHeight; // (a construct's floor top a body can't step onto from its neighbour, or off: a roller bed, a crate, a plinth; bare ground's own slopes are the field's usual rule)
+
+    private bool LayConstructs(Field f, ref int budget)
+    {
+        if (f.ConsLaid < 0 || Ray == null || BodiesNear == null)
+            return true;
+        if (f.ConsLaid == 0)
+        {
+            f.Bodies.Clear();
+            BodiesNear(f.O, N * Cell * 0.75f, f.Bodies);
+            if (f.Bodies.Count == 0)
+            {
+                f.ConsLaid = -1;
+                return true;
+            }
+        }
+        var tl = Stopwatch.GetTimestamp();
+        // Two passes over the cells, each within the budget: the floors (and which cells are under a body), then the walls between them.
+        while (f.ConsLaid < 2 * N * N && budget > 0)
+        {
+            var pass = f.ConsLaid / (N * N);
+            var k = f.ConsLaid++ % (N * N);
+            if (pass == 0)
+            {
+                var g = f.Ground[k];
+                var under = false;
+                for (var b = 0; b < f.Bodies.Count && !under; b++)
+                {
+                    var bs = f.Bodies[b];
+                    under = Vector3.DistanceSquared(g, new Vector3(bs.X, bs.Y, bs.Z)) < (bs.W + Cell) * (bs.W + Cell);
+                }
+                f.Under[k] = under;
+                f.Floor[k] = false;
+                budget -= 1; // (its sphere tests: a field near many bodies is laid over more ticks)
+                if (!under)
+                    continue;
+                budget -= ConstructFloorProbes;
+                // Its floor: the top of a construct's slab or deck the cell stands on (a body stands on it), else the ground.
+                if (Ray(g + f.Up * FloorReach, -f.Up, FloorReach + 0.3f, out var top, out var nrm) && Vector3.Dot(nrm, f.Up) > 0.6f)
+                {
+                    f.Ground[k] = top;
+                    f.Height[k] = (top - _planet!.Center).Length();
+                    f.Floor[k] = true;
+                }
+                continue;
+            }
+            if (!f.Under[k])
+                continue;
+            budget -= ConstructWallProbes;
+            int i = k % N, j = k / N;
+            var from = f.Ground[k] + f.Up * WallHeight;
+            var knee = f.Ground[k] + f.Up * KneeHeight;
+            if (i + 1 < N && (Ledge(f, k, k + 1) || WallRay(from, f.Ground[k + 1] + f.Up * WallHeight) || WallRay(knee, f.Ground[k + 1] + f.Up * KneeHeight)))
+                f.WallE[k] = f.Walls = true;
+            if (j + 1 < N && (Ledge(f, k, k + N) || WallRay(from, f.Ground[k + N] + f.Up * WallHeight) || WallRay(knee, f.Ground[k + N] + f.Up * KneeHeight)))
+                f.WallN[k] = f.Walls = true;
+        }
+        var ms = Stopwatch.GetElapsedTime(tl).TotalMilliseconds;
+        LayMs += ms;
+        WorstLay = Math.Max(WorstLay, ms);
+        WorstCons = Math.Max(WorstCons, ms);
+        if (f.ConsLaid < 2 * N * N)
+            return false;
+        f.ConsLaid = -1;
+        f.Bodies.Clear();
+        return true;
+    }
+
+    private bool WallRay(Vector3 a, Vector3 b)
+    {
+        var d = b - a;
+        var len = d.Length();
+        return len > 1e-3f && Ray!(a, d / len, len, out _, out _);
+    }
+
+    /// <summary>A wall between neighbouring cells a and b (direction e from a): either side of a straight step; a diagonal only past two open sides of its corner.</summary>
+    private static bool Walled(Field f, int a, int e)
+    {
+        if (!f.Walls)
+            return false;
+        int i = a % N, j = a / N;
+        int ni = i + Di[e], nj = j + Dj[e];
+        bool Side(int i0, int j0, int i1, int j1) => i0 != i1 ? f.WallE[j0 * N + Math.Min(i0, i1)] : f.WallN[Math.Min(j0, j1) * N + i0];
+        if (e < 4)
+            return Side(i, j, ni, nj);
+        // (a diagonal: both ways round its corner open)
+        return Side(i, j, ni, j) || Side(ni, j, ni, nj) || Side(i, j, i, nj) || Side(i, nj, ni, nj);
     }
 
     /// <summary>The trunks and monolith blocks over one tile: every cell whose body (a point a metre over its ground) is inside one, grown by <see cref="Clearance"/>, and the cell under each trunk.</summary>
@@ -688,6 +827,8 @@ public sealed class CurvedFlow
                 var b = nj * N + ni;
                 if (e >= 4 && (f.Block[j * N + ni] || f.Block[nj * N + i]))
                     continue; // (no diagonal past a blocked corner)
+                if (Walled(f, k, e))
+                    continue; // (a construct's wall between them: LayConstructs)
                 if (!Move(f, b, k, e < 4 ? Cell : Cell * 1.4142135f, way, out var cost, out _, fromOpen: true))
                     continue; // (b to k: the zombie walks towards the target)
                 var nd = d + cost;
@@ -803,7 +944,8 @@ public sealed class CurvedFlow
         var k1 = Next(f, k, way, dist, out var e1);
         if (k1 < 0)
             return goal;
-        if (e1 == Edge.Walk && here < Barrier && here <= PlaneDist(f, goal - pos + f.O) * 1.15f + Cell * 1.5f)
+        var straight = PlaneDist(f, goal - pos + f.O);
+        if (e1 == Edge.Walk && here < Barrier && (f.Walls && f.Under[k] ? here <= straight * 1.06f + Cell * 0.5f : here <= straight * 1.15f + Cell * 1.5f))
             return goal; // (the field's way is about the straight line: walk it, not the grid's directions; never where the next step is a climb, a leap or an edge, nor where the way meets an edge it waits at)
         switch (e1)
         {
@@ -843,7 +985,7 @@ public sealed class CurvedFlow
             var b = nj * N + ni;
             if (e >= 4 && (f.Block[j * N + ni] || f.Block[nj * N + i]))
                 continue;
-            if (!float.IsFinite(dist[b]))
+            if (!float.IsFinite(dist[b]) || Walled(f, k, e))
                 continue;
             float key;
             var kind = Edge.Walk;
@@ -885,6 +1027,28 @@ public sealed class CurvedFlow
                     }
                 }
         return best;
+    }
+
+    /// <summary>The check's view of a player's field under constructs: cells under a body, walls between cells, and the field's distance at a point (-1 off it or unreached).</summary>
+    public (int Under, int Walls, float DistAt) ConstructStats(byte owner, Vector3 at)
+    {
+        for (var s = 0; s < MaxFields; s++)
+            if (_front[s] is { Ready: true } f && f.Owner == owner)
+            {
+                int u = 0, w = 0;
+                for (var k = 0; k < N * N; k++)
+                {
+                    if (f.Under[k])
+                        u++;
+                    if (f.WallE[k])
+                        w++;
+                    if (f.WallN[k])
+                        w++;
+                }
+                var c = CellOf(f, at);
+                return (u, w, c >= 0 && float.IsFinite(f.Dist[0][c]) ? f.Dist[0][c] : -1);
+            }
+        return (0, 0, -1);
     }
 
     /// <summary>The check's view of a player's field: cells blocked, cells reachable (by the walk), and whether it is in use.</summary>

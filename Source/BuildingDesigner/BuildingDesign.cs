@@ -14,7 +14,7 @@ public sealed class BuildingDesign
     /// <summary>A building's <c>"kind"</c> in its file (a ship design has none, a ground vehicle "ground vehicle").</summary>
     public const string KindName = "building";
     public const int Version = 1;
-    public const int MaxStoreys = 16, MaxRooms = 160, MaxSolids = 120, MaxDoors = 240, MaxRisers = 60, MaxName = 48;
+    public const int MaxStoreys = 16, MaxRooms = 160, MaxSolids = 120, MaxDoors = 240, MaxRisers = 60, MaxRings = 40, MaxName = 48;
 
     /// <summary>A wall's thickness (Sean's decision: 0.2 to 3 m, in 5 cm steps).</summary>
     public const double MinThick = 0.2, MaxThick = 3.0, ThickStep = 0.05;
@@ -48,6 +48,7 @@ public sealed class BuildingDesign
     public List<BdSolid> Solids = [];
     public List<BdDoor> Doors = [];
     public List<BdRiser> Risers = [];
+    public List<BdRing> Rings = [];
 
     private int _next = 1;
     public int NewId() => _next++;
@@ -56,6 +57,7 @@ public sealed class BuildingDesign
     public BdSolid? Solid(int id) => Solids.Find(s => s.Id == id);
     public BdDoor? Door(int id) => Doors.Find(d => d.Id == id);
     public BdRiser? Riser(int id) => Risers.Find(r => r.Id == id);
+    public BdRing? Ring(int id) => Rings.Find(r => r.Id == id);
 
     /// <summary>Storey k's floor top (y). The ground storey's is 0; each storey above stands on its own slab over the one below.</summary>
     public double Floor(int k)
@@ -113,6 +115,7 @@ public sealed class BuildingDesign
             ["solids"] = new JsonArray([.. Solids.Select(s => (JsonNode)s.ToJson())]),
             ["doors"] = new JsonArray([.. Doors.Select(d => (JsonNode)d.ToJson())]),
             ["risers"] = new JsonArray([.. Risers.Select(r => (JsonNode)r.ToJson())]),
+            ["rings"] = new JsonArray([.. Rings.Select(r => (JsonNode)r.ToJson())]),
         };
         return indented ? o.ToJsonString(Indented) : o.ToJsonString();
     }
@@ -160,10 +163,14 @@ public sealed class BuildingDesign
         foreach (var x in o["risers"]?.AsArray() ?? [])
             if (x is JsonObject xo && d.Risers.Count < MaxRisers)
                 d.Risers.Add(BdRiser.FromJson(xo, d.Take(xo), d));
+        foreach (var x in o["rings"]?.AsArray() ?? [])
+            if (x is JsonObject xo && d.Rings.Count < MaxRings)
+                d.Rings.Add(BdRing.FromJson(xo, d.Take(xo)));
         var dropped = d.Rooms.RemoveAll(r => r.Storey < 0 || r.Storey >= d.Storeys.Count);
         dropped += d.Solids.RemoveAll(s => s.Storey < 0 || s.Storey >= d.Storeys.Count);
         dropped += d.Risers.RemoveAll(s => s.Storey < 0 || s.Storey + 1 >= d.Storeys.Count);
         dropped += d.Doors.RemoveAll(x => d.Room(x.Room) is null);
+        dropped += d.Rings.RemoveAll(x => d.Room(x.Room) is null);
         if (dropped > 0)
             Console.WriteLine($"[building designer] {dropped} thing(s) dropped from \"{d.Name}\": on a storey the design hasn't, or a door with no room");
         return d;
@@ -173,7 +180,7 @@ public sealed class BuildingDesign
     private int Take(JsonObject o)
     {
         var id = (int?)o["id"] ?? 0;
-        if (id <= 0 || Rooms.Any(r => r.Id == id) || Solids.Any(s => s.Id == id) || Doors.Any(x => x.Id == id) || Risers.Any(x => x.Id == id))
+        if (id <= 0 || Rooms.Any(r => r.Id == id) || Solids.Any(s => s.Id == id) || Doors.Any(x => x.Id == id) || Risers.Any(x => x.Id == id) || Rings.Any(x => x.Id == id))
             return NewId();
         _next = Math.Max(_next, id + 1);
         return id;
@@ -398,7 +405,20 @@ public sealed class BdSolid
 /// </summary>
 public sealed class BdDoor
 {
-    public const double MinW = 0.8, MaxW = 6, MinH = 2.0, MaxH = 6;
+    /// <summary>
+    /// What an opening is (brief 2, BUILDING-DESIGNER.md "Openings"): each a hole through the wall's one block, its reveal the block's own
+    /// faces. The first three reach the floor and are ways through; the rest stand on a sill.
+    /// </summary>
+    public static readonly string[] Kinds = ["Doorway", "Door", "Vehicle door", "Window", "Slit", "Socket", "Casemate", "Pass-through"];
+    public static readonly string[] VehicleStyles = ["Roller", "Sliding"];
+    public static readonly string[] PassKinds = ["Chute", "Roller run", "Belt", "Pipe", "Cable"];
+
+    /// <summary>The widest any opening may be and the tallest (each kind has its own range: <see cref="Limits"/>).</summary>
+    public const double MinW = 0.08, MaxW = 12, MinH = 0.1, MaxH = 8;
+
+    /// <summary>Past this width a hole gets a lintel over it (Sean's decision 5: the designer adds one and says so).</summary>
+    public const double LintelSpan = 2.0;
+
     public int Id;
     public int Room;
     public int Side; // 0 x0, 1 x1, 2 z0, 3 z1
@@ -406,25 +426,180 @@ public sealed class BdDoor
     public double W = 1.2, H = 2.2;
     /// <summary>The storey of its room it is on (a room running through several storeys has a door on any of them).</summary>
     public int Storey;
+    public string Kind = "Doorway";
+    /// <summary>Its foot over the storey's floor (0 for the kinds that are ways through).</summary>
+    public double Sill;
+    /// <summary>Where a door's leaf or a window's glass stands in the wall: 0 the inner face, 1 the outer face.</summary>
+    public double Depth = 0.5;
+    /// <summary>A window's frame width (the Ship Designer's frame width slider).</summary>
+    public double Frame = 0.06;
+    public bool SlopedSill = true;
+    /// <summary>A slit's width at the inner face (it splays in from <see cref="W"/> outside); a casemate's width at the outer face.</summary>
+    public double Splay = 0.9;
+    /// <summary>A socket's well: how deep it is cut in from the outer face.</summary>
+    public double Well = 0.6;
+    /// <summary>A socket's blanking cover is on.</summary>
+    public bool Cover = true;
+    public string Style = "Roller";
+    public string Pass = "Pipe";
+    /// <summary>A casemate's mount: a Weapon Designer design's name ("" none chosen yet).</summary>
+    public string Mount = "";
 
-    public JsonObject ToJson() => new()
+    public bool IsWay => Kind is "Doorway" or "Door" or "Vehicle door";
+    public bool IsSplayed => Kind is "Slit" or "Casemate";
+
+    /// <summary>Its width at the outer face (what a batter and a plinth are opened for).</summary>
+    public double OuterW => Kind == "Casemate" ? Math.Max(W, Splay) : W;
+
+    /// <summary>Its widest (a slit's inner splay, a casemate's mouth): the hole cut through the wall.</summary>
+    public double CutW => IsSplayed ? Math.Max(W, Splay) : W;
+
+    public string Word => Kind == "Doorway" ? "doorway" : Kind.ToLowerInvariant();
+
+    /// <summary>A kind's sizes: width, height, sill and splay ranges.</summary>
+    public static (double W0, double W1, double H0, double H1, double S0, double S1, double P0, double P1) Limits(string kind) => kind switch
     {
-        ["id"] = Id, ["room"] = Room, ["side"] = Side, ["at"] = BuildingDesign.R(At), ["w"] = BuildingDesign.R(W), ["h"] = BuildingDesign.R(H), ["storey"] = Storey,
+        "Door" => (0.8, 3, 2, 4, 0, 0, 0, 0),
+        "Vehicle door" => (2.5, 12, 2.5, 8, 0, 0, 0, 0),
+        "Window" => (0.3, 4, 0.3, 3, 0.6, 3, 0, 0),
+        "Slit" => (0.08, 0.3, 0.3, 1.5, 0.9, 2, 0.4, 1.6),
+        "Socket" => (0.3, 6, 0.3, 6, 0, 5, 0, 0),
+        "Casemate" => (0.4, 2, 0.4, 2, 0.6, 2, 1, 5),
+        "Pass-through" => (0.1, 2, 0.1, 2, 0, 5, 0, 0),
+        _ => (0.8, 6, 2, 6, 0, 0, 0, 0),
     };
+
+    /// <summary>The sizes a new opening of a kind takes.</summary>
+    public void Preset(string kind)
+    {
+        Kind = kind;
+        (W, H, Sill, Depth) = kind switch
+        {
+            "Door" => (1.0, 2.1, 0.0, 0.0),
+            "Vehicle door" => (4.0, 4.0, 0.0, 0.0),
+            "Window" => (1.2, 1.2, 1.0, 0.7),
+            "Slit" => (0.15, 0.9, 1.2, 0.5),
+            "Socket" => (1.0, 1.0, 1.0, 0.5),
+            "Casemate" => (0.8, 0.6, 1.0, 0.5),
+            "Pass-through" => (PassSize(Pass).W, PassSize(Pass).H, 1.0, 0.5),
+            _ => (1.2, 2.2, 0.0, 0.5),
+        };
+        Splay = kind == "Casemate" ? 2.4 : 0.9;
+        Clamp(null);
+    }
+
+    /// <summary>A pass-through's hole for what runs through it.</summary>
+    public static (double W, double H) PassSize(string pass) => pass switch
+    {
+        "Chute" => (0.8, 0.8),
+        "Roller run" => (1.0, 0.6),
+        "Belt" => (1.4, 0.5),
+        "Cable" => (0.2, 0.2),
+        _ => (0.4, 0.4),
+    };
+
+    /// <summary>Brings its sizes into its kind's ranges (a socket's in 0.1 m steps, as sized sockets are) and under the storey's height.</summary>
+    public void Clamp(BuildingDesign? d)
+    {
+        if (Array.IndexOf(Kinds, Kind) < 0)
+            Kind = "Doorway";
+        var (w0, w1, h0, h1, s0, s1, p0, p1) = Limits(Kind);
+        W = Math.Clamp(W, w0, w1);
+        H = Math.Clamp(H, h0, h1);
+        Sill = Math.Clamp(Sill, s0, s1);
+        if (p1 > 0)
+            Splay = Math.Clamp(Splay, p0, p1);
+        if (Kind == "Socket")
+        {
+            W = Math.Round(W * 10) / 10;
+            H = Math.Round(H * 10) / 10;
+        }
+        Depth = Math.Clamp(Depth, 0, 1);
+        Frame = Math.Clamp(Frame, 0.03, 0.2);
+        Well = Math.Clamp(Well, 0.1, 3);
+        if (Array.IndexOf(VehicleStyles, Style) < 0)
+            Style = "Roller";
+        if (Array.IndexOf(PassKinds, Pass) < 0)
+            Pass = "Pipe";
+        Mount = BuildingDesign.Clip(Mount);
+        if (d != null && Storey >= 0 && Storey < d.Storeys.Count)
+            H = Math.Max(h0, Math.Min(H, Headroom(d) - Sill));
+    }
+
+    /// <summary>From its storey's floor to its room's ceiling (a room up through several storeys has no floor between).</summary>
+    public double Headroom(BuildingDesign d) =>
+        d.Room(Room) is { } r ? d.Ceiling(Math.Max(r.Top, Storey)) - d.Floor(Storey) : d.Storeys[Storey].Height;
+
+    public JsonObject ToJson()
+    {
+        var o = new JsonObject
+        {
+            ["id"] = Id, ["room"] = Room, ["side"] = Side, ["at"] = BuildingDesign.R(At), ["w"] = BuildingDesign.R(W), ["h"] = BuildingDesign.R(H), ["storey"] = Storey,
+        };
+        if (Kind == "Doorway")
+            return o;
+        o["kind"] = Kind;
+        if (!IsWay)
+            o["sill"] = BuildingDesign.R(Sill);
+        switch (Kind)
+        {
+            case "Door": o["depth"] = BuildingDesign.R(Depth); break;
+            case "Vehicle door": o["depth"] = BuildingDesign.R(Depth); o["style"] = Style; break;
+            case "Window": o["depth"] = BuildingDesign.R(Depth); o["frame"] = BuildingDesign.R(Frame); o["slopedSill"] = SlopedSill; break;
+            case "Slit": o["splay"] = BuildingDesign.R(Splay); break;
+            case "Socket": o["well"] = BuildingDesign.R(Well); o["cover"] = Cover; break;
+            case "Casemate": o["splay"] = BuildingDesign.R(Splay); o["mount"] = Mount; break;
+            case "Pass-through": o["pass"] = Pass; break;
+        }
+        return o;
+    }
 
     public static BdDoor? FromJson(JsonObject o, int id, BuildingDesign d)
     {
         var x = new BdDoor
         {
             Id = id, Room = (int?)o["room"] ?? 0, Side = Math.Clamp((int?)o["side"] ?? 0, 0, 3), At = BuildingDesign.F(o["at"], 0),
-            W = Math.Clamp(BuildingDesign.F(o["w"], 1.2), MinW, MaxW), H = Math.Clamp(BuildingDesign.F(o["h"], 2.2), MinH, MaxH), Storey = (int?)o["storey"] ?? -1,
+            W = BuildingDesign.F(o["w"], 1.2), H = BuildingDesign.F(o["h"], 2.2), Storey = (int?)o["storey"] ?? -1,
+            Kind = (string?)o["kind"] ?? "Doorway", Sill = BuildingDesign.F(o["sill"], 0), Depth = BuildingDesign.F(o["depth"], 0.5),
+            Frame = BuildingDesign.F(o["frame"], 0.06), SlopedSill = (bool?)o["slopedSill"] ?? true, Splay = BuildingDesign.F(o["splay"], 0.9),
+            Well = BuildingDesign.F(o["well"], 0.6), Cover = (bool?)o["cover"] ?? true, Style = (string?)o["style"] ?? "Roller",
+            Pass = (string?)o["pass"] ?? "Pipe", Mount = (string?)o["mount"] ?? "",
         };
+        if (Array.IndexOf(Kinds, x.Kind) < 0)
+        {
+            Console.WriteLine($"[building designer] an opening of an unknown kind \"{x.Kind}\" read as a doorway");
+            x.Kind = "Doorway";
+        }
         if (d.Room(x.Room) is not { } r)
             return null;
         if (x.Storey < r.Storey || x.Storey > r.Top)
             x.Storey = r.Storey;
+        x.Clamp(null);
         return x;
     }
+}
+
+/// <summary>
+/// A turret ring on a room's roof slab (brief 2): a round ring of diameter <see cref="D"/> (0.1 m steps, as sized round sockets) at
+/// (X, Z), over a square hole the ring covers (never a hole wider than what fills it).
+/// </summary>
+public sealed class BdRing
+{
+    public const double MinD = 1, MaxD = 8;
+    public int Id;
+    public int Room;
+    public double X, Z, D = 2;
+
+    /// <summary>Half the side of the square hole under it: its corners stay under the ring.</summary>
+    public double HoleHalf => D / 2 / Math.Sqrt(2) - 0.02;
+
+    public JsonObject ToJson() => new() { ["id"] = Id, ["room"] = Room, ["x"] = BuildingDesign.R(X), ["z"] = BuildingDesign.R(Z), ["d"] = BuildingDesign.R(D) };
+
+    public static BdRing FromJson(JsonObject o, int id) => new()
+    {
+        Id = id, Room = (int?)o["room"] ?? 0, X = BuildingDesign.F(o["x"], 0), Z = BuildingDesign.F(o["z"], 0),
+        D = Math.Round(Math.Clamp(BuildingDesign.F(o["d"], 2), MinD, MaxD) * 10) / 10,
+    };
 }
 
 /// <summary>

@@ -54,9 +54,16 @@ public static partial class SelfTest
                 return 0;
             }
             var wilds = map.Sandbox.Wilds;
+            _floorWilds = wilds;
             map.Sandbox.Wilds = null; // (only the zombies each scene raises)
             try
             {
+                if (args.Any(x => x.Equals("--floors", StringComparison.OrdinalIgnoreCase)))
+                {
+                    problems += FloorScenes(map, pl, args); // (SelfTestZombieFloors.cs: only these)
+                    Line(problems == 0 ? "DONE" : $"DONE, {problems} problem(s)");
+                    return problems;
+                }
                 if (args.Any(x => x.Equals("--earthworks", StringComparison.OrdinalIgnoreCase)))
                     problems += EarthworksScenes(map, pl, seconds); // (SelfTestZombieEarthworks.cs: only these)
                 else if (!args.Any(x => x.Equals("--ambush", StringComparison.OrdinalIgnoreCase)))
