@@ -140,6 +140,7 @@ public static class DesignAirLeaks
                 continue;
             }
             var g = els[ge];
+            var gf = index.TryGetValue(w.Element + DesignParts.FrameSuffix, out var fe) ? fe : ge; // (a window's frame counts as the window, as when they were one element)
             var gq = Rot24.Quat(g.Rot);
             var mid = (g.BoxMin + g.BoxMax) * 0.5f; // (its part's frame: turned into the ship's below)
             // (a room's glass, DesignParts.RoomGlass.cs, can lie on both sides of its room: its colliders' middles are on the glass, where its
@@ -156,7 +157,7 @@ public static class DesignAirLeaks
                     var len = dir.Length();
                     if (len < 0.01f)
                         continue;
-                    if (all.Ray(p, dir / len, len + 0.5f, out _) is var hit and >= 0 && all.Owner[hit] == ge && all.Ray(p, dir / len, reach, out _, tri => all.Owner[tri] == ge) < 0)
+                    if (all.Ray(p, dir / len, len + 0.5f, out _) is var hit and >= 0 && (all.Owner[hit] == ge || all.Owner[hit] == gf) && all.Ray(p, dir / len, reach, out _, tri => all.Owner[tri] == ge || all.Owner[tri] == gf) < 0)
                         L.GlassSeen[i] = true; // (it meets the pane first, and with the pane gone it would see the sky)
                 }
                 if (L.GlassSeen[i])

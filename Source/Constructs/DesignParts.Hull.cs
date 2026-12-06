@@ -499,8 +499,8 @@ public static partial class DesignParts
             // it kept only a 2 cm slab at floor level, and the look's ray and a person went through the rest of it (2026-11-30, Karl:
             // the Gleaner's bridge seats couldn't be sat in).
             var keeps = e.Kind == "piece" && PieceKinds.Find(e.Name) is { Socket: "seat" or "interior" } ? openings : allKeeps;
-            if (e.Kind is not ("join" or "piece") || e.Hulls.Length != 1 || e.Mesh == null || keeps.Count == 0)
-                continue;
+            if (e.Kind is not ("join" or "piece") || e.Glass || e.Hulls.Length != 1 || e.Mesh == null || keeps.Count == 0)
+                continue; // (a window's glass closes its own opening: DesignParts.Windows.cs)
             var p = e.Mesh.Pos;
             pts.Clear();
             for (var i = 0; i + 2 < p.Count; i += 3)

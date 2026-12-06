@@ -157,7 +157,6 @@ public static class PartKit
         new Generators.MinerParts(), // (the Magpie Power Plant, all that is left of the Magpie)
         new Generators.TorpedoFrigateParts(), // (the Zero Day torpedo frigate, which the Zero Day works build)
         new Generators.SpaceStationParts(), // (space stations from the station kit: Caledon Highport; its blueprint hangs docking clamps and hatches)
-        new Generators.CabinetParts(), // (hull cabinet fills: what a player fits into a design ship's cabinet with F, docs/sandbox/CABINETS.md)
         new Generators.MakeRv(),
         new Generators.MachineTiers(),
         new Generators.Assembling(),

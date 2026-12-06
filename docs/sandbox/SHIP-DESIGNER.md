@@ -169,10 +169,6 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
 
 **Shelved since 2026-12-02 (Sean): the tick and the Service pieces are hidden and no network is routed (`DesignNetwork.Shelved`, SERVICE-NETWORK.md).** Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
 
-## Hull cabinets (phase B3, 2026-11-30)
-
-Interior in Plan, the Hull cabinets section: Add column, then a click in a room puts a 0.5 m column against its nearer wall, sized to the hull (standard depths, trim, cut to the hull); a picked column sets each tier's fill and front, its finish and filler. In play each tier is a working part (battery, fuel, oxygen, scrubber, stores) and a held Cabinet fill is fitted or swapped with F. See `CABINETS.md`.
-
 ## Spider cuts in the skin (phase A3, 2026-11-30)
 
 A Spider's cutter (`Game/GameSpiderCutter.cs`; design in `four-concepts/sections/04-spider-cutter-holes-crawl.md`) cuts real holes in a
@@ -180,7 +176,7 @@ design's elements. A cut element is a variant part, its key the element's with t
 hole a `HullHoles.Hole` tunnel, at most 4 an element and within `MaxRuntimeName`), made the first time its key is asked for
 (`DesignParts.Cuts.cs`): its look clipped out of the tunnel with a dark rim round the opening (never in another face's plane), its hulls
 clipped, its boxes split round the tunnel. Glass (it shatters), joints, working parts and ladders are refused. The element's id stays its
-name to the air (`ShipRooms`), the service network and the cabinets, so a cut skin is still its room's shell. The cut goes through every
+name to the air (`ShipRooms`) and the service network, so a cut skin is still its room's shell. The cut goes through every
 plate within 8 cm behind the face and on into a room's lining within 40 cm, and stops there; New Horizon's rooms stand about a metre in
 from its skin, so a Spider cuts the skin, crawls into the space between, and cuts the room's wall. Check: `--design-check NAME
 --spider-cut [--net]` (a room's wall cut, the hole's meshes and rays, its venting, a save, the crawl; `--net` the whole thing played on a
@@ -259,6 +255,17 @@ glazed as a wrapped one is (`Glazed(p, h)`), since laid flat its glass stood off
 the ship as a slot in the lining (Sean's Grafter S side window, 2026-12-04). The Corners tool's handles stand on the skin where each corner lies (`PtSkin`), and a drag is read back through the skin's
 chart, so a corner round a bend moves on the skin; the white selection outline still shows the flat place. Not yet: the bow or stern cap as a
 face a window runs onto (a wrapped window on a cap is laid flat), extra pane lines the player adds.
+
+**Solid glass that shoots out (Sean, 2026-12-06).** In game a Hull window's copy is two elements (`DesignParts.Windows.cs`): its glass,
+under the copy's own id (the air's Glass way, saves and the cracks name it), and its frame, `<id>.frame`. The glass collides as thin
+slabs laid on its panes (one a plane, 2 cm through, at most 24), which `ClipHulls` leaves alone, since it is what closes its own opening;
+the frame's hull is kept off the panes as a walkway's tube is (`PassKeeps`). A round stops on the glass and cracks it
+(`DesignGlassCracks.cs`); its health is `WindowHpPerM2` of its drawn surface (a 1.8 x 1.1 m window takes about seven rifle rounds) and at
+nothing it shatters alone, the frame staying round an open hole that vents its room. A glazed pane into a room out to the hull also
+cuts that room's shell colliders round it (`CutGlazedColliders`, the box round each `LiningCuts` cut), as its look was already cut, so the
+glass can be reached from inside and the hole walked through once it goes. `--design-check NAME --windows` meets every pane out of a
+compartment from inside and outside, then shoots the first out in space and watches its room vent. A body saved before this has no
+frame element (logged): spawn the design again.
 
 ## The right-click menu (Karl, 2026-11-30)
 

@@ -45,12 +45,18 @@ public static partial class DesignParts
                 var m = sets[k].M;
                 var glass = PieceKinds.Find(p.Kind)?.Socket == "window"; // (a window socket: its glass shatters, pressurised rooms)
                 var e = new Element { Id = sets.Count > 1 ? $"p{pi}.{k}" : $"p{pi}", Kind = "piece", Name = p.Kind, Mesh = new LookBuilder(), Glass = glass };
-                for (var tr = 0; tr < m.Tris; tr++)
-                    if (!InLeaf(m, tr))
-                        e.Mesh.AddTri(m, tr, Vector3.One, new Vector3(float.NaN), m.IsGlow(tr), anim: m.AnimOf(tr), zup: d.Stacked); // (its moving runs: DesignAnim)
-                e.Area = e.Mesh.Area;
-                e.Kg = e.Area * (glass ? GlassKgPerM2 : PieceKgPerM2);
-                HullOf(e, Unleaved(m));
+                // A window's glass and its frame are two elements: the glass collides as slabs on its panes and shatters alone
+                // (DesignParts.Windows.cs, Sean 2026-12-06: windows had no collider, their own opening clipped it away).
+                var frame = glass && m.Panes is { Count: > 0 } ? SplitWindow(e, m, d.Stacked) : null;
+                if (!glass || m.Panes is not { Count: > 0 })
+                {
+                    for (var tr = 0; tr < m.Tris; tr++)
+                        if (!InLeaf(m, tr))
+                            e.Mesh.AddTri(m, tr, Vector3.One, new Vector3(float.NaN), m.IsGlow(tr), anim: m.AnimOf(tr), zup: d.Stacked); // (its moving runs: DesignAnim)
+                    e.Area = e.Mesh.Area;
+                    e.Kg = e.Area * (glass ? GlassKgPerM2 : PieceKgPerM2);
+                    HullOf(e, Unleaved(m));
+                }
                 if (armour is not null)
                     ArmourHulls(e, armour, flips[k]); // (its sockets' hulls: one over them all would fill the space under the plate)
                 var at = els.Count;
@@ -58,6 +64,11 @@ public static partial class DesignParts
                 var b = st.BandAt(p.Hull, sets[k].Copy, (e.BoxMin.Z + e.BoxMax.Z) * 0.5f);
                 if (b >= 0)
                     Weld(els, b, at);
+                if (frame != null)
+                {
+                    els.Add(frame);
+                    Weld(els, b >= 0 ? b : at, els.Count - 1); // (on the band beside its glass: the glass going leaves it standing)
+                }
                 Works(new PieceAt(p, e, at, sets[k].W, els));
                 for (var i = at + 1; i < els.Count; i++)
                     if (els[i].Fn == SockStoreFn)

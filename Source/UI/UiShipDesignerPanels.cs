@@ -1274,11 +1274,6 @@ public sealed partial class Ui
             }
             return;
         }
-        if (_selKind == "cabinet")
-        {
-            CabinetSelPanel(); // UiShipDesignerCabinets.cs
-            return;
-        }
         if (_selKind == "passage")
         {
             var k = ById(Arr(S, "passages"), _selId);
@@ -1532,6 +1527,11 @@ public sealed partial class Ui
                     if (glazed)
                         // Its frame's (bezel's) width (Sean, 2026-12-04), flat or glazed into the skin.
                         Slider("Frame width", Math.Round(D(p, "frameW", 0.15) * 100), 2, 40, 1, " cm", v => Cmd(C("setPiece", ("id", pid), ("frameW", v / 100))), "pfw");
+                    if (glazed)
+                        // The same frame on the room's side (Sean, 2026-12-06), round the glass where it opens a room out to the hull.
+                        Checkbox("Inner frame##sdpif" + pid, B(p, "innerFrame", true), v => Cmd(C("setPiece", ("id", pid), ("innerFrame", v))));
+                    if (glazed && ImGui.IsItemHovered())
+                        ImGuiSafe.SetTooltip("The frame inside the room too, as wide as the outer one");
                     if (glazed && B(p, "wrap", false))
                     {
                         // Glazed into the skin (DesignWindowGlaze, window wrap step 3): its crease mullions.
@@ -2287,7 +2287,7 @@ public sealed partial class Ui
                 JumpTo(jump);
             return;
         }
-        if (type == "riser" || type == "cabinet")
+        if (type == "riser")
         {
             if (!InsideTab || _roomView != null)
                 SetInsideView(_insideLast);

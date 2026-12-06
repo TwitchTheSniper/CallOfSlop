@@ -452,11 +452,13 @@ public sealed partial class WeaponDesign : IPreviewDesign
     public string? SendRefusal() =>
         Refusal() ?? (ConstructBuild.FindBlueprint(Name) != null ? $"a shipped blueprint is named {Name}: give the design a name of its own" : null);
 
-    private static string AnA(string word) => ("AEIOU".Contains(word[0]) ? "an " : "a ") + word;
+    private static string AnA(string word) => word.Length == 0 ? "a gun" : ("AEIOU".Contains(word[0]) ? "an " : "a ") + word;
 
     /// <summary>What it is, for its blueprint's description (the shipped ones keep their own words: <see cref="Shipped"/>).</summary>
     public string About()
     {
+        if (Mount == WeaponMount.Launcher) // (a launcher has no gun: its file writes none)
+            return LauncherAbout();
         var one = Kit != null ? KitWords() : AnA(Gun);
         var many = GunCount switch { 2 => "twin", 3 => "three", _ => "four" };
         var guns = Kit != null ? Twin ? $"{many} guns, each {KitWords()}" : one : Twin ? $"{many} {Gun}s" : AnA(Gun);
@@ -468,17 +470,6 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 return $"A {W}x{W} casemate designed at a Weapon Designer Console: {AnA(Gun)} in a Casemate Yoke {Size}'s ball, swinging {FixedMountParts.Swing} deg either way on a Casemate Cradle {Size} inside its armoured collar{(Box ? ", an Ammo Box on the gun" : "")}; the plug's Data 1 fires it";
             case WeaponMount.Spinal:
                 return $"A spinal gun designed at a Weapon Designer Console: {AnA(Gun)} in a Spinal Cradle on a 2 m round plug, its breech {ShipWorksParts.CradleD + 0.15:0.0#} m back behind the plug and its barrel out past the face";
-            case WeaponMount.Launcher:
-            {
-                var what = OrdnanceDesign.Parse(Missile, out _) is { } od && Missile != ShippedMissile ? $"{od.DiameterCm} cm missiles of the player's design" : "radar-guided missiles";
-                var mag = Hoist && Launcher != "Pylon" ? $", with a Reload Hoist and two magazine racks of {MissileModuleParts.MagazineMost} ({Magazine} on each) under the plate that load it again" : ", no reloads";
-                return Launcher switch
-                {
-                    "Cells" => $"A 3x3 vertical-launch missile battery designed at a Weapon Designer Console: four {what} standing nose up in a deep well behind a hatch each, fired as a salvo by the plug's Data 1{mag}",
-                    "Pylon" => $"A 1x3 pylon designed at a Weapon Designer Console: an open rack of {Count} {what} hanging off the plug's face, fired as a salvo by the plug's Data 1; reload it by hand",
-                    _ => $"A 2x3 missile battery designed at a Weapon Designer Console: six {what} in an armoured box proud of the hull, two racks of three behind a door each, fired as a salvo by the plug's Data 1{mag}",
-                };
-            }
         }
         var parts = TurretParts();
         var sz = GunCount == 2 ? "M" : "S";
@@ -766,7 +757,7 @@ public sealed partial class WeaponDesign : IPreviewDesign
                 Mount = (WeaponMount)kind,
                 Size = size.Length == 1 ? size[0] : '?',
                 Gunhouse = mount["gunhouse"] is not JsonValue gh || !gh.TryGetValue<bool>(out var ghb) || ghb,
-                Gun = (string?)gun?["part"] ?? "",
+                Gun = (string?)gun?["part"] is { Length: > 0 } part ? part : New((WeaponMount)kind, "").Gun, // (a launcher writes no gun: it keeps its mount's default, so a later mount switch has one)
                 Segments = (int?)works?["segments"] ?? 2,
                 Loader = (bool?)works?["loader"] ?? true,
                 Ready = (bool?)works?["ready"] ?? false,

@@ -88,8 +88,6 @@ public sealed partial class ShipNetworkState
                     S.PartLoad[i] = PortOf(net, pr.Id);
                 S.PartData[i] = NeedsData(p.Kind);
             }
-            else if (c.Parts[i].D.ServiceAs != null && Index(el, "cab") is var ci and >= 0 && d.Cabinets.Find(k => k.Id == ci) is { } cab)
-                S.PartLoad[i] = PortOf(net, cab.Room); // (a hull cabinet's serviced tier, its scrubber, is reached through its room's port; its other fills stay off the network's cables)
         }
         RailTotes.Build(c, S); // (its guns' ammo stores and the bins the rail totes fill them from: RailTotes.cs)
         ShipTubes.Build(c, S); // (its machines' spares and the stores the tubes fill them from: ShipTubes.cs)

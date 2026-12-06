@@ -54,12 +54,6 @@ public static partial class DesignScene
             N(k, o.X); N(k, o.Y); N(k, o.Z); N(k, o.Z0); N(k, o.Z1);
             k.Append('|');
         }
-        foreach (var cb in d.Cabinets) // (hull cabinets: their chases, ledges and shell bays)
-        {
-            k.Append('c').Append(cb.Id).Append(',').Append(cb.Room).Append(',').Append(cb.Side).Append(',').Append(cb.Filler ? '1' : '0').Append(cb.CutToHull ? '1' : '0').Append(',');
-            N(k, cb.Z);
-            k.Append(cb.Fill[0]).Append(',').Append(cb.Fill[1]).Append(',').Append(cb.Fill[2]).Append('|');
-        }
         var key = k.ToString();
         if (Ctx.Network is { } hit && hit.Key == key)
             return hit.N;
