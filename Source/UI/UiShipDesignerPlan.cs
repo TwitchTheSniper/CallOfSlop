@@ -331,8 +331,6 @@ public sealed partial class Ui
     {
         if (ServiceClick(m)) // (a Service tool armed: the click is its: UiShipDesignerService.cs)
             return true;
-        if (CabinetClick(m)) // (Add column armed, or a column clicked: UiShipDesignerCabinets.cs)
-            return true;
         var hits = CastAt(m);
         var first = hits.FirstOrDefault(h => h.O.Pick?.Type is "piece" or "riser" or "passage" or "room" or "door");
         if (_placingRiser != null || _doorFrom != 0 || _linking != null || _mergeFrom != 0 || first.O?.Pick?.Type == "door")
@@ -743,8 +741,6 @@ public sealed partial class Ui
         }
         if (Plan)
             ServicePanel(); // (the Service layer's stats, tools and findings: UiShipDesignerService.cs)
-        if (Plan)
-            CabinetsPanel(); // (Add column and what the cabinets add: UiShipDesignerCabinets.cs)
         // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
         if (_deckBody != 0 && hulls.Count > 0 && _deckBody != first && ById(hulls, _deckBody) is var fb && Found(fb))
         {

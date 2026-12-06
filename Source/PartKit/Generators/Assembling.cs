@@ -769,8 +769,6 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Shell Spider RC Engine", 16, 2, m: [("steel", 3), ("copper", 1), ("rubber", 1)], p: [("Bearing", 1)])),
         (null, null, Rec("Spider Shell Pod", 8, 1, m: [("steel", 5), ("copper", 1)], p: [("Circuit Board", 1)])),
         (null, null, Rec("Spider Flush Shell Pod", 8, 1, m: [("steel", 4), ("copper", 1)], p: [("Circuit Board", 1)])),
-        // (hull cabinet fills, B3: CabinetParts, in DesignCabinets.Fills' order; after everything: AfterCloche)
-        .. CabinetParts.Rows.Select(r => ((string?)null, (string?)null, (PyDict?)Rec(r.Name, r.Seconds, r.Tier, m: r.M, p: r.P.Length > 0 ? r.P : null))),
         // (the Weapon Designer Console, the Ship Designer Console's desk with the Weapon Designer, weapon assemblies sheet 11: its recipe; ShipDockParts; after everything: AfterCloche)
         (null, null, Rec("Weapon Designer Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
         // (the Works Generator, one big plant for a works, Sean 2026-12-01: WorksGeneratorParts; the long tail's steel and coils, its windings' copper and a governor board; after everything: AfterCloche)
@@ -993,7 +991,7 @@ public sealed class Assembling : IPartGenerator
     /// <summary>Rows added after the Cloche's, in the order added, after them. Closed: a new row goes at the END of this list (its Tail entry too).</summary>
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
         "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console",
-        "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod", .. CabinetParts.Names,
+        "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod",
         "Weapon Designer Console", "Works Generator", .. ScoopParts.RigNames, .. RigParts.Names, "Small Ballast Slab", DrillKitParts.ChargeName, .. ReactorKitParts.Names, "Reactor Designer Console", .. ReactorKitParts.LateNames,
         "Round Module Socket 4 m", "Round Module Plug 4 m", "Round Module Stand 4 m", ShelfParts.LargeBay, .. PieceRackParts.RackingNames, .. KitCrateParts.Names, "Aisle Stacker"];
 
