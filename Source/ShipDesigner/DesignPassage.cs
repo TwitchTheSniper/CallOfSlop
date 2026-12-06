@@ -238,7 +238,7 @@ public static partial class DesignScene
 
     /// <summary>
     /// The connector of socket link <paramref name="link"/> (<see cref="Check.Links"/> with a Shaft, Karl 2026-11-24: up to
-    /// <see cref="MaxConnector"/> m from the skin to the room a socket is linked to), lined with walls: from the skin to the socket's way into the
+    /// <see cref="Tolerances.MaxConnector"/> m from the skin to the room a socket is linked to), lined with walls: from the skin to the socket's way into the
     /// room (its hole or door in the room's shell, <see cref="Check.SocketWays"/>), lined to that way's edge so no gap is left round it. An upright
     /// one has a ladder up its side (rails and rungs, every 0.3 m) from the skin to the room's floor; one that runs level, a floor along it.
     /// </summary>

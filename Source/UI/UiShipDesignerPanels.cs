@@ -1719,7 +1719,7 @@ public sealed partial class Ui
             if (drive)
                 Note($"Its service socket (feed and access panel) is inside, opposite it, in {(roomId != 0 ? RoomText() : "the nearest room it can reach")}.");
             if (sock)
-                Note(roomId != 0 ? $"Opens into {RoomText()}." : bay ? $"Opens into no room: there is none within {ShipDesigner.DesignHangar.RoomReach:0} m of it. Pick the room it opens into (a wide doorway into it), or put one beside it." : "Opens into the nearest room it can reach.");
+                Note(roomId != 0 ? $"Opens into {RoomText()}." : bay ? $"Opens into no room: there is none within {ShipDesigner.Tolerances.HangarRoomReach:0} m of it. Pick the room it opens into (a wide doorway into it), or put one beside it." : "Opens into the nearest room it can reach.");
             if (drive || sock)
             {
                 if (OnButton("Pick its room##sdpcpr", _pickRoomFor == pid))
@@ -2250,13 +2250,27 @@ public sealed partial class Ui
             ImGui.SameLine();
             ImGuiSafe.TextWrapped(of.Count > 1 ? $"{text} (x{of.Count})" : text);
             n++;
-            if (ImGui.IsItemHovered())
+            var hovered = ImGui.IsItemHovered();
+            var clicked = ImGui.IsItemClicked();
+            if (Str(Get(i, "fit"), "words") is { Length: > 0 } fw)
+            {
+                // The numbers the check measured (ShipDesigner/Tolerances.cs, Fit), under its words.
+                ImGui.Indent();
+                ImGuiSafe.TextDisabled(fw);
+                ImGui.Unindent();
+                hovered |= ImGui.IsItemHovered();
+                clicked |= ImGui.IsItemClicked();
+            }
+            if (hovered)
+                HoverFit(FitOf(i));
+            if (hovered)
                 ImGuiSafe.SetTooltip(Str(i, "what").Length == 0 ? (Str(i, "jump").Length > 0 ? "Click to go where it is fixed." : "A problem of the whole ship.") : of.Count > 1 ? "Click to pick one; click again for the next." : "Click to pick it.");
-            if (ImGui.IsItemClicked())
+            if (clicked)
             {
                 var k = _checkTurn.GetValueOrDefault(text) % of.Count;
                 _checkTurn[text] = k + 1;
                 PickCheck(of[k]);
+                _fitPicked = FitOf(of[k]);
             }
             ImGui.PopStyleColor();
             if (Str(i, "fix") is { Length: > 0 } label)

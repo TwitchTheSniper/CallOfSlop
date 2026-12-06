@@ -25,8 +25,6 @@ public static class DesignFittings
 
     public const double DefPitch = 30, DefYaw = 0;
     public const string DefBeam = "#fff4d0"; // the parts' default colour
-    /// <summary>How far off its body's keel, spine or the ship's centreline a tow point may sit before the check warns (m).</summary>
-    public const double TowOff = 0.6;
     /// <summary>The heavy RCS against the RCS quad: the parts' widths, 0.49 m against 0.31 m (the cladding's clearance; the block is the parts': DesignRealParts.Block).</summary>
     public const double HeavyRcs = 1.6;
 
@@ -226,10 +224,10 @@ public static class DesignFittings
             var cx = Placement.BodyX(h, p);
             // On its body's keel or spine (its middle across), or on the ship's centreline.
             var off = Math.Min(Math.Abs(w.O[0] - cx), Math.Abs(w.O[0]));
-            if (off > TowOff)
+            if (off > Tolerances.TowOff)
                 c.Issues.Add(new("warn", $"{p.Kind} is {off:0.0} m off the keel and the centreline: a tow pulls the ship round. Press Centre to put it there", $"piece:{p.Id}",
-                    DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)), "Centre it"));
-            else if (p.Mirror || (Placement.Paired(h, p) && Math.Abs(w.O[0]) > TowOff))
+                    DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)), "Centre it", Fit: Fit.Near(off, Tolerances.TowOff, "m off the centreline", true, w.O, 0.5)));
+            else if (p.Mirror || (Placement.Paired(h, p) && Math.Abs(w.O[0]) > Tolerances.TowOff))
                 c.Issues.Add(new("warn", $"{p.Kind} is mirrored: a ship tows from one point on its centreline", $"piece:{p.Id}",
                     p.Mirror ? DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)) : DesignFixes.Op("setPiece", ("id", p.Id), ("pair", false)), p.Mirror ? "Centre it" : "Make it one"));
         }
