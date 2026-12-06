@@ -72,9 +72,7 @@ public static partial class DesignScene
         double[,] eL = new double[1, 1], eR = new double[1, 1];
         if (hull)
         {
-            var n0 = Math.Max(1, (int)Math.Ceiling((sp1 - sp0) / 0.5));
-            for (var q = 0; q <= n0; q++)
-                gv.Add(sp0 + (sp1 - sp0) * q / n0);
+            gv.AddRange(RoomSlices(d, r, sp0, sp1)); // (the shell's slices: at the hull's stations)
             gu.AddRange([0, hgt / 4, hgt / 2, hgt * 3 / 4, hgt]);
             eL = new double[gv.Count, gu.Count];
             eR = new double[gv.Count, gu.Count];
@@ -87,7 +85,8 @@ public static partial class DesignScene
         // showed through them in jags (Karl, 2026-11-27): the panels take whichever of the two splits and the sheet lies furthest in.
         double Ed(double[,] e, double l, double u, double inward)
         {
-            var fi = Math.Clamp((l - sp0) / Math.Max(1e-6, sp1 - sp0) * (gv.Count - 1), 0, gv.Count - 1 - 1e-9);
+            var gi = Math.Clamp(gv.BinarySearch(l) is var bs && bs < 0 ? ~bs - 1 : bs, 0, gv.Count - 2);
+            var fi = Math.Clamp(gi + (l - gv[gi]) / Math.Max(1e-9, gv[gi + 1] - gv[gi]), 0, gv.Count - 1 - 1e-9);
             var fk = Math.Clamp(u / Math.Max(1e-6, hgt) * (gu.Count - 1), 0, gu.Count - 1 - 1e-9);
             int i = (int)fi, k = (int)fk;
             double ti = fi - i, tk = fk - k;
@@ -101,7 +100,25 @@ public static partial class DesignScene
         double Lft(double l, double u) => hull ? Ed(eL, l, u, 1) + sd : A0;
         double Rgt(double l, double u) => hull ? Ed(eR, l, u, -1) - sd : A1;
 
-        double[] W(double a, double l, double u) { var v = new double[3]; v[ax] = a; v[al] = l; v[up] = floor + sg * u; return v; }
+        // Under a skin's spine lower than its deck's height (DesignScene.RoomTop, a room run on into a sloping nose: Karl's Grafter2,
+        // 2026-12-06), what hangs under the ceiling drops with it and the walls stop under it: heights in the top Drop band move down by
+        // how far the ceiling there lies under H, those below it are held under the band (a wall's panels end where the ceiling starts).
+        var tops = hull ? gv.Select(v => RoomTop(d, r, v) - sd).ToArray() : [];
+        double Sink(double l)
+        {
+            if (tops.Length < 2)
+                return 0;
+            var gi = Math.Clamp(gv.BinarySearch(l) is var bs && bs < 0 ? ~bs - 1 : bs, 0, gv.Count - 2);
+            var f = Math.Clamp((l - gv[gi]) / Math.Max(1e-9, gv[gi + 1] - gv[gi]), 0, 1);
+            return Math.Max(0, H - (tops[gi] + (tops[gi + 1] - tops[gi]) * f));
+        }
+        const double Drop = 0.15;
+        double Warp(double l, double u)
+        {
+            var s = Sink(l);
+            return s <= 0 ? u : u >= H - Drop ? u - s : Math.Min(u, H - Drop - s);
+        }
+        double[] W(double a, double l, double u) { var v = new double[3]; v[ax] = a; v[al] = l; v[up] = floor + sg * Warp(l, u); return v; }
         (double, double, double) T(double[] v) => (v[0], v[1], v[2]);
         bool InHull(double[] p) => d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) > 0.01);
         // An end that opens into a group-mate (Karl, 2026-12-06: merged rooms showed their shell's floor, ceiling and side walls in a strip
