@@ -27,7 +27,7 @@ public sealed partial class Ui
     private float _bdYaw = 0.7f, _bdPitch = 0.55f, _bdDist = 40;
     private Matrix4x4 _bdView, _bdProj;
     private float2 _bdYardMin, _bdYardMax;
-    private DesignGeo? _bdGeoSolid, _bdGeoJoints, _bdGeoGround, _bdGeoGrid, _bdGeoOver, _bdGeoOverLines, _bdGeoTint;
+    private DesignGeo? _bdGeoSolid, _bdGeoPieces, _bdGeoGlass, _bdGeoJoints, _bdGeoGround, _bdGeoGrid, _bdGeoOver, _bdGeoOverLines, _bdGeoTint;
     private string _bdOverKey = "";
 
     private Vector3 BdEye => _bdTarget + new Vector3(MathF.Cos(_bdPitch) * MathF.Sin(_bdYaw), MathF.Sin(_bdPitch), MathF.Cos(_bdPitch) * MathF.Cos(_bdYaw)) * _bdDist;
@@ -43,10 +43,14 @@ public sealed partial class Ui
     private void BdMeshes()
     {
         BdFree(ref _bdGeoSolid);
+        BdFree(ref _bdGeoPieces);
+        BdFree(ref _bdGeoGlass);
         BdFree(ref _bdGeoJoints);
         if (_bdSolids == null)
             return;
         _bdGeoSolid = BuildingMesh.Solid(_bdSolids);
+        _bdGeoPieces = BuildingMesh.Pieces(_bdSolids, false);
+        _bdGeoGlass = BuildingMesh.Pieces(_bdSolids, true);
         _bdGeoJoints = BuildingMesh.Joints(_bdSolids);
         _bdOverKey = "";
     }
@@ -161,9 +165,12 @@ public sealed partial class Ui
             var (ax, sg) = BuildingSolids.Out(x.Side);
             var face = ax == 0 ? (sg < 0 ? r.X0 : r.X1) : (sg < 0 ? r.Z0 : r.Z1);
             double across = ax == 0 ? p.X : p.Y, along = ax == 0 ? p.Y : p.X;
-            if ((across - face) * sg > -0.3 && (across - face) * sg < t + 0.3 && Math.Abs(along - x.At) < x.W / 2)
+            if ((across - face) * sg > -0.3 && (across - face) * sg < t + 0.3 && Math.Abs(along - x.At) < Math.Max(0.2, x.CutW / 2))
                 return ("door", x.Id, 0);
         }
+        foreach (var g in _bd.Rings)
+            if (_bd.Room(g.Room) is { } gr && gr.Storey <= y && gr.Top >= y && Vector2.Distance(p, new Vector2((float)g.X, (float)g.Z)) < g.D / 2)
+                return ("ring", g.Id, 0);
         foreach (var k in _bd.Risers)
         {
             if (k.Storey != y)
@@ -247,6 +254,10 @@ public sealed partial class Ui
         objs.Add(new DesignObj { Geo = _bdGeoGrid, VertexColours = true, Unlit = true, Order = 4 });
         if (_bdGeoSolid != null)
             objs.Add(new DesignObj { Geo = _bdGeoSolid, VertexColours = true, Rough = 0.9f });
+        if (_bdGeoPieces != null)
+            objs.Add(new DesignObj { Geo = _bdGeoPieces, VertexColours = true, Rough = 0.5f });
+        if (_bdGeoGlass != null)
+            objs.Add(new DesignObj { Geo = _bdGeoGlass, VertexColours = true, Transparent = true, Alpha = 0.35f, DepthWrite = false, Order = 6 });
         if (_bdJoints && _bdGeoJoints != null)
             objs.Add(new DesignObj { Geo = _bdGeoJoints, VertexColours = true, Unlit = true, Order = 1 });
         if (_bdGeoTint != null)
@@ -293,16 +304,41 @@ public sealed partial class Ui
                 var (kind, id, side) = BdHit(p);
                 if (kind != "wall" || _bd.Room(id) is not { } r)
                 {
-                    BdSay("Click a wall (the band round a room) to cut a doorway through it.");
+                    BdSay("Click a wall (the band round a room) to cut the opening through it.");
                     return;
                 }
                 var along = side < 2 ? p.Y : p.X;
                 double lo = side < 2 ? r.Z0 : r.X0, hi = side < 2 ? r.Z1 : r.X1;
-                var w = Math.Min(1.2, hi - lo);
-                var x = new BdDoor { Id = _bd.NewId(), Room = r.Id, Side = side, At = Math.Clamp(Math.Round(along / 0.25) * 0.25, lo + w / 2, hi - w / 2), W = w, H = Math.Min(2.2, _bd.Storeys[_bdStorey].Height), Storey = _bdStorey };
+                var x = new BdDoor { Id = _bd.NewId(), Room = r.Id, Side = side, Storey = _bdStorey };
+                x.Preset(_bdOpenKind);
+                x.W = Math.Min(x.W, Math.Max(BdDoor.Limits(x.Kind).W0, hi - lo - (x.CutW - x.W)));
+                x.Clamp(_bd);
+                x.At = Math.Clamp(Math.Round(along / 0.25) * 0.25, lo + x.CutW / 2, Math.Max(lo + x.CutW / 2, hi - x.CutW / 2));
                 _bd.Doors.Add(x);
                 BdCommit();
                 BdSelect("door", x.Id);
+                return;
+            }
+            case BdTool.Ring:
+            {
+                var (kind, id, _) = BdHit(p);
+                if (kind != "room" || _bd.Room(id) is not { } r)
+                {
+                    BdSay("Click a room: the ring goes in its roof.");
+                    return;
+                }
+                if (r.Roof is not ("Flat" or "Thrown slab"))
+                {
+                    BdSay("A turret ring goes in a flat roof or a thrown slab: set the room's roof first.");
+                    return;
+                }
+                var g = new BdRing { Id = _bd.NewId(), Room = r.Id, X = _bd.SnapTo(p.X), Z = _bd.SnapTo(p.Y), D = Math.Clamp(Math.Floor(Math.Min(r.W, r.L) * 10) / 10 - 0.4, BdRing.MinD, 3) };
+                g.X = Math.Clamp(g.X, r.X0 + g.D / 2, Math.Max(r.X0 + g.D / 2, r.X1 - g.D / 2));
+                g.Z = Math.Clamp(g.Z, r.Z0 + g.D / 2, Math.Max(r.Z0 + g.D / 2, r.Z1 - g.D / 2));
+                _bd.Rings.Add(g);
+                BdCommit();
+                BdSelect("ring", g.Id);
+                _bdTool = BdTool.Select;
                 return;
             }
             case BdTool.Stair or BdTool.Ladder:
@@ -338,6 +374,9 @@ public sealed partial class Ui
             case "door" when _bd.Door(hit.Id) is { } x:
                 BdSelect("door", x.Id);
                 _bdDrag = new BdDragState { Kind = "door", Mouse = mouse, Start = p, Now = p, Was = [x.At] };
+                return;
+            case "ring" when _bd.Ring(hit.Id) is { } gg:
+                BdSelect("ring", gg.Id);
                 return;
             case "riser" when _bd.Riser(hit.Id) is { } k:
                 BdSelect("riser", k.Id);
@@ -450,7 +489,7 @@ public sealed partial class Ui
             {
                 double lo = x.Side < 2 ? r.Z0 : r.X0, hi = x.Side < 2 ? r.Z1 : r.X1;
                 var along = x.Side < 2 ? g.Now.Y - g.Start.Y : g.Now.X - g.Start.X;
-                x.At = Math.Clamp(Math.Round((g.Was[0] + along) / 0.05) * 0.05, lo + x.W / 2, Math.Max(lo + x.W / 2, hi - x.W / 2));
+                x.At = Math.Clamp(Math.Round((g.Was[0] + along) / 0.05) * 0.05, lo + x.CutW / 2, Math.Max(lo + x.CutW / 2, hi - x.CutW / 2));
                 BdChanged();
                 return;
             }
@@ -601,11 +640,18 @@ public sealed partial class Ui
                 var (ax, sg) = BuildingSolids.Out(x.Side);
                 var face = ax == 0 ? (sg < 0 ? r.X0 : r.X1) : (sg < 0 ? r.Z0 : r.Z1);
                 double f0 = Math.Min(face, face + sg * t), f1 = Math.Max(face, face + sg * t);
-                var y0 = _bd.Floor(x.Storey);
+                var y0 = _bd.Floor(x.Storey) + x.Sill;
                 if (ax == 0)
-                    Outline(f0, f1, y0, y0 + x.H, x.At - x.W / 2, x.At + x.W / 2);
+                    Outline(f0, f1, y0, y0 + x.H, x.At - x.CutW / 2, x.At + x.CutW / 2);
                 else
-                    Outline(x.At - x.W / 2, x.At + x.W / 2, y0, y0 + x.H, f0, f1);
+                    Outline(x.At - x.CutW / 2, x.At + x.CutW / 2, y0, y0 + x.H, f0, f1);
+                break;
+            }
+            case "ring" when _bd.Ring(_bdSelId) is { } gg && _bd.Room(gg.Room) is { } gr:
+            {
+                var yr = _bd.Ceiling(gr.Top) + gr.RoofThick;
+                var hr = gg.D / 2;
+                Outline(gg.X - hr, gg.X + hr, yr, yr + 0.3, gg.Z - hr, gg.Z + hr);
                 break;
             }
             case "riser" when _bd.Riser(_bdSelId) is { } k:

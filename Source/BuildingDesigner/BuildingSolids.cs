@@ -1,7 +1,7 @@
 namespace CallOfSlop;
 
 /// <summary>What a block of a building is: how it is made and shown, and what a check reads it as.</summary>
-public enum BlockKind : byte { None, Slab, Roof, Foundation, Plinth, Wall, Parapet, Solid, Step }
+public enum BlockKind : byte { None, Slab, Roof, Foundation, Plinth, Wall, Parapet, Solid, Step, Lintel }
 
 /// <summary>An axis-aligned block of a building: its box, what it is and its material (an index into <see cref="BuildingSolids.Materials"/>).</summary>
 public readonly record struct BdBlock(double X0, double X1, double Y0, double Y1, double Z0, double Z1, BlockKind Kind, int Mat)
@@ -16,6 +16,8 @@ public sealed class BdPrism
     public List<int[]> Faces = [];
     public BlockKind Kind;
     public int Mat;
+    /// <summary>Faces not drawn (they lie on a face of the grid's mass and would fight it), still counted in its volume.</summary>
+    public HashSet<int>? Hide;
 
     /// <summary>Its volume (a fan of tetrahedra from its first corner over each face).</summary>
     public double Volume
@@ -58,7 +60,7 @@ public sealed class BdPrism
 /// boxes (pitched roofs, battered feet, ramps) are <see cref="Prisms"/>. <see cref="Blocks"/> splits the mass into boxes of one kind
 /// and material: the blocks a works makes and a site fits (bricks 3 and 4).
 /// </summary>
-public sealed class BuildingSolids
+public sealed partial class BuildingSolids
 {
     public double[] Xs = [], Ys = [], Zs = [];
     /// <summary>Each cell's (kind, material): 0 empty, else 1 + material + 32 x kind; index (ix * Ny + iy) * Nz + iz.</summary>
@@ -69,6 +71,8 @@ public sealed class BuildingSolids
     /// <summary>Plan rectangles at a height where a prism sits on the grid: the grid's top faces under them are not drawn.</summary>
     public List<(double X0, double X1, double Z0, double Z1, double Y)> Caps = [];
     public List<BdBlock> Blocks = [];
+    /// <summary>What fills the openings and sits on the mass but is not a block of it: door leaves, glass, frames, covers, liners, rings.</summary>
+    public List<BdPiece> Pieces = [];
 
     public const int MaxMaterials = 31;
 
@@ -83,7 +87,7 @@ public sealed class BuildingSolids
 
     private static int Priority(BlockKind k) => k switch
     {
-        BlockKind.Step => 9, BlockKind.Solid => 8, BlockKind.Parapet => 7, BlockKind.Wall => 6, BlockKind.Plinth => 5,
+        BlockKind.Lintel => 10, BlockKind.Step => 9, BlockKind.Solid => 8, BlockKind.Parapet => 7, BlockKind.Wall => 6, BlockKind.Plinth => 5,
         BlockKind.Foundation => 4, BlockKind.Roof => 3, BlockKind.Slab => 2, _ => 0,
     };
 
@@ -251,35 +255,52 @@ public sealed class BuildingSolids
                         var yTop = Ceil(Math.Min(r.Top, top));
                         var b = w.Batter * (yTop - yFoot);
                         var foot = (w.Plinth ? WallSpec.PlinthOut : 0) + b;
-                        // (cut where a doorway goes through it: its ends there are square)
-                        var gaps = d.Doors.Where(x => x.Room == r.Id && x.Side == side && x.Storey == r.Storey).Select(x => (x.At - x.W / 2, x.At + x.W / 2)).OrderBy(g => g.Item1).ToList();
-                        var pieces = new List<(double, double, bool, bool)>();
-                        var from = lo;
-                        var fromCorner = endLo;
-                        foreach (var (g0, g1) in gaps)
+                        // (opened where an opening goes through it, over the opening's outer width and its height: the wedge under a
+                        // window's sill and over its head stays; its ends there are square)
+                        var holes = d.Doors.Where(x => x.Room == r.Id && x.Side == side && x.Storey >= r.Storey && x.Storey <= Math.Min(r.Top, top))
+                            .Select(x => (A0: x.At - x.OuterW / 2, A1: x.At + x.OuterW / 2, Y0: Floor(x.Storey) + x.Sill - (x.IsWay ? 1 : 0), Y1: Floor(x.Storey) + x.Sill + x.H))
+                            .ToList();
+                        var marks = new SortedSet<double> { lo, hi };
+                        foreach (var hh in holes)
                         {
-                            if (g1 <= from || g0 >= hi)
-                                continue;
-                            if (g0 > from)
-                                pieces.Add((from, g0, fromCorner, false));
-                            from = Math.Max(from, g1);
-                            fromCorner = false;
+                            if (hh.A0 > lo && hh.A0 < hi) marks.Add(hh.A0);
+                            if (hh.A1 > lo && hh.A1 < hi) marks.Add(hh.A1);
                         }
-                        if (hi > from)
-                            pieces.Add((from, hi, fromCorner, endHi));
-                        foreach (var (p0, p1, c0, c1) in pieces)
+                        var cutsAlong = marks.ToList();
+                        var runs = new List<(double P0, double P1, List<(double, double)> Ys)>();
+                        for (var k = 0; k + 1 < cutsAlong.Count; k++)
                         {
-                            double m0 = c0 ? foot : 0, m1 = c1 ? foot : 0;
-                            var p = new BdPrism { Kind = BlockKind.Wall, Mat = s.Mat(w.Material) };
-                            (double, double, double) Pt(double along, double off, double y) => ax == 0 ? (outer + sg * off, y, along) : (along, y, outer + sg * off);
-                            p.P.AddRange([Pt(p0, 0, yFoot), Pt(p1, 0, yFoot), Pt(p1 + m1, foot, yFoot), Pt(p0 - m0, foot, yFoot), Pt(p0, 0, yTop), Pt(p1, 0, yTop)]);
-                            p.Faces.Add([0, 1, 2, 3]); // foot
-                            p.Faces.Add([0, 4, 5, 1]); // against the wall
-                            p.Faces.Add([3, 2, 5, 4]); // the sloping face
-                            p.Faces.Add([0, 3, 4]); // ends
-                            p.Faces.Add([1, 5, 2]);
-                            s.Prisms.Add(p);
+                            double p0 = cutsAlong[k], p1 = cutsAlong[k + 1], mid = (p0 + p1) / 2;
+                            var ys = new List<(double, double)> { (yFoot, yTop) };
+                            foreach (var hh in holes.Where(hh => hh.A0 < mid && hh.A1 > mid))
+                                ys = [.. ys.SelectMany(yr => (IEnumerable<(double, double)>)[(yr.Item1, Math.Min(yr.Item2, hh.Y0)), (Math.Max(yr.Item1, hh.Y1), yr.Item2)]).Where(yr => yr.Item2 - yr.Item1 > 0.01)];
+                            if (runs.Count > 0 && Math.Abs(runs[^1].P1 - p0) < 1e-9 && runs[^1].Ys.SequenceEqual(ys))
+                                runs[^1] = (runs[^1].P0, p1, ys);
+                            else
+                                runs.Add((p0, p1, ys));
                         }
+                        foreach (var (p0, p1, ys) in runs)
+                            foreach (var (ylo, yhi) in ys)
+                            {
+                                double Off(double y) => foot * (yTop - y) / (yTop - yFoot);
+                                var c0 = endLo && Math.Abs(p0 - lo) < 1e-9;
+                                var c1 = endHi && Math.Abs(p1 - hi) < 1e-9;
+                                double tl = Off(ylo), th = Off(yhi);
+                                double m0l = c0 ? tl : 0, m1l = c1 ? tl : 0, m0h = c0 ? th : 0, m1h = c1 ? th : 0;
+                                var p = new BdPrism { Kind = BlockKind.Wall, Mat = s.Mat(w.Material), Hide = [2] };
+                                (double, double, double) Pt(double along, double off, double y) => ax == 0 ? (outer + sg * off, y, along) : (along, y, outer + sg * off);
+                                p.P.AddRange([Pt(p0, 0, ylo), Pt(p1, 0, ylo), Pt(p1 + m1l, tl, ylo), Pt(p0 - m0l, tl, ylo),
+                                              Pt(p0, 0, yhi), Pt(p1, 0, yhi), Pt(p1 + m1h, th, yhi), Pt(p0 - m0h, th, yhi)]);
+                                p.Faces.Add([0, 1, 2, 3]); // foot
+                                p.Faces.Add([4, 7, 6, 5]); // top (none at the storey's top, where it runs out)
+                                p.Faces.Add([0, 4, 5, 1]); // against the wall (not drawn: on the wall's face)
+                                p.Faces.Add([3, 2, 6, 7]); // the sloping face
+                                p.Faces.Add([0, 3, 7, 4]); // ends
+                                p.Faces.Add([1, 5, 6, 2]);
+                                if (th < 1e-6)
+                                    p.Hide.Add(1);
+                                s.Prisms.Add(p);
+                            }
                     }
                 }
 
@@ -311,22 +332,8 @@ public sealed class BuildingSolids
                 Box(adds, o.X0, o.X1, y0, Floor(o.Storey) + o.Height, o.Z0, o.Z1, BlockKind.Solid, o.Material);
         }
 
-        // Doorways: through the whole wall, from the room's face out past the wall (and a plinth or a batter's foot).
-        foreach (var x in d.Doors)
-        {
-            if (d.Room(x.Room) is not { } r || x.Storey > top)
-                continue;
-            var w = r.Wall(x.Side);
-            var (ax, sg) = Out(x.Side);
-            var face = ax == 0 ? (sg < 0 ? r.X0 : r.X1) : (sg < 0 ? r.Z0 : r.Z1);
-            var depth = w.Thick + WallSpec.PlinthOut + 0.02;
-            var y0 = Floor(x.Storey);
-            var (f0, f1) = (Math.Min(face - sg * 0.01, face + sg * depth), Math.Max(face - sg * 0.01, face + sg * depth));
-            if (ax == 0)
-                cuts.Add(new Cut(f0, f1, y0, y0 + x.H, x.At - x.W / 2, x.At + x.W / 2));
-            else
-                cuts.Add(new Cut(x.At - x.W / 2, x.At + x.W / 2, y0, y0 + x.H, f0, f1));
-        }
+        // Openings (doorways, doors, windows, slits, sockets, casemates, pass-throughs) and roof rings: BuildingOpenings.cs.
+        s.Openings(d, top, adds, cuts, late);
 
         // Stairs and ladders: the slab over them opened over the whole flight, and a stair's steps (solid under, as a poured stair).
         foreach (var k in d.Risers)
@@ -360,6 +367,7 @@ public sealed class BuildingSolids
         {
             s.Prisms.RemoveAll(p => p.P.Any(v => v.Y > cy + 1e-6));
             s.Caps.RemoveAll(c => c.Y > cy);
+            s.Pieces.RemoveAll(p => p.P.Any(v => v.Y > cy + 1e-6));
         }
         s.Blocks = s.Split();
         return s;

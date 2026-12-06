@@ -37,6 +37,20 @@ public static class DesignBuildings
     }
     private static List<string>? _materials;
 
+    /// <summary>The Weapon Designer's casemate designs by name (a casemate opening's mount), read again at most every 3 s.</summary>
+    public static IReadOnlyList<string> Mounts()
+    {
+        var now = Environment.TickCount64;
+        if (_mounts == null || now - _mountsAt > 3000)
+        {
+            _mountsAt = now;
+            _mounts = [.. WeaponDesignStore.List().Where(w => w.Mount == WeaponMount.Casemate).Select(w => w.Name)];
+        }
+        return _mounts;
+    }
+    private static List<string>? _mounts;
+    private static long _mountsAt;
+
     /// <summary>A material's units of stock per cubic metre (Extrusion.json), or concrete's when it isn't there.</summary>
     public static double UnitsPerM3(string material)
     {
@@ -77,7 +91,7 @@ public static class DesignBuildings
             var st = Measure(d, s);
             // A JSON round trip reads back the same design.
             var again = BuildingDesign.FromJson(d.ToJson()).ToJson();
-            Console.WriteLine($"[building] {d.Name}: {d.Storeys.Count} storeys, {d.Rooms.Count} rooms, {d.Solids.Count} solids, {d.Doors.Count} doorways, {d.Risers.Count} ways up; " +
+            Console.WriteLine($"[building] {d.Name}: {d.Storeys.Count} storeys, {d.Rooms.Count} rooms, {d.Solids.Count} solids, {d.Doors.Count} openings, {d.Rings.Count} rings, {d.Risers.Count} ways up; " +
                 $"grid {s.Nx}x{s.Ny}x{s.Nz}, {s.Blocks.Count} blocks + {s.Prisms.Count} prisms, {geo.Count / 3} triangles; built {tBuild:0.0} ms, meshed {tMesh:0.0} ms, checked {tCheck:0.0} ms");
             Console.WriteLine($"[building]   footprint {st.Footprint:0.#} m2, rooms {st.FloorArea:0.#} m2, height {st.Height:0.0} m; " + string.Join(", ", st.Bill.Select(b => $"{b.Material} {b.M3:0.#} m3 = {b.Units:0} units")));
             if (again != d.ToJson())
@@ -107,9 +121,18 @@ public static class DesignBuildings
                 entry.RoofThick = 0.8;
                 var store = Room(d, 0, 5.2, 1.5, 8.2, 4.5, "Store", "Magazine");
                 store.RoofThick = 0.8;
-                Door(d, entry, 2, 0, 1.2, 2.2);
+                Open(d, entry, 2, 0, "Door", x => (x.W, x.Depth) = (1.2, 0));
                 Door(d, entry, 3, 0, 1.2, 2.2);
                 Door(d, main, 1, 3, 1.0, 2.1);
+                // Slits out of the fighting room on three sides, a casemate in its far wall; the entry's two side slits cover its door.
+                foreach (var at in (ReadOnlySpan<double>)[1.5, 4.5])
+                    Open(d, main, 0, at, "Slit");
+                foreach (var at in (ReadOnlySpan<double>)[-2.75, 2.75])
+                    Open(d, main, 2, at, "Slit");
+                Open(d, main, 3, 0, "Casemate");
+                Open(d, entry, 0, -2.7, "Slit");
+                Open(d, entry, 1, -2.7, "Slit");
+                Open(d, store, 3, 6.7, "Pass-through", x => (x.Pass, x.W, x.H, x.Sill) = ("Cable", 0.2, 0.2, 2.2));
                 break;
             }
             case "Watchtower":
@@ -121,7 +144,15 @@ public static class DesignBuildings
                 {
                     var r = Room(d, i, -2, -2, 2, 2, i == 0 ? "Guard post" : "Room", i == 3 ? "Lookout" : "");
                     if (i == 3)
+                    {
                         (r.Roof, r.Overhang) = ("Thrown slab", 1.0);
+                        for (var side = 0; side < 4; side++)
+                            Open(d, r, side, 0, "Window", x => (x.W, x.H, x.Sill) = (2.4, 1.0, 1.1));
+                        d.Rings.Add(new BdRing { Id = d.NewId(), Room = r.Id, X = 0, Z = 0, D = 2.4 });
+                    }
+                    else if (i > 0)
+                        foreach (var side in (ReadOnlySpan<int>)[0, 1, 3])
+                            Open(d, r, side, side == 3 ? -0.5 : -0.8, "Slit");
                     if (i == 0)
                         Door(d, r, 2, 0, 1.0, 2.2);
                     if (i < 3)
@@ -137,9 +168,13 @@ public static class DesignBuildings
                 (hall.Roof, hall.Pitch, hall.Overhang) = ("Mono-pitch", 8, 0.8);
                 var office = Room(d, 0, 5.4, -6, 9.4, -1, "Office", "Office");
                 (office.Roof, office.Overhang) = ("Thrown slab", 0.8);
-                Door(d, hall, 2, 0, 4.5, 4.2);
-                Door(d, hall, 1, -3.5, 1.0, 2.2);
-                Door(d, office, 2, 7.4, 1.0, 2.2);
+                Open(d, hall, 2, 0, "Vehicle door", x => (x.W, x.H) = (4.5, 4.2));
+                Open(d, hall, 1, -3.5, "Door");
+                Open(d, office, 2, 7.4, "Door");
+                Open(d, office, 1, -3.5, "Window");
+                Open(d, office, 3, 7.4, "Window");
+                foreach (var at in (ReadOnlySpan<double>)[-3, 3])
+                    Open(d, hall, 0, at, "Window", x => (x.W, x.H, x.Sill) = (1.6, 1.0, 2.6));
                 break;
             }
             case "Warehouse hall":
@@ -150,8 +185,12 @@ public static class DesignBuildings
                 var hall = Room(d, 0, -15, -10, 15, 10, "Hall", "Hall");
                 hall.Span = 2;
                 (hall.Roof, hall.Pitch, hall.Overhang) = ("Gable", 12, 0.6);
-                Door(d, hall, 2, -6, 5, 5);
-                Door(d, hall, 2, 4, 1.0, 2.2);
+                Open(d, hall, 2, -6, "Vehicle door", x => (x.W, x.H, x.Style) = (5, 5, "Sliding"));
+                Open(d, hall, 2, 4, "Door");
+                Open(d, hall, 3, 8, "Pass-through", x => x.Pass = "Belt");
+                foreach (var at in (ReadOnlySpan<double>)[-10, -4, 2, 8])
+                    Open(d, hall, 3, at, "Window", x => (x.W, x.H, x.Sill) = (2.4, 1.2, 1.2), 1);
+                Open(d, hall, 0, 0, "Socket", x => (x.W, x.H, x.Sill, x.Well) = (1.2, 1.2, 1.4, 0.3));
                 var office = Room(d, 0, 15.4, -10, 21.4, 2, "Office", "Office");
                 var stairs = Room(d, 0, 15.4, 2.4, 21.4, 10, "Stair hall", "Stairs");
                 var up1 = Room(d, 1, 15.4, -10, 21.4, 2, "Office", "Planning");
@@ -172,20 +211,28 @@ public static class DesignBuildings
                 d.Walls = new WallSpec { Thick = 0.35, Plinth = true };
                 for (var s = 0; s < 2; s++)
                 {
-                    var hall = Room(d, s, -10, -1, 10, 1, "Corridor", s == 0 ? "Hall" : "Landing");
+                    var hall = Room(d, s, -10, -1, 9.15, 1, "Corridor", s == 0 ? "Hall" : "Landing");
                     for (var i = 0; i < 3; i++)
                     {
                         var x0 = -10 + i * 6.5;
                         var north = Room(d, s, x0, 1.35, x0 + 6.15, 7.35, "Barracks", $"Dormitory {s * 6 + i * 2 + 1}");
                         var south = Room(d, s, x0, -7.35, x0 + 6.15, -1.35, i == 0 && s == 0 ? "Stair hall" : "Barracks", i == 0 && s == 0 ? "Stairs" : $"Dormitory {s * 6 + i * 2 + 2}");
-                        Door(d, north, 2, x0 + 3, 1.0, 2.1);
-                        Door(d, south, 3, x0 + 3, 1.0, 2.1);
+                        Open(d, north, 2, x0 + 3, "Door", x => x.Depth = 0);
+                        Open(d, south, 3, x0 + 3, "Door", x => x.Depth = 0);
+                        foreach (var at in (ReadOnlySpan<double>)[x0 + 1.6, x0 + 4.55])
+                        {
+                            Open(d, north, 3, at, "Window");
+                            Open(d, south, 2, at, "Window");
+                        }
                     }
                     if (s == 0)
                     {
-                        Door(d, hall, 1, 0, 1.2, 2.2);
-                        Door(d, hall, 0, 0, 1.2, 2.2);
+                        Open(d, hall, 1, 0, "Door", x => x.W = 1.2);
+                        Open(d, hall, 0, 0, "Door", x => x.W = 1.2);
                     }
+                    else
+                        foreach (var side in (ReadOnlySpan<int>)[0, 1])
+                            Open(d, hall, side, 0, "Window", x => x.W = 1.0);
                 }
                 d.Risers.Add(new BdRiser { Id = d.NewId(), Kind = "Stair", Storey = 0, X = -8.7, Z = -6.35, Dir = 1 });
                 // (the stair rises out of the south room's floor, up to the landing's corner over it)
@@ -204,6 +251,9 @@ public static class DesignBuildings
                     var up = Room(d, 1, x0, -1.5, x0 + 3, 1.5, "Guard post", "Lookout");
                     (up.Roof, up.Overhang) = ("Thrown slab", 0.8);
                     Door(d, low, sx < 0 ? 1 : 0, 0, 1.0, 2.2);
+                    Open(d, up, 2, x0 + 1.5, "Slit");
+                    Open(d, up, 3, x0 + 1.5, "Slit");
+                    Open(d, up, sx < 0 ? 0 : 1, 0, "Slit");
                     d.Risers.Add(new BdRiser { Id = d.NewId(), Kind = "Ladder", Storey = 0, X = x0 + 1.5, Z = 0.5, Dir = 1 });
                     // The wall's runs out from each gatehouse, 4 m high, with a walk on the inside.
                     double w0 = sx < 0 ? -26 : 4.2, w1 = sx < 0 ? -7.2 : 26;
@@ -232,6 +282,17 @@ public static class DesignBuildings
 
     private static void Door(BuildingDesign d, BdRoom r, int side, double at, double w, double h) =>
         d.Doors.Add(new BdDoor { Id = d.NewId(), Room = r.Id, Side = side, At = at, W = w, H = h, Storey = r.Storey });
+
+    /// <summary>An opening of a kind, its preset sizes, then <paramref name="set"/>'s changes, on the room's first storey unless given.</summary>
+    private static BdDoor Open(BuildingDesign d, BdRoom r, int side, double at, string kind, Action<BdDoor>? set = null, int storey = -1)
+    {
+        var x = new BdDoor { Id = d.NewId(), Room = r.Id, Side = side, At = at, Storey = storey < 0 ? r.Storey : storey };
+        x.Preset(kind);
+        set?.Invoke(x);
+        x.Clamp(d);
+        d.Doors.Add(x);
+        return x;
+    }
 
     /// <summary>A room's name for the checks and the inspector: its label, else its kind and number.</summary>
     public static string Name(BuildingDesign d, BdRoom r) => r.Label.Length > 0 ? r.Label : $"{r.Kind} {d.Rooms.IndexOf(r) + 1}";
@@ -347,7 +408,7 @@ public static class DesignBuildings
                 }
             }
         }
-        // Doorways: on their wall, and onto floor.
+        // Openings: on their wall, within their storey, apart; ways through onto floor; a socket's well within its wall; a lintel's room.
         foreach (var x in d.Doors)
         {
             if (d.Room(x.Room) is not { } r)
@@ -355,30 +416,67 @@ public static class DesignBuildings
             var (ax, sg) = BuildingSolids.Out(x.Side);
             double a0 = ax == 0 ? r.Z0 : r.X0, a1 = ax == 0 ? r.Z1 : r.X1;
             var did = x.Id;
-            if (x.At - x.W / 2 < a0 - 1e-3 || x.At + x.W / 2 > a1 + 1e-3)
-                list.Add(new Finding($"A doorway of {Name(d, r)} runs past the end of its wall: slide it along or make it narrower.", Bad, "door", x.Id,
+            var what = $"A {x.Word} of {Name(d, r)}";
+            if (x.At - x.CutW / 2 < a0 - 1e-3 || x.At + x.CutW / 2 > a1 + 1e-3)
+                list.Add(new Finding($"{what} runs past the end of its wall: slide it along or make it narrower.", Bad, "door", x.Id,
                     "Fit it to the wall", dd =>
                     {
                         if (dd.Door(did) is not { } xx || dd.Room(xx.Room) is not { } rr)
                             return false;
                         var (lo, hi) = ax == 0 ? (rr.Z0, rr.Z1) : (rr.X0, rr.X1);
-                        xx.W = Math.Min(xx.W, hi - lo);
-                        xx.At = Math.Clamp(xx.At, lo + xx.W / 2, hi - xx.W / 2);
+                        var extra = xx.CutW - xx.W;
+                        xx.W = Math.Max(BdDoor.Limits(xx.Kind).W0, Math.Min(xx.W, hi - lo - extra));
+                        if (xx.IsSplayed)
+                            xx.Splay = Math.Min(xx.Splay, hi - lo);
+                        xx.At = Math.Clamp(xx.At, lo + xx.CutW / 2, Math.Max(lo + xx.CutW / 2, hi - xx.CutW / 2));
                         return true;
                     }));
-            if (x.H > d.Storeys[x.Storey].Height + (r.Span > 1 ? 99 : 0) + 1e-3)
-                list.Add(new Finding($"A doorway of {Name(d, r)} is taller than its storey ({x.H:0.0} m in {d.Storeys[x.Storey].Height:0.0} m).", Warn, "door", x.Id));
+            if (x.Sill + x.H > x.Headroom(d) + 1e-3)
+                list.Add(new Finding($"{what} is taller than its room ({x.Sill + x.H:0.0} m in {x.Headroom(d):0.0} m).", Warn, "door", x.Id));
+            foreach (var o in d.Doors)
+                if (o.Id > x.Id && o.Room == x.Room && o.Side == x.Side && o.Storey == x.Storey
+                    && Math.Abs(o.At - x.At) < (o.CutW + x.CutW) / 2 - 1e-3 && o.Sill < x.Sill + x.H - 1e-3 && x.Sill < o.Sill + o.H - 1e-3)
+                    list.Add(new Finding($"{what} and a {o.Word} overlap in one wall: slide one along.", Bad, "door", o.Id));
             var w = r.Wall(x.Side);
+            if (x.Kind == "Socket" && x.Well > w.Thick + 1e-3)
+            {
+                var side = x.Side;
+                var rid = r.Id;
+                var need = Math.Min(BuildingDesign.MaxThick, Math.Ceiling((x.Well + 0.1) / BuildingDesign.ThickStep - 1e-6) * BuildingDesign.ThickStep);
+                list.Add(new Finding($"{what}'s well ({x.Well:0.##} m) is deeper than its wall ({w.Thick:0.##} m): it goes right through.", Warn, "door", x.Id,
+                    "Thicken this wall", dd =>
+                    {
+                        if (dd.Room(rid) is not { } rr)
+                            return false;
+                        var key = BdRoom.SideNames[side];
+                        if (!rr.Sides.TryGetValue(key, out var ov))
+                            rr.Sides[key] = ov = new WallOverride();
+                        ov.Thick = need;
+                        return true;
+                    }));
+            }
+            if (x.CutW > BdDoor.LintelSpan)
+            {
+                var (ly0, ly1) = BuildingSolids.Lintel(d, x);
+                if (ly1 - ly0 < 0.15)
+                    list.Add(new Finding($"{what} is {x.CutW:0.##} m wide and reaches its ceiling: there is no room for the lintel over it. Make it lower.", Warn, "door", x.Id));
+                else
+                    list.Add(new Finding($"{what} is {x.CutW:0.##} m wide: a {ly1 - ly0:0.##} m lintel goes over it.", Note, "door", x.Id));
+            }
+            if (x.Kind == "Casemate" && x.Mount.Length == 0)
+                list.Add(new Finding($"{what} has no mount chosen yet: pick a Weapon Designer casemate in Inspect.", Note, "door", x.Id));
+            if (!x.IsWay)
+                continue;
             var face = ax == 0 ? (sg < 0 ? r.X0 : r.X1) : (sg < 0 ? r.Z0 : r.Z1);
             var beyond = face + sg * (w.Thick + 0.3);
             double px = ax == 0 ? beyond : x.At, pz = ax == 0 ? x.At : beyond;
             var into = d.Rooms.Find(o => o != r && o.Storey <= x.Storey && o.Top >= x.Storey && o.Contains(px, pz));
             if (into == null && x.Storey > d.Ground)
-                list.Add(new Finding($"A doorway of {Name(d, r)} opens onto a drop ({d.Floor(x.Storey):0.0} m up): take it out, or add a room or a walk outside it.", Warn, "door", x.Id,
-                    "Take the doorway out", dd => dd.Doors.RemoveAll(xx => xx.Id == did) > 0));
+                list.Add(new Finding($"{what} opens onto a drop ({d.Floor(x.Storey):0.0} m up): take it out, or add a room or a walk outside it.", Warn, "door", x.Id,
+                    "Take it out", dd => dd.Doors.RemoveAll(xx => xx.Id == did) > 0));
             else if (into == null && x.Storey < d.Ground)
-                list.Add(new Finding($"A doorway of {Name(d, r)} opens into the ground: it is below ground.", Warn, "door", x.Id,
-                    "Take the doorway out", dd => dd.Doors.RemoveAll(xx => xx.Id == did) > 0));
+                list.Add(new Finding($"{what} opens into the ground: it is below ground.", Warn, "door", x.Id,
+                    "Take it out", dd => dd.Doors.RemoveAll(xx => xx.Id == did) > 0));
             foreach (var k in d.Risers)
             {
                 if (k.Storey != x.Storey && k.Storey + 1 != x.Storey)
@@ -386,8 +484,26 @@ public static class DesignBuildings
                 var (fx0, fx1, fz0, fz1) = k.Footprint(d);
                 double ix = ax == 0 ? face - sg * 0.5 : x.At, iz = ax == 0 ? x.At : face - sg * 0.5;
                 if ((ix > fx0 && ix < fx1 && iz > fz0 && iz < fz1) || (px > fx0 && px < fx1 && pz > fz0 && pz < fz1))
-                    list.Add(new Finding($"A doorway of {Name(d, r)} opens onto a {k.Kind.ToLowerInvariant()}'s flight or well: a doorway opens onto floor (buildings.md).", Warn, "door", x.Id));
+                    list.Add(new Finding($"{what} opens onto a {k.Kind.ToLowerInvariant()}'s flight or well: a doorway opens onto floor (buildings.md).", Warn, "door", x.Id));
             }
+        }
+        // Roof rings: in a flat roof nothing stands on, inside the room, apart.
+        foreach (var g in d.Rings)
+        {
+            if (d.Room(g.Room) is not { } r)
+                continue;
+            var gid = g.Id;
+            if (r.Roof is not ("Flat" or "Thrown slab"))
+                list.Add(new Finding($"The roof ring on {Name(d, r)} is in a {r.Roof.ToLowerInvariant()} roof: a ring goes in a flat roof or a thrown slab.", Bad, "ring", g.Id,
+                    "Make the roof flat", dd => dd.Room(dd.Ring(gid)?.Room ?? 0) is { } rr && (rr.Roof = "Flat") == "Flat"));
+            else if (d.Rooms.Any(o => o.Storey == r.Top + 1 && o.X0 < g.X + g.D / 2 && o.X1 > g.X - g.D / 2 && o.Z0 < g.Z + g.D / 2 && o.Z1 > g.Z - g.D / 2))
+                list.Add(new Finding($"The roof ring on {Name(d, r)} is under a room over it.", Bad, "ring", g.Id));
+            if (g.X - g.D / 2 < r.X0 - r.Wall(0).Thick - 1e-3 || g.X + g.D / 2 > r.X1 + r.Wall(1).Thick + 1e-3
+                || g.Z - g.D / 2 < r.Z0 - r.Wall(2).Thick - 1e-3 || g.Z + g.D / 2 > r.Z1 + r.Wall(3).Thick + 1e-3)
+                list.Add(new Finding($"The roof ring on {Name(d, r)} hangs over the roof's edge: move it in or make it smaller.", Bad, "ring", g.Id));
+            foreach (var o in d.Rings)
+                if (o.Id > g.Id && Math.Sqrt((o.X - g.X) * (o.X - g.X) + (o.Z - g.Z) * (o.Z - g.Z)) < (o.D + g.D) / 2 - 1e-3)
+                    list.Add(new Finding($"Two roof rings on {Name(d, r)} overlap.", Bad, "ring", o.Id));
         }
         // Spans (Sean's decision 5: a warning, nothing refused).
         foreach (var r in d.Rooms)
@@ -629,9 +745,19 @@ public static class DesignBuildings
         }
         foreach (var f in p.Faces)
         {
-            var (a, b, c) = (p.P[f[0]], p.P[f[1]], p.P[f[2]]);
-            double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z;
-            double nxv = uy * vz - uz * vy, nyv = uz * vx - ux * vz, nzv = ux * vy - uy * vx;
+            // (the face's normal over all its corners, Newell's way: a face with two corners at one point, as a wedge's end where it
+            // runs out to nothing, still has one)
+            var a = p.P[f[0]];
+            double nxv = 0, nyv = 0, nzv = 0;
+            for (var i = 0; i < f.Length; i++)
+            {
+                var (u, w) = (p.P[f[i]], p.P[f[(i + 1) % f.Length]]);
+                nxv += (u.Y - w.Y) * (u.Z + w.Z);
+                nyv += (u.Z - w.Z) * (u.X + w.X);
+                nzv += (u.X - w.X) * (u.Y + w.Y);
+            }
+            if (nxv * nxv + nyv * nyv + nzv * nzv < 1e-18)
+                continue; // (a face of no area: an edge)
             if (nxv * (cx - a.X) + nyv * (cy - a.Y) + nzv * (cz - a.Z) > 0)
                 (nxv, nyv, nzv) = (-nxv, -nyv, -nzv); // (outward)
             // Inside: n . (q - a) <= 0, with q = (x, y, z).

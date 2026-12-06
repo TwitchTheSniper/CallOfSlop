@@ -14,7 +14,7 @@ public static class BuildingMesh
     /// <summary>A block's colour (RGB) by its material and whether it walls or caps (slabs, roofs, footings, steps, parapets' tops).</summary>
     public static (byte R, byte G, byte B) Colour(BlockKind k, string material)
     {
-        var cap = k is BlockKind.Slab or BlockKind.Roof or BlockKind.Step or BlockKind.Foundation or BlockKind.Plinth or BlockKind.Parapet;
+        var cap = k is BlockKind.Lintel or BlockKind.Slab or BlockKind.Roof or BlockKind.Step or BlockKind.Foundation or BlockKind.Plinth or BlockKind.Parapet;
         var hex = material switch
         {
             "concrete" => cap ? 0x858179 : 0xa29e94,
@@ -30,6 +30,8 @@ public static class BuildingMesh
         };
         if (k == BlockKind.Foundation)
             hex = Shade(hex, 0.82);
+        else if (k == BlockKind.Lintel)
+            hex = Shade(hex, 0.93);
         else if (k == BlockKind.Roof)
             hex = Shade(hex, 0.86); // (a roof a tone under the walls, so its outline reads against them)
         return ((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex);
@@ -131,7 +133,7 @@ public static class BuildingMesh
                             for (var k = k0; k * Board < y1 - 1e-6; k++)
                             {
                                 double ya = Math.Max(y0, k * Board), yb = Math.Min(y1, (k + 1) * Board);
-                                var cc = Pack(col, (k & 1) == 0 ? 1.0 : 0.955);
+                                var cc = Pack(col, (k & 1) == 0 ? 1.0 : 0.972);
                                 if (yAx == 0)
                                     Quad(P(at, ya, c0), P(at, yb, c0), P(at, yb, cv1), P(at, ya, cv1), cc);
                                 else
@@ -155,11 +157,39 @@ public static class BuildingMesh
         foreach (var pr in s.Prisms)
         {
             var col = Pack(Colour(pr.Kind, s.Materials[pr.Mat]), 1);
-            foreach (var f in pr.Faces)
+            for (var fi = 0; fi < pr.Faces.Count; fi++)
+            {
+                if (pr.Hide?.Contains(fi) == true)
+                    continue;
+                var f = pr.Faces[fi];
                 for (var i = 1; i + 1 < f.Length; i++)
                     Tri(pr.P[f[0]], pr.P[f[i]], pr.P[f[i + 1]], col);
+            }
         }
         return new DesignGeo { P = [.. p], C = [.. c] }.Bound();
+    }
+
+    /// <summary>The pieces in the openings (leaves, frames, covers, liners, mounts, rings), or their glass alone; null when there are none.</summary>
+    public static DesignGeo? Pieces(BuildingSolids s, bool glass)
+    {
+        var p = new List<float>();
+        var c = new List<uint>();
+        foreach (var pc in s.Pieces)
+        {
+            if (pc.Glass != glass)
+                continue;
+            var col = Rgba(pc.Hex, glass ? (byte)90 : (byte)255);
+            foreach (var f in pc.Faces)
+                for (var i = 1; i + 1 < f.Length; i++)
+                    foreach (var (x, y, z) in (ReadOnlySpan<(double, double, double)>)[pc.P[f[0]], pc.P[f[i]], pc.P[f[i + 1]]])
+                    {
+                        p.Add((float)x);
+                        p.Add((float)y);
+                        p.Add((float)z);
+                        c.Add(col);
+                    }
+        }
+        return p.Count == 0 ? null : new DesignGeo { P = [.. p], C = [.. c] }.Bound();
     }
 
     private static ushort Cell(BuildingSolids s, int ax, int a, int bAx, int b, int cAx, int c)
