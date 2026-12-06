@@ -160,6 +160,7 @@ public sealed class DesignSession
         c["feeders"] = new JsonArray([.. PieceWeapons.Feeders.Select(f => (JsonNode)f)]);
         c["legacy"] = new JsonArray([.. PieceWeapons.Legacy.Select(f => (JsonNode)f)]);
         c["engineAddOns"] = DesignEngines.CatalogueJson(); // an engine's add-ons (DesignEngines, Karl 2026-12-01)
+        c["engineKit"] = DesignEngines.KitJson(); // a Dynamic Engine's stack pieces (Sean, 2026-12-06)
         c["defaults"] = new JsonObject
         {
             ["join"] = new JsonObject

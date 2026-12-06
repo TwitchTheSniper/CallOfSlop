@@ -407,6 +407,20 @@ engine on a plug of that size fits the socket, and `ConstructWorks` finds the tr
 feed its engines and their injectors with no pipes. `--design-check` prints a line per engine with what the game made of it. Not yet: a Bore
 Adapter always faces bell-forward, so a train can step its bore one way only.
 
+### The Dynamic engine (Sean, 2026-12-06)
+
+"Dynamic engine" in the Engines group is one engine at any **diameter**, 0.3 m to 25 m in 0.1 m steps (`Piece.EngineD`, saved as
+`engineD`; a Diameter slider and field in the panel), with any **stack** of the engine-train kit behind its bell (the same piece list as
+the other engines; it starts with Reaction Chamber, Fuel Injector and Igniter, and adds a Turbopump Drive when grown past 2 MN). Every
+piece is the kit's XS part pressed to size on the Housing die (`Pressed Part (housing.P hollow WxWxL steel)`, `DesignEngines.KeyOf`):
+across is the diameter, length keeps the XS piece's aspect, and a chamber and injector are lengthened so what they serve keeps up with
+the bell, which pushes by its area (750 kN/m2: 21 kN at 0.3 m, 3 MN at 2 m, 96 MN at 20 m; `PressParts.ToPress` drivenozzle). The
+socket is a round module socket of the bell's width, at least 0.8 m: the 1-4 m files at whole metres, else a pressed round socket
+(module-sockets.md "Round sized sockets"), with the plug to match; so a capital engine still plugs in, ejects and swaps whole. The
+designer draws the stretched XS parts (`DesignEngines.KitPart`); the game builds the pressed parts. For neighbours (the shroud thread):
+`DesignEngines.SocketDiameter(p)` and `LipOut(p)` give the hole's diameter and how far the bell's lip stands off the skin. Not yet:
+the diameter field on the web page.
+
 ### Socket plates follow the skin (Sean, 2026-12-04)
 
 `DesignSocketPads.cs`. A socketed engine's plate (with its plug, bell and train) and a module socket's plate are laid out square on the

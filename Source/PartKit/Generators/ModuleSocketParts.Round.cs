@@ -15,9 +15,32 @@ public sealed partial class ModuleSocketParts
 
     private const string GasketC = "#24282d";
 
-    private static string RoundSize(int d) => $"{d} m";
+    private static string RoundSize(double d) => Whole(d) ? $"{(int)Math.Round(d)} m" : FormattableString.Invariant($"{d:0.0} m");
 
-    private static int Segs(int d) => d switch { 1 => 24, 2 => 32, _ => 40 };
+    private static int Segs(double d) => d <= 1 + 1e-9 ? 24 : d <= 2 + 1e-9 ? 32 : d <= 6 + 1e-9 ? 40 : 48; // (48: a part file's most segments)
+
+    /// <summary>The cells along a round footprint's side (its whole metres, and a part one).</summary>
+    private static int RoundCells(double d) => (int)Math.Ceiling(d - 1e-9);
+
+    /// <summary>
+    /// The cell pitch of a round footprint's socket grid (sized round sockets, Dynamic Engine 2026-12-06): 1 up to 4 m (the four files, every
+    /// cell), else the least pitch that keeps the part at most <see cref="MaxPartSockets"/> sockets, <paramref name="others"/> of them not the
+    /// grid's and <paramref name="perCell"/> a kept cell.
+    /// </summary>
+    private static int RoundPitch(double d, int perCell, int others)
+    {
+        if (d <= RoundSizes[^1] + 1e-9)
+            return 1;
+        for (var pitch = 1; ; pitch++)
+        {
+            var n = 0;
+            for (var i = 0; i < RoundCells(d); i += pitch)
+                for (var j = 0; j < RoundCells(d); j += pitch)
+                    n += Inside(d, i, j, 0.25) ? 1 : 0;
+            if (others + n * perCell <= MaxPartSockets)
+                return pitch;
+        }
+    }
 
     private static PyDict Cyl(int segs) => Kw(("shape", "cylinder"), ("segments", segs), ("front", "+y"));
 
@@ -68,6 +91,7 @@ public sealed partial class ModuleSocketParts
     }
 
     private const int QuarterSocketsUpTo = 3; // m: a round plug this wide or narrower has a Small socket at each quarter of each cell
+    private const int MostBolts = 48; // a big sized plate's or plug's bolt circle, at most (a part holds 256 boxes; the four files have up to 40)
     private const int RingStrips = 24; // strips across a round frame's solid
     private const double MinStrip = 0.02; // m: a strip thinner than this is left out
 
@@ -78,19 +102,20 @@ public sealed partial class ModuleSocketParts
     private const double MostInner = 0.98; // (a tube's inner share, as a part file takes it: the 4 m gasket ring is thinner than that)
 
     /// <summary>Is a point <paramref name="reach"/> m round (x, z) inside a disc of diameter <paramref name="d"/> (the footprint's middle its centre)?</summary>
-    private static bool Inside(int d, double x, double z, double reach)
+    private static bool Inside(double d, double x, double z, double reach)
     {
         var c = (d - 1) * 0.5;
         return Math.Sqrt((x - c) * (x - c) + (z - c) * (z - c)) + reach <= d * 0.5 + 1e-9;
     }
 
     /// <summary>The back's sockets of a round plate: a Medium one at each metre cell whose middle is a quarter metre inside the rim, Small ones on the 0.5 m grid 12 cm inside it (the square plate's names).</summary>
-    private static void RoundBackSockets(Part p, int d, double y, string dir)
+    private static void RoundBackSockets(Part p, double d, double y, string dir, int others)
     {
-        for (var i = 0; i < d; i++)
-            for (var j = 0; j < d; j++)
+        var pitch = RoundPitch(d, 1, others);
+        for (var i = 0; i < RoundCells(d); i++)
+            for (var j = 0; j < RoundCells(d); j++)
             {
-                if (Inside(d, i, j, 0.25))
+                if (Inside(d, i, j, 0.25) && i % pitch == 0 && j % pitch == 0)
                     p.Sock($"back.{i}.{j}", [i, y, j], dir);
                 for (var a = 0; a < 2 && d <= QuarterSocketsUpTo; a++) // (a bigger plug keeps its cells' sockets only: a part file holds at most 64)
                     for (var b = 0; b < 2; b++)
@@ -100,7 +125,7 @@ public sealed partial class ModuleSocketParts
     }
 
     /// <summary>The pass-through ports of a round size: the square table's places pulled in towards the middle (three quarters), so every one is on the disc.</summary>
-    private static List<object?> RoundPorts(int d, double y, string dir, string face)
+    private static List<object?> RoundPorts(double d, double y, string dir, string face)
     {
         var list = PipePorts(d, d, y, dir, face);
         var c = (d - 1) * 0.5;
@@ -129,7 +154,7 @@ public sealed partial class ModuleSocketParts
     /// hazard ring with four index ticks round a plain middle), the bolt circle, the seal gasket under the plug's rim, the keying notch
     /// (at the -x -z side, as the square plate's corner) and the hidden socket face.
     /// </summary>
-    private static void RoundPlate(Part p, int d, double y0, double top)
+    private static void RoundPlate(Part p, double d, double y0, double top)
     {
         var segs = Segs(d);
         double c = (d - 1) * 0.5, r = d * 0.5, face = top - Drawn;
@@ -166,7 +191,7 @@ public sealed partial class ModuleSocketParts
         var lamp = ModuleSockets.LampAt(true, d, d);
         clear.Add((lamp.X, lamp.Z));
         // The bolt circle on the ring, between the ticks (6 mm over the face: under the plug, 15 mm over it), none where a tick, a pip or the lamp is.
-        var bolts = Math.Max(8, (int)Math.Round(2 * Math.PI * (r - 0.077) / 0.35 / 4) * 4);
+        var bolts = Math.Clamp((int)Math.Round(2 * Math.PI * (r - 0.077) / 0.35 / 4) * 4, 8, MostBolts);
         var br = SocketLook.BoltR(d);
         foreach (var (x, z) in Circle(c, c, r - 0.077, bolts, 180.0 / bolts))
             if (!SocketLook.Near(x, z, clear, br + 0.035))
@@ -181,7 +206,7 @@ public sealed partial class ModuleSocketParts
         p.Sock("module", [c, top, c], "+y", kind: "module");
     }
 
-    private static Part RoundSocket(int d)
+    private static Part RoundSocket(double d)
     {
         var p = new Part($"Round Module Socket {RoundSize(d)}", Medium, "Module sockets",
             $"A standard round socket {RoundSize(d)} across, for round hulls (nacelles, pods): a Round Module Plug of its size fits it. F with a module near fits it; F again takes it off.",
@@ -192,18 +217,20 @@ public sealed partial class ModuleSocketParts
         var lamp = ModuleSockets.LampAt(true, d, d);
         SocketLook.Lamp(p, FaceOf(PlateTop - Drawn), lamp.X, lamp.Z, glow: false); // (on the bolt circle at +x -z, by the side controls: lit by its state, ConstructRender.Sockets)
         SocketLook.Blank(p, FaceOf(PlateTop - Drawn), c, c, BlankTop, BlankDepth, "module", r: r - 0.13 + BlankLap); // (the blanking cover an empty Opening socket shows, 3 mm under the face, its edge under the rim: brief S2)
-        RoundBackSockets(p, d, Back, "-y");
+        RoundBackSockets(p, d, Back, "-y", 2);
         p.Sock("bc", [c, Back, c], "-y", Small); // (the back's middle, so a plate goes centred on a Small mount)
         var area = Math.PI / 4 * d * d;
-        p.Stats(Math.Round(area * 85), Math.Round(120 + area * Medium.HealthM2), Medium.Armour, seconds: Math.Round(3.0 + area, 1));
-        p.Set(("onBreak", "detach"), ("moduleSocket", Kw(("w", d), ("l", d), ("round", true))), ("ports", RoundPorts(d, Back, "in", "-y")));
+        p.Stats(Math.Round(area * 85), Math.Round(120 + area * Medium.HealthM2), Medium.Armour, seconds: Math.Min(MostSeconds, Math.Round(3.0 + area, 1)));
+        p.Set(("onBreak", "detach"), ("moduleSocket", RoundDims(d)));
+        if (RoundPorts(d, Back, "in", "-y") is { Count: > 0 } ports)
+            p.Set(("ports", ports)); // (a sized one under a square metre has none)
         return p;
     }
 
     /// <summary>A Round Module Plug's hole, half its side (m): its solid frame is four bars round a square of this half (SolidRing), so a turret's works pass inside it.</summary>
-    public static double PlugHole(int d) => d * 0.5 - FrameW - 0.01;
+    public static double PlugHole(double d) => d * 0.5 - FrameW - 0.01;
 
-    private static Part RoundPlug(int d)
+    private static Part RoundPlug(double d)
     {
         var p = new Part($"Round Module Plug {RoundSize(d)}", Medium, "Module sockets",
             $"The base of a round module {RoundSize(d)} across: weld anything onto it (an engine unit, a pod), then fit it to a Round Module Socket of its size. Its lugs are where arms grip it.",
@@ -219,7 +246,7 @@ public sealed partial class ModuleSocketParts
         p.Add(Ring(c, c, hole, r - 0.06, y1 - 0.02, y1, PlugTopC, segs, detail: true));
         p.Add(Mid(Disc(c, c, hole, y1 - 0.02, y1, PlugTopC, segs, detail: true)));
         // The ledge's bolt circle.
-        var bolts = Math.Max(8, (int)Math.Round(2 * Math.PI * (r - 0.03) / 0.3 / 4) * 4);
+        var bolts = Math.Clamp((int)Math.Round(2 * Math.PI * (r - 0.03) / 0.3 / 4) * 4, 8, MostBolts);
         foreach (var (x, z) in Circle(c, c, r - 0.03, bolts, 180.0 / bolts))
             p.Add(Disc(x, z, 0.013, y1 - 0.02, y1 - 0.008, BoltC, 8, detail: true));
         // The lifting lugs on the ledge at the four quarters (outside the top, so a part as wide as the top stands between them), each with its eye.
@@ -235,33 +262,37 @@ public sealed partial class ModuleSocketParts
         p.Add(Box([k - 0.018, y1 - 0.02, k - 0.018], [k + 0.018, y1 + 0.004, k + 0.018], LugC, detail: true));
         p.Add(Mid(Box([c - 0.03, Back, c - 0.03], [c + 0.03, Back + 0.012, c + 0.03], hidden: true))); // (the socket's solid face: small, as it stands in an Opening's hole; a middle box, so a turret's trunk or an engine's train passes it: ConstructBuild.Blocked)
         p.Sock("module", [c, Back, c], "-y", kind: "module");
-        for (var i = 0; i < d; i++)
-            for (var j = 0; j < d; j++)
+        var pitch = RoundPitch(d, 2, 6); // (a kept cell: its top and its Small; the module face, the middle's tc and four on the rim)
+        bool Kept(int i, int j) => Inside(d, i, j, 0.25) && i % pitch == 0 && j % pitch == 0;
+        for (var i = 0; i < RoundCells(d); i++)
+            for (var j = 0; j < RoundCells(d); j++)
             {
-                if (Inside(d, i, j, 0.25))
+                if (Kept(i, j))
                     p.Sock($"top.{i}.{j}", [i, y1, j], "+y");
                 for (var a = 0; a < 2 && d <= QuarterSocketsUpTo; a++) // (a bigger plug keeps its cells' sockets only: a part file holds at most 64)
                     for (var b = 0; b < 2; b++)
                         if (Inside(d, i - 0.25 + a * 0.5, j - 0.25 + b * 0.5, 0.12))
                             p.Sock($"t{i}{a}.{j}{b}", [i - 0.25 + a * 0.5, y1, j - 0.25 + b * 0.5], "+y", Small);
             }
-        for (var i = 0; i < d; i++)
-            for (var j = 0; j < d; j++)
-                if (Inside(d, i, j, 0.25))
+        for (var i = 0; i < RoundCells(d); i++)
+            for (var j = 0; j < RoundCells(d); j++)
+                if (Kept(i, j))
                     p.Sock($"s{i}.{j}", [i, y1, j], "+y", Small);
-        if (d % 2 == 0)
-            p.Sock("tc", [c, y1, c], "+y", Small); // (the top's middle where no cell's is, so one part stands centred)
+        if (!(OddWhole(d) && Kept((int)Math.Round(c), (int)Math.Round(c))))
+            p.Sock("tc", [Cm(c), y1, Cm(c)], "+y", Small); // (the top's middle where no cell's is, so one part stands centred: an engine's bell)
         // The frame's sockets (an Opening socket: a piston's base on the frame, what it moves through the hole): four round the top ring.
         var k2 = 0;
         foreach (var (x, z) in Circle(c, c, (hole + r - 0.06) * 0.5, 4, 45))
             p.Sock($"r.{k2++}", [Py.Round(x, 3), y1, Py.Round(z, 3)], "+y", Small);
         var area = Math.PI / 4 * d * d;
-        p.Stats(Math.Round(area * 60), Math.Round(100 + area * Medium.HealthM2), Medium.Armour, seconds: Math.Round(3.0 + area, 1));
-        p.Set(("onBreak", "detach"), ("modulePlug", Kw(("w", d), ("l", d), ("round", true))), ("ports", RoundPorts(d, y1, "out", "+y")));
+        p.Stats(Math.Round(area * 60), Math.Round(100 + area * Medium.HealthM2), Medium.Armour, seconds: Math.Min(MostSeconds, Math.Round(3.0 + area, 1)));
+        p.Set(("onBreak", "detach"), ("modulePlug", RoundDims(d)));
+        if (RoundPorts(d, y1, "out", "+y") is { Count: > 0 } ports)
+            p.Set(("ports", ports));
         return p;
     }
 
-    private static Part RoundStand(int d)
+    private static Part RoundStand(double d)
     {
         var p = new Part($"Round Module Stand {RoundSize(d)}", Medium, "Module stands",
             $"A round plate {RoundSize(d)} across on a pedestal, 0.9 m up: a round module stands on it, stored (nothing couples), or is built on it as on a bench.",
@@ -287,10 +318,11 @@ public sealed partial class ModuleSocketParts
         // The anchor bolts round the foot.
         foreach (var (x, z) in Circle(c, c, r - 0.12, 8, 22.5))
             p.Add(Disc(x, z, 0.018, Back + 0.04, Back + 0.065, BoltC, 8, detail: true));
-        RoundBackSockets(p, d, Back, "-y"); // (its feet: on a Medium or a Small floor)
+        RoundBackSockets(p, d, Back, "-y", 0); // (its feet: on a Medium or a Small floor)
         var area = Math.PI / 4 * d * d;
-        p.Stats(Math.Round(area * 110), Math.Round(120 + area * Medium.HealthM2), Medium.Armour, seconds: Math.Round(3.0 + area, 1));
-        p.Set(("moduleSocket", Kw(("w", d), ("l", d), ("stand", true), ("round", true))));
+        p.Stats(Math.Round(area * 110), Math.Round(120 + area * Medium.HealthM2), Medium.Armour, seconds: Math.Min(MostSeconds, Math.Round(3.0 + area, 1)));
+        p.Set(("moduleSocket", Whole(d) ? Kw(("w", (int)Math.Round(d)), ("l", (int)Math.Round(d)), ("stand", true), ("round", true))
+            : Kw(("w", (int)Math.Round(d * 10)), ("l", (int)Math.Round(d * 10)), ("stand", true), ("round", true), ("fine", true))));
         return p;
     }
 
@@ -304,5 +336,24 @@ public sealed partial class ModuleSocketParts
             parts.Add(("", RoundStand(d)));
         }
         return parts;
+    }
+
+    /// <summary>
+    /// A round footprint's <c>"moduleSocket"</c> / <c>"modulePlug"</c>: its diameter in whole metres, or in 10 cm steps with <c>"fine": true</c>
+    /// (sized round sockets, the Dynamic Engine, Sean 2026-12-06: as the square ones, ModuleSockets.Parse). The keys' order is the files'.
+    /// </summary>
+    private static PyDict RoundDims(double d) =>
+        Whole(d) ? Kw(("w", (int)Math.Round(d)), ("l", (int)Math.Round(d)), ("round", true))
+            : Kw(("w", (int)Math.Round(d * 10)), ("l", (int)Math.Round(d * 10)), ("round", true), ("fine", true));
+
+    /// <summary>
+    /// A sized Round Module Socket, Plug or Stand (the Dynamic Engine, Sean 2026-12-06: an engine socket of any diameter): the same part the
+    /// four files are, <paramref name="d"/> metres across (10 cm steps), as a part file's text for ConstructParts.Parse (the game's Pressed.cs
+    /// makes it at run time and names it by its key, as it does a square sized socket).
+    /// </summary>
+    public static string SizedRoundText(ModPart kind, bool stand, double d)
+    {
+        var p = kind == ModPart.Plug ? RoundPlug(d) : stand ? RoundStand(d) : RoundSocket(d);
+        return PyJson.Dumps(p.Json());
     }
 }
