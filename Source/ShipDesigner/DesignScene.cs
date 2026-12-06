@@ -1349,7 +1349,7 @@ public static partial class DesignScene
         if (inPlan || kind.Socket == "shaft") // (a boarding hatch is always under its room: DesignScene.Run)
         {
             // A hatch through the floor (or the ceiling), kept a little in from the walls so the hole is in the room.
-            var half = op is { } o ? Math.Max(DoorHalfDefault, Math.Max(o.Hx, o.Hz) * size) : DoorHalfDefault;
+            var half = op is { } o ? Math.Max(DoorHalfDefault, Math.Max(o.Hx, o.Hz) * size * p.Hole) : DoorHalfDefault; // (Hole and all, as its skin hole)
             var below = d.Stacked ? at[up] > fl : at[up] < fl;
             q[ax] = Math.Clamp(at[ax], Math.Min(lo[ax] + half, (lo[ax] + hi[ax]) / 2), Math.Max(hi[ax] - half, (lo[ax] + hi[ax]) / 2));
             q[al] = Math.Clamp(at[al], Math.Min(lo[al] + half, (lo[al] + hi[al]) / 2), Math.Max(hi[al] - half, (lo[al] + hi[al]) / 2));
@@ -1401,6 +1401,22 @@ public static partial class DesignScene
             var n = along == al ? ax : al;
             if (Math.Abs(w0.O[n] - q[n]) > kind.Reach * s + 0.05)
                 sill = double.MaxValue;
+        }
+        else if (op is { } o4 && d.Hull(p.Hull) is { } sh)
+        {
+            // Every other way aboard's cut takes in its opening on the skin, however the piece is turned (Karl, 2026-12-06: a boarding ramp
+            // in a stern 2.25 m tall kept a door's 2.1 m cut, and the wall over it showed through the top of the hatch as a dark band; a
+            // gangway turned up its side was cut its length wide and a door tall). Its hole is its opening times Size x Hole.
+            var w0 = Where(sh, p);
+            double ex = o4.Hx * size * p.Hole, ez = o4.Hz * size * p.Hole, sg = d.Stacked ? -1 : 1, wide = 0;
+            foreach (var sx in new[] { -1.0, 1 })
+                foreach (var sz in new[] { -1.0, 1 })
+                {
+                    double Pt(int k) => w0.O[k] - w0.Y[k] * p.Recess + w0.X[k] * sx * ex + w0.Z[k] * sz * ez;
+                    top = Math.Max(top, sg * (Pt(up) - fl) + 0.02);
+                    wide = Math.Max(wide, Math.Abs(Pt(along) - q[along]));
+                }
+            w = Math.Max(w, Math.Min(wide, Math.Max(0.3, wallLen / 2 - 0.05)));
         }
         top = Math.Min(top, hi[up] - lo[up] - 0.05);
         // A hatch high in a sloping side is cut from its opening's bottom up (2026-11-29, --gaps on Karl's Zero Day: cut from the floor, the
