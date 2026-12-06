@@ -27,11 +27,71 @@ public sealed partial class TangleDepot : IPartGenerator
 
     public void Make(PartOutput o)
     {
+        Script.Root = o.Root;
         o.File(File, Script.Build().Text());
+        o.File(LampFile, Small.Lamp().Text());
+        o.File(StockFile, Small.StockCrate().Text());
+    }
+
+    public const string LampBlueprint = "Depot Battery Lamp", LampFile = "Constructs/Blueprints/DepotBatteryLamp.json";
+    public const string StockBlueprint = "Depot Stock Crate", StockFile = "Constructs/Blueprints/DepotStockCrate.json";
+
+    /// <summary>The kit a <see cref="StockBlueprint"/> crate is packed with (Constructs/Kits.json): parts Caledon Highport trades for.</summary>
+    public const string StockKit = "Depot stock";
+
+    /// <summary>The seed parts for the shuttle's Life Support Unit (Constructs/Kits.json): 2 Circuit Boards and a Wiring Loom.</summary>
+    public const string SeedKit = "Life Support spares";
+
+    /// <summary>What the cache holds, for --depot-check (DepotCheck.cs): the blank kinds by the press, the floor bays, the most the drill rig may weigh.</summary>
+    public static int BlankKinds => Script.Blanks.Length;
+
+    public static int BayCount => Script.Bays.Length;
+
+    public static float RigMostKg => Script.RigMostKg;
+
+    /// <summary>The depot's small loose bodies, each its own blueprint (the site start lays them with the depot: its "loose").</summary>
+    private sealed class Small : BlueprintScript
+    {
+        private Small(string name) : base(name)
+        {
+        }
+
+        /// <summary>
+        /// A Bulkhead Light on a charged Battery: a body of its own, so it lights the genset in the dark before anything runs (on the depot
+        /// it would light the whole circuit). Sean's design doc: "the fuelled genset with a small battery lamp on it".
+        /// </summary>
+        public static Small Lamp()
+        {
+            var s = new Small(LampBlueprint)
+            {
+                Description = "A Bulkhead Light on a Battery: a work lamp that lights wherever it is set down, until the battery runs flat (the Tangle Depot's, on its genset).",
+                Group = "Factories",
+            };
+            var b = s.Root("Battery", Vector3.Zero, new Orient(Vector3.UnitY, Vector3.UnitY, Vector3.UnitX, Vector3.UnitX));
+            var l = s.Onto(b, "+y", "Bulkhead Light", "back");
+            s.Config(l, ("colour", "#ffd9a0"));
+            return s;
+        }
+
+        /// <summary>A sealed crate of depot stock (survival brief X: a first trade cargo): a Kit Crate 1 m packed with <see cref="StockKit"/>.</summary>
+        public static Small StockCrate()
+        {
+            var s = new Small(StockBlueprint)
+            {
+                Description = "A sealed crate of supply depot stock: batteries, lamps and fuel tanks a station buys. F with empty hands unpacks it.",
+                Group = "Factories",
+            };
+            var c = s.Root("Kit Crate 1 m", Vector3.Zero, new Orient(Vector3.UnitY, Vector3.UnitY, Vector3.UnitX, Vector3.UnitX));
+            s.Text(c, StockKit);
+            return s;
+        }
     }
 
     private sealed partial class Script : BlueprintScript
     {
+        /// <summary>The repository's root (PartOutput.Root): the drill rig's blueprint is read from there.</summary>
+        public static string Root = ".";
+
         private Script() : base(BlueprintName)
         {
         }
@@ -98,6 +158,7 @@ public sealed partial class TangleDepot : IPartGenerator
             s.LayFront();
             s.LayYard();
             s.LaySentries();
+            s.LaySentryFeeds();
             s.LaySleepers();
             s.LayButtresses();
             s.LayStack();
@@ -295,6 +356,31 @@ public sealed partial class TangleDepot : IPartGenerator
             return p;
         }
 
+        /// <summary>
+        /// <see cref="On"/>, or as near it as the floor's sockets allow (a small part's foot off the slab's lattice): spots out to half a
+        /// metre, nearest first, the move noted.
+        /// </summary>
+        private VPart OnNear(string part, float x, float z, Orient o, string by, string? paint = null)
+        {
+            VehicleKitException? first = null;
+            foreach (var (dx, dz) in Nearby)
+                try
+                {
+                    var p = On(part, x + dx, z + dz, o, by, paint);
+                    if (dx != 0 || dz != 0)
+                        Note($"a {part} at ({x + dx:0.00}, {z + dz:0.00}), {MathF.Sqrt(dx * dx + dz * dz):0.00} m off ({x:0.00}, {z:0.00}): the floor's sockets");
+                    return p;
+                }
+                catch (VehicleKitException e)
+                {
+                    first ??= e;
+                }
+            throw first!;
+        }
+
+        private static readonly (float X, float Z)[] Nearby = Enumerable.Range(-2, 5).SelectMany(i => Enumerable.Range(-2, 5).Select(j => (i * 0.25f, j * 0.25f)))
+            .OrderBy(d => d.Item1 * d.Item1 + d.Item2 * d.Item2).ThenBy(d => d.Item1).ThenBy(d => d.Item2).ToArray();
+
         /// <summary>A named port's place on a part (site frame) and the way it faces.</summary>
         private (Vector3 At, Vector3 Face) PortOf(VPart p, string? name)
         {
@@ -308,7 +394,10 @@ public sealed partial class TangleDepot : IPartGenerator
         private const float SegmentMax = 7.5f; // (a chute's segment reaches at most 8 m)
 
         /// <summary>A chute laid square through the air: out of the first port along its face, up to <paramref name="height"/>, along x, then z, and down into the second port.</summary>
-        private void Chute(VPart from, string? fromPort, VPart to, string? toPort, float height)
+        private void Chute(VPart from, string? fromPort, VPart to, string? toPort, float height) => Route("chute", from, fromPort, to, toPort, height, Stock);
+
+        /// <summary>A link of <paramref name="type"/> laid as <see cref="Chute"/> lays one.</summary>
+        private void Route(string type, VPart from, string? fromPort, VPart to, string? toPort, float height, string paint, bool laid = false)
         {
             var (a, fa) = PortOf(from, fromPort);
             var (b, fb) = PortOf(to, toPort);
@@ -325,7 +414,7 @@ public sealed partial class TangleDepot : IPartGenerator
                     nodes.Add(Vector3.Lerp(last, q, k / (float)n));
                 last = q;
             }
-            Link("chute", from, to, fromPort, toPort, Stock, false, null, nodes.ToArray());
+            Link(type, from, to, fromPort, toPort, paint, laid, null, nodes.ToArray());
         }
 
         /// <summary>A 2 x 2 square of blocks on a Core's +x side (a Smelter's Hearth Blocks, a Foundry's Crucible Blocks), its second row toward own +z.</summary>
@@ -359,15 +448,43 @@ public sealed partial class TangleDepot : IPartGenerator
             var foundry = On("Foundry", -25, 27, Run(E), "bottom", Refining);
             Square(foundry, "Crucible Block");
             var steel = On("Ore Bunker 3 m", -14, 27, Front, "bottom", Stock);
-            Ammo = On("Materials Bin", -14, 33, Front, "bottom", Stock);
+            // Fuel (brief X 2): the Smelter's hydrogen (dirt, 4 to 1) parted off by a Belt Sorter into a Gas Compressor set to Fuel,
+            // piped into two Large Fuel Tanks on the depot's fuel (the genset burns from every tank on it), so tipped dirt keeps the
+            // lights on. Along the front wall east of the ore door's lane, out of the flatbed's way.
+            var hSort = OnNear("Belt Sorter", -17f, 4f, Front, "-y", Stock);
+            SetSetting(hSort, SorterIndex(hSort, "hydrogen"));
+            var gas = OnNear("Gas Compressor", -14f, 4f, Front, "-y", Refining);
+            Config(gas, ("mode", 1)); // (Makes: Fuel)
+            var tank = OnNear("Large Fuel Tank", -12f, 3f, Front, "-y", Power);
+            OnNear("Large Fuel Tank", -12f, 4f, Front, "-y", Power);
+            Route("pipe", gas, "Gas out", tank, "Fill", 1.6f, Power);
+            Chute(smelter, "Chute out", hSort, "Chute in", 7.25f);
+            Chute(hSort, "Rest out", metal, "Chute in", 7.25f);
+            Chute(hSort, "Match out", gas, null, 6.75f);
+            // (and into a hydrogen bunker beside it, which tops the compressor up later: with the tanks full and the compressor's bin full,
+            // hydrogen held in the sorter would stop the Smelter's metal behind it; the bunker also keeps hydrogen a station buys)
+            var hStore = OnNear("Ore Bunker 3 m", -12f, 7f, Front, "bottom", Stock);
+            Chute(hSort, "Match out", hStore, "Chute in", 6.5f);
+            Chute(hStore, "Chute out", gas, null, 6.25f);
+            // Rounds (brief X 3): the Foundry's ammunition parted off the same way into an Ammo Container, which feeds the sentries on the
+            // roof (LaySentryFeeds); its steel goes on to the steel bunker.
+            var aSort = OnNear("Belt Sorter", -12f, 33f, Front, "-y", Stock);
+            SetSetting(aSort, SorterIndex(aSort, "ammo"));
+            Ammo = OnNear("Ammo Container", -14f, 33f, Front, "-y", Stock);
+            Config(Ammo, ("sizeX", 1.6), ("sizeY", 1.2), ("sizeZ", 1.6), ("atY", 0.85));
             Chute(ore, "Chute out", smelter, "Chute in", 7f);
-            Chute(smelter, "Chute out", metal, "Chute in", 7.25f);
             Chute(metal, "Chute out", foundry, "Chute in", 7.5f);
             Chute(stone, "Chute out", foundry, "Chute in", 7.75f);
-            Chute(foundry, "Chute out", steel, "Chute in", 7f);
+            Chute(foundry, "Chute out", aSort, "Chute in", 7f);
+            Chute(aSort, "Rest out", steel, "Chute in", 6.75f);
+            Chute(aSort, "Match out", Ammo, "Chute in", 6.5f);
         }
 
-        /// <summary>The refinery's ammunition bin (the turrets' feed: brief T).</summary>
+        /// <summary>The index of <paramref name="material"/> in a Belt Sorter's choices (its setting).</summary>
+        private static int SorterIndex(VPart sorter, string material) =>
+            Array.IndexOf(sorter.Def.SettingLabels, material) is var k and >= 0 ? k : throw new VehicleKitException($"a {sorter.Name} has no choice \"{material}\" (--gen-parts bulk_belt)");
+
+        /// <summary>The refinery's Ammo Container: the Foundry's rounds, fed to the sentries (briefs T and X).</summary>
         private VPart? Ammo;
 
         /// <summary>
@@ -387,6 +504,18 @@ public sealed partial class TangleDepot : IPartGenerator
                 Store(r, 0, RackDies[k], 1);
                 Chute(r, null, press, null, 3.5f + 0.3f * k);
             }
+            // The blank stock (Sean, 2026-12-05: a bare Press and a stock of ready blanks; brief X 4): a Piece Rack along the back wall west
+            // of the press, its pieces packed in as the site start builds it (the blueprint's "stored", slot -1), chuted into the press, so an
+            // order on the press draws its blank from the rack until the Extruder bay is built.
+            var rack = OnNear("Piece Rack", -15f, 36f, new Orient(Vector3.UnitY, Vector3.UnitY, Vector3.UnitZ, Vector3.UnitX), "-y.0.0", Steel);
+            var stocked = 0;
+            foreach (var (piece, count) in Blanks)
+            {
+                Store(rack, -1, piece, count);
+                stocked += count;
+            }
+            Chute(rack, null, press, null, 3.2f);
+            Note($"blank stock: {stocked} pieces of {Blanks.Length} kinds on the Piece Rack by the press");
             // (the run along the hall: Roller Tiles west to east down the bay's middle)
             for (var x = -7; x <= 9; x += 2)
                 On("Roller Tile", x, 21, Run(E), "bottom", "#3d7ab8");
@@ -398,11 +527,30 @@ public sealed partial class TangleDepot : IPartGenerator
             }
         }
 
+        /// <summary>
+        /// The blanks stocked by the press (brief X 4: a first fence, a gate and the flatbed's spares), steel extrusions as an Extruder cuts
+        /// them, each the preset blank of a Pressing.json part: plates for fence and gate panels (Plate Steel 1x2 m), I-beams for posts
+        /// (I-Beam 1 m), angles for brackets (L Bracket), rounds for hubs and stub axles (Wheel Hub, Stub Axle), hollows for housings and
+        /// fuel tanks (Steel Housing 0.5 m, Fuel Tank).
+        /// </summary>
+        public static readonly (string Piece, int Count)[] Blanks =
+        [
+            ("Extrusion plate 100x10x200 steel", 12),
+            ("Extrusion i-beam 25x25x100 steel", 10),
+            ("Extrusion l-angle 15x15x15 steel", 24),
+            ("Extrusion round 30x30x35 steel", 6),
+            ("Extrusion hollow 45x45x50 steel", 4),
+            ("Extrusion hollow 50x50x50 steel", 2),
+        ];
+
         /// <summary>The basic dies on the rack, the shuttle line's (survival-start/shuttle-line.md): housings, brackets, beams, plates, boards, cables.</summary>
         public static readonly string[] RackDies = ["Housing Die", "Bracket Die", "Beam Die", "Plate Die", "Board Die", "Cable Die"];
 
-        /// <summary>The floor bays, by slab, in build order: Extruder, Building Station, Bake Oven, Panel Former.</summary>
-        public static readonly (int I, int J)[] Bays = [(3, 3), (4, 3), (4, 1), (3, 1)];
+        /// <summary>
+        /// The floor bays, by slab, in build order: Extruder, Building Station, Bake Oven, Panel Former in the middle bay; the Laser Cutter
+        /// in the east bay's middle and the Sawmill in the refinery's back corner (brief X 5: the rest of a shuttle-capable line).
+        /// </summary>
+        public static readonly (int I, int J)[] Bays = [(3, 3), (4, 3), (4, 1), (3, 1), (6, 2), (1, 4)];
 
         public const string BayPaint = "#9a8a4e"; // (faded yellow floor paint)
 
@@ -502,6 +650,12 @@ public sealed partial class TangleDepot : IPartGenerator
             var tank = Paint(Onto(genset, "-z", "Fuel Tank", "+z"), Power);
             Paint(Onto(tank, "-z", "Fuel Tank", "+z"), Power);
             Genset = genset;
+            // A work lamp on its own battery standing on the genset (brief X 9; the design doc: "the fuelled genset with a small battery
+            // lamp on it"): a body of its own, so it is lit before anything runs and lights nothing else.
+            ref var gp = ref Live.Parts[genset.Index];
+            var top = FromRest(gp.Pos + Rot24.Apply(gp.Rot, new Vector3(0, genset.Def.BoundsMax.Y, 0))).Y;
+            var bat = Def("Battery");
+            Loose.Add((LampBlueprint, ToRest(V(27f, top + 0.02f - bat.BoundsMin.Y, 14f)), 0));
             // (its run wired to a switch by the door, built off: the genset runs only once someone throws it)
             if (_doorSide != null)
             {
@@ -573,7 +727,7 @@ public sealed partial class TangleDepot : IPartGenerator
         // ---------------------------------------------------------------- the cache (brief W step 2)
 
         /// <summary>The kits crated in each floor bay, in <see cref="Bays"/>' order (Constructs/Kits.json): the machine the bay's paint is for, and its blocks.</summary>
-        public static readonly string[] BayKits = ["Extruder kit", "Building Station kit", "Bake Oven kit", "Panel Former kit"];
+        public static readonly string[] BayKits = ["Extruder kit", "Building Station kit", "Bake Oven kit", "Panel Former kit", "Laser Cutter kit", "Sawmill kit"];
 
         /// <summary>
         /// The cache (Sean, 2026-12-05: the warehouse is a cache of materials and parts, the pieces to build a line that makes a whole
@@ -599,6 +753,61 @@ public sealed partial class TangleDepot : IPartGenerator
                     Slab(i, j, PadPaint);
             Weld("Stockpile Pad", _slabs[(0, -3)], V(-26f, FloorY + 0.204f, -17f), Front, 0, 0, 0); // (medium on the slabs' small sockets: welded, its foot 4 mm over the slab's top)
             PartBuilt.Add(("Depot Flatbed (half-finished)", ToRest(V(18f, FloorY + 0.02f, 12f)), 0)); // (the spot is where its wheels stand: the site start sets its lowest point there)
+            // Its charge (brief X 9): a Power Lead Reel on the depot's circuit by the flatbed's spot (10 m of lead to its Power Lead Socket).
+            // (on the front wall's inside, the wall west of the east vehicle door, at chest height)
+            if (_front.FirstOrDefault(f => f.X == 16) is { Wall: { } reelWall })
+                Paint(Onto(reelWall, "k8_5", "Power Lead Reel", "-z"), Power);
+            else
+                Note("no front wall at x 16 for the Power Lead Reel");
+            // The seed parts for the shuttle's Life Support Unit (brief X 6), crated by the engine row, so the repair doesn't wait on a
+            // Sawmill and copper (a whole new shuttle still does).
+            Text(OnNear("Kit Crate 1 m", 25f, 17f, Front, "-y.0.0"), SeedKit);
+            // A Planner Console in the hall by the run (brief X 8): its noise bar shows what the depot's machines draw (#1186).
+            OnNear("Planner Console", -5f, 17f, Front, "bottom", Slate);
+            // The small drill rig, whole (brief X 1): the drill kit's Rotary Drill Rig standing in the east bay's back, a body of its own
+            // that the flatbed's Tow Hitch or the physics gun takes out to the ore.
+            LooseOnFloor(RigBlueprint, 24.5f, 33.5f, 0, RigMostKg);
+            // First cargo (brief X 7): three sealed crates of depot stock by the east vehicle door, for the shuttle's hold.
+            for (var k = 0; k < 3; k++)
+                LooseOnFloor(StockBlueprint, 23.5f + 1.2f * k, 4.2f, 0, 0);
+        }
+
+        public const string RigBlueprint = "Rotary Drill Rig", RigFile = "Constructs/Blueprints/RotaryDrillRig.json";
+
+        /// <summary>The most a loose body the player moves by hand may weigh: the Survival physics gun's limit (brief X 1).</summary>
+        public const float RigMostKg = 3000;
+
+        /// <summary>
+        /// A loose body ("loose") standing on the floor at (<paramref name="x"/>, <paramref name="z"/>): its frame's origin set so its lowest
+        /// point is 2 cm over the floor, measured by building it once (a blueprint the depot's generator writes is built from its parts' own
+        /// bounds: one part). <paramref name="mostKg"/> &gt; 0: refused heavier.
+        /// </summary>
+        private void LooseOnFloor(string blueprint, float x, float z, int turn, float mostKg)
+        {
+            float low, kg;
+            if (blueprint == StockBlueprint)
+            {
+                var d = Def("Kit Crate 1 m");
+                (low, kg) = (d.BoundsMin.Y, d.Mass);
+            }
+            else
+            {
+                var bp = ConstructBuild.ParseBlueprint(System.IO.File.ReadAllText(System.IO.Path.Combine(Root, RigFile)), RigFile);
+                var w = new ConstructWorld();
+                var b = ConstructBuild.Build(w, bp, Vector3.Zero, Quaternion.Identity, out var why) ?? throw new VehicleKitException($"the {blueprint} doesn't build: {why}");
+                (low, kg) = (float.MaxValue, 0f);
+                for (var i = 0; i < b.PartCount; i++)
+                {
+                    var d = b.DefOf(i);
+                    kg += d.Mass;
+                    var (lo, hi) = TurnedBounds(d, b.Parts[i].Rot);
+                    low = MathF.Min(low, b.ToWorld(b.Parts[i].Pos + lo).Y);
+                }
+                Note($"{blueprint}: {b.PartCount} parts, {kg:0} kg, its lowest point {low:0.00} m under its frame");
+            }
+            if (mostKg > 0 && kg > mostKg)
+                throw new VehicleKitException($"the {blueprint} weighs {kg:0} kg, over the {mostKg:0} kg a person moves by hand");
+            Loose.Add((blueprint, ToRest(V(x, FloorY + 0.02f - low, z)), turn));
         }
 
         // ---------------------------------------------------------------- the sentries (brief T)
@@ -608,10 +817,28 @@ public sealed partial class TangleDepot : IPartGenerator
 
         public const int SentryRange = 35; // m (the shipped Zombie Sentry's sensor is 25)
 
+        private readonly List<VPart> _guns = new();
+
+        /// <summary>
+        /// The sentries' feed (brief X 3; Sean: "they run out and the player must make and load ammunition"): an ammo feed from the
+        /// refinery's Ammo Container to each roof gun, up through the roof and along over it. A gun draws on its feed first and on its own
+        /// box when the feed is dry (ConstructWeapons.Load), so the starting reserve lasts until the Foundry makes rounds.
+        /// </summary>
+        private void LaySentryFeeds()
+        {
+            if (Ammo == null)
+                return;
+            var over = WallTop + 1.2f; // (over the roof slabs and the lid: laid through the roof, so only its ends are checked)
+            foreach (var g in _guns)
+                Route("feed", Ammo, "Ammo out", g, null, over, Steel, laid: true);
+            Note($"sentry feeds: {_guns.Count} from the Ammo Container");
+        }
+
         /// <summary>
         /// Three zombie sentries on the roof (brief T's: a Mounted MG on a turntable, its Ammo Box, a Proximity Sensor watching zombies
         /// wired into it), at the two front corners over the yard and the middle of the back. On the depot's circuit, so they sleep until
-        /// the genset runs; their boxes start with <see cref="SentryRounds"/>, and refill only by hand (or a feed from the ammo bin, later).
+        /// the genset runs; their boxes start with <see cref="SentryRounds"/>, the reserve a gun falls back on when its feed from the
+        /// refinery's Ammo Container is dry (<see cref="LaySentryFeeds"/>).
         /// </summary>
         private void LaySentries()
         {
@@ -622,6 +849,7 @@ public sealed partial class TangleDepot : IPartGenerator
                 var tt = Onto(fb, "+y", "Turntable", "base");
                 var fb2 = Paint(Onto(tt, "top", "Frame Block", "-y"), Steel);
                 var mg = Onto(fb2, "+y", "Mounted MG", "bottom");
+                _guns.Add(mg);
                 var box = Onto(mg, "back", "Ammo Box", "front");
                 Rounds(box, SentryRounds);
                 var eyeP = Onto(slab, eye, "Proximity Sensor", "-y");

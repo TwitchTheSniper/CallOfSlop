@@ -89,7 +89,9 @@
       "levite ore",
       "levite",
       "produce",
-      "ice"
+      "ice",
+      "ammo",
+      "hydrogen"
     ]
   },
   "collider": "boxes",
