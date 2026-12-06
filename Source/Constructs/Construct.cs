@@ -83,9 +83,6 @@ public struct CPart
 
     public readonly ConstructPartDef D => ConstructParts.Def(Def);
     public readonly bool Working => !Broken;
-    /// <summary>A design's part whose service cable is cut (ShipNetworkState.cs): its power or data no longer reaches it. Worked out on both
-    /// peers from the cut bits; never saved or sent itself.</summary>
-    public bool NetCut;
 
     /// <summary>A thruster that broke down (Game/GameSandboxBreakdowns.cs): stopped, its health kept, repairable; not a wreck.</summary>
     public readonly bool BrokeDown => Broken && Health > 0 && D.Role == PartRole.Thruster;
@@ -1507,7 +1504,6 @@ public sealed partial class Construct
         CountSpecials();
         ShipAir.Build(this); // (the parts that hold its air: ShipAir.cs)
         ShipRooms.Build(this); // (a design's compartments: ShipRooms.cs)
-        ShipNetworkState.Build(this); // (and its service cables: ShipNetworkState.cs)
         BuildFreeChain(); // (frozen pieces and chains: after what anchors it)
         Root = PickRoot();
         FinishRebuild();

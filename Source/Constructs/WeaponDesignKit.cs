@@ -106,11 +106,11 @@ public sealed partial class WeaponDesign
     /// <summary>The gun's name in a design file when it is built from pieces (<see cref="Kit"/>): an older game refuses it by name ("assembly isn't a ship gun").</summary>
     public const string Assembly = "assembly";
 
-    /// <summary>The gun built from pieces (null: the whole gun <see cref="Gun"/>). A turret's and a hardpoint's; a casemate and a spinal mount take whole guns.</summary>
+    /// <summary>The gun built from pieces (null: the whole gun <see cref="Gun"/>). Any gun mount's: a hardpoint, a casemate and a spinal mount are made to it (<see cref="FixedFit"/>, brief G1).</summary>
     public GunKit? Kit;
 
-    /// <summary>Does this mount take a gun built from pieces? (A casemate's and a spinal cradle's breech takes a gun by its back, where a kit's action goes.)</summary>
-    public static bool KitMount(WeaponMount m) => m is WeaponMount.Turret or WeaponMount.Hardpoint;
+    /// <summary>Does this mount take a gun built from pieces? (Every gun mount: a casemate's and a spinal cradle's breech takes the gun by its action's back, else its receiver's.)</summary>
+    public static bool KitMount(WeaponMount m) => m is WeaponMount.Turret or WeaponMount.Hardpoint or WeaponMount.Casemate or WeaponMount.Spinal;
 
     /// <summary>A ready magazine's depth off the trunk (m; 0: the shipped 0.6 m), in <see cref="ReadyStep"/>s from <see cref="ReadyLeast"/> to <see cref="ReadyMost"/>.</summary>
     public float ReadyX;
@@ -285,7 +285,7 @@ public sealed partial class WeaponDesign
     {
         var k = Kit!;
         var all = KitBoresMm(Mount, k.Pattern);
-        if (Mount != WeaponMount.Turret || all.Count == 0 || FromJson(ToJson(), out _, false) is not { Kit: not null } copy)
+        if (Mount is not (WeaponMount.Turret or WeaponMount.Hardpoint or WeaponMount.Casemate or WeaponMount.Spinal) || all.Count == 0 || FromJson(ToJson(), out _, false) is not { Kit: not null } copy)
             return all;
         int lo = 0, hi = all.Count - 1, best = -1;
         while (lo <= hi) // (a bigger bore never fits where a smaller one didn't: the largest that fits, by halves)
@@ -293,7 +293,7 @@ public sealed partial class WeaponDesign
             var mid = (lo + hi) / 2;
             copy.SetKitBore(all[mid]);
             copy.KitClampBarrel();
-            if (copy.Fit().Why == null)
+            if (Mount == WeaponMount.Turret ? copy.Fit().Why == null : copy.FixedFit() is var ff && (ff.Why == null || ff.Short))
                 (best, lo) = (mid, mid + 1);
             else
                 hi = mid - 1;
@@ -381,8 +381,7 @@ public sealed partial class WeaponDesign
             if (fit < bd.FitLo - 1e-4f || fit > bd.FitHi + 1e-4f)
                 continue;
             var (w, l) = (like.X * blank.W / (float)p.Preset.W, like.Z * blank.L / (float)p.Preset.L);
-            if (mount is { } m && m != WeaponMount.Turret && (w > 0.9f || l > 1.0f)) // (a turret's pivot is made to the gun: its limit is the biggest ring and socket, TurretFit)
-                continue;
+            _ = (w, l, mount); // (every gun mount is made to its gun: a turret's limit is the biggest ring and socket, TurretFit, a fixed mount's its biggest plug, FixedFit)
             list.Add(mm);
         }
         return list;
@@ -413,6 +412,8 @@ public sealed partial class WeaponDesign
         var (least, most) = KitCalibresMm(k.Pattern, KitBoreMm, k.Barrel);
         if (Mount == WeaponMount.Turret)
             return (least, most); // (a turret's barrels may overhang its socket: what they sweep is checked against the ship, brief 1)
+        if (Fitted)
+            return FittedLengths(least, most); // (a fixed mount is made to its gun: the plug's length takes the barrel, brief G1)
         var room = L * 0.5f + (Style == "Proud" ? ModuleSocketTable.Current.Side : ModuleCut.WellSide) - 0.002f;
         var at = Mount == WeaponMount.Hardpoint ? L * 0.5f - 0.5f : 0; // (a hardpoint's guns on the back row's middle: HardpointText)
         var free = room + at;
@@ -577,7 +578,7 @@ public sealed partial class WeaponDesign
     public string? KitFit(KitSlot slot, string value)
     {
         if (!KitMount(Mount))
-            return "a casemate and a spinal mount take a whole gun (their breech takes the gun by its back)";
+            return "a launcher takes missiles, not a gun";
         var k = Kit ??= new GunKit();
         if (slot == KitSlot.Barrel && value == "plain")
             value = "";
@@ -796,7 +797,7 @@ public sealed partial class WeaponDesign
     {
         var k = Kit!;
         if (!KitMount(Mount))
-            return "a casemate and a spinal mount take a whole gun (their breech takes the gun by its back)";
+            return "a launcher takes missiles, not a gun";
         if (Array.IndexOf(GunKit.Patterns, k.Pattern) < 0)
             return $"a gun's receiver is one the Receiver die presses, not \"{k.Pattern}\"";
         if (BoreRefusal() is { } boreWhy)
@@ -873,14 +874,14 @@ public sealed partial class WeaponDesign
         {
             // (a seat caps the bore: name the biggest any kit mount takes, so a giant bore says where it could go, or that nothing does yet)
             var most = KitMounts.Select(m => (m, KitBoresMm(m, k.Pattern) is { Count: > 0 } b ? b[^1] : 0)).MaxBy(x => x.Item2);
-            return $"a {BoreWords(mm)} bore needs a larger mount: a {mount}'s seat takes a {k.Pattern} receiver up to {BoreWords(bores[^1])}{(Mount == WeaponMount.Turret ? "" : " (its plug's 1 m cell)")}"
+            return $"a {BoreWords(mm)} bore needs a larger mount: a {mount}'s seat takes a {k.Pattern} receiver up to {BoreWords(bores[^1])}"
                 + (most.Item2 > bores[^1] ? $"; a {MountNames[(int)most.m]}'s up to {BoreWords(most.Item2)}" : $"; no mount the designer has seats a bigger one yet (the Receiver die presses up to {BoreWords(pressed[^1])})");
         }
         return $"a {k.Pattern} receiver on a {mount} is {BoreWords(bores[0])} to {BoreWords(bores[^1])} across, in the designer's steps";
     }
 
     /// <summary>The mounts that take a gun built from pieces.</summary>
-    public static readonly WeaponMount[] KitMounts = [WeaponMount.Turret, WeaponMount.Hardpoint];
+    public static readonly WeaponMount[] KitMounts = [WeaponMount.Turret, WeaponMount.Hardpoint, WeaponMount.Casemate, WeaponMount.Spinal];
 
     /// <summary>The kit in words, for a blueprint's description.</summary>
     private string KitWords()
@@ -899,7 +900,7 @@ public sealed partial class WeaponDesign
     /// its front, a muzzle device on each barrel, the feed on its <paramref name="side"/> (its outer side), the action on its back, the optic
     /// on its top and the fitting on <paramref name="fitSide"/> (null: none here).
     /// </summary>
-    private void KitSteps(List<string> steps, int rec, string side, bool feed = true, string? fitSide = null)
+    private void KitSteps(List<string> steps, int rec, string side, bool feed = true, string? fitSide = null, bool action = true)
     {
         var k = Kit!;
         var barrel = KitBarrel();
@@ -920,7 +921,7 @@ public sealed partial class WeaponDesign
             BarrelOn(rec, "front");
         if (k.Feed.Length > 0 && feed)
             steps.Add(Step(k.Feed, rec, side, side == "left" ? "right" : "left"));
-        if (k.Action.Length > 0)
+        if (k.Action.Length > 0 && action) // (a gun standing on its action has it already)
             steps.Add(Step(k.Action, rec, "back", "front"));
         if (k.Optic.Length > 0)
             steps.Add(Step(k.Optic, rec, "top", "bottom"));

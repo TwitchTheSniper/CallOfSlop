@@ -25,13 +25,35 @@ public static class WeaponDesignCheck
         public string Tag = "";
         public int Missiles; // (ordnance aboard: on its stations and in its magazine)
         public float TurnDegS; // how fast its ring turns it (deg/s; 0: it doesn't turn)
+        public (int Lo, int Hi)? SwingCap; // a turret's swing the gunhouse clears, where the asked one meets it (deg; Run builds it again so cut)
         public readonly List<GunLine> Guns = [];
         public readonly List<(bool Ok, string Text)> Checks = [];
         public readonly List<string> Warnings = []; // (what a works may not make: the send still goes, the station says what it waits for)
         public bool Ok => Refused == null && Checks.TrueForAll(c => c.Ok);
     }
 
+    /// <summary>
+    /// Builds the design as a station would and reads it. A turret whose gunhouse meets the guns as they swing is not refused: its swing is
+    /// cut to what the gunhouse clears (<see cref="WeaponDesign.CapMin"/>, Sean 2026-12-06), and it is read again so built.
+    /// </summary>
     public static Result Run(WeaponDesign d)
+    {
+        if (d.Mount != WeaponMount.Turret || d.Pivot == PivotKind.Fixed)
+            return RunOnce(d);
+        (d.CapMin, d.CapMax) = (-WeaponDesign.NoCap, WeaponDesign.NoCap); // (asked afresh: a change may have freed the swing)
+        var res = RunOnce(d);
+        if (res.SwingCap is not var (lo, hi))
+            return res;
+        (d.CapMin, d.CapMax) = (lo, hi);
+        res = RunOnce(d);
+        if (res.SwingCap != null) // (cut, and still meeting: never so, by the sweep's whole degrees; said rather than built)
+            res.Checks.Add((false, $"its gunhouse meets the guns even at {lo} to {hi} deg: a smaller gun or piece, or no gunhouse"));
+        else if (d.Capped)
+            res.Checks.Add((true, $"its gunhouse stops the guns at {d.SwingBuilt.Min} to {d.SwingBuilt.Max} deg (asked {d.ElevMin} to {d.ElevMax}): a smaller gun or piece, or another gunhouse, swings them further"));
+        return res;
+    }
+
+    private static Result RunOnce(WeaponDesign d)
     {
         var res = new Result();
         if (d.Refusal() is { } why)
@@ -77,7 +99,7 @@ public static class WeaponDesignCheck
         res.Tag = ModuleSocketTable.TagNames[(int)m.Primary];
         var behind = -m.Min.Y; // (the plug's rest frame: its face at y 0, the works below; as WeaponCheck reads it)
         res.Depth = d.Mount == WeaponMount.Casemate
-            ? MathF.Ceiling((float)FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0) / table.DepthStep - 0.001f) * table.DepthStep // (a casemate's well: as deep as its collar is tall, so the lip meets the hull)
+            ? MathF.Ceiling(d.CollarHeight / table.DepthStep - 0.001f) * table.DepthStep // (a casemate's well: as deep as its collar is tall, so the lip meets the hull)
             : d.Style == "Proud" ? 0 : MathF.Ceiling((behind + 0.1f) / table.DepthStep) * table.DepthStep;
         res.MostDepth = table.MostDepth(Math.Min(d.W, d.L));
         for (var k = 0; k < c.GunCount; k++)
@@ -131,7 +153,7 @@ public static class WeaponDesignCheck
         // A gun along the socket's normal (a casemate's, a spinal mount's) has its muzzle out past the hull: past a casemate's lip, past a spinal mount's face.
         if (d.Mount is WeaponMount.Casemate or WeaponMount.Spinal)
         {
-            var face = pAt.Y + plugDef.BoundsMax.Y + (d.Mount == WeaponMount.Casemate ? (float)FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0) : 0);
+            var face = pAt.Y + plugDef.BoundsMax.Y + (d.Mount == WeaponMount.Casemate ? d.CollarHeight : 0);
             for (var k = 0; k < c.GunCount; k++)
             {
                 ConstructWeapons.MuzzleWorld(c, k, out var muzzle, out _);
@@ -149,7 +171,7 @@ public static class WeaponDesignCheck
         else
             res.Checks.Add((res.Depth <= res.MostDepth, res.Depth <= res.MostDepth
                 ? d.Mount == WeaponMount.Casemate
-                    ? $"its collar stands {FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0):0.00} m: a well {res.Depth:0.00} m deep sets its lip at the hull (at most {res.MostDepth:0.##} m)"
+                    ? $"its collar stands {d.CollarHeight:0.00} m: a well {res.Depth:0.00} m deep sets its lip at the hull (at most {res.MostDepth:0.##} m)"
                     : $"its works reach {behind:0.00} m behind the plug: a socket {res.Depth:0.00} m deep holds it (at most {res.MostDepth:0.##} m)"
                 : $"it needs a socket {res.Depth:0.00} m deep, past the deepest {d.SocketName} ({res.MostDepth:0.##} m)"));
         if (d.Mount == WeaponMount.Launcher)
@@ -224,23 +246,50 @@ public static class WeaponDesignCheck
                 (c.Parts[i].Seg == leaf ? moving : still).Add((i, centre, half));
             }
         var axis = Vector3.Normalize(jt.Axis);
-        var steps = Math.Max(1, (int)MathF.Ceiling((jt.Max - jt.Min) / (5 * MathF.PI / 180)));
-        for (var n = 0; n <= steps; n++)
+        var pivot = jt.Pivot;
+        var hit = -1;
+        int Meets(float a) // (the moving box that meets a still one at angle a, else -1; the still one's part in hit)
         {
-            var a = jt.Min + (jt.Max - jt.Min) * n / steps;
             var q = Quaternion.CreateFromAxisAngle(axis, a);
             for (var m = 0; m < moving.Count; m++)
             {
-                var centre = jt.Pivot + Vector3.Transform(moving[m].C - jt.Pivot, q);
+                var centre = pivot + Vector3.Transform(moving[m].C - pivot, q);
                 for (var s = 0; s < still.Count; s++)
                     if (Overlap(centre, moving[m].H, q, still[s].C, still[s].H))
                     {
-                        res.Checks.Add((false, $"as the guns lift, at {a * 180 / MathF.PI:0} deg the {WeaponDesign.PieceWords(c.DefOf(moving[m].Part).Name)} meets the {c.DefOf(still[s].Part).Name}: a smaller gun or piece, or no gunhouse"));
-                        return;
+                        hit = still[s].Part;
+                        return moving[m].Part;
                     }
             }
+            return -1;
         }
-        res.Checks.Add((true, $"the guns swing clear from {jt.Min * 180 / MathF.PI:0} to {jt.Max * 180 / MathF.PI:0} deg"));
+        var steps = Math.Max(1, (int)MathF.Ceiling((jt.Max - jt.Min) / (5 * MathF.PI / 180)));
+        var met = false;
+        for (var n = 0; n <= steps && !met; n++)
+            met = Meets(jt.Min + (jt.Max - jt.Min) * n / steps) >= 0;
+        if (!met)
+        {
+            res.Checks.Add((true, $"the guns swing clear from {jt.Min * 180 / MathF.PI:0} to {jt.Max * 180 / MathF.PI:0} deg"));
+            return;
+        }
+        // Something meets: level, it is refused; else the swing either way up to the last whole degree that clears (Sean, 2026-12-06: the
+        // turret is built, its swing cut to what the gunhouse allows; Run reads it again so built).
+        if (Meets(0) is var mp and >= 0)
+        {
+            res.Checks.Add((false, $"level, the {WeaponDesign.PieceWords(c.DefOf(mp).Name)} meets the {c.DefOf(hit).Name}: a smaller gun or piece, or no gunhouse"));
+            return;
+        }
+        int Clear(float end, int sign)
+        {
+            var most = (int)MathF.Floor(MathF.Abs(end) * 180 / MathF.PI + 1e-3f);
+            for (var deg = 1; deg <= most; deg++)
+                if (Meets(sign * deg * MathF.PI / 180) >= 0)
+                    return sign * (deg - 1);
+            return sign * most;
+        }
+        var lo = jt.Min < 0 ? Clear(jt.Min, -1) : (int)MathF.Round(jt.Min * 180 / MathF.PI);
+        var hi = jt.Max > 0 ? Clear(jt.Max, 1) : (int)MathF.Round(jt.Max * 180 / MathF.PI);
+        res.SwingCap = (lo, hi);
     }
 
     /// <summary>Does a box turned by <paramref name="q"/> (centre, half sizes) meet an axis-aligned one? The separating axis test, 1 mm grace.</summary>

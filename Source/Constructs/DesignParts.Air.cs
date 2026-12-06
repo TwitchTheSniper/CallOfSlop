@@ -51,45 +51,6 @@ public sealed class AirLayout
     /// <summary>Each way: false for a pane its room can't see (its wall whole behind it: no way at all), from the leak rays; null until done.</summary>
     public bool[]? GlassSeen;
     public readonly List<string> Notes = [];
-    /// <summary>
-    /// The design's service network (ShipNetwork.cs): routed from the design the first time something asks (nothing in play does yet), so a
-    /// held spawn's air step doesn't carry a whole graph build (two on an overflow) inside the tick's budget. The same on every peer: it
-    /// depends only on the design. Null if routing failed: that is logged and the ship carries no network (it is never refused for one).
-    /// </summary>
-    public ShipNetwork? Network
-    {
-        get
-        {
-            if (_netDesign is { } d)
-            {
-                _netDesign = null;
-                _network = RouteSafe(d, _netCheck);
-                _netCheck = null;
-            }
-            return _network;
-        }
-    }
-
-    private ShipDesign? _netDesign;
-    private DesignScene.Check? _netCheck;
-    private ShipNetwork? _network;
-
-    /// <summary>The network to route from <paramref name="d"/> when it is first asked for (with the designer's checks the layout had).</summary>
-    public void RouteLater(ShipDesign d, DesignScene.Check? check) => (_netDesign, _netCheck, _network) = (d, check, null);
-
-    /// <summary>The network of a design, or null with a log line: a routing fault never takes the ship with it.</summary>
-    public static ShipNetwork? RouteSafe(ShipDesign d, DesignScene.Check? check)
-    {
-        try
-        {
-            return DesignNetwork.Route(d, check);
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException or NullReferenceException or ArithmeticException or KeyNotFoundException)
-        {
-            Console.WriteLine($"[design] network REFUSED for \"{d.Name}\": {ex.GetType().Name}: {ex.Message} (the ship is built without a service network)");
-            return null;
-        }
-    }
 
     /// <summary>The compartment holding ship-frame point <paramref name="p"/> (the shell's inside), or -1.</summary>
     public int CompAt(Vector3 p)
@@ -333,9 +294,6 @@ public static partial class DesignParts
         }
         L.Leak = new float[L.Rooms.Length];
         L.Sample();
-        // The service network (ShipDesigner/DesignNetwork.Route.cs): routed from the design as the designer routes it, so every peer's ship
-        // carries the same graph with nothing on the wire (its node and edge indices are what later phases send).
-        L.RouteLater(d, check); // (routed when first asked: AirLayout.Network)
         return L;
     }
 

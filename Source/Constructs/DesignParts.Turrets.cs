@@ -257,6 +257,7 @@ public static partial class DesignParts
         def.ModSocket = 1;
         // Its blanking cover, moved as the face is and drawn in play while the socket is empty (ConstructRender.DrawSocketBlanks). The skin
         // isn't cut under a design's socket, so the lid stands as far over it as the designer draws the plate's face (PieceWeapons.ModuleFaceProud).
+        def.Petals = e.Petals; // (an engine's Petals shroud, drawn as it runs: ConstructRender.DrawPetals)
         def.Blank = t.Blank is { } b ? b with { At = o + b.At + ConstructParts.DirVector(b.Dir) * DesignBlankProud } : null;
         def.NamedPorts = [.. t.NamedPorts.Select(n => new NamedPort
         {

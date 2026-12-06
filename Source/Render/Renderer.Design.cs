@@ -29,7 +29,7 @@ public sealed unsafe partial class Renderer
     // ---- A design body's baked room light (ShipLightBake.cs; Lighting.Glsl's ShipLight) --------------------------------------------
 
     /// <summary>The texture units of a ship's light grid (0-24 are taken: VideoFeeds.Unit, SheetUnit).</summary>
-    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27, ShipUnitS = 33; // (28-30 are the clouds', 31 and 32 taken)
+    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27, ShipUnitS = 34; // (28-30 are the clouds', 31-33 taken: 33 is UnderSky's sampler2D, and a sampler3D on the same unit made Mesa refuse every design draw)
 
     /// <summary>A baked ship light grid on the GPU: its two 3D textures and where they lie in the body's rest frame.</summary>
     public sealed class ShipGridGpu

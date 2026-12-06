@@ -234,6 +234,16 @@ public static partial class DesignParts
         public readonly List<Vector2>? Outline;
         public readonly List<List<Vector2>>? LookFills, HullFills;
 
+        /// <summary>
+        /// A torn hole (<see cref="HullHoles.Hole.Torn"/>, DesignParts.Torn.cs): its outline ragged inside the ellipse, and its look cut over a
+        /// square <see cref="SW"/> x <see cref="SH"/> (half sizes) wider than the hole, so the skin round it is split into pieces that take the
+        /// scorch. <see cref="SW"/>, <see cref="SH"/> are <see cref="W"/>, <see cref="H"/> for any other hole. <see cref="Seed"/>: its own dice,
+        /// the same on every PC.
+        /// </summary>
+        public readonly bool Torn;
+        public readonly float SW, SH;
+        public readonly uint Seed;
+
         public Cutter(in HullHoles.Hole h)
         {
             O = h.Origin;
@@ -246,6 +256,24 @@ public static partial class DesignParts
             dO = Vector3.Dot(D, O);
             uO = Vector3.Dot(U, O);
             vO = Vector3.Dot(V, O);
+            SW = W;
+            SH = H;
+            if (h.Torn)
+            {
+                Torn = true;
+                Seed = TornSeed(h);
+                SW = W * TornReach;
+                SH = H * TornReach;
+                Outline = TornOutline(W, H, Seed);
+                LookFills = new List<List<Vector2>>(Outline.Count);
+                RoundHoles.Fills(Outline, new Vector2(-SW, -SH), new Vector2(SW, SH), LookFills);
+                var hullLine = new List<Vector2>(8);
+                for (var i = 0; i < 8; i++)
+                    hullLine.Add(RoundHoles.Corner(W, H, i, 8, true));
+                HullFills = new List<List<Vector2>>(4);
+                RoundHoles.Fills(hullLine, new Vector2(-W, -H), new Vector2(W, H), HullFills);
+                return;
+            }
             if (!h.Round)
                 return;
             var n = RoundHoles.Sides(MathF.Max(W, H));
@@ -300,24 +328,29 @@ public static partial class DesignParts
             }
             into[0] = (D, dO);
             into[1] = (-D, -(dO + L));
+            var (w, ht) = hull ? (W, H) : (SW, SH); // (a torn hole's look is cut over its wider square: the scorch's pieces)
             switch (k)
             {
                 case 2:
-                    into[2] = (U, uO + W);
+                    into[2] = (U, uO + w);
                     return 3;
                 case 3:
-                    into[2] = (-U, -(uO - W));
+                    into[2] = (-U, -(uO - w));
                     return 3;
             }
-            into[2] = (U, uO - W);
-            into[3] = (-U, -(uO + W));
-            into[4] = k == 4 ? (V, vO + H) : (-V, -(vO - H));
+            into[2] = (U, uO - w);
+            into[3] = (-U, -(uO + w));
+            into[4] = k == 4 ? (V, vO + ht) : (-V, -(vO - ht));
             return 5;
         }
 
         /// <summary>Do points with these local ranges miss the tunnel's box (all on one side of one of its planes)?</summary>
         public bool Misses(float d0, float d1, float u0, float u1, float v0, float v1) =>
             d1 <= 0 || d0 >= L || u1 <= -W || u0 >= W || v1 <= -H || v0 >= H;
+
+        /// <summary><see cref="Misses"/> for the look: a torn hole's wider square (<see cref="SW"/>).</summary>
+        public bool MissesLook(float d0, float d1, float u0, float u1, float v0, float v1) =>
+            d1 <= 0 || d0 >= L || u1 <= -SW || u0 >= SW || v1 <= -SH || v0 >= SH;
 
         /// <summary>Its box's corners' bounds.</summary>
         public void Bounds(out Vector3 lo, out Vector3 hi)
@@ -436,7 +469,7 @@ public static partial class DesignParts
             var (db, ub, vb) = t.Local(b);
             var (dc, uc, vc) = t.Local(c);
             var glass = IsGlass(l.Colour[v0]);
-            if (glass || t.Misses(MathF.Min(da, MathF.Min(db, dc)), MathF.Max(da, MathF.Max(db, dc)), MathF.Min(ua, MathF.Min(ub, uc)), MathF.Max(ua, MathF.Max(ub, uc)),
+            if (glass || t.MissesLook(MathF.Min(da, MathF.Min(db, dc)), MathF.Max(da, MathF.Max(db, dc)), MathF.Min(ua, MathF.Min(ub, uc)), MathF.Max(ua, MathF.Max(ub, uc)),
                     MathF.Min(va, MathF.Min(vb, vc)), MathF.Max(va, MathF.Max(vb, vc))))
             {
                 for (var k = 0; k < 3; k++)
@@ -482,15 +515,16 @@ public static partial class DesignParts
                     Clip(poly, planes[q].N, planes[q].C, scratch);
                 if (poly.Count < 3)
                     continue;
+                var scorch = TornMeshSoot && t.Torn && piece >= 6; // (a torn hole's skin round it: scorched toward the edge, cracks out of it)
                 for (var f = 1; f + 1 < poly.Count; f++)
                 {
                     var p1 = poly[f];
                     var p2 = poly[f + 1];
                     if (Vector3.Cross(p1 - poly[0], p2 - poly[0]).LengthSquared() < 1e-12f)
                         continue;
-                    AddVert(poly[0], nv, colour, tag, pos, nor, col, clad);
-                    AddVert(p1, nv, colour, tag, pos, nor, col, clad);
-                    AddVert(p2, nv, colour, tag, pos, nor, col, clad);
+                    AddVert(poly[0], nv, scorch ? TornScorchAt(t, poly[0], colour) : colour, tag, pos, nor, col, clad);
+                    AddVert(p1, nv, scorch ? TornScorchAt(t, p1, colour) : colour, tag, pos, nor, col, clad);
+                    AddVert(p2, nv, scorch ? TornScorchAt(t, p2, colour) : colour, tag, pos, nor, col, clad);
                 }
             }
         }
@@ -504,7 +538,10 @@ public static partial class DesignParts
             var (dMin, dMax) = spans[k++];
             while (k < spans.Count && spans[k].D0 <= dMax + RimJoin)
                 dMax = MathF.Max(dMax, spans[k++].D1);
-            Rim(t, dMin, MathF.Max(dMax, dMin + minThick), inset, rimColour, pos, nor, col, clad);
+            if (t.Torn)
+                TornRim(l, t, dMin, dMax, minThick, inset, pos, nor, col, clad);
+            else
+                Rim(t, dMin, MathF.Max(dMax, dMin + minThick), inset, rimColour, pos, nor, col, clad);
         }
         var o = new Look
         {

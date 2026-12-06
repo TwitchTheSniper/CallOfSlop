@@ -1071,8 +1071,6 @@ public sealed partial class ConstructWorld
         p.Health -= taken;
         if (c.RoomAir != null)
             ShipRooms.Hit(c, part, taken); // (a room's shell holed: ShipRooms.cs)
-        if (c.NetState != null && DamageAt is { } hitAt)
-            ShipNetworkState.Hit(c, hitAt, taken); // (a run's cables cut where it was hit: ShipNetworkState.cs)
         if (!raw || p.Health <= 0)
             c.Wake(); // (a fire's damage moves nothing until the part goes: a wreck burning for minutes still sleeps, and costs no physics)
         if (p.Health > 0)
@@ -1212,6 +1210,8 @@ public sealed partial class ConstructWorld
         // Bodies can split while we go: walk by index, re-finding parts by distance each time. The pieces that split off
         // join the walk (Create adds them while a blast is going off), as they did when the walk was over every body.
         var near = Near(centre, radius + 1f, _blastNear);
+        if (_blastDepth == 0)
+            ConstructTorn.Blast(this, near, centre, radius); // (torn holes in design skin it reaches: cut later by ConstructBores.Step)
         _blasting = near;
         for (var bi = 0; bi < near.Count; bi++)
         {

@@ -2073,7 +2073,6 @@ public static partial class DesignScene
         var sb = new StringBuilder(1 << 16);
         sb.Append("{\"name\":").Append(Q(d.Name)).Append(",\"roomView\":").Append(!roomOnly ? "null" : "[" + string.Join(',', shown!) + "]")
           .Append(",\"plan\":").Append(plan is { } pj ? "{\"deck\":" + pj.Deck + ",\"floor\":" + ShipDesign.S(pj.Floor) + ",\"cut\":" + ShipDesign.S(pj.Cut) + ",\"rooms\":[" + string.Join(',', pj.Rooms) + "]}" : "null");
-        ServiceJson(d, c, shapes, plans, plan?.Deck, sb); // (the Service layer: DesignScene.Service.cs)
         sb.Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
         for (var i = 0; i < d.Hulls.Count; i++)
         {
@@ -2352,7 +2351,6 @@ public static partial class DesignScene
             sb.Append('}');
         }
         sb.Append(']');
-        NetworkMeshJson(d, c, shapes, plans, shown is not null, sb); // (the service network's runs, fittings and cables: DesignScene.Service.cs)
         sb.Append(",\"shaftLadders\":[");
         {
             // The ladder in each Shaft room's well (on up from a boarding hatch under it), drawn as the game's part is.
@@ -2422,7 +2420,7 @@ public static partial class DesignScene
 
     /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
     private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>
-        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignSwitchPieces.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p) + WindowGroupKey(d, p) + PlateKey(d, p) + EmbrasureKey(d, p) + (DesignShrouds.Has(p) && d.Hull(p.Hull) is { } sh ? "|shroud " + Paint(sh) : ""); // (a shroud takes its body's paint)
+        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignSwitchPieces.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p) + WindowGroupKey(d, p) + PlateKey(d, p) + EmbrasureKey(d, p) + (DesignShrouds.Has(p) && d.Hull(p.Hull) is { } sh ? "|shroud " + Paint(sh) + DesignShrouds.JoinKey(d, p) : ""); // (a shroud takes its body's paint, and a joined one its neighbours': DesignShrouds.Join.cs)
 
     /// <summary>A connection's key for its mass: its settings, its matched cladding's source and the bodies' shapes (not its paint, which its mass doesn't follow).</summary>
     private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;
