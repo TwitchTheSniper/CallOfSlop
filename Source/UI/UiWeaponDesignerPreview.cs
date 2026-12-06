@@ -44,6 +44,7 @@ public sealed partial class Ui
     private static readonly string[] WdFitText = [.. WdSlotNames.Select(n => n + ": let go to fit")];
 
     private WeaponPreview.Look WdLookNow => _wdLookHand >= 0 ? (WeaponPreview.Look)_wdLookHand
+        : _wd.Mount == WeaponMount.Casemate ? (_wdStep == 1 ? WeaponPreview.Look.GhostHouse : WeaponPreview.Look.Solid)
         : _wd.Mount != WeaponMount.Turret ? WeaponPreview.Look.Solid
         : _wdStep switch { 1 => WeaponPreview.Look.GhostHouse, 2 => WeaponPreview.Look.DimAbove, _ => WeaponPreview.Look.Solid };
 
@@ -283,6 +284,8 @@ public sealed partial class Ui
         WeaponPreview.Turn(0, 0, 0, reset: true);
         if (_wd.Mount == WeaponMount.Hardpoint)
             WeaponPreview.Turn(0, -0.9f, 0);
+        else if (_wd.Mount == WeaponMount.Casemate)
+            WeaponPreview.Turn(0.5f, -0.45f, 0); // (into the well from above its cut-away front: brief G1)
         else if (_wd.Mount == WeaponMount.Launcher && _wd.Launcher is "Cells" or "Pylon" or "Popout")
             WeaponPreview.Turn(0, -0.75f, 0); // (from above the plate: a well's hatches and a pylon's stations, the well or the rack's missiles below)
     }

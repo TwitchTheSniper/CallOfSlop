@@ -36,6 +36,7 @@ public static class ModuleGuide
     public const float PullSlow = 0.05f, PullSlowFor = 0.12f, PullFast = 0.5f, PullBack = 0.2f; // m/s out (the first PullSlowFor m slowly), m/s back
     public const float CatchRange = 1.5f; // m: a held module's plug this near a free socket's face is caught by its pull
     public const float CatchSeconds = 0.9f, LoseSeconds = 0.35f; // the pull's capture builds over this, and falls over this while the player pulls away
+    public const float PetalSeconds = 0.5f; // s an engine under a Petals shroud waits for its petals to swing open before it moves out (ConstructRender.DrawPetals)
     public const float CatchLag = 0.15f; // m: the pull moves on only while the module is this near where it wants it
 
     public enum Kind : byte { Out, In, Pull }
@@ -46,6 +47,7 @@ public static class ModuleGuide
         public ModuleFitters.PartRef Plate;
         public Kind Kind;
         public float D, Goal, Held;
+        public float Wait; // s before it moves: a Petals shroud's petals opening first (PetalSeconds)
         public float Clear; // m out along the face before none of it is left in its socket (ClearOut)
         public byte Player;
         public bool Want; // a pull: the player pulls on it this tick
@@ -101,7 +103,8 @@ public static class ModuleGuide
         var plug = ConstructEdits.RootPlug(body);
         var clear = si < 0 ? 0 : plug >= 0 && Seated(ship, si, body, plug, out var rot, out var pos, out var n) is null ? ClearOut(ship, ship.ModSockets[si], body, rot, pos, n) : ship.ModSockets[si].Seat;
         var goal = clear + EjectClear;
-        wg.Guides.Add(new Guide { Ship = ship.Id, Body = body.Id, Plate = plate, Kind = kind, D = d, Goal = goal, Clear = clear, Player = player, At = body.ToWorld(body.Com), Want = kind == Kind.Pull }); // (a pull's first step moves it out: the player's tick that unseated it set no Want)
+        wg.Guides.Add(new Guide { Ship = ship.Id, Body = body.Id, Plate = plate, Kind = kind, D = d, Goal = goal, Clear = clear, Player = player, At = body.ToWorld(body.Com), Want = kind == Kind.Pull,
+            Wait = kind != Kind.In && si >= 0 && ship.DefOf(ship.ModSockets[si].Plate).Petals != null ? PetalSeconds : 0 }); // (a pull's first step moves it out: the player's tick that unseated it set no Want)
         body.GrabbedBy = Holder;
         body.GrabBoost = 1f;
         body.GrabLocal = body.Com;
@@ -208,6 +211,11 @@ public static class ModuleGuide
         }
         var s = ship.ModSockets[si];
         var dt = Dt;
+        if (g.Wait > 0 && g.Kind != Kind.In)
+        {
+            g.Wait -= dt; // (held seated while its shroud's petals swing open: the module is out of its socket, so they do on every peer; a pull's Want is kept for its first step)
+        }
+        else
         switch (g.Kind)
         {
             case Kind.Out:

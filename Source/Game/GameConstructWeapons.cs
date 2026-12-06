@@ -359,6 +359,8 @@ public sealed partial class Game : IConstructTargets
         {
             ConstructBlastsSeen++;
             var r = MathF.Max(0.5f, e.Radius);
+            if (e.Kind is CFireKind.Blast or CFireKind.CookOff)
+                Constructs.AddBlastHits(e.At, r, now); // (soot on the faces round it: ConstructHits.cs)
             Blasts.Add(new Blast(e.At, now, r, ThrowableKind.Frag, e.Kind == CFireKind.CookOff ? new Vector3(1f, 0.55f, 0.2f) : default));
             if (Blasts.Count > MaxBlasts)
                 Blasts.RemoveAt(0);
@@ -391,6 +393,10 @@ public sealed partial class Game : IConstructTargets
         // A round that ended on a design's window cracks it there, to the round's size (DesignGlassCracks.cs).
         if ((e.Hit & CFireHit.Part) != 0 && g.Fx != GunFx.Flame)
             Constructs.AddGlassCrack(muzzle, e.At, (float)def.Damage, def.Caliber, now);
+        // ...and leaves a mark on each face it went into, and on each it came out of when it went through (ConstructHits.cs; a bore's
+        // own event marks its way, GameSandboxBores.cs).
+        if ((e.Hit & CFireHit.Part) != 0 && g.Fx != GunFx.Flame && !(g.Pierce > 0 && ConstructBores.On))
+            Constructs.AddShotHits(muzzle, e.At, (e.Hit & CFireHit.Through) != 0, (float)def.Damage, def.Caliber, now, c);
         // One report a pull (the first pellet's event), not one per pellet.
         if (_cwLastReport.Body != e.Body || _cwLastReport.Part != e.Part || now - _cwLastReport.At > 0.03)
         {
@@ -424,6 +430,9 @@ public sealed partial class Game : IConstructTargets
         if (Mode != GameMode.Sandbox)
             return;
         foreach (var end in ends)
+        {
             Constructs.AddGlassCrack(from, end, def.Damage, def.Caliber, now);
+            Constructs.AddShotHits(from, end, false, def.Damage, def.Caliber, now); // (a mark where it struck a part: ConstructHits.cs)
+        }
     }
 }

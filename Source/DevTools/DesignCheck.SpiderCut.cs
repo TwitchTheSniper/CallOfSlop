@@ -7,9 +7,9 @@ namespace CallOfSlop;
 public static partial class DesignCheck
 {
     /// <summary>
-    /// <c>--design-check NAME --spider-cut [--net [--sting|--shells]]</c>: a Spider's cut in the design (GameSpiderCutter.cs, ShellCutter.cs, DesignParts.Cuts.cs),
+    /// <c>--design-check NAME --spider-cut [--net [--sting]]</c>: a Spider's cut in the design (GameSpiderCutter.cs, ShellCutter.cs, DesignParts.Cuts.cs),
     /// headless: a spot on its skin over a room found, the layers the cut goes through, the hole cut through them (meshes, hulls and boxes; a
-    /// ray down its middle passes, one beside it is stopped), the kerf's leak and the hole's venting in vacuum, the cables behind it, the
+    /// ray down its middle passes, one beside it is stopped), the kerf's leak and the hole's venting in vacuum, the
     /// records through a save, and the crawl's legs walked. <c>--net</c> then plays it on a real host with a joined client: the client's
     /// Spider on the hull holds Fire (the cut's work 20 times faster), the plug goes, it crawls in through the hole and out again, and both
     /// sides' records, parts and feet are compared (<c>--punch</c>: with the Punch Ram on its back). <c>--trace</c> names every spot tried.
@@ -61,7 +61,6 @@ public static partial class DesignCheck
                 run.Fail("the kerf leaked nothing");
             // The ring closed: the hole through every layer.
             ref var k = ref c.SpiderCuts![idx];
-            var netBefore = c.NetState?.Cuts ?? 0;
             var cutMs = DesignParts.CutMs;
             var made = DesignParts.CutsMade;
             var t0 = Stopwatch.GetTimestamp();
@@ -80,7 +79,7 @@ public static partial class DesignCheck
                     half = (s + 1) * World.TickDt;
             }
             Console.WriteLine($"[cut] through: {cut} layer(s) cut at once in {throughMs:0.0} ms ({DesignParts.CutsMade - made} cut variant(s), {DesignParts.CutMs - cutMs:0.0} ms of it; the first pays the JIT); "
-                + $"{R.L.Rooms[room].Name} {p0:0.00} atm -> half in {(half < 0 ? "more than 20" : half.ToString("0.0"))} s; cables cut {netBefore} -> {c.NetState?.Cuts ?? 0} runs");
+                + $"{R.L.Rooms[room].Name} {p0:0.00} atm -> half in {(half < 0 ? "more than 20" : half.ToString("0.0"))} s");
             if (half < 0)
                 run.Fail("the hole didn't vent its room to half in 20 s");
             if (c.Dirty)
@@ -351,11 +350,6 @@ public static partial class DesignCheck
         if (sp.Sim.RideBody != ship.Id)
         {
             run.Fail("--net: the Spider isn't on the ship's roof");
-            return;
-        }
-        if (run.Has("--shells"))
-        {
-            NetShellsNet(run, server, a, ship, (x, y, sec, until) => Pump(x, y, sec, until));
             return;
         }
         if (run.Has("--sting"))

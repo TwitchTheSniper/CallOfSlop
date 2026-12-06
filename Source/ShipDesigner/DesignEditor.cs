@@ -722,6 +722,8 @@ public sealed class DesignEditor
                     return rperr; // (a piece built as a game part: its size picked from the game's, no mirror of a one-sided part)
                 if (DesignEngines.Set(p, o) is { Length: > 0 } eerr)
                     return eerr;
+                if (DesignShrouds.Set(p, o) is { Length: > 0 } sherr)
+                    return sherr;
                 if (p.Kind is DesignRamp.Kind or DesignRamp.HatchKind && DesignRamp.Set(p, o) is { Length: > 0 } rerr)
                     return rerr;
                 if (DesignSeats.IsSeat(p.Kind) && DesignSeats.Set(p, o) is { Length: > 0 } serr)
@@ -1355,8 +1357,6 @@ public sealed class DesignEditor
             case "resetCuts":
                 d.Slice.Cuts.Clear();
                 return "";
-            case "netNook" or "netRiser" or "netCrawlway" or "netRail" or "netShells": // the Service layer (DesignNetwork.Service.cs)
-                return DesignNetwork.Edit(d, o);
             default:
                 return "unknown command " + op;
         }

@@ -27,6 +27,10 @@ The IT Department's warship: a faceted lofted hull, two decks the length of the 
 
 A gunner's station that works a turret looks through it: the camera on the turret in first person, the orbit round it in third, and the gunsight readouts (GunnerHud).
 
+## [How damage looks](constructs/damage-look.md), 3 KB
+
+The hit list every PC keeps (where rounds went in and came out, blasts), the impact marks drawn from it, and the rules the dents, torn holes and loose plates follow (visual only; both sides of a through-shot).
+
 ## [Space stations](constructs/station.md), 3 KB
 
 The station kit (SpaceStationParts): Caledon Highport's pieces, how a station is laid out and generated, and the Station gallery.

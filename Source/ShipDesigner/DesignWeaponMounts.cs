@@ -6,7 +6,7 @@ namespace CallOfSlop.ShipDesigner;
 /// in a round Module socket S or M, a hardpoint's guns on a square Hardpoint socket S or M, a missile battery in a Missile box or Missile
 /// cells socket, a spinal gun in the Spinal socket on the bow's end face. Each is the game's own socket part (Round Module Socket 2 m and
 /// 3 m, Module Socket 1x3, 2x3 and 3x3) set to that module's style. A module reserves an internal volume behind its socket for its works,
-/// drawn as a hologram box; a room or the skin clipping it is a warning. Shell magazines and ammo hoists link to a socket as the ammo
+/// drawn as a hologram box; a room or the skin clipping it is a warning. Shell magazines link to a socket as the ammo
 /// socket's feed does. The Hull mount S, M and L and the Turret ring S, M and L are the game's Hull Mount and Turret Ring, built as those
 /// parts (DesignParts.Systems.cs), empty for a player to fit by hand.
 /// <para>
@@ -87,8 +87,8 @@ public static class PieceWeapons
     /// <summary>The shipped modules the retired weapons convert to.</summary>
     public const string TurretS = "Module Turret S", TurretM = "Module Turret M", SpinalS = "Module Spinal S", Box = "Module Missile Box 2x3", Cells = "Module Missile Cells 3x3", HardpointM = "Module Hardpoint M Cannons";
 
-    /// <summary>The internal pieces that feed a mount (the ammo socket, the shell magazine and the ammo hoist).</summary>
-    public static readonly string[] Feeders = ["Ammo socket", "Shell magazine", "Ammo hoist"];
+    /// <summary>The internal pieces that feed a mount (the ammo socket and the shell magazine).</summary>
+    public static readonly string[] Feeders = ["Ammo socket", "Shell magazine"];
 
     public static bool IsFeeder(string kind) => Array.IndexOf(Feeders, kind) >= 0;
 
@@ -143,7 +143,7 @@ public static class PieceWeapons
             p.Module = SpinalS;
     }
 
-    /// <summary>The kinds, appended to <see cref="PieceKinds.All"/>: the mounts and sockets, the shell magazine and the ammo hoist.</summary>
+    /// <summary>The kinds, appended to <see cref="PieceKinds.All"/>: the mounts and sockets and the shell magazine.</summary>
     public static PieceKind[] Kinds =>
     [
         .. Mounts.Select(k => new PieceKind(k.Name, "Weapons", k.Where, null, "",
@@ -158,13 +158,6 @@ public static class PieceWeapons
             m.Box(-1.02, -1.7, -1.02, 1.02, -1.62, 1.02, Amber);
             m.Box(-0.2, -0.52, -0.2, 0.2, -0.05, 0.2, Armour);
             m.Box(0.6, -1.0, 1.0, 0.85, -0.85, 1.03, Glow);
-        }),
-        new("Ammo hoist", "Weapons", "skin", null, "", "An ammo hoist trunk inside the hull: it carries rounds up to the mount it links to (or the nearest).", m =>
-        {
-            m.Box(-0.25, -3.0, -0.25, 0.25, -0.05, 0.25, Gun);
-            for (var y = -2.8; y < -0.2; y += 0.6)
-                m.Box(-0.28, y, -0.28, 0.28, y + 0.06, 0.28, Amber);
-            m.Box(-0.4, -3.1, -0.4, 0.4, -3.0, 0.4, Armour);
         }),
     ];
 

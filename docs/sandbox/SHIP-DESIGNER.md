@@ -165,9 +165,13 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
   doorways stay sliding. Placed doors are drawn and dragged along their wall; Ladder and Lift on the left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
-## The Service layer (phase B1, 2026-11-30)
+## Ship logistics (removed 2026-12-06)
 
-**Shelved since 2026-12-02 (Sean): the tick and the Service pieces are hidden and no network is routed (`DesignNetwork.Shelved`, SERVICE-NETWORK.md).** Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
+The shell service network (ducts and crawlways under the floors, risers and their hoists, nooks, Service Shell rounds and driving, cut and
+spliced cables), rail totes feeding guns and tubes carrying LSU filter cassettes were removed at Karl's request (2026-12-06, protocol 585),
+code, checks (`--network`, `--cuts`, `--tubes`, `--totes`, `--shells`), the designer's Service layer and pieces, and the Ammo hoist piece.
+Design guns fire from their own ammo and life support units run without spares, as they did while the network was shelved (2026-12-02).
+The person and vehicle lifts (deck risers, lift platforms, passages) are not part of it and stay.
 
 ## Spider cuts in the skin (phase A3, 2026-11-30)
 
@@ -176,17 +180,16 @@ design's elements. A cut element is a variant part, its key the element's with t
 hole a `HullHoles.Hole` tunnel, at most 4 an element and within `MaxRuntimeName`), made the first time its key is asked for
 (`DesignParts.Cuts.cs`): its look clipped out of the tunnel with a dark rim round the opening (never in another face's plane), its hulls
 clipped, its boxes split round the tunnel. Glass (it shatters), joints, working parts and ladders are refused. The element's id stays its
-name to the air (`ShipRooms`) and the service network, so a cut skin is still its room's shell. The cut goes through every
+name to the air (`ShipRooms`), so a cut skin is still its room's shell. The cut goes through every
 plate within 8 cm behind the face and on into a room's lining within 40 cm, and stops there; New Horizon's rooms stand about a metre in
 from its skin, so a Spider cuts the skin, crawls into the space between, and cuts the room's wall. Check: `--design-check NAME
 --spider-cut [--net]` (a room's wall cut, the hole's meshes and rays, its venting, a save, the crawl; `--net` the whole thing played on a
-host and a joined client; `--net --sting` instead jabs a door, a powered part and a wall over a service run, and holes the host's suit).
+host and a joined client; `--net --sting` instead jabs a door and a powered part, and holes the host's suit).
 
 A Spider's **stinger** (its melee, `SpiderSting`; `Game/GameSpiderSting.cs`, four-concepts neon/05 section 5.5), when no person is in reach,
 acts on the part it meets, the first that fits: a routed link is cut until mended; a door jumps the other way (shut to open, open to shut) and
 its panel is shorted for 20 s, answering neither F, its wires nor the bulkheads (`ConstructShorts`, read by `ConstructDoors.Locked`); a part
-that takes power is shorted for 20 s (no power: `ConstructPower.On`, `ConstructRecycler.Powered`) and takes 10 HP; a wall over a service run
-has the run's power and data cables cut (`ShipNetworkState.Hit` with a mask), until spliced. Shorts are the server's alone and not saved.
+that takes power is shorted for 20 s (no power: `ConstructPower.On`, `ConstructRecycler.Powered`) and takes 10 HP. Shorts are the server's alone and not saved.
 
 ## Checks in the view (usability step 7, 2026-11-30)
 
@@ -311,8 +314,8 @@ piece kind to the game parts it may be, each with its file under `Constructs/Par
 game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
 the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
 Brief C's skin systems (2026-12-02): Floodlight S, M, L (Floodlight, Medium, Large), Tow eye and Tow hitch, Docking clamp S, M, L and
-Capital, Magnetic lock (Lock or Lock Medium), Hull grapple, Breaching cutter, Ammo socket, Shell magazine (Large or Medium) and Ammo hoist
-(Medium or Large 8 m). Brief B adds the rooms' furniture (below).
+Capital, Magnetic lock (Lock or Lock Medium), Hull grapple, Breaching cutter, Ammo socket, and Shell magazine (Large or Medium).
+Brief B adds the rooms' furniture (below).
 Brief D made new parts where the game had none
 (`ShipFittingParts` in the part kit, `Constructs/Parts/ShipFittings`): Fuel tank S and L are the Ship Fuel Tank S and L (2,000 and
 12,000 L; a pick between the two; a design's drives and the game's own engines on it burn from them with no pipes, as before:
@@ -341,9 +344,9 @@ reactor stacks"). Cooling Jackets and separate loops come later with the kit.
 - **On the skin.** The part stands square to the ship on a designer-drawn pad (`DesignRealParts.Pad`) from the curved skin up to a flat
   top; the pad is the piece's element, the part an element of its own welded to it. Past 15 degrees between the skin and the square turn
   the checks warn and the build logs the pad's depth. A row's `Out` names the part's own axis that points out of the skin: `+y` stands on
-  the pad, `-y` hangs from it (the grapple and the cutter grip out of their -y), `-x` lies along the ship's up (a hoist's trunk). An
+  the pad, `-y` hangs from it (the grapple and the cutter grip out of their -y), `-x` lies along the ship's up. An
   `Inside` row has no pad: the part goes under the skin, its face towards the skin 3 cm under the skin's lowest point over its footprint,
-  and the piece's element is the part, as in a room (the magazines, hoists and the ammo socket). `DesignRealParts.Stand` is the one place
+  and the piece's element is the part, as in a room (the magazines and the ammo socket). `DesignRealParts.Stand` is the one place
   that works this out, for the page's drawing and the game's build alike.
 - **Systems.** A floodlight is on the helm's lights switch and takes the piece's beam colour and aim as its own settings: the Floodlight
   parts are spots out of their lens (S 30 m in a 30 degree half cone, M 60 m in 24, L 160 m in 18) with Aim up and Aim round settings
@@ -380,7 +383,7 @@ draws the part.
 - **Bunk.** A real Bunk on a design body is a berth (`DesignParts.IsBerth`, read by `GameCrewMuster`); a Bunk on any other body isn't.
 - **Boarding.** F on the hull sits you in the helm (`BoardSeat` takes any seat on a design body); a real seat or store in reach takes F instead.
 - **Old saves.** A body saved before keeps its other parts and loses these pieces (logged as REFUSED with the part they are now): spawn the design again.
-- **Engineer's panel.** The real part reads the circuit's charge. The Services map the drawn one opened is shelved with the service network.
+- **Engineer's panel.** The real part reads the circuit's charge.
 - **Retired.** Cargo racks: a design that has them loads them as Store rack 2 (`DesignRealParts.Retired`).
 - Left for brief D: Air scrubber, Sensor and Comms consoles, the Crew console and bench, the Utilities console, the reactors and fuel tanks.
 

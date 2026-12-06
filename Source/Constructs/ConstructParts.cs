@@ -500,6 +500,10 @@ public enum BoxWork : byte { None, Spin, Stroke, Glow, Smoke, Ram, Shear, Pin, P
 /// <see cref="BoltR"/> round its edge (ShipDesigner.SocketBlank lays them). Drawn while socket <see cref="Socket"/> is unused, or, with
 /// it -1, while a module socket in the Opening style has no module. Drawn only: no box, no collider, nothing on the wire.
 /// </summary>
+/// <summary>A Ship Designer engine socket's Petals shroud (DesignShrouds, brief 2): drawn only, by ConstructRender.DrawPetals. In the part's
+/// frame: the axis's foot on the skin, the axis out, the way to the first petal; the socket's diameter and the shroud's length (m), its colour.</summary>
+public sealed record PartPetals(Vector3 At, Vector3 Axis, Vector3 Up, float D, float L, Vector3 Colour);
+
 public sealed record PartBlank(Vector3 At, byte Dir, float R, float W, float L, float Depth, int Bolts, float BoltR, int Socket, Vector3 Colour);
 
 public readonly record struct CSocket(string Name, Vector3 At, byte Dir, SocketKind Kind, byte Class = 0);
@@ -508,8 +512,6 @@ public readonly record struct CSocket(string Name, Vector3 At, byte Dir, SocketK
 public sealed partial class ConstructPartDef
 {
     /// <summary>A copy sharing every array (the material painter's parts: PartMaterials.cs replaces what differs).</summary>
-    /// <summary>A design element's: the catalogue machine it stands for in Service.json (its name is the element's own), null for any other.</summary>
-    public string? ServiceAs;
 
     internal ConstructPartDef ShallowCopy()
     {
@@ -728,6 +730,7 @@ public sealed partial class ConstructPartDef
     public float LightRange, LightStrength = 1f, LightCone;
     public Vector3 LightDir;
     public Vector3? LightAt;
+    public PartPetals? Petals; // a design engine socket's Petals shroud (drawn only: ConstructRender.DrawPetals; DesignParts.Shrouds.cs)
     public PartBlank? Blank; // "blank": the blanking cover an empty socket shows (drawn only: ConstructRender.Sockets, socket visuals brief S2)
     public int StatusBox = -1; // the status lamp ("status" on a box; ProductionLines), or -1
     public int[] UseBoxes = []; // the boxes the aim glow covers ("use" in the file, an Analog Lever's handle); none: the part's use region, or all of it
