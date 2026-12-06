@@ -66,7 +66,12 @@ works as the file sizes do; a big one thins its back and top socket grids to sta
 `CModSocket.Fine`: W and L count 10 cm steps, its origin still the middle of its first metre cell); a whole-metre pressed one is a plain
 size and takes the file sizes' modules. A fine plug fits only a fine socket of the same tenths; a module blueprint's block says
 `"fine": true` with W and L in tenths. Faction ships carry no fine sockets, so module choice skips fine modules. Mass is the blank's
-at most (the press rule), seconds to attach at most 60. Not yet: round sized sockets, sized adapters. Every number that depends on size comes from a rule in the table, not a list, so a 6x10 socket later is a
+at most (the press rule), seconds to attach at most 60. **Round sized sockets (2026-12-06, the Dynamic engine):** the patterns
+*round socket*, *round plug* and *round stand* press a square blank into a round one of that diameter
+(`Pressed Part (plate.roundsocket plate 240x10x240 steel)` is a 2.4 m round socket; across and length must match), 0.8 m up in the same
+10 cm steps; the part is `ModuleSocketParts.SizedRoundText`, which also writes the 1-4 m files byte for byte. Rim segments cap at 48,
+bolts at 48, sockets at 64 (the grid thins past 4 m); an Opening socket may go 200 m deep (`ModuleSocketTable.ThroughCap`). A fine round
+plug fits only a fine round socket of the same tenths; its size reads "round 2.4". Not yet: sized adapters. Every number that depends on size comes from a rule in the table, not a list, so a 6x10 socket later is a
 key, not new code.
 
 | Rule | Value (proposed) | 1x1 | 2x2 | 3x3 | 10x10 | 30x30 |

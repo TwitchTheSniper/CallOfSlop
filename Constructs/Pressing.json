@@ -1288,14 +1288,14 @@
      "scale": [
       {
        "field": "thrustForce",
-       "by": "volume",
-       "power": 1.0,
+       "by": "across",
+       "power": 2.0,
        "strength": false
       },
       {
        "field": "thrustBurn",
-       "by": "volume",
-       "power": 1.0,
+       "by": "across",
+       "power": 2.0,
        "strength": false
       }
      ],
@@ -2433,6 +2433,33 @@
      "id": "modstand",
      "like": "Module Stand 1x1",
      "label": "module stand",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
+    },
+    {
+     "id": "roundsocket",
+     "like": "Round Module Socket 1 m",
+     "label": "round module socket",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
+    },
+    {
+     "id": "roundplug",
+     "like": "Round Module Plug 1 m",
+     "label": "round module plug",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
+    },
+    {
+     "id": "roundstand",
+     "like": "Round Module Stand 1 m",
+     "label": "round module stand",
      "preset": "plate 100x10x100 steel",
      "auto": false,
      "body": "module",

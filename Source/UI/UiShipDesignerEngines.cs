@@ -19,12 +19,22 @@ public sealed partial class Ui
         var train = Arr(p, "train").Select(t => t.GetString() ?? "").ToList();
         var full = D(p, "engineFull");
         var force = D(p, "engineForce");
+        var dyn = B(p, "engineDyn");
+        if (dyn)
+        {
+            // The Dynamic Engine (Sean, 2026-12-06): its diameter sets every piece's size; the stack is picked from the engine kit below.
+            var dia = D(p, "engineD", 2);
+            Slider("Diameter", dia, ShipDesigner.DesignEngines.DynLeast, ShipDesigner.DesignEngines.DynMost, ShipDesigner.DesignEngines.DynStep, " m",
+                v => Cmd(C("setPiece", ("id", pid), ("engineD", v))), "engd" + pid, ShipDesigner.DesignEngines.DynNew);
+            Num("engdn" + pid, dia, v => Cmd(C("setPiece", ("id", pid), ("engineD", v))), ShipDesigner.DesignEngines.DynStep);
+            Note($"Every piece is pressed to this size from the engine kit. Socket {D(p, "engineSocketD"):0.0} m; the engine reaches {D(p, "engineReach"):0.0} m into the hull, its bell {D(p, "engineLip"):0.0} m out.");
+        }
         Note($"On a {Str(p, "engineMount")} through the skin. It pushes {Force(force)}{(force < full - 1 ? $" of its {Force(full)}" : "")}; {D(p, "engineKg"):0} kg with its train.");
         foreach (var why in Arr(p, "engineWhy"))
             Note(why.GetString() ?? "");
         void Send(List<string> t) => Cmd(C("setPiece", ("id", pid), ("train", new JsonArray([.. t.Select(n => (JsonNode)n)]))));
-        Label("Add-ons, from the bell back");
-        var adds = Arr(CAT, "engineAddOns").ToList();
+        Label(dyn ? "Stack, from the bell back" : "Add-ons, from the bell back");
+        var adds = Arr(CAT, dyn ? "engineKit" : "engineAddOns").ToList();
         if (train.Count == 0)
             Note("None: the bell alone runs at a quarter. Add its works below.");
         for (var i = 0; i < train.Count; i++)
@@ -49,7 +59,7 @@ public sealed partial class Ui
         Row();
         if (OnButton("Add to the back##sdeadd", false, train.Count >= ShipDesigner.DesignEngines.MaxTrain))
             Send([.. train, _engAdd]);
-        Hint("Each add-on is welded behind the one before it, on the bell's axis, into the hull. The game's rules decide what they do: a bell needs its works (a Drive Core or Reaction Chamber; the XS a Fuel Injector too; bigger bells Fuel Pumps and Coolant Exchangers), and an XS train goes hot pieces first, then feed, then supply, all of one bore.");
+        Hint(dyn ? "Each piece is welded behind the one before it, on the bell's axis, into the hull, all at the engine's diameter. A bell needs a Reaction Chamber and a Fuel Injector, and from 2 MN a Turbopump Drive; hot pieces go first (chamber, jacket, reheat, gimbal, collar), then feed (injector, buffer, igniter, valves, filter), then supply (pump, sensor, selector)." : "Each add-on is welded behind the one before it, on the bell's axis, into the hull. The game's rules decide what they do: a bell needs its works (a Drive Core or Reaction Chamber; the XS a Fuel Injector too; bigger bells Fuel Pumps and Coolant Exchangers), and an XS train goes hot pieces first, then feed, then supply, all of one bore.");
     }
 
     private static string Force(double n) => n >= 1e6 ? $"{n / 1e6:0.##} MN" : $"{n / 1e3:0} kN";
