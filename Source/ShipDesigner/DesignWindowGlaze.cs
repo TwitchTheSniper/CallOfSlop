@@ -1065,7 +1065,7 @@ public static partial class DesignScene
 
     /// <summary>How far under a room's shell its interior panels reach, at most (InteriorInset and the panels' own depth): a pane's
     /// cut goes no deeper (<see cref="GlazeCut"/>).</summary>
-    private const double LiningUnder = 0.15;
+    internal const double LiningUnder = 0.15;
 
     /// <summary>A pane's outline (ship frame) with its rim's edges moved in by e on its plane, and its creases and seams by
     /// <paramref name="crease"/>: a pane's cut, square to its own face, reaches past a crease into the lining under the next face where

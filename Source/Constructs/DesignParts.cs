@@ -896,6 +896,8 @@ public static partial class DesignParts
             fn.Finish?.Invoke(e, def);
         def.Mass = Math.Clamp(e.Kg, 0.5f, ConstructParts.MaxPartMass);
         def.Health = Math.Clamp(e.Kg * HpPerKg, 1f, ConstructParts.MaxPartHealth);
+        if (e.Glass && e.Kind == "piece")
+            def.Health = Math.Clamp(e.Area * WindowHpPerM2, def.Health, ConstructParts.MaxPartHealth); // (a hull window's armoured glass: a few rifle rounds crack it before it goes, DesignParts.Windows.cs)
         def.SurfaceOverride = 0;
         def.MatBase = null;
         def.IsNamedRuntime = true;
