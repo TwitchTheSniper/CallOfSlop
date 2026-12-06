@@ -139,7 +139,7 @@ a rejoin carries on. A place the map hasn't got is logged as REFUSED and its mar
   a Power Lead Reel for the flatbed, the Rotary Drill Rig loose (1.1 t), three crates of depot stock (Batteries, Bulkhead Lights, Fuel
   Tanks: parts Caledon Highport buys), a battery lamp on the genset. The Smelter's hydrogen goes by a Belt Sorter into a Gas
   Compressor set to Fuel and on into the genset's tanks (380 l: about 30 h idle, about 3 h with the line running flat out); the
-  Foundry's rounds go by a second sorter into an Ammo Container whose feeds reach the three roof guns (their boxes are the reserve).
+  Foundry's rounds go by a second sorter into an Ammo Container whose feeds reach the three roof guns (their Ammo Crates, 1,200 rounds each, are the reserve: brief Q2 sized it to night two).
   The genset's switch by the east door also lights the hall and the canopy and wakes the guns (a Wireless Sender on channel 93, a
   Receiver by each floodlight, an AND Gate before each gun), so the depot is dark and its guns asleep until someone starts it. An
   ammunition locker by that door (an Ammo Container) holds 6 units of bulk ammo, 60 sidearm rounds. Two Fluid Hose Reels on the shuttle
