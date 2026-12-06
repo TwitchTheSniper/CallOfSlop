@@ -130,7 +130,7 @@ public static class Pressed
             return false;
         var aspect = k.L / (float)across;
         return aspect >= die.AspectMin - 1e-4f && aspect <= die.AspectMax + 1e-4f && PressClass(across) >= 0 && (!die.AspectPreset || p.Preset.W == 0 || Proportioned(p, k) == (k.W, k.H, k.L))
-            && (!p.PresetsOnly || IsPresetBlank(die, p, k)) && (!p.ModuleBody || ModuleFits(k));
+            && (!p.PresetsOnly || IsPresetBlank(die, p, k)) && (!p.ModuleBody || ModuleFits(k) && (!p.Like.ModRound || k.W == k.L));
     }
 
     /// <summary>Is <paramref name="k"/> one of this pattern's presets' blanks (a <see cref="PressPattern.PresetsOnly"/> pattern takes only those).</summary>
@@ -183,6 +183,8 @@ public static class Pressed
             return $"a {p.Like.Name} blank keeps its shape ({p.Preset.W}x{p.Preset.H}x{p.Preset.L}): {want.W / 100f:0.00} x {want.H / 100f:0.00} x {want.L / 100f:0.00} m";
         if (p.ModuleBody && ModuleRefusal(k) is { } sized)
             return sized;
+        if (p.ModuleBody && p.Like.ModRound && k.W != k.L)
+            return "a round module socket's blank is as long as it is across (its diameter)";
         if (PressClass(across) < 0)
             return "too large for any press";
         if (p.PresetsOnly && !IsPresetBlank(die, p, k))
@@ -279,9 +281,17 @@ public static class Pressed
             ConstructPartDef? made = null;
             if (TryParse(name, out var die, out var pattern, out var blank, out var bore, out _))
             {
-                made = Build(die!, pattern!, blank, name, bore);
-                if (!Extrusion.Adopt(made))
+                try
+                {
+                    made = Build(die!, pattern!, blank, name, bore);
+                    if (!Extrusion.Adopt(made))
+                        made = null;
+                }
+                catch (ConstructPartException ex) // (a sized socket's generator text the part reader refuses: no part, said, never a crash)
+                {
+                    Console.WriteLine($"[press] REFUSED {name}: {ex.Message}");
                     made = null;
+                }
             }
             Interned[name] = made;
             return made;
@@ -407,9 +417,16 @@ public static class Pressed
         var ratio = MathF.Pow(Measure(s.By, k) / MathF.Max(Measure(s.By, p.Preset), 1e-6f), s.Power);
         if (s.Strength)
             ratio *= Strength(k.Material) / MathF.Max(Strength(p.Preset.Material), 1e-6f);
-        ratio = Math.Clamp(ratio, 1 / 64f, 64f); // (the die's bounds keep it near this; never past)
+        var most = EngineTrainScaled(p) ? MostTrainRatio : 64f; // (an engine's bell and works go from a tiny engine to a capital one: the Dynamic Engine, 2026-12-06)
+        ratio = Math.Clamp(ratio, 1 / most, most); // (the die's bounds keep it near this; never past)
         return Sig3(like * ratio);
     }
+
+    /// <summary>The most an engine train's bell or works piece scales its numbers (a 25 m Dynamic Engine's chamber is 25 cubed an XS's).</summary>
+    private const float MostTrainRatio = 1e6f;
+
+    /// <summary>Is this an engine train's bell or bored works piece (the Housing die's engine patterns), whose numbers scale past 64 times?</summary>
+    private static bool EngineTrainScaled(PressPattern p) => p.LikeBody && (p.Like.TrainBore > 0 || p.Like.Role == PartRole.Thruster && ConstructWorks.InjectorFedHead(p.Like));
 
     internal static float Sig3(float v)
     {
@@ -879,12 +896,14 @@ public static class Pressed
     /// </summary>
     private static ConstructPartDef BuildModule(PressPattern p, in ExtrusionKey k, string name)
     {
-        var text = PartKit.Generators.ModuleSocketParts.SizedText(p.Like.ModPart, p.Like.ModStand, k.W / 100.0, k.L / 100.0);
+        var text = p.Like.ModRound // (a round one, the Dynamic Engine's socket, Sean 2026-12-06: its diameter the blank's across)
+            ? PartKit.Generators.ModuleSocketParts.SizedRoundText(p.Like.ModPart, p.Like.ModStand, k.W / 100.0)
+            : PartKit.Generators.ModuleSocketParts.SizedText(p.Like.ModPart, p.Like.ModStand, k.W / 100.0, k.L / 100.0);
         var d = ConstructParts.Parse(text, name);
         var size = ModuleSocketTable.SizeText(d);
         d.Name = name;
         d.File = "";
-        d.Description = $"Pressed on a Plate die from {RecyclingTable.Current.NameOf(k.Material)} plate: a {size} m {(d.ModPart == ModPart.Plug ? "Module Plug" : d.ModStand ? "Module Stand" : "Module Socket")}. " + d.Description;
+        d.Description = $"Pressed on a Plate die from {RecyclingTable.Current.NameOf(k.Material)} plate: a {size} m {(d.ModRound ? "Round " : "")}{(d.ModPart == ModPart.Plug ? "Module Plug" : d.ModStand ? "Module Stand" : "Module Socket")}. " + d.Description;
         d.Mass = Math.Clamp(MathF.Min(d.Mass, CostMass(p, k)), 0.1f, ConstructParts.MaxPartMass);
         d.PhysicsOnly = true;
         d.PhysicsWhy = "pressed to size";
