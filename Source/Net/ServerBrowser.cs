@@ -1008,7 +1008,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      weighs and kicks differently, so a host and client must agree on the rule.
     // 580: a module socket's Blanking cover setting (Sean, 2026-12-06): a new last setting (CfgKey.Walls, borrowed:
     //      the enum is full) on module socket plates with a cover, so their settings count changes.
-    public const ushort ProtocolVersion = 580;
+    // 581: the Dynamic engine (Ship Designer, 2026-12-06): pressed round module sockets, plugs and stands (Plate die patterns
+    //      roundsocket/roundplug/roundstand, any size in 0.1 m steps) and a pressed drive nozzle's thrust by blank area,
+    //      so a host and client must agree on Pressing.json.
+    public const ushort ProtocolVersion = 581;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
