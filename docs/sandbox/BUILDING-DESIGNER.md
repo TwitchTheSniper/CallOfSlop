@@ -55,6 +55,33 @@ deep (a Checks note; a warning when there is no room under the ceiling). A batte
 height only, so it carries on under a window's sill and over its head. The dress that isn't a box (splays, sloped sills) is a prism
 that draws only the faces that don't lie on the grid's mass (`BdPrism.Hide`).
 
+## In the world (brief 3)
+
+`Source/BuildingDesigner/BuildingBlocks.cs` and `BuildingBody.cs`. A building in the world is one anchored body of block parts:
+
+- **Blocks are named run-time parts** (`ConstructPartDef.IsNamedRuntime`), their name their key, every length whole millimetres in the
+  part's frame: `Building Block (box MAT KIND SHADE x0 y0 z0 x1 y1 z1)` for each box of `BuildingSolids.Blocks`, `(prism MAT KIND SHADE x y z ...)`
+  for a block that isn't a box (a batter, a gable, a splay: 4 to 16 corners), `(piece HEX GLASS x y z ...)` for a frame, glass, cover,
+  liner, mount or ring segment, `(door HEX 1|2 AXIS AMOUNT px py pz x0 y0 z0 x1 y1 z1)` for a leaf that swings (degrees) or slides (mm): an event
+  door, F opens it, and `(peg)`, a plot's anchor. Each sits at its corner rounded to the centimetre (a part's place travels in cm), the
+  remainder in its key. The same key is always the same def; keys go on the wire (HullLoft.Write/Read) and in saves (ConstructParts.Find).
+- **Numbers by volume from `Constructs/Extrusion.json`**: mass (units a m3 times the unit's weight), health a m3, armour a cm of the
+  thinnest side to the row's most, and its class's depth rule (stopPerM). Pieces are thin steel (glass where they are glass).
+  Footings are foundations, so the body is anchored. A box collides as its box; a prism or shaped piece as its hull (the hidden box
+  round it stands for nothing in collision: `HullCovers`).
+- **The body** (`BuildingBody.BuildSteps`, from `ConstructBuild.Blueprint.BuildingJson`): every part at its place, then a weld between
+  every two parts whose bounds touch (within 6 mm); one touching nothing is welded to the nearest. The held spawn builds it in slices and
+  sets the ground storey's floor (y 0) on the ground: slab and footings go below it (`ConstructBuild.LowOf`).
+- **Plots** (`BuildingBody.ToPlot`): the built body's parts all become ghosts (`ConstructPlans`, up to `ConstructPlans.Max` = 4096 since
+  protocol 588, a u16 on the wire) and a peg at its corner holds it. A block fitted where its ghost is takes the ghost off (Settle).
+- **Breaches**: a block shot to nothing on an anchored building leaves rubble and a ghost where it was (`BuildingBody.Breached`, from
+  `ConstructWorld.DamagePart`); fitting a new block repairs it. Damaged blocks show the hit marks every part does.
+- **Creative**: the Designs tab lists the saved buildings under Buildings: the name places it whole, Plot as a plot. The client sends
+  the design's text in the ship design's spawn (`CActKind.SpawnDesign`, the part-built name `"plot"` for a plot); the host tells a
+  building by its kind.
+- **Measured** (`--building-body-check`, container): the starts are 89 to 372 parts; a world tick with the Warehouse hall standing is
+  0.005 ms on average, 0.04 ms at worst (Bunker 0.35 ms); a whole Full is 10 to 45 KB, a plot's 8 to 34 KB.
+
 ## Checks
 
 Rooms that overlap or whose walls nearly touch (move fix), walls with nothing under them above the ground storey, openings past
@@ -71,7 +98,14 @@ Blank plot) or a file headless and prints the grid, blocks, timings, numbers, ro
 (`[building]` lines; exit code = designs with a fault). The window's `--sd-do` has `page building`, `bstart NAME`, `bstorey N`,
 `btool NAME`, `bcut on|off|auto`, `bpick KIND ID` and `bview YAW PITCH DIST [X Y Z]`.
 
+`--building-body-check [NAME|all]` builds each start (or a saved building) as a body on the Proving Ground headless: parts, footings,
+anchored, the worst tick, a joined client's copy, every name read back, a wall block breached and refitted, then a plot: its ghosts on a
+client and through a save's PLAN bytes, three blocks fitted at their ghosts (`[buildingbody]` lines; exit code = failures). In a window,
+`--window-shot OUT.png --design building:NAME[:plot]` places one in front of the player.
+
 ## Not yet
 
-The world body and plots (brief 3; openings' pieces become real parts there), slicing, round sockets. Furniture, catalogue parts, lamps and
+Slicing blocks into what a works makes (brief 4: a block today is a whole run of wall, up to tens of metres); fitting blocks
+by hand or crane (brief 5: today a ghost comes off only when a block lands exactly on it); the casemate's real mount, a socket's real
+module socket and a real turret ring (stand-in pieces now); digging the ground under a building (brief 7); round sockets. Furniture, catalogue parts, lamps and
 switches and the orientation cube are the Ship Designer's and not shown here yet.

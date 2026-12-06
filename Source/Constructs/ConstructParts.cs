@@ -1445,6 +1445,8 @@ public static partial class ConstructParts
             return Pressed.Parse(name); // (a pressed part names itself, a preset's key its catalogue part: Pressed.cs)
         if (TurretPieces.IsName(name))
             return TurretPieces.Parse(name); // (a turret piece made to its gun names its numbers: TurretPieces.cs)
+        if (BuildingBlocks.IsName(name))
+            return BuildingBlocks.Parse(name); // (a building's block names its shape and material: BuildingBlocks.cs)
         if (LauncherPieces.IsName(name))
             return LauncherPieces.Parse(name); // (a launcher piece made to its missile, the same way: LauncherPieces.cs)
         if (BakedParts.IsName(name))

@@ -108,7 +108,10 @@ public static partial class ConstructNet
         {
             ref var p = ref c.Parts[i];
             if (p.D.RuntimeMade)
+            {
+                w.Reserve(ConstructParts.MaxRuntimeName + 64); // (a named part's key is up to that long: a building of long keys outgrows the reserve above)
                 Extrusion.Write(w, p.D); // (protocol 119: a piece is its key, never this machine's id)
+            }
             else
                 w.U16(p.Def);
             w.CmVec(p.Pos).U8(p.Rot).U8(p.Seg)

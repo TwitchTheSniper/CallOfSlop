@@ -420,6 +420,8 @@ public static unsafe partial class Program
             WsFail("--design: the host spawns it (a joined client finds it by its elements' names)");
             return false;
         }
+        if (_wsDesign.StartsWith("building:", StringComparison.OrdinalIgnoreCase))
+            return WsSpawnBuilding(g, me);
         if (DesignByName.Find(_wsDesign, out var why) is not { } f)
         {
             WsFail($"--design: {why}");
@@ -439,6 +441,44 @@ public static unsafe partial class Program
             return false;
         }
         WsSay($"--design: {f.Name} ({f.Hash}, {f.Text.Length} bytes) asked for at {ground:0.0}");
+        return true;
+    }
+
+    /// <summary>
+    /// <c>--design building:NAME[:plot]</c>: a Building Designer start or a saved building built whole (or as a plot of ghosts) in front of the
+    /// player, as the Designs tab's Buildings list does (GameSandboxDesigns.cs, BuildingBody.cs).
+    /// </summary>
+    private static bool WsSpawnBuilding(Game g, Player me)
+    {
+        var words = _wsDesign.Split(':');
+        var name = words.Length > 1 ? words[1] : "";
+        var plot = words.Length > 2 && words[2].Equals("plot", StringComparison.OrdinalIgnoreCase);
+        var json = DesignBuildings.StartNames.Contains(name, StringComparer.OrdinalIgnoreCase) ? DesignBuildings.Start(name).ToJson(false)
+            : BuildingDesignStore.List().FirstOrDefault(b => b.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Json;
+        if (json == null)
+        {
+            WsFail($"--design: no building start or saved building \"{name}\"");
+            return false;
+        }
+        if (_wsSpawnAt is { } sp)
+            me.Teleport(new Vector3(sp.X, World.Map.GroundHeight(sp.X, sp.Z), sp.Z));
+        if (_wsSpawnYaw is { } sy)
+            me.Yaw = g.LookYaw = sy * MathF.PI / 180f;
+        _wsBlueprint = name;
+        _wsBody = (ushort)(g.Constructs.Bodies.Count > 0 ? g.Constructs.Bodies.Max(b => b.Id) : 0);
+        var ground = ConstructWorld.Ground(World.Query, me.Position + GravityFrames.FlatForward(me.Position, me.Yaw) * 10f);
+        var world = g.Constructs;
+        VehicleSpawner.Finished? done = plot ? (c, _, _, _) =>
+        {
+            if (c != null)
+                BuildingBody.ToPlot(world, c);
+        } : null;
+        if (g.VehicleSpawn.RequestBlueprint(BuildingBody.BlueprintOf(json, name), ground, me.Yaw, me.Id, me.Id, done) is { } busy)
+        {
+            WsFail($"--design: the spawner refused the {name}: {busy}");
+            return false;
+        }
+        WsSay($"--design: building {name}{(plot ? " as a plot" : "")} asked for at {ground:0.0}");
         return true;
     }
 

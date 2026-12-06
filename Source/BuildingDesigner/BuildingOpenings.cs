@@ -12,6 +12,11 @@ public sealed class BdPiece
     public int Hex;
     public bool Glass;
     public string What = "";
+    /// <summary>A leaf that opens (brief 3: an event door on the body): 0 not one, 1 swings by <see cref="Amount"/> degrees about <see cref="Axis"/> through <see cref="Pivot"/>, 2 slides <see cref="Amount"/> m along it.</summary>
+    public int Opens;
+    public int Axis; // a direction: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z (as a part file's)
+    public (double X, double Y, double Z) Pivot;
+    public double Amount;
 
     public static BdPiece Box(double x0, double x1, double y0, double y1, double z0, double z1, int hex, string what, bool glass = false)
     {
@@ -158,6 +163,14 @@ public sealed partial class BuildingSolids
                         var dl = Math.Clamp(x.Depth * t, 0.04, Math.Max(0.04, t - 0.04));
                         var leaf = x.Kind == "Door" ? 0.03 : 0.02;
                         Piece(dl - leaf, dl + leaf, a0 + 0.005, a1 - 0.005, yb + 0.01, yt - 0.005, LeafHex, x.Kind == "Door" ? "leaf" : "shutter");
+                        var lp = Pieces[^1];
+                        if (x.Kind == "Door")
+                        {
+                            // Hinged at its near end (the handle's at the far one), swinging a quarter turn into the room.
+                            (lp.Opens, lp.Axis, lp.Amount, lp.Pivot) = (1, 2, ax == 0 ? -sg * 90 : sg * 90, Pt(dl - leaf, a0 + 0.005, yb + 0.01));
+                        }
+                        else
+                            (lp.Opens, lp.Axis, lp.Amount, lp.Pivot) = (2, 2, Math.Max(0.05, Math.Min(x.H - 0.1, 20)), Pt(dl, x.At, yb)); // (a roller shutter runs up into its box)
                         if (x.Kind == "Door")
                             Piece(dl - leaf - 0.06, dl - leaf, a1 - 0.16, a1 - 0.08, yb + 1.0, yb + 1.05, MetalHex, "handle");
                         else
@@ -169,6 +182,12 @@ public sealed partial class BuildingSolids
                         double lo = (x.Side < 2 ? r.Z0 : r.X0), hi = (x.Side < 2 ? r.Z1 : r.X1);
                         var park = a1 + x.W <= hi ? 1 : -1;
                         Piece(-0.1, -0.04, a0 - 0.05, a1 + 0.05, yb + 0.01, yt + 0.02, LeafHex, "leaf");
+                        {
+                            // (slides along the wall to where it parks)
+                            var lp = Pieces[^1];
+                            var dir = ax == 0 ? (park > 0 ? 4 : 5) : (park > 0 ? 0 : 1);
+                            (lp.Opens, lp.Axis, lp.Amount, lp.Pivot) = (2, dir, Math.Min(x.W + 0.1, 20), Pt(-0.07, x.At, yb));
+                        }
                         double r0 = park > 0 ? a0 - 0.05 : Math.Max(lo, a0 - x.W), r1 = park > 0 ? Math.Min(hi, a1 + x.W) : a1 + 0.05;
                         Piece(-0.14, -e, r0, r1, yt + 0.03, yt + 0.14, MetalHex, "rail");
                     }

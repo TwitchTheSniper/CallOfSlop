@@ -131,6 +131,7 @@ public static class RuntimeParts
         Ordnance.Forget(Doomed);
         ModularRack.Forget(Doomed);
         TurretPieces.Forget(Doomed);
+        BuildingBlocks.Forget(Doomed);
         LauncherPieces.Forget(Doomed);
         PartMaterials.Forget(Doomed);
         lock (Extrusion.Gate)
@@ -242,8 +243,13 @@ public static class RuntimeParts
     private static void MarkWorld(ConstructWorld w)
     {
         foreach (var c in w.Bodies)
+        {
             for (var i = 0; i < c.PartCount; i++)
                 Mark(c.Parts[i].Def);
+            if (c.Plans != null)
+                foreach (var pl in c.Plans)
+                    Mark((ushort)pl.Def.Id); // (a ghost's part: drawn, sent and fitted by it)
+        }
         foreach (var s in w.Stores)
         {
             if (s == null || !s.Live)

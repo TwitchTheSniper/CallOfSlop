@@ -565,6 +565,7 @@ public static class ConstructBuild
         public List<(string Name, Vector3 At, int Turn)> PartBuilt = new(); // part-built bodies a site start places with it ("partBuilt": [{"name", "at", "turn"}], at most 8; the Tangle Depot's half-finished flatbed): the Constructs/PartBuilt.json entry's design built at its spot in its frame, then its parts left off (GameSiteStart.cs)
         public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets until 2026-12-01), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
+        public string BuildingJson = ""; // a building design's body (BuildingBody.cs): built from its blocks, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
         public List<(int Step, string Table)> Loot = new(); // containers that fill from a loot table when it is spawned ("loot": [{"step": n, "table": "raider"}]; ConstructLoot.cs)
         public List<(int Step, int Rounds)> Rounds = new(); // ammo boxes that start with these rounds when it is spawned, not full ("rounds": [{"step": n, "rounds": k}]: a warehouse's sentry reserve, survival brief T)
@@ -1306,6 +1307,16 @@ public static class ConstructBuild
                 yield break;
             }
         }
+        if (bp.BuildingJson.Length > 0)
+        {
+            foreach (var k in BuildingBody.BuildSteps(world, c, bp.BuildingJson, run))
+                yield return k;
+            if (run.Why.Length > 0)
+            {
+                world.Remove(c);
+                yield break;
+            }
+        }
         var partOf = new int[Math.Max(1, bp.Steps.Count)];
         bool weldRebuild = false, lastWeld = false; // (a weld step's rebuild, put off until a step needs it)
         for (var k = 0; k < bp.Steps.Count; k++)
@@ -1644,6 +1655,8 @@ public static class ConstructBuild
     {
         if (c.Dirty)
             c.Rebuild(); // (its bounds, wheels and legs as built: the first tick would rebuild it anyway)
+        if (BuildingBlocks.IsBuilding(c))
+            return 0; // (a building stands its ground storey's floor on the ground: its slab and footings go below it, BuildingBody.cs)
         var low = c.LocalMin.Y;
         for (var k = 0; k < c.WheelCount; k++)
             low = MathF.Min(low, c.Wheels[k].Centre.Y - c.Wheels[k].Travel * 0.5f - c.Wheels[k].Radius);
