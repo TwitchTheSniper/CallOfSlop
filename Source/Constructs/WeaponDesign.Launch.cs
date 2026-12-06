@@ -75,17 +75,24 @@ public sealed partial class WeaponDesign
     private static int ColMm(in MissileSize m) => m.HangMm + m.DiaMm / 2 + 100 + (int)(LauncherPieceParts.SpineT * 1000);
 
     /// <summary>The room under a well's cells for the hoist and its magazine racks (mm): the shipped well's 1.6 m, grown with the missile's rack.</summary>
-    private int ZoneMm(in MissileSize m) => Hoist ? Math.Max(1600, HoistArm + Magazine * m.PitchMm / 2 + 150) : 150;
+    private int ZoneMm(in MissileSize m) => Hoist ? Math.Max(1600, HoistArm(m) + Magazine * m.PitchMm / 2 + 150) : 150;
 
     /// <summary>The most missiles on each of the hoist's magazine racks: they stack up its side, so a rack's half height stays inside its arm (0.9 m) above the floor or under the plate.</summary>
-    public int MagazineFor(in MissileSize m) => Math.Clamp(2 * (HoistArm - 50) / m.PitchMm, 0, MagazineRackMost);
+    public int MagazineFor(in MissileSize m) => Math.Clamp(2 * (HoistArm(m) - 50) / m.PitchMm, 0, MagazineRackMost);
 
-    /// <summary>The Reload Hoist S's magazine sockets: 0.4 m out either side, 0.9 m along it from its back (its part file), in mm.</summary>
-    private const int HoistSide = 400, HoistArm = 900;
+    /// <summary>The hoist that lifts this missile: the S up to its 400 kg, the L up to its 3000 kg (their part files' "serves").</summary>
+    public static string HoistFor(in MissileSize m) => m.Kg <= HoistSKg ? "Reload Hoist S" : "Reload Hoist L";
+
+    private const float HoistSKg = 400, HoistLKg = 3000;
+
+    /// <summary>The hoist's magazine sockets, in mm: the S's 0.4 m out either side 0.9 m along it from its back, the L's 0.7 m and 1.7 m (their part files).</summary>
+    private static int HoistSide(in MissileSize m) => m.Kg <= HoistSKg ? 400 : 700;
+
+    private static int HoistArm(in MissileSize m) => m.Kg <= HoistSKg ? 900 : 1700;
 
     private LaunchWellSpec WellSpec(in MissileSize m, int plugW, int plugL)
     {
-        var minHx = Hoist ? HoistSide + m.HangMm + m.DiaMm / 2 + 40 : 0;
+        var minHx = Hoist ? HoistSide(m) + m.HangMm + m.DiaMm / 2 + 40 : 0;
         var minHz = Hoist ? m.RackMm / 2 + 50 : 0; // (the magazine racks lie along z, centred on the hoist)
         return new LaunchWellSpec(Across, Up, m.PitchMm, ColMm(m), 2 * m.HalfMm, m.HangMm, m.DiaMm / 2, PlateMm, Doors, plugW * 500 - 100, plugL * 500 - 100, ZoneMm(m), minHx, minHz, Hoist ? 2 : 0);
     }
@@ -120,7 +127,7 @@ public sealed partial class WeaponDesign
                 w = (int)Math.Ceiling(2 * b.Hx + 0.1);
                 l = (int)Math.Ceiling(2 * b.Hz + 0.1);
                 if (Hoist) // (the magazine racks hang off the hoist's sides under the plate)
-                    w = Math.Max(w, (int)Math.Ceiling((2 * (HoistSide + m.HangMm + m.DiaMm / 2) + 60) / 1000.0));
+                    w = Math.Max(w, (int)Math.Ceiling((2 * (HoistSide(m) + m.HangMm + m.DiaMm / 2) + 60) / 1000.0));
                 break;
             }
         }
@@ -150,6 +157,11 @@ public sealed partial class WeaponDesign
         return ConstructParts.Find(SquarePlug(w, l)) is { } d && Array.Exists(d.Sockets, s => s.Name == cell) ? cell : "tc";
     }
 
+    /// <summary>A square socket's part, as <see cref="SquarePlug"/>: the catalogue's, else one pressed to size.</summary>
+    public static string SquareSocket(int w, int l) => w <= 3 && l <= 3
+        ? $"Module Socket {w}x{l}"
+        : $"{Pressed.Prefix}plate.modsocket plate {w * 100}x10x{l * 100} steel)";
+
     // ---- refusals, words, numbers ------------------------------------------------------------------------------------------------
 
     /// <summary>Why a launcher can't be built (null: it can).</summary>
@@ -172,6 +184,10 @@ public sealed partial class WeaponDesign
                 return Launcher == "Cells" ? $"a well has 1 to {aw} columns of 1 to {uw} cells" : $"a box has 1 to {aw} cells across in 1 to {uw} rows";
             if (Magazine < 0 || Magazine > MagazineRackMost)
                 return $"a magazine rack holds 0 to {MagazineRackMost} missiles";
+            if (Hoist && (Launcher == "Cells" ? Across : Up) > CHoist.MaxTargets)
+                return $"a Reload Hoist loads {CHoist.MaxTargets} racks at most: {(Launcher == "Cells" ? "columns" : "rows")} past {CHoist.MaxTargets} go without one";
+            if (Hoist && m.Kg > HoistLKg)
+                return $"a {m.Kg:0} kg missile is past what a Reload Hoist L lifts ({HoistLKg:0} kg): leave the hoist off";
             if (Hoist && Magazine > MagazineFor(m))
                 return $"the hoist's magazine racks stack up its side: {MagazineFor(m)} of these missiles on each at most";
             if (Doors < 0 || Doors >= (Launcher == "Cells" ? HatchNames.Length : BoxDoorNames.Length))
@@ -319,7 +335,7 @@ public sealed partial class WeaponDesign
     private void HoistSteps(List<string> steps, int on, int spin, in MissileSize m, bool cat)
     {
         var hoist = steps.Count;
-        steps.Add(Step("Reload Hoist S", on, "hoist", "back", spin != 0 ? $", \"spin\": {spin}" : ""));
+        steps.Add(Step(HoistFor(m), on, "hoist", "back", spin != 0 ? $", \"spin\": {spin}" : ""));
         if (Magazine <= 0)
             return;
         var rack = cat ? MissileModuleParts.RackName(MissileModuleParts.MagazineMost) : MissileModuleParts.RackName(Magazine, m.PitchMm, m.RackMm);
