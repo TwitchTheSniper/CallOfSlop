@@ -88,9 +88,25 @@ public sealed partial class WeaponDesign
     public bool Sight = true, Hatch = true, Vents = true;
     public int FitPin; // a round socket the turret must fit (m; 0: off): anything that would outgrow it is refused by name
 
+    /// <summary>No cap on the guns' swing (<see cref="CapMin"/>, <see cref="CapMax"/>).</summary>
+    public const int NoCap = 999;
+
+    /// <summary>
+    /// How far the gunhouse lets the guns swing (deg; Sean, 2026-12-06: "allow turrets to be built when the gun armor limits it, just limit
+    /// the overall traversal of the gun to match the gun house"): the check's sweep sets them (WeaponDesignCheck.Run), the pivot is made
+    /// to the asked range cut to them, and the design file keeps them, so a socket's turret is built capped without a check.
+    /// </summary>
+    public int CapMin = -NoCap, CapMax = NoCap;
+
+    /// <summary>Does the gunhouse cut the guns' swing short of what was asked?</summary>
+    public bool Capped => Mount == WeaponMount.Turret && Pivot != PivotKind.Fixed && (CapMin > ElevMin || CapMax < ElevMax);
+
+    /// <summary>The swing the pivot is made to (deg): the asked range, cut to the gunhouse's cap.</summary>
+    public (int Min, int Max) SwingBuilt => Pivot == PivotKind.Fixed ? (ElevMin, ElevMin) : (Math.Min(ElevMax, Math.Max(ElevMin, CapMin)), Math.Max(ElevMin, Math.Min(ElevMax, CapMax)));
+
     /// <summary>Is this turret the shipped Module Turret S's or M's catalogue build (the catalogue pivot, gunhouse and floor, so old data and the works' presets stay)? An Autocannon, or a kit gun the catalogue seat takes (as wide as 2 GunHalf, splitter and all: the Assembled starts), one or two, on the default cradle in a Slab house or none.</summary>
     public bool CatalogueTurret => Mount == WeaponMount.Turret && (Kit == null ? Gun == "Autocannon" : KitSeats()) && TurretGuns is 1 or 2 && SpacingCm == 0 && Pivot == PivotKind.Cradle
-        && ElevMin == ShipWorksParts.TrunnionMin && ElevMax == ShipWorksParts.TrunnionMax && House is HouseStyle.Slab or HouseStyle.None && BustleCm == 0 && ArmourMm == 0 && Sight && Hatch && Vents;
+        && ElevMin == ShipWorksParts.TrunnionMin && ElevMax == ShipWorksParts.TrunnionMax && House is HouseStyle.Slab or HouseStyle.None && BustleCm == 0 && ArmourMm == 0 && Sight && Hatch && Vents && !Capped;
 
     private bool KitSeats()
     {
@@ -202,7 +218,7 @@ public sealed partial class WeaponDesign
     /// <summary>The turret's derived pieces (a turret design only): worked out on a change of what it is built from, else the last.</summary>
     public TurretFit Fit()
     {
-        var key = string.Create(CultureInfo.InvariantCulture, $"{Gun}|{(Kit is { } kk ? $"{kk.Pattern},{kk.BoreCm},{kk.BoreMm},{kk.Calibres},{kk.Barrel},{kk.Splitter},{kk.Action},{kk.Feed},{kk.Muzzle},{kk.Optic},{kk.Fitting}" : "")}|{TurretGuns}|{SpacingCm}|{Pivot}|{ElevMin}|{ElevMax}|{House}|{BustleCm}|{ArmourMm}|{Sight}{Hatch}{Vents}|{FitPin}|{RingCm}|{Serves}|{Loader}|{Ready}|{ReadyX}");
+        var key = string.Create(CultureInfo.InvariantCulture, $"{Gun}|{(Kit is { } kk ? $"{kk.Pattern},{kk.BoreCm},{kk.BoreMm},{kk.Calibres},{kk.Barrel},{kk.Splitter},{kk.Action},{kk.Feed},{kk.Muzzle},{kk.Optic},{kk.Fitting}" : "")}|{TurretGuns}|{SpacingCm}|{Pivot}|{ElevMin}|{ElevMax}|{House}|{BustleCm}|{ArmourMm}|{Sight}{Hatch}{Vents}|{FitPin}|{RingCm}|{Serves}|{Loader}|{Ready}|{ReadyX}|{CapMin},{CapMax}");
         if (_fit != null && key == _fitKey)
             return _fit;
         var f = MakeFit();
@@ -391,7 +407,7 @@ public sealed partial class WeaponDesign
         }
         var g = f.Gun;
         var kpm = (int)MathF.Round(f.K * 1000);
-        var pivot = TurretPieces.PivotKey(new PartKit.Generators.PivotSpec((int)f.Kind, f.N, Mm(f.Half), Mm(f.Hs), kpm, Mm(f.Hp), Mm(f.LeafZ), Mm(g.H), (int)f.Min, (int)f.Max,
+        var pivot = TurretPieces.PivotKey(new PartKit.Generators.PivotSpec((int)f.Kind, f.N, Mm(f.Half), Mm(f.Hs), kpm, Mm(f.Hp), Mm(f.LeafZ), Mm(g.H), SwingBuilt.Min, SwingBuilt.Max, // (the gunhouse's cap on the swing, if any: the house stays made to the asked range)
             Math.Max(1, (int)MathF.Round(f.ElevKg)), Mm(f.MantZ0), Mm(f.BallR)));
         string? house = null;
         if (f.Style != HouseStyle.None)
@@ -410,7 +426,7 @@ public sealed partial class WeaponDesign
     {
         var f = Fit();
         var inv = CultureInfo.InvariantCulture;
-        return string.Create(inv, $"Needs a Round Module Socket {f.D} m ({(f.Limit.Length > 0 && f.Limit != "the pin" ? $"set by {f.Limit}" : f.Limit == "the pin" ? "pinned" : "its ring")}); sweeps {f.Swept:0.00} m round its axis ({f.BodyR:0.00} m without its barrels). Ring {f.RingCm / 100f:0.0#} m, rated {f.RingRating / 1000f:0.#} kN m (needs {f.RingNeed / 1000f:0.#}). Pivot axis {f.Hp:0.00} m up, {f.Min:0} to {f.Max:0} deg, {f.Torque:0} N m at {f.Speed:0} deg/s.");
+        return string.Create(inv, $"Needs a Round Module Socket {f.D} m ({(f.Limit.Length > 0 && f.Limit != "the pin" ? $"set by {f.Limit}" : f.Limit == "the pin" ? "pinned" : "its ring")}); sweeps {f.Swept:0.00} m round its axis ({f.BodyR:0.00} m without its barrels). Ring {f.RingCm / 100f:0.0#} m, rated {f.RingRating / 1000f:0.#} kN m (needs {f.RingNeed / 1000f:0.#}). Pivot axis {f.Hp:0.00} m up, {SwingBuilt.Min:0} to {SwingBuilt.Max:0} deg{(Capped ? $" (the gunhouse stops it short of {f.Min:0} to {f.Max:0})" : "")}, {f.Torque:0} N m at {f.Speed:0} deg/s.");
     }
 
     /// <summary>The turret's trunk class (0 S, 1 M, 2 L): from the guns it serves.</summary>
