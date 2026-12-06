@@ -65,7 +65,7 @@ public static partial class DesignScene
             v.Add(new(p, false, w, r, room));
             if (p.Mirror)
             {
-                var cx = Placement.MirrorX(h, p);
+                var cx = Placement.BodyX(h, p);
                 var twinRoom = PieceWindow(d, [.. cs.Select(c => Placement.Point(c, cx))], Placement.Dir(inward), true).Room?.Id ?? 0;
                 v.Add(new(p, true, Placement.Mirror(w, cx), r, twinRoom));
             }

@@ -61,6 +61,9 @@ public sealed class HullBody
 
     public int Copies => Mirror && Math.Abs(X) > 0.01 ? 2 : 1;
     public double CopyX(int copy) => copy == 1 ? -X : X;
+
+    /// <summary>The copy (0 or 1) whose middle is nearer the ship's x <paramref name="x"/>.</summary>
+    public int CopyAt(double x) => Copies == 2 && Math.Abs(x - CopyX(1)) < Math.Abs(x - CopyX(0)) ? 1 : 0;
     public int Points => Stations.Count == 0 ? 0 : Stations.Max(s => s.P.Count); // the most any station has
     /// <summary>The most points a lofted profile between two stations can have: every corner of both ends.</summary>
     public const int MaxLoft = 2 * MaxPoints;

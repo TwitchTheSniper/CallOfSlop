@@ -7,7 +7,7 @@ namespace CallOfSlop.ShipDesigner;
 /// <see cref="Of{T}"/> and the one mirror, <see cref="Mirror(DesignScene.Place, double)"/>.
 /// <para>
 /// A piece's copies, always in this order: 0 the piece itself; then, when it is mirrored (<see cref="Piece.Mirror"/>), 1 its twin across
-/// its own body copy's middle (<see cref="MirrorX"/>); then, when it is on both bodies of a mirrored pair (<see cref="Paired"/>), each of
+/// its own body copy's middle (<see cref="BodyX"/>); then, when it is on both bodies of a mirrored pair (<see cref="Paired"/>), each of
 /// those again across the ship's middle (x = 0). A copy is <see cref="Copy.Flip"/>ped when it was mirrored an odd number of times.
 /// </para>
 /// </summary>
@@ -17,7 +17,7 @@ public static class Placement
     public readonly record struct Copy(DesignScene.Place W, int Index, bool Flip, bool Twin);
 
     /// <summary>The x of the plane a piece's mirror twin is reflected in: the middle of the body copy it is on.</summary>
-    public static double MirrorX(HullBody h, Piece p) => h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+    public static double BodyX(HullBody h, Piece p) => h.CopyX(Math.Min(p.Copy, h.Copies - 1));
 
     /// <summary>Whether the piece stands on both bodies of a mirrored pair.</summary>
     public static bool Paired(HullBody h, Piece p) => p.Pair && h.Copies == 2;
@@ -75,7 +75,7 @@ public static class Placement
     {
         var o = new List<T>(4) { thing };
         if (p.Mirror)
-            o.Add(mirror(thing, MirrorX(h, p), false));
+            o.Add(mirror(thing, BodyX(h, p), false));
         if (Paired(h, p))
             for (int k = 0, n = o.Count; k < n; k++)
                 o.Add(mirror(o[k], 0, true));
@@ -88,7 +88,7 @@ public static class Placement
         var o = new List<T>(things);
         if (p.Mirror)
             for (int k = 0, n = o.Count; k < n; k++)
-                o.Add(mirror(o[k], MirrorX(h, p)));
+                o.Add(mirror(o[k], BodyX(h, p)));
         if (Paired(h, p))
             for (int k = 0, n = o.Count; k < n; k++)
                 o.Add(mirror(o[k], 0));

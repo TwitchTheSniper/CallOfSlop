@@ -125,10 +125,8 @@ public static unsafe class DesignThumbs
             // (a room's light bar is drawn as the hull's: the yard's blank hull has no room for it to go in, and the two look alike)
             var p = new Piece { Id = d.NewId(), Kind = kind.Name == DesignLightBars.Room ? DesignLightBars.Hull : kind.Name, Hull = h.Id, Pair = false, Surface = kind.Where == "skin" ? "skin" : "fore" };
             d.Pieces.Add(p);
-            DesignHangar.Init(d, p);
-            DesignSeats.Init(d, p);
-            DesignLightBars.Init(p);
-            var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);
+            PieceFamilies.Init(d, p); // (made as the designer makes a piece)
+            var w = PieceFamilies.PlaceOf(d, h, p);
             var m = ShipDesigner.DesignSwitchPieces.Is(kind.Name) ? ShipDesigner.DesignSwitchPieces.Mesh(w, 1) : DesignScene.PieceMesh(d, p, copies: false, shut: true); // (a switch on the skin: the yard has no room)
             var nv = m.P.Count / 3;
             if (nv == 0)

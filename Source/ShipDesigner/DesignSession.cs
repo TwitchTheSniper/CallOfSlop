@@ -179,19 +179,10 @@ public sealed class DesignSession
             ["piece"] = new JsonObject { ["gap"] = -1, ["hole"] = 1.0, ["depth"] = 0.2, ["double"] = true },
             // A corridor's own defaults (Room.KindDefaults), over the room's.
             ["corridor"] = new JsonObject { ["wallStyle"] = "Corridor", ["floor"] = "Grating" },
-            // Each hangar piece's sizes (DesignHangar.Init), by kind.
-            ["hangar"] = DesignHangar.Defaults(),
-            // A floodlight's aim and beam (DesignFittings).
-            ["fitting"] = DesignFittings.Defaults(),
-            // A seat's role (DesignSeats).
-            ["seat"] = DesignSeats.Defaults(),
-            // A boarding ramp's extension (DesignRamp).
-            ["ramp"] = DesignRamp.Defaults(),
-            // A light bar's length, brightness, height and colour (DesignLightBars).
-            ["bar"] = DesignLightBars.Defaults(),
-            // A stand-off armour plate's sizes and cladding (DesignArmour).
-            ["armour"] = DesignArmour.Defaults(),
         };
+        // Each family's own (PieceFamily.Defaults): a hangar piece's sizes by kind, a floodlight's aim and beam, a seat's role, a ramp's
+        // extension, a light bar's length, brightness, height and colour, an armour plate's sizes and cladding.
+        PieceFamilies.Defaults((JsonObject)c["defaults"]!);
         return c.ToJsonString();
     }
 

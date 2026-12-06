@@ -69,51 +69,6 @@ public static class DesignArmour
 
     public static bool Is(Piece p) => p.Kind == Kind;
 
-    public static JsonObject Defaults() => new() { ["armW"] = DefW, ["armH"] = DefH, ["armT"] = DefT, ["armOff"] = DefOff, ["armClad"] = DefClad, ["armCladSize"] = DefCladSize, ["armStruts"] = DefStruts, ["armFollow"] = 1, ["armButton"] = 0 };
-
-    /// <summary>A plate's JSON fields (only a plate's: every other piece's JSON stays as it was, so its design's hash does).</summary>
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (!Is(p))
-            return o;
-        o["armW"] = ShipDesign.R(p.ArmW);
-        o["armH"] = ShipDesign.R(p.ArmH);
-        o["armT"] = ShipDesign.R(p.ArmT);
-        o["armOff"] = ShipDesign.R(p.ArmOff);
-        o["armClad"] = p.ArmClad;
-        o["armCladSize"] = ShipDesign.R(p.ArmCladSize);
-        o["armStruts"] = p.ArmStruts;
-        if (p.ArmButton > 0)
-            o["armButton"] = p.ArmButton;
-        if (p.ArmTop.Any(x => x != 0) || p.ArmBot.Any(x => x != 0))
-        {
-            o["armTop"] = WriteEdge(p.ArmTop);
-            o["armBot"] = WriteEdge(p.ArmBot);
-        }
-        if (p.ArmFollow < 1)
-            o["armFollow"] = ShipDesign.R(p.ArmFollow);
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        if (!Is(p))
-            return p;
-        p.ArmW = Math.Clamp(ShipDesign.F(o["armW"], DefW), MinW, MaxW);
-        p.ArmH = Math.Clamp(ShipDesign.F(o["armH"], DefH), MinH, MaxH);
-        p.ArmT = Math.Clamp(ShipDesign.F(o["armT"], DefT), MinT, MaxT);
-        p.ArmOff = Math.Clamp(ShipDesign.F(o["armOff"], DefOff), MinOff, MaxOff);
-        p.ArmClad = HullBody.CladKinds.Contains((string?)o["armClad"]) ? (string)o["armClad"]! : DefClad;
-        p.ArmCladSize = Math.Clamp(ShipDesign.F(o["armCladSize"], DefCladSize), HullBody.CladSizeMin, HullBody.CladSizeMax);
-        p.ArmStruts = StrutKinds.Contains((string?)o["armStruts"]) ? (string)o["armStruts"]! : DefStruts;
-        p.ArmTop = ReadEdge(o["armTop"], p.ArmH);
-        p.ArmBot = ReadEdge(o["armBot"], p.ArmH);
-        p.ArmFollow = Math.Clamp(ShipDesign.F(o["armFollow"], 1), 0, 1);
-        p.ArmButton = (int)Math.Clamp(ShipDesign.F(o["armButton"], 0), 0, ConsoleButtons);
-        Plain(p);
-        return p;
-    }
-
     /// <summary>
     /// A plate takes no piece Size, Recess or recess lining (Karl, 2026-11-28: they did nothing to it): its own width, height and stand-off
     /// size it, and it is drawn in the ship's frame, so they only ever drew a stray recess collar in the hull at its anchor.
@@ -125,61 +80,6 @@ public static class DesignArmour
         p.RecessClad = false;
         p.CladHull = true;
     }
-
-    /// <summary>The page's setPiece fields; an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
-    {
-        if (!Is(p))
-            return "";
-        Plain(p);
-        static double Snap(double v, double s) => Math.Round(v / s) * s;
-        if (o["armW"] is not null) p.ArmW = Math.Clamp(Snap(ShipDesign.F(o["armW"], DefW), 0.05), MinW, MaxW);
-        if (o["armH"] is not null) p.ArmH = Math.Clamp(Snap(ShipDesign.F(o["armH"], DefH), 0.05), MinH, MaxH);
-        if (o["armT"] is not null) p.ArmT = Math.Clamp(Snap(ShipDesign.F(o["armT"], DefT), 0.01), MinT, MaxT);
-        if (o["armOff"] is not null) p.ArmOff = Math.Clamp(Snap(ShipDesign.F(o["armOff"], DefOff), 0.05), MinOff, MaxOff);
-        if (o["armCladSize"] is not null) p.ArmCladSize = Math.Clamp(Snap(ShipDesign.F(o["armCladSize"], DefCladSize), 0.05), HullBody.CladSizeMin, HullBody.CladSizeMax);
-        if (o["armButton"] is not null) p.ArmButton = (int)Math.Clamp(Math.Round(ShipDesign.F(o["armButton"], 0)), 0, ConsoleButtons);
-        if (o["armFollow"] is not null) p.ArmFollow = Math.Clamp(Snap(ShipDesign.F(o["armFollow"], 1), 0.05), 0, 1);
-        if (o["armTop"] is JsonArray) p.ArmTop = ReadEdge(o["armTop"], p.ArmH);
-        if (o["armBot"] is JsonArray) p.ArmBot = ReadEdge(o["armBot"], p.ArmH);
-        // One control point dragged in the plate screen: which edge ("top" or "bot"), which point and its offset.
-        if ((string?)o["armEdge"] is { } edge && o["k"] is not null && o["at"] is not null)
-        {
-            var e = edge == "top" ? p.ArmTop : edge == "bot" ? p.ArmBot : null;
-            var k = (int)ShipDesign.F(o["k"], -1);
-            if (e is null || k < 0 || k >= e.Length)
-                return "no such outline point";
-            e[k] = Math.Clamp(Snap(ShipDesign.F(o["at"], 0), 0.05), -p.ArmH / 2 + MinEdgeGap / 2, EdgeMax);
-        }
-        // The plate screen's Reset: its outline square and following the hull again.
-        if ((bool?)o["armReset"] == true)
-        {
-            p.ArmTop = new double[EdgePoints];
-            p.ArmBot = new double[EdgePoints];
-            p.ArmFollow = 1;
-        }
-        if ((string?)o["armStruts"] is { } st)
-        {
-            if (!StrutKinds.Contains(st))
-                return $"an armour plate is held by one of these: {string.Join(", ", StrutKinds)}";
-            p.ArmStruts = st;
-        }
-        if ((string?)o["armClad"] is { } c)
-        {
-            if (!HullBody.CladKinds.Contains(c))
-                return $"an armour plate is clad one of these ways: {string.Join(", ", HullBody.CladKinds)}";
-            p.ArmClad = c;
-        }
-        return "";
-    }
-
-    /// <summary>The page's plate fields.</summary>
-    public static string SceneJson(Piece p) => !Is(p) ? "" :
-        new StringBuilder(",\"armour\":true,\"armW\":").Append(ShipDesign.S(p.ArmW)).Append(",\"armH\":").Append(ShipDesign.S(p.ArmH))
-            .Append(",\"armT\":").Append(ShipDesign.S(p.ArmT)).Append(",\"armOff\":").Append(ShipDesign.S(p.ArmOff))
-            .Append(",\"armClad\":").Append(DesignScene.Q(p.ArmClad)).Append(",\"armCladSize\":").Append(ShipDesign.S(p.ArmCladSize)).Append(",\"armStruts\":").Append(DesignScene.Q(p.ArmStruts))
-            .Append(",\"armFollow\":").Append(ShipDesign.S(p.ArmFollow)).Append(",\"armButton\":").Append(p.ArmButton)
-            .Append(",\"armTop\":[").AppendJoin(',', p.ArmTop.Select(ShipDesign.S)).Append("],\"armBot\":[").AppendJoin(',', p.ArmBot.Select(ShipDesign.S)).Append(']').ToString();
 
     // ---- where it lies
 
@@ -268,7 +168,7 @@ public static class DesignArmour
     {
         if (!Is(p) || p.Surface != "skin" || d.Hull(p.Hull) is not { } h)
             return null;
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var cx = Placement.BodyX(h, p);
         double z0 = Math.Clamp(p.Z - p.ArmW / 2, h.Front + 0.05, h.Back - 0.05), z1 = Math.Clamp(p.Z + p.ArmW / 2, h.Front + 0.05, h.Back - 0.05);
         if (z1 - z0 < 0.2)
             return null;
@@ -357,66 +257,7 @@ public static class DesignArmour
         return (k - 1 + f) / K;
     }
 
-    /// <summary>What a plate's mesh depends on beyond its own fields and the bodies' shapes: its body's skin colour and cladding material.</summary>
-    public static string Key(ShipDesign d, Piece p)
-    {
-        if (!Is(p) || d.Hull(p.Hull) is not { } h)
-            return "";
-        // (the plates further out on its body: their rams pass through it in sleeves, Sleeves)
-        var sb = new StringBuilder("|ar").Append(h.Skin);
-        foreach (var q in d.Pieces)
-            if (q != p && Is(q) && q.Hull == p.Hull && q.ArmOff > p.ArmOff)
-                sb.Append('|').Append(q.ToJson().ToJsonString());
-        return sb.ToString();
-    }
-
     // ---- the drawing
-
-    /// <summary>Draws a plate (in the ship's frame): its outer face clad, its inner face panelled, its rim and its struts; false for any other piece.</summary>
-    public static bool Draw(ShipDesign d, Piece p, DesignMesh m)
-    {
-        if (!Is(p))
-            return false;
-        if (GridOf(d, p) is not { } g || d.Hull(p.Hull) is not { } h)
-            return true; // (no room on its body: nothing drawn)
-        m.World();
-        double off = p.ArmOff, top = p.ArmOff + p.ArmT;
-        var skin = DesignMesh.Hex(h.Skin);
-        var face = DesignMesh.Tone(skin, 0.92);
-        var rim = DesignMesh.Tone(skin, 0.75);
-        var back = DesignMesh.Hex(Back);
-        int nz = g.Nz, nt = g.Nt;
-        // The plate and its rams' rods (the arms) are leaf 0, which the game pushes out on the rams and lets go (DesignParts.Pieces.cs,
-        // ArmourLeaf); the rams' sockets (bases and barrels) stay on the hull.
-        m.Leaf(PlateLeaf, () =>
-        {
-        for (var i = 0; i < nz; i++)
-            for (var j = 0; j < nt; j++)
-            {
-                var n = g.Nrm(i, j);
-                Face(m, g.At(i, j, top), g.At(i + 1, j, top), g.At(i + 1, j + 1, top), g.At(i, j + 1, top), n, face);
-                Face(m, g.At(i, j, off), g.At(i + 1, j, off), g.At(i + 1, j + 1, off), g.At(i, j + 1, off), [-n[0], -n[1], -n[2]], back);
-            }
-        // The rim: the plate's four edges, each facing out of the plate.
-        for (var i = 0; i < nz; i++)
-        {
-            Face(m, g.At(i, 0, off), g.At(i + 1, 0, off), g.At(i + 1, 0, top), g.At(i, 0, top), Sub(g.At(i, 0, off), g.At(i, 1, off)), rim);
-            Face(m, g.At(i, nt, off), g.At(i + 1, nt, off), g.At(i + 1, nt, top), g.At(i, nt, top), Sub(g.At(i, nt, off), g.At(i, nt - 1, off)), rim);
-        }
-        for (var j = 0; j < nt; j++)
-        {
-            Face(m, g.At(0, j, off), g.At(0, j + 1, off), g.At(0, j + 1, top), g.At(0, j, top), Sub(g.At(0, j, off), g.At(1, j, off)), rim);
-            Face(m, g.At(nz, j, off), g.At(nz, j + 1, off), g.At(nz, j + 1, top), g.At(nz, j, top), Sub(g.At(nz, j, off), g.At(nz - 1, j, off)), rim);
-        }
-        InnerPanels(m, g, off);
-        if (p.ArmClad != "Off")
-            Clad(m, p, g, top, skin);
-        Arms(m, g, p, off);
-        Sleeves(d, m, g, p, off, top);
-        });
-        Sockets(m, g, p, off);
-        return true;
-    }
 
     /// <summary>The inner face's plain panels (Karl: "the side facing the ship will be a simple panel cladding style"): a grid of flat panels
     /// about <see cref="PanelSize"/> each, seamed, standing <see cref="PanelRise"/> in off the plate's back, each bent with the plate.</summary>
@@ -810,4 +651,173 @@ public static class DesignArmour
     private static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     private static double[] Norm(double[] v) { var l = Math.Sqrt(Dot(v, v)); return l < 1e-9 ? [0, 1, 0] : [v[0] / l, v[1] / l, v[2] / l]; }
     private static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override void Init(ShipDesign d, Piece p)
+        {
+            if (Is(p))
+                Plain(p);
+        }
+
+        public override (string Name, JsonObject Fields)? Defaults => ("armour", new() { ["armW"] = DefW, ["armH"] = DefH, ["armT"] = DefT, ["armOff"] = DefOff, ["armClad"] = DefClad, ["armCladSize"] = DefCladSize, ["armStruts"] = DefStruts, ["armFollow"] = 1, ["armButton"] = 0 });
+
+        /// <summary>A plate's JSON fields (only a plate's: every other piece's JSON stays as it was, so its design's hash does).</summary>
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (!Is(p))
+                return o;
+            o["armW"] = ShipDesign.R(p.ArmW);
+            o["armH"] = ShipDesign.R(p.ArmH);
+            o["armT"] = ShipDesign.R(p.ArmT);
+            o["armOff"] = ShipDesign.R(p.ArmOff);
+            o["armClad"] = p.ArmClad;
+            o["armCladSize"] = ShipDesign.R(p.ArmCladSize);
+            o["armStruts"] = p.ArmStruts;
+            if (p.ArmButton > 0)
+                o["armButton"] = p.ArmButton;
+            if (p.ArmTop.Any(x => x != 0) || p.ArmBot.Any(x => x != 0))
+            {
+                o["armTop"] = WriteEdge(p.ArmTop);
+                o["armBot"] = WriteEdge(p.ArmBot);
+            }
+            if (p.ArmFollow < 1)
+                o["armFollow"] = ShipDesign.R(p.ArmFollow);
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            if (!Is(p))
+                return p;
+            p.ArmW = Math.Clamp(ShipDesign.F(o["armW"], DefW), MinW, MaxW);
+            p.ArmH = Math.Clamp(ShipDesign.F(o["armH"], DefH), MinH, MaxH);
+            p.ArmT = Math.Clamp(ShipDesign.F(o["armT"], DefT), MinT, MaxT);
+            p.ArmOff = Math.Clamp(ShipDesign.F(o["armOff"], DefOff), MinOff, MaxOff);
+            p.ArmClad = HullBody.CladKinds.Contains((string?)o["armClad"]) ? (string)o["armClad"]! : DefClad;
+            p.ArmCladSize = Math.Clamp(ShipDesign.F(o["armCladSize"], DefCladSize), HullBody.CladSizeMin, HullBody.CladSizeMax);
+            p.ArmStruts = StrutKinds.Contains((string?)o["armStruts"]) ? (string)o["armStruts"]! : DefStruts;
+            p.ArmTop = ReadEdge(o["armTop"], p.ArmH);
+            p.ArmBot = ReadEdge(o["armBot"], p.ArmH);
+            p.ArmFollow = Math.Clamp(ShipDesign.F(o["armFollow"], 1), 0, 1);
+            p.ArmButton = (int)Math.Clamp(ShipDesign.F(o["armButton"], 0), 0, ConsoleButtons);
+            Plain(p);
+            return p;
+        }
+
+        /// <summary>The page's plate fields.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w) => !Is(p) ? "" :
+            new StringBuilder(",\"armour\":true,\"armW\":").Append(ShipDesign.S(p.ArmW)).Append(",\"armH\":").Append(ShipDesign.S(p.ArmH))
+                .Append(",\"armT\":").Append(ShipDesign.S(p.ArmT)).Append(",\"armOff\":").Append(ShipDesign.S(p.ArmOff))
+                .Append(",\"armClad\":").Append(DesignScene.Q(p.ArmClad)).Append(",\"armCladSize\":").Append(ShipDesign.S(p.ArmCladSize)).Append(",\"armStruts\":").Append(DesignScene.Q(p.ArmStruts))
+                .Append(",\"armFollow\":").Append(ShipDesign.S(p.ArmFollow)).Append(",\"armButton\":").Append(p.ArmButton)
+                .Append(",\"armTop\":[").AppendJoin(',', p.ArmTop.Select(ShipDesign.S)).Append("],\"armBot\":[").AppendJoin(',', p.ArmBot.Select(ShipDesign.S)).Append(']').ToString();
+
+        /// <summary>What a plate's mesh depends on beyond its own fields and the bodies' shapes: its body's skin colour and cladding material.</summary>
+        public override string Key(ShipDesign d, Piece p)
+        {
+            if (!Is(p) || d.Hull(p.Hull) is not { } h)
+                return "";
+            // (the plates further out on its body: their rams pass through it in sleeves, Sleeves)
+            var sb = new StringBuilder("|ar").Append(h.Skin);
+            foreach (var q in d.Pieces)
+                if (q != p && Is(q) && q.Hull == p.Hull && q.ArmOff > p.ArmOff)
+                    sb.Append('|').Append(q.ToJson().ToJsonString());
+            return sb.ToString();
+        }
+
+        /// <summary>Draws a plate (in the ship's frame): its outer face clad, its inner face panelled, its rim and its struts; false for any other piece.</summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
+        {
+            if (!Is(p))
+                return false;
+            if (GridOf(d, p) is not { } g || d.Hull(p.Hull) is not { } h)
+                return true; // (no room on its body: nothing drawn)
+            m.World();
+            double off = p.ArmOff, top = p.ArmOff + p.ArmT;
+            var skin = DesignMesh.Hex(h.Skin);
+            var face = DesignMesh.Tone(skin, 0.92);
+            var rim = DesignMesh.Tone(skin, 0.75);
+            var back = DesignMesh.Hex(Back);
+            int nz = g.Nz, nt = g.Nt;
+            // The plate and its rams' rods (the arms) are leaf 0, which the game pushes out on the rams and lets go (DesignParts.Pieces.cs,
+            // ArmourLeaf); the rams' sockets (bases and barrels) stay on the hull.
+            m.Leaf(PlateLeaf, () =>
+            {
+            for (var i = 0; i < nz; i++)
+                for (var j = 0; j < nt; j++)
+                {
+                    var n = g.Nrm(i, j);
+                    Face(m, g.At(i, j, top), g.At(i + 1, j, top), g.At(i + 1, j + 1, top), g.At(i, j + 1, top), n, face);
+                    Face(m, g.At(i, j, off), g.At(i + 1, j, off), g.At(i + 1, j + 1, off), g.At(i, j + 1, off), [-n[0], -n[1], -n[2]], back);
+                }
+            // The rim: the plate's four edges, each facing out of the plate.
+            for (var i = 0; i < nz; i++)
+            {
+                Face(m, g.At(i, 0, off), g.At(i + 1, 0, off), g.At(i + 1, 0, top), g.At(i, 0, top), Sub(g.At(i, 0, off), g.At(i, 1, off)), rim);
+                Face(m, g.At(i, nt, off), g.At(i + 1, nt, off), g.At(i + 1, nt, top), g.At(i, nt, top), Sub(g.At(i, nt, off), g.At(i, nt - 1, off)), rim);
+            }
+            for (var j = 0; j < nt; j++)
+            {
+                Face(m, g.At(0, j, off), g.At(0, j + 1, off), g.At(0, j + 1, top), g.At(0, j, top), Sub(g.At(0, j, off), g.At(1, j, off)), rim);
+                Face(m, g.At(nz, j, off), g.At(nz, j + 1, off), g.At(nz, j + 1, top), g.At(nz, j, top), Sub(g.At(nz, j, off), g.At(nz - 1, j, off)), rim);
+            }
+            InnerPanels(m, g, off);
+            if (p.ArmClad != "Off")
+                Clad(m, p, g, top, skin);
+            Arms(m, g, p, off);
+            Sleeves(d, m, g, p, off, top);
+            });
+            Sockets(m, g, p, off);
+            return true;
+        }
+
+        /// <summary>The page's setPiece fields; an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            if (!Is(p))
+                return "";
+            Plain(p);
+            static double Snap(double v, double s) => Math.Round(v / s) * s;
+            if (o["armW"] is not null) p.ArmW = Math.Clamp(Snap(ShipDesign.F(o["armW"], DefW), 0.05), MinW, MaxW);
+            if (o["armH"] is not null) p.ArmH = Math.Clamp(Snap(ShipDesign.F(o["armH"], DefH), 0.05), MinH, MaxH);
+            if (o["armT"] is not null) p.ArmT = Math.Clamp(Snap(ShipDesign.F(o["armT"], DefT), 0.01), MinT, MaxT);
+            if (o["armOff"] is not null) p.ArmOff = Math.Clamp(Snap(ShipDesign.F(o["armOff"], DefOff), 0.05), MinOff, MaxOff);
+            if (o["armCladSize"] is not null) p.ArmCladSize = Math.Clamp(Snap(ShipDesign.F(o["armCladSize"], DefCladSize), 0.05), HullBody.CladSizeMin, HullBody.CladSizeMax);
+            if (o["armButton"] is not null) p.ArmButton = (int)Math.Clamp(Math.Round(ShipDesign.F(o["armButton"], 0)), 0, ConsoleButtons);
+            if (o["armFollow"] is not null) p.ArmFollow = Math.Clamp(Snap(ShipDesign.F(o["armFollow"], 1), 0.05), 0, 1);
+            if (o["armTop"] is JsonArray) p.ArmTop = ReadEdge(o["armTop"], p.ArmH);
+            if (o["armBot"] is JsonArray) p.ArmBot = ReadEdge(o["armBot"], p.ArmH);
+            // One control point dragged in the plate screen: which edge ("top" or "bot"), which point and its offset.
+            if ((string?)o["armEdge"] is { } edge && o["k"] is not null && o["at"] is not null)
+            {
+                var e = edge == "top" ? p.ArmTop : edge == "bot" ? p.ArmBot : null;
+                var k = (int)ShipDesign.F(o["k"], -1);
+                if (e is null || k < 0 || k >= e.Length)
+                    return "no such outline point";
+                e[k] = Math.Clamp(Snap(ShipDesign.F(o["at"], 0), 0.05), -p.ArmH / 2 + MinEdgeGap / 2, EdgeMax);
+            }
+            // The plate screen's Reset: its outline square and following the hull again.
+            if ((bool?)o["armReset"] == true)
+            {
+                p.ArmTop = new double[EdgePoints];
+                p.ArmBot = new double[EdgePoints];
+                p.ArmFollow = 1;
+            }
+            if ((string?)o["armStruts"] is { } st)
+            {
+                if (!StrutKinds.Contains(st))
+                    return $"an armour plate is held by one of these: {string.Join(", ", StrutKinds)}";
+                p.ArmStruts = st;
+            }
+            if ((string?)o["armClad"] is { } c)
+            {
+                if (!HullBody.CladKinds.Contains(c))
+                    return $"an armour plate is clad one of these ways: {string.Join(", ", HullBody.CladKinds)}";
+                p.ArmClad = c;
+            }
+            return "";
+        }
+    }
 }

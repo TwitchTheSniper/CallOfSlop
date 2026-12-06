@@ -61,83 +61,6 @@ public static class DesignLightBars
             p.Beam = DefColour;
     }
 
-    public static JsonObject Defaults() => new() { ["barLen"] = DefLen, ["bright"] = DefBright, ["barUp"] = DefUp, ["barOn"] = Mounts[0], ["beam"] = DefColour, ["barClad"] = DefClad };
-
-    /// <summary>A bar's JSON fields (only a bar's: every other piece's JSON stays as it was, so its design's hash does).</summary>
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (!IsBar(p.Kind))
-            return o;
-        o["barLen"] = ShipDesign.R(p.BarLen);
-        o["bright"] = ShipDesign.R(p.Bright);
-        o["beam"] = p.Beam;
-        if (p.Kind == Room)
-        {
-            o["barOn"] = p.BarOn;
-            o["barUp"] = ShipDesign.R(p.BarUp);
-        }
-        else
-            o["barClad"] = p.BarClad;
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        if (!IsBar(p.Kind))
-            return p;
-        p.BarLen = Math.Clamp(ShipDesign.F(o["barLen"], DefLen), MinLen, MaxLen);
-        p.Bright = Math.Clamp(ShipDesign.F(o["bright"], DefBright), MinBright, 1);
-        p.BarUp = Math.Clamp(ShipDesign.F(o["barUp"], DefUp), 0, 40);
-        p.BarOn = Array.IndexOf(Mounts, (string?)o["barOn"]) >= 0 ? (string)o["barOn"]! : Mounts[0];
-        p.BarClad = Array.IndexOf(CladModes, (string?)o["barClad"]) >= 0 ? (string)o["barClad"]! : DefClad;
-        if (o["beam"] is null)
-            p.Beam = DefColour;
-        return p;
-    }
-
-    /// <summary>The page's setPiece fields (its colour is the floodlights' "beam": DesignFittings.Set); an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
-    {
-        DesignSwitchPieces.Set(p, o); // (a light switch's height)
-        if (!IsBar(p.Kind))
-            return "";
-        if (o["barLen"] is not null) p.BarLen = Math.Clamp(Math.Round(ShipDesign.F(o["barLen"], DefLen) / 0.05) * 0.05, MinLen, MaxLen);
-        if (o["bright"] is not null) p.Bright = Math.Clamp(Math.Round(ShipDesign.F(o["bright"], DefBright) / 0.05) * 0.05, MinBright, 1);
-        if (o["barUp"] is not null) p.BarUp = Math.Clamp(Math.Round(ShipDesign.F(o["barUp"], DefUp) / 0.05) * 0.05, 0, 40);
-        if ((string?)o["barOn"] is { } on)
-        {
-            if (Array.IndexOf(Mounts, on) < 0)
-                return $"a light bar goes on one of {string.Join(", ", Mounts)}";
-            p.BarOn = on;
-        }
-        if ((string?)o["barClad"] is { } bc)
-        {
-            if (Array.IndexOf(CladModes, bc) < 0)
-                return $"a light bar meets the cladding one of these ways: {string.Join(", ", CladModes)}";
-            p.BarClad = bc;
-        }
-        return "";
-    }
-
-    /// <summary>The page's bar fields: its length, brightness, colour, and a room bar's mount, height and the room it is in.</summary>
-    public static string SceneJson(ShipDesign d, Piece p)
-    {
-        if (!IsBar(p.Kind))
-            return "";
-        var sb = new StringBuilder();
-        sb.Append(",\"bar\":true,\"barLen\":").Append(ShipDesign.S(p.BarLen)).Append(",\"bright\":").Append(ShipDesign.S(p.Bright)).Append(",\"beam\":").Append(DesignScene.Q(p.Beam));
-        if (p.Kind == Room)
-        {
-            sb.Append(",\"barOn\":").Append(DesignScene.Q(p.BarOn)).Append(",\"barUp\":").Append(ShipDesign.S(p.BarUp));
-            var r = DesignSeats.RoomOf(d, p);
-            sb.Append(",\"barRoom\":").Append(r is null ? "null" : DesignScene.Q(DesignScene.Name(r) + $" on deck {r.Deck + 1}"));
-            sb.Append(",\"barUpMax\":").Append(ShipDesign.S(r is null ? 3 : d.DeckOf(r).Height));
-        }
-        else
-            sb.Append(",\"barClad\":").Append(DesignScene.Q(p.BarClad)).Append(",\"barCladOn\":").Append(d.Hull(p.Hull) is { } h && d.CladSource(h).Clad != "Off" ? "true" : "false");
-        return sb.ToString();
-    }
-
     // ---- the hull's cladding
 
     /// <summary>
@@ -154,10 +77,6 @@ public static class DesignLightBars
         var top = HullBody.CladRise(s.Clad) * s.CladDepth;
         return p.BarClad == "Flush" ? Math.Max(0, top - Depth * p.Size + 0.004) : top + (s.Clad is "Heavy" or "Rugged" ? 0.04 * s.CladDepth : 0) + 0.004; // (their boxes stand over the plates)
     }
-
-    /// <summary>What a hull bar's mesh depends on beyond its own fields and the bodies' shapes: its body's cladding (for its lift).</summary>
-    public static string Key(ShipDesign d, Piece p) =>
-        p.Kind == Hull && p.BarClad != "Cut" && d.Hull(p.Hull) is { } h && d.CladSource(h) is var s ? $"|bc{s.Clad}/{ShipDesign.R(s.CladDepth)}" : "";
 
     /// <summary>
     /// The cuts a hull bar makes in its body's cladding (none for Over): one rectangle per run of its line, so a bar that follows the skin's
@@ -236,7 +155,7 @@ public static class DesignLightBars
         // On the skin it follows the skin at any turn (Karl, 2026-11-27: a bar turned across ran straight off the skin while a window beside
         // it followed the hull's slope): walked out from its middle both ways in short steps, each step along the bar's heading in the skin's
         // own frame there (its turn from the hull's length) and put back on the skin at the nearest point round the section.
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var cx = Placement.BodyX(h, p);
         var half = Math.Clamp((int)Math.Ceiling(len), 1, 32); // (a run every half metre or so, as before)
         var step = len / 2 / half;
         var mid = h.OnSkin(p.Z, p.T, p.Side);
@@ -417,37 +336,6 @@ public static class DesignLightBars
     /// <summary>The strip's colour at the bar's brightness.</summary>
     public static (byte R, byte G, byte B) StripColour(Piece p) => DesignMesh.Tone(DesignMesh.Hex(p.Beam), 0.3 + 0.7 * p.Bright);
 
-    /// <summary>Draws a bar along its line: the channel, then its strip as a lit run; false for any other piece (or a room bar with no room).</summary>
-    public static bool Draw(ShipDesign d, Piece p, DesignMesh m)
-    {
-        if (!IsBar(p.Kind))
-            return false;
-        if (LineOf(d, p) is not { } l)
-            return true; // (no room to stand in: nothing drawn; the checks say why)
-        var s = p.Size;
-        double hw = HalfW * s, dp = Depth * s, rise = StripRise * s, cap = 0.012 * s, lift = Lift(d, p);
-        var c = StripColour(p);
-        var strip = $"#{c.R:x2}{c.G:x2}{c.B:x2}";
-        var last = l.P.Count - 2;
-        for (var i = 0; i <= last; i++)
-        {
-            var (a, b) = (l.P[i], l.P[i + 1]);
-            var len = Dist(a, b);
-            if (len < 1e-4)
-                continue;
-            var z = Norm(Sub(b, a));
-            var y = Norm(Add(l.N[i], l.N[i + 1], 1));
-            y = Norm(Add(y, z, -Dot(y, z))); // (square to the run)
-            var x = Cross(y, z);
-            double e0 = i == 0 ? cap : 0, e1 = i == last ? cap : 0;
-            m.Frame(a[0], a[1], a[2], x, y, z);
-            // (Flush or Over the cladding: the channel on a housing down into the skin, its face level with the plates' tops or over them)
-            m.Box(-hw, lift > 0 ? -0.01 : 0, -e0, hw, lift + dp, len + e1, Channel);
-            m.Glowing(() => m.Box(-hw * 0.7, lift + dp - 0.004 * s, 0, hw * 0.7, lift + dp + rise, len, strip));
-        }
-        return true;
-    }
-
     /// <summary>
     /// The game's lamps along a bar (the ship's frame) a little off its strip, about one every <paramref name="spacing"/> metres, at most
     /// <paramref name="max"/>: each its middle, half its share of the bar along it (the game lights it as a line) and the way the strip faces.
@@ -515,4 +403,124 @@ public static class DesignLightBars
     private static double Dist(double[] a, double[] b) => Math.Sqrt(Dot(Sub(a, b), Sub(a, b)));
     private static double[] Norm(double[] v) { var l = Math.Sqrt(Dot(v, v)); return l < 1e-9 ? [0, 1, 0] : [v[0] / l, v[1] / l, v[2] / l]; }
     private static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override DesignScene.Place? PlaceOf(ShipDesign d, Piece p) => DesignLightBars.PlaceOf(d, p);
+
+        public override void Init(ShipDesign d, Piece p) => DesignLightBars.Init(p);
+
+        public override (string Name, JsonObject Fields)? Defaults => ("bar", new() { ["barLen"] = DefLen, ["bright"] = DefBright, ["barUp"] = DefUp, ["barOn"] = Mounts[0], ["beam"] = DefColour, ["barClad"] = DefClad });
+
+        /// <summary>A bar's JSON fields (only a bar's: every other piece's JSON stays as it was, so its design's hash does).</summary>
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (!IsBar(p.Kind))
+                return o;
+            o["barLen"] = ShipDesign.R(p.BarLen);
+            o["bright"] = ShipDesign.R(p.Bright);
+            o["beam"] = p.Beam;
+            if (p.Kind == Room)
+            {
+                o["barOn"] = p.BarOn;
+                o["barUp"] = ShipDesign.R(p.BarUp);
+            }
+            else
+                o["barClad"] = p.BarClad;
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            if (!IsBar(p.Kind))
+                return p;
+            p.BarLen = Math.Clamp(ShipDesign.F(o["barLen"], DefLen), MinLen, MaxLen);
+            p.Bright = Math.Clamp(ShipDesign.F(o["bright"], DefBright), MinBright, 1);
+            p.BarUp = Math.Clamp(ShipDesign.F(o["barUp"], DefUp), 0, 40);
+            p.BarOn = Array.IndexOf(Mounts, (string?)o["barOn"]) >= 0 ? (string)o["barOn"]! : Mounts[0];
+            p.BarClad = Array.IndexOf(CladModes, (string?)o["barClad"]) >= 0 ? (string)o["barClad"]! : DefClad;
+            if (o["beam"] is null)
+                p.Beam = DefColour;
+            return p;
+        }
+
+        /// <summary>The page's bar fields: its length, brightness, colour, and a room bar's mount, height and the room it is in.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
+        {
+            if (!IsBar(p.Kind))
+                return "";
+            var sb = new StringBuilder();
+            sb.Append(",\"bar\":true,\"barLen\":").Append(ShipDesign.S(p.BarLen)).Append(",\"bright\":").Append(ShipDesign.S(p.Bright)).Append(",\"beam\":").Append(DesignScene.Q(p.Beam));
+            if (p.Kind == Room)
+            {
+                sb.Append(",\"barOn\":").Append(DesignScene.Q(p.BarOn)).Append(",\"barUp\":").Append(ShipDesign.S(p.BarUp));
+                var r = DesignSeats.RoomOf(d, p);
+                sb.Append(",\"barRoom\":").Append(r is null ? "null" : DesignScene.Q(DesignScene.Name(r) + $" on deck {r.Deck + 1}"));
+                sb.Append(",\"barUpMax\":").Append(ShipDesign.S(r is null ? 3 : d.DeckOf(r).Height));
+            }
+            else
+                sb.Append(",\"barClad\":").Append(DesignScene.Q(p.BarClad)).Append(",\"barCladOn\":").Append(d.Hull(p.Hull) is { } h && d.CladSource(h).Clad != "Off" ? "true" : "false");
+            return sb.ToString();
+        }
+
+        /// <summary>What a hull bar's mesh depends on beyond its own fields and the bodies' shapes: its body's cladding (for its lift).</summary>
+        public override string Key(ShipDesign d, Piece p) =>
+            p.Kind == Hull && p.BarClad != "Cut" && d.Hull(p.Hull) is { } h && d.CladSource(h) is var s ? $"|bc{s.Clad}/{ShipDesign.R(s.CladDepth)}" : "";
+
+        /// <summary>Draws a bar along its line: the channel, then its strip as a lit run; false for any other piece (or a room bar with no room).</summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
+        {
+            if (!IsBar(p.Kind))
+                return false;
+            if (LineOf(d, p) is not { } l)
+                return true; // (no room to stand in: nothing drawn; the checks say why)
+            var s = p.Size;
+            double hw = HalfW * s, dp = Depth * s, rise = StripRise * s, cap = 0.012 * s, lift = Lift(d, p);
+            var c = StripColour(p);
+            var strip = $"#{c.R:x2}{c.G:x2}{c.B:x2}";
+            var last = l.P.Count - 2;
+            for (var i = 0; i <= last; i++)
+            {
+                var (a, b) = (l.P[i], l.P[i + 1]);
+                var len = Dist(a, b);
+                if (len < 1e-4)
+                    continue;
+                var z = Norm(Sub(b, a));
+                var y = Norm(Add(l.N[i], l.N[i + 1], 1));
+                y = Norm(Add(y, z, -Dot(y, z))); // (square to the run)
+                var x = Cross(y, z);
+                double e0 = i == 0 ? cap : 0, e1 = i == last ? cap : 0;
+                m.Frame(a[0], a[1], a[2], x, y, z);
+                // (Flush or Over the cladding: the channel on a housing down into the skin, its face level with the plates' tops or over them)
+                m.Box(-hw, lift > 0 ? -0.01 : 0, -e0, hw, lift + dp, len + e1, Channel);
+                m.Glowing(() => m.Box(-hw * 0.7, lift + dp - 0.004 * s, 0, hw * 0.7, lift + dp + rise, len, strip));
+            }
+            return true;
+        }
+
+        /// <summary>The page's setPiece fields (its colour is the floodlights' "beam": DesignFittings.Set); an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            DesignSwitchPieces.Set(p, o); // (a light switch's height)
+            if (!IsBar(p.Kind))
+                return "";
+            if (o["barLen"] is not null) p.BarLen = Math.Clamp(Math.Round(ShipDesign.F(o["barLen"], DefLen) / 0.05) * 0.05, MinLen, MaxLen);
+            if (o["bright"] is not null) p.Bright = Math.Clamp(Math.Round(ShipDesign.F(o["bright"], DefBright) / 0.05) * 0.05, MinBright, 1);
+            if (o["barUp"] is not null) p.BarUp = Math.Clamp(Math.Round(ShipDesign.F(o["barUp"], DefUp) / 0.05) * 0.05, 0, 40);
+            if ((string?)o["barOn"] is { } on)
+            {
+                if (Array.IndexOf(Mounts, on) < 0)
+                    return $"a light bar goes on one of {string.Join(", ", Mounts)}";
+                p.BarOn = on;
+            }
+            if ((string?)o["barClad"] is { } bc)
+            {
+                if (Array.IndexOf(CladModes, bc) < 0)
+                    return $"a light bar meets the cladding one of these ways: {string.Join(", ", CladModes)}";
+                p.BarClad = bc;
+            }
+            return "";
+        }
+    }
 }

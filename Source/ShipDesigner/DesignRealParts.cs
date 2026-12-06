@@ -365,49 +365,6 @@ public static partial class DesignRealParts
 
     // ---- drawing
 
-    /// <summary>Draws a table kind's piece at its place (its frame set here, at the part's own size); false for any other kind.</summary>
-    public static bool Draw(Piece p, DesignScene.Place w, DesignMesh m)
-    {
-        if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
-            return false;
-        var (x, y, z) = Axes(r, w);
-        double[] o = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
-        m.Frame(o[0], o[1], o[2], x, y, z);
-        double[] In(double[] a) => [Dot(a, x), Dot(a, y), Dot(a, z)];
-        if (Bounds(part) is not { } b)
-        {
-            m.Box(-0.4, 0, -0.4, 0.4, 0.8, 0.4, PieceKinds.Gun); // (no game and no file: a marked crate, as a catalogue piece's)
-            m.Box(-0.43, 0.3, -0.43, 0.43, 0.36, 0.43, PieceKinds.Amber);
-            return true;
-        }
-        double[] foot = [(b.Min[0] + b.Max[0]) * 0.5, b.Min[1], (b.Min[2] + b.Max[2]) * 0.5];
-        if (r.Kit == KitKind.Quad && DrawQuad(p, w, m, part, b.Min, b.Max))
-            return true;
-        if (r.Kit == KitKind.Wheel && DrawWheel(p, w, m, part))
-            return true;
-        if (r.Skin)
-        {
-            var st = Stand(r, w, b.Min, b.Max);
-            void Part() => m.Within(0, st.Lift, 0, In(st.X), In(st.Y), In(st.Z), () =>
-            {
-                DrawPart(m, part, st.Foot);
-                if (r.Kit == KitKind.LegPod)
-                    DrawPodKit(m, part, st.Foot); // (its moving parts, stowed, in the housing's frame)
-            });
-            if (r.Inside)
-                Part(); // (under the skin, no pad: in the game the piece's element is the part, as in a room)
-            else
-            {
-                m.Box(-st.Pad.Hx, st.Pad.Bottom, -st.Pad.Hz, st.Pad.Hx, st.Pad.Top, st.Pad.Hz, PieceKinds.Armour);
-                // (the part is the pad's leaf: in the game it is its own real part, so the pad's element leaves it out: DesignParts.Real.cs)
-                m.Leaf(0, Part);
-            }
-        }
-        else
-            DrawPart(m, part, foot);
-        return true;
-    }
-
     /// <summary>The part in the mesh's current frame with its point <paramref name="foot"/> at the frame's origin: the game's own shapes where there is a game, else its file's boxes.</summary>
     private static void DrawPart(DesignMesh m, string part, double[] foot)
     {
@@ -430,29 +387,6 @@ public static partial class DesignRealParts
 
     // ---- saving, the page's fields
 
-    /// <summary>The pick is written only when it isn't the kind's first, so older pieces' files and hashes are unchanged.</summary>
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        var r = Of(p.Kind);
-        if (r is not null && !ByRole(r) && PartOf(p) is { } part && part != r.Sizes[0].Part)
-            o["part"] = part;
-        else if (r is not null && ByRole(r) && p.Part == DesignVehicles.DriverSeat)
-            o["part"] = p.Part; // (a ground vehicle's seat: the plain Seat whatever its role, DesignVehicles)
-        return o;
-    }
-
-    /// <summary>A table kind's pick, and its Size put back to 1 (a design saved before its kind was real: the part has its own size).</summary>
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        if (Of(p.Kind) is not { } r)
-            return p;
-        p.Part = ByRole(r) ? ((string?)o["part"] == DesignVehicles.DriverSeat ? DesignVehicles.DriverSeat : "")
-            : (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
-        ReadOld(o, p); // (a Landing leg saved before brief E: the pod nearest its old size)
-        p.Size = 1;
-        return p;
-    }
-
     /// <summary>A new piece of a table kind: its Size 1, and no mirror or pair on a part that isn't the same on both sides.</summary>
     public static void Init(Piece p)
     {
@@ -463,64 +397,138 @@ public static partial class DesignRealParts
             (p.Mirror, p.Pair) = (false, false);
     }
 
-    /// <summary>The page's setPiece fields of a table kind ("part": one of its sizes; mirror and pair refused on a part that isn't symmetric); an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
     {
-        if (Of(p.Kind) is not { } r)
-            return "";
-        if ((string?)o["part"] is { } part && !ByRole(r))
-        {
-            if (!Array.Exists(r.Sizes, s => s.Part == part))
-                return $"a {p.Kind} is one of {string.Join(", ", r.Sizes.Select(s => s.Part))}";
-            p.Part = part == r.Sizes[0].Part ? "" : part;
-        }
-        p.Size = 1;
-        if ((p.Mirror || p.Pair && (bool?)o["pair"] == true) && NoMirror(p) is { } why)
-        {
-            (p.Mirror, p.Pair) = (false, false);
-            return why;
-        }
-        return "";
-    }
+        public override void Init(ShipDesign d, Piece p) => DesignRealParts.Init(p); // (a piece built as a game part: its own size)
 
-    /// <summary>The page's fields: the part it is built as, the sizes to pick from, and whether it may be mirrored.</summary>
-    public static string SceneJson(Piece p)
-    {
-        if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
-            return "";
-        var sb = new StringBuilder();
-        sb.Append(",\"realPart\":").Append(DesignScene.Q(part)).Append(",\"realSizes\":[");
-        if (ByRole(r))
-            sb.Append(DesignScene.Q(part)); // (a seat's part follows its role: no pick)
-        else
-            for (var i = 0; i < r.Sizes.Length; i++)
-                sb.Append(i > 0 ? "," : "").Append(DesignScene.Q(r.Sizes[i].Part));
-        sb.Append(']');
-        if (Bounds(part) is { } b)
-            sb.Append(",\"realSize\":[").Append(ShipDesign.S(b.Max[0] - b.Min[0])).Append(',').Append(ShipDesign.S(b.Max[1] - b.Min[1])).Append(',')
-              .Append(ShipDesign.S(b.Max[2] - b.Min[2])).Append("],\"realKg\":").Append(ShipDesign.S(b.Kg));
-        if (NoMirror(p) is { } why)
-            sb.Append(",\"realNoMirror\":").Append(DesignScene.Q(why));
-        return sb.ToString();
-    }
+        public override bool DrawsGameParts => true;
 
-    /// <summary>The checks: a part neither the game nor the page knows, a mirrored copy of a part that isn't symmetric, and a skin part tilted past <see cref="MaxTilt"/>.</summary>
-    public static void Check(ShipDesign d, DesignScene.Check c)
-    {
-        foreach (var p in d.Pieces)
+        /// <summary>Draws a table kind's piece at its place (its frame set here, at the part's own size); false for any other kind.</summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
         {
             if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
-                continue;
+                return false;
+            var (x, y, z) = Axes(r, w);
+            double[] o = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
+            m.Frame(o[0], o[1], o[2], x, y, z);
+            double[] In(double[] a) => [Dot(a, x), Dot(a, y), Dot(a, z)];
             if (Bounds(part) is not { } b)
             {
-                if (DesignCatalogue.Shapes is not null)
-                    c.Issues.Add(new("warn", $"The game has no part \"{part}\": the {p.Kind} is made as structure", $"piece:{p.Id}"));
-                continue;
+                m.Box(-0.4, 0, -0.4, 0.4, 0.8, 0.4, PieceKinds.Gun); // (no game and no file: a marked crate, as a catalogue piece's)
+                m.Box(-0.43, 0.3, -0.43, 0.43, 0.36, 0.43, PieceKinds.Amber);
+                return true;
             }
-            if (Placement.Count(d, p) > 1 && NoMirror(p) is { } why)
-                c.Issues.Add(new("warn", $"The {p.Kind}'s mirrored copy is turned, not mirrored: {why}", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("mirror", false), ("pair", false)), "Make it one piece"));
-            if (r.Skin && !r.Inside && r.Kit != KitKind.Wheel && d.Hull(p.Hull) is { } h && Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad.Tilt is var tilt and > MaxTilt)
-                c.Issues.Add(new("warn", $"The {p.Kind} stands {tilt:0} degrees off the skin there (it turns in square steps only): its pad is deep; a flatter spot fits it better", $"piece:{p.Id}"));
+            double[] foot = [(b.Min[0] + b.Max[0]) * 0.5, b.Min[1], (b.Min[2] + b.Max[2]) * 0.5];
+            if (r.Kit == KitKind.Quad && DrawQuad(p, w, m, part, b.Min, b.Max))
+                return true;
+            if (r.Kit == KitKind.Wheel && DrawWheel(p, w, m, part))
+                return true;
+            if (r.Skin)
+            {
+                var st = Stand(r, w, b.Min, b.Max);
+                void Part() => m.Within(0, st.Lift, 0, In(st.X), In(st.Y), In(st.Z), () =>
+                {
+                    DrawPart(m, part, st.Foot);
+                    if (r.Kit == KitKind.LegPod)
+                        DrawPodKit(m, part, st.Foot); // (its moving parts, stowed, in the housing's frame)
+                });
+                if (r.Inside)
+                    Part(); // (under the skin, no pad: in the game the piece's element is the part, as in a room)
+                else
+                {
+                    m.Box(-st.Pad.Hx, st.Pad.Bottom, -st.Pad.Hz, st.Pad.Hx, st.Pad.Top, st.Pad.Hz, PieceKinds.Armour);
+                    // (the part is the pad's leaf: in the game it is its own real part, so the pad's element leaves it out: DesignParts.Real.cs)
+                    m.Leaf(0, Part);
+                }
+            }
+            else
+                DrawPart(m, part, foot);
+            return true;
+        }
+
+        /// <summary>The pick is written only when it isn't the kind's first, so older pieces' files and hashes are unchanged.</summary>
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            var r = Of(p.Kind);
+            if (r is not null && !ByRole(r) && PartOf(p) is { } part && part != r.Sizes[0].Part)
+                o["part"] = part;
+            else if (r is not null && ByRole(r) && p.Part == DesignVehicles.DriverSeat)
+                o["part"] = p.Part; // (a ground vehicle's seat: the plain Seat whatever its role, DesignVehicles)
+            return o;
+        }
+
+        /// <summary>A table kind's pick, and its Size put back to 1 (a design saved before its kind was real: the part has its own size).</summary>
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            if (Of(p.Kind) is not { } r)
+                return p;
+            p.Part = ByRole(r) ? ((string?)o["part"] == DesignVehicles.DriverSeat ? DesignVehicles.DriverSeat : "")
+                : (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
+            ReadOld(o, p); // (a Landing leg saved before brief E: the pod nearest its old size)
+            p.Size = 1;
+            return p;
+        }
+
+        /// <summary>The page's fields: the part it is built as, the sizes to pick from, and whether it may be mirrored.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
+        {
+            if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
+                return "";
+            var sb = new StringBuilder();
+            sb.Append(",\"realPart\":").Append(DesignScene.Q(part)).Append(",\"realSizes\":[");
+            if (ByRole(r))
+                sb.Append(DesignScene.Q(part)); // (a seat's part follows its role: no pick)
+            else
+                for (var i = 0; i < r.Sizes.Length; i++)
+                    sb.Append(i > 0 ? "," : "").Append(DesignScene.Q(r.Sizes[i].Part));
+            sb.Append(']');
+            if (Bounds(part) is { } b)
+                sb.Append(",\"realSize\":[").Append(ShipDesign.S(b.Max[0] - b.Min[0])).Append(',').Append(ShipDesign.S(b.Max[1] - b.Min[1])).Append(',')
+                  .Append(ShipDesign.S(b.Max[2] - b.Min[2])).Append("],\"realKg\":").Append(ShipDesign.S(b.Kg));
+            if (NoMirror(p) is { } why)
+                sb.Append(",\"realNoMirror\":").Append(DesignScene.Q(why));
+            return sb.ToString();
+        }
+
+        /// <summary>The checks: a part neither the game nor the page knows, a mirrored copy of a part that isn't symmetric, and a skin part tilted past <see cref="MaxTilt"/>.</summary>
+        public override void Check(ShipDesign d, DesignScene.Check c)
+        {
+            foreach (var p in d.Pieces)
+            {
+                if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
+                    continue;
+                if (Bounds(part) is not { } b)
+                {
+                    if (DesignCatalogue.Shapes is not null)
+                        c.Issues.Add(new("warn", $"The game has no part \"{part}\": the {p.Kind} is made as structure", $"piece:{p.Id}"));
+                    continue;
+                }
+                if (Placement.Count(d, p) > 1 && NoMirror(p) is { } why)
+                    c.Issues.Add(new("warn", $"The {p.Kind}'s mirrored copy is turned, not mirrored: {why}", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("mirror", false), ("pair", false)), "Make it one piece"));
+                if (r.Skin && !r.Inside && r.Kit != KitKind.Wheel && d.Hull(p.Hull) is { } h && Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad.Tilt is var tilt and > MaxTilt)
+                    c.Issues.Add(new("warn", $"The {p.Kind} stands {tilt:0} degrees off the skin there (it turns in square steps only): its pad is deep; a flatter spot fits it better", $"piece:{p.Id}"));
+            }
+        }
+
+        /// <summary>The page's setPiece fields of a table kind ("part": one of its sizes; mirror and pair refused on a part that isn't symmetric); an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            if (Of(p.Kind) is not { } r)
+                return "";
+            if ((string?)o["part"] is { } part && !ByRole(r))
+            {
+                if (!Array.Exists(r.Sizes, s => s.Part == part))
+                    return $"a {p.Kind} is one of {string.Join(", ", r.Sizes.Select(s => s.Part))}";
+                p.Part = part == r.Sizes[0].Part ? "" : part;
+            }
+            p.Size = 1;
+            if ((p.Mirror || p.Pair && (bool?)o["pair"] == true) && NoMirror(p) is { } why)
+            {
+                (p.Mirror, p.Pair) = (false, false);
+                return why;
+            }
+            return "";
         }
     }
 }

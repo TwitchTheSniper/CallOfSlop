@@ -472,23 +472,6 @@ public static class PieceWeapons
         return skin && MountOf(p.Kind) is not { Module: 0 } ? "the skin" : null;
     }
 
-    /// <summary>The checks: a module's reserved volume clipped by a room or the skin, a mount's or a ring's part under the skin by a room.</summary>
-    public static void Check(ShipDesign d, DesignScene.Check c)
-    {
-        foreach (var p in d.Pieces)
-        {
-            if (MountOf(p.Kind) is not { } mk || mk.Module > 0 && p.Module.Length == 0)
-                continue;
-            foreach (var b in Boxes(d, p))
-                if (Clipped(d, p, b) is { } what)
-                {
-                    c.Issues.Add(new("warn", mk.Module > 0 ? $"The {p.Module}'s works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room"
-                        : $"The {p.Kind}'s part under the skin (its {(mk.Ring ? "trunk" : "base")}, the hologram) is clipped by {what}: the game builds it whole, into the room; move it or the room", $"piece:{p.Id}"));
-                    break;
-                }
-        }
-    }
-
     /// <summary>The reserved volumes as JSON for the page: [[centre, half axis A, B, D, clipped (1) or clear (0)], ...].</summary>
     public static string Json(ShipDesign d, Piece p)
     {
@@ -496,5 +479,28 @@ public static class PieceWeapons
         if (bs.Count == 0)
             return "[]";
         return "[" + string.Join(',', bs.Select(b => "[" + string.Join(',', b.C.Concat(b.A).Concat(b.B).Concat(b.D).Select(ShipDesign.S)) + "," + (Clipped(d, p, b) is null ? 0 : 1) + "]")) + "]";
+    }
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override void Init(ShipDesign d, Piece p) => PieceWeapons.Init(p); // (the spinal socket's gun, brief F, 2026-12-02)
+
+        /// <summary>The checks: a module's reserved volume clipped by a room or the skin, a mount's or a ring's part under the skin by a room.</summary>
+        public override void Check(ShipDesign d, DesignScene.Check c)
+        {
+            foreach (var p in d.Pieces)
+            {
+                if (MountOf(p.Kind) is not { } mk || mk.Module > 0 && p.Module.Length == 0)
+                    continue;
+                foreach (var b in Boxes(d, p))
+                    if (Clipped(d, p, b) is { } what)
+                    {
+                        c.Issues.Add(new("warn", mk.Module > 0 ? $"The {p.Module}'s works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room"
+                            : $"The {p.Kind}'s part under the skin (its {(mk.Ring ? "trunk" : "base")}, the hologram) is clipped by {what}: the game builds it whole, into the room; move it or the room", $"piece:{p.Id}"));
+                        break;
+                    }
+            }
+        }
     }
 }

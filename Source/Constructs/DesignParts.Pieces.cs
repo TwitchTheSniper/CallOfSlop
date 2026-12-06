@@ -22,7 +22,7 @@ public static partial class DesignParts
             var one = DesignScene.PieceMesh(d, p, copies: false, shut: true, blanks: false, square: true); // (its doors shut, each leaf its own element: DesignParts.Doors.cs; an empty module socket's cover drawn while empty, ConstructRender.DrawSocketBlanks)
             if (one.Tris == 0)
                 continue;
-            var w0 = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);
+            var w0 = PieceFamilies.PlaceOf(d, h, p);
             var rampFloor = p.Kind == DesignRamp.Kind ? DesignScene.RampDepth(d, p, w0) ?? 0 : 0; // (one drawing for every copy: its mirrors are of it)
             // Its copies (Placement): its twin across its own body's centreline, and the same on the other body of the pair, across the ship;
             // each with its x as the first's (S x + O).

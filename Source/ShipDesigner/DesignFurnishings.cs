@@ -127,39 +127,6 @@ public static partial class DesignFurnishings
 
     public static bool Is(string kind) => Of(kind) is not null;
 
-    /// <summary>A room's interior pieces: too big for their room (warnings, with the room's size).</summary>
-    public static void Check(ShipDesign d, DesignScene.Check c)
-    {
-        foreach (var p in d.Pieces)
-        {
-            if (DesignSeats.IsSeat(p.Kind) && DesignSeats.RoomOf(d, p) is { } sr)
-            {
-                // A seat and its console in a doorway (2026-12-02: the Horizon Freighter's captain's seat stood in the bridge's door, so
-                // nobody could walk through it): the same warning as an interior piece's.
-                var sb = d.Box(sr);
-                if (InDoorway(d, c, p, SeatFoot, sr, d.Stacked ? sb[5] - sb[4] : sb[3] - sb[2]) is { } sq)
-                    c.Issues.Add(new("warn", $"The {p.Role} seat stands in {(DesignScene.IsHole(sq) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(sr)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
-                continue;
-            }
-            if (Of(p.Kind) is not { } f || DesignSeats.RoomOf(d, p) is not { } r)
-                continue;
-            if ((DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh)
-                f = f with { Hx = rh.Hx, Hz = rh.Hz, H = rh.H }; // (built as a game part: its own size, DesignRealParts)
-            var b = d.Box(r);
-            var sd = DesignScene.ShellDepth(r);
-            var up = d.Stacked ? b[5] - b[4] : b[3] - b[2];
-            var clearUp = Math.Max(0, up - DesignScene.FloorTop(r) - sd);
-            double w = Math.Max(0, b[1] - b[0] - (r.ToHull ? 0 : 2 * sd)), l = Math.Max(0, (d.Stacked ? b[3] - b[2] : b[5] - b[4]) - 2 * sd);
-            var s = Math.Max(0.25, p.Size);
-            if (f.H * s > clearUp - 0.02)
-                c.Issues.Add(new("warn", $"{p.Kind} is {f.H * s:0.0} m tall and {DesignScene.Name(r)} is {clearUp:0.0} m clear: make it {(DesignRealParts.Is(p.Kind) ? "a smaller size" : "smaller")} or the room taller", $"piece:{p.Id}"));
-            else if (2 * Math.Min(f.Hx, f.Hz) * s > Math.Min(w, l) || 2 * Math.Max(f.Hx, f.Hz) * s > Math.Max(w, l))
-                c.Issues.Add(new("warn", $"{p.Kind} doesn't fit on {DesignScene.Name(r)}'s floor ({w:0.0} x {l:0.0} m clear): make it smaller or the room bigger", $"piece:{p.Id}"));
-            else if (InDoorway(d, c, p, f, r, up) is { } q)
-                c.Issues.Add(new("warn", $"{p.Kind} stands in {(DesignScene.IsHole(q) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(r)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
-        }
-    }
-
     /// <summary>A seat with its console as a footprint for <see cref="InDoorway"/>: the chair behind its frame's origin, the desk 0.78 m ahead (DesignSeats.Draw).</summary>
     private static readonly Fur SeatFoot = new(DesignSeats.Kind, "Crew", 0.45, 0.6, 1.3, false, "", _ => { });
 
@@ -343,4 +310,40 @@ public static partial class DesignFurnishings
         }
     }
 
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        /// <summary>A room's interior pieces: too big for their room (warnings, with the room's size).</summary>
+        public override void Check(ShipDesign d, DesignScene.Check c)
+        {
+            foreach (var p in d.Pieces)
+            {
+                if (DesignSeats.IsSeat(p.Kind) && DesignSeats.RoomOf(d, p) is { } sr)
+                {
+                    // A seat and its console in a doorway (2026-12-02: the Horizon Freighter's captain's seat stood in the bridge's door, so
+                    // nobody could walk through it): the same warning as an interior piece's.
+                    var sb = d.Box(sr);
+                    if (InDoorway(d, c, p, SeatFoot, sr, d.Stacked ? sb[5] - sb[4] : sb[3] - sb[2]) is { } sq)
+                        c.Issues.Add(new("warn", $"The {p.Role} seat stands in {(DesignScene.IsHole(sq) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(sr)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
+                    continue;
+                }
+                if (Of(p.Kind) is not { } f || DesignSeats.RoomOf(d, p) is not { } r)
+                    continue;
+                if ((DesignRealParts.Half(p) ?? DesignReactors.Half(p)) is { } rh)
+                    f = f with { Hx = rh.Hx, Hz = rh.Hz, H = rh.H }; // (built as a game part: its own size, DesignRealParts)
+                var b = d.Box(r);
+                var sd = DesignScene.ShellDepth(r);
+                var up = d.Stacked ? b[5] - b[4] : b[3] - b[2];
+                var clearUp = Math.Max(0, up - DesignScene.FloorTop(r) - sd);
+                double w = Math.Max(0, b[1] - b[0] - (r.ToHull ? 0 : 2 * sd)), l = Math.Max(0, (d.Stacked ? b[3] - b[2] : b[5] - b[4]) - 2 * sd);
+                var s = Math.Max(0.25, p.Size);
+                if (f.H * s > clearUp - 0.02)
+                    c.Issues.Add(new("warn", $"{p.Kind} is {f.H * s:0.0} m tall and {DesignScene.Name(r)} is {clearUp:0.0} m clear: make it {(DesignRealParts.Is(p.Kind) ? "a smaller size" : "smaller")} or the room taller", $"piece:{p.Id}"));
+                else if (2 * Math.Min(f.Hx, f.Hz) * s > Math.Min(w, l) || 2 * Math.Max(f.Hx, f.Hz) * s > Math.Max(w, l))
+                    c.Issues.Add(new("warn", $"{p.Kind} doesn't fit on {DesignScene.Name(r)}'s floor ({w:0.0} x {l:0.0} m clear): make it smaller or the room bigger", $"piece:{p.Id}"));
+                else if (InDoorway(d, c, p, f, r, up) is { } q)
+                    c.Issues.Add(new("warn", $"{p.Kind} stands in {(DesignScene.IsHole(q) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(r)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
+            }
+        }
+    }
 }

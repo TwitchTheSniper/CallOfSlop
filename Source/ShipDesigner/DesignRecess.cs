@@ -12,22 +12,6 @@ public static class DesignRecess
     private const double Wall = 0.04; // a lining plate's thickness (m, in the piece's frame before its size)
     public const string Plain = "#8a9098"; // a reveal's wall panel when its room gives no colour
 
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (p.RecessClad) o["recessClad"] = true;
-        if (!p.CladHull) o["cladHull"] = false;
-        if (p.RevealClad) o["revealClad"] = true;
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        p.RecessClad = (bool?)o["recessClad"] ?? false;
-        p.CladHull = (bool?)o["cladHull"] ?? true;
-        p.RevealClad = (bool?)o["revealClad"] ?? false;
-        return p;
-    }
-
     /// <summary>The colour the recess's lining takes: its hull's cladding (the skin's paint) or armour plate.</summary>
     public static string RecessColour(ShipDesign d, Piece p)
     {
@@ -39,10 +23,6 @@ public static class DesignRecess
 
     /// <summary>The colour a window's reveal is lined in: its room's wall panels, or plain grey.</summary>
     public static string RevealColour(Room? r) => r is { Interior: not "Off" } ? r.PanelColour : Plain;
-
-    /// <summary>What the lining's colours depend on, for the piece mesh's cache key.</summary>
-    public static string Key(ShipDesign d, Piece p) =>
-        !p.RecessClad && !p.RevealClad ? "" : "/rc" + RecessColour(d, p) + string.Join(',', p.RevealClad ? d.Rooms.Select(r => r.Id + RevealColour(r)) : []);
 
     /// <summary>
     /// The recess's four walls (into <paramref name="m"/>, whose frame is the piece's, set back by its Recess): from the piece back out to the
@@ -58,5 +38,29 @@ public static class DesignRecess
         m.Box(-hx - t, 0, hz, hx + t, y1, hz + t, c);
         m.Box(-hx - t, 0.002, -hz, -hx, y1, hz, c); // (2 mm offsets where the side walls meet the ends' plates)
         m.Box(hx, 0.002, -hz, hx + t, y1, hz, c);
+    }
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (p.RecessClad) o["recessClad"] = true;
+            if (!p.CladHull) o["cladHull"] = false;
+            if (p.RevealClad) o["revealClad"] = true;
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            p.RecessClad = (bool?)o["recessClad"] ?? false;
+            p.CladHull = (bool?)o["cladHull"] ?? true;
+            p.RevealClad = (bool?)o["revealClad"] ?? false;
+            return p;
+        }
+
+        /// <summary>What the lining's colours depend on, for the piece mesh's cache key.</summary>
+        public override string Key(ShipDesign d, Piece p) =>
+            !p.RecessClad && !p.RevealClad ? "" : "/rc" + RecessColour(d, p) + string.Join(',', p.RevealClad ? d.Rooms.Select(r => r.Id + RevealColour(r)) : []);
     }
 }

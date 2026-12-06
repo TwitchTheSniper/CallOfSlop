@@ -639,7 +639,7 @@ public static partial class DesignScene
         var S = p.Size * across;
         var rim = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p).Select(q => (q.U * S, q.V * S)).ToList());
         var outer = DesignWindowPieces.Ccw(DesignWindowPieces.Outline(p, p.FrameW / p.Size).Select(q => (q.U * S, q.V * S)).ToList());
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var cx = Placement.BodyX(h, p);
         // Mirrored: kept to its own side of the spine and keel, where it meets its twin; one mullion on the middle where that is a crease
         // (each side lays its half), none where it is flat (Fable's review of step 2, 2026-12-04: two frames side by side read as a bar).
         var cuts = new List<((double U, double V) A, (double U, double V) B, int Tag)>();
@@ -736,7 +736,7 @@ public static partial class DesignScene
             var qs = q.Size * (kind.Footprint is not null ? q.Hole : 1);
             var ring = DesignWindowPieces.Outline(q, (q.FrameW * frameShare + extra) / q.Size); // (out to a share of its own frame, and on)
             var wq = Where(h, q);
-            foreach (var w in q.Mirror ? [wq, Placement.Mirror(wq, Placement.MirrorX(h, q))] : new[] { wq })
+            foreach (var w in q.Mirror ? [wq, Placement.Mirror(wq, Placement.BodyX(h, q))] : new[] { wq })
             {
                 var poly = new List<(double U, double V)>(ring.Count);
                 foreach (var (u, v) in ring)
@@ -1360,7 +1360,7 @@ public static partial class DesignScene
             var S = p.Size * across;
             var outer = DesignWindowPieces.Outline(p, p.FrameW / p.Size).Select(q => (q.U * S, q.V * S)).ToList();
             var bent = new List<Piece>();
-            GlazeKeeps(d, h, p, ch, h.CopyX(Math.Min(p.Copy, h.Copies - 1)), outer, 0.5, 0, bent);
+            GlazeKeeps(d, h, p, ch, Placement.BodyX(h, p), outer, 0.5, 0, bent);
             foreach (var q in bent.Distinct())
                 c.Issues.Add(new("warn", $"A hull window lies inside a wrapped window across a bend of the skin: both are drawn over each other. Move it out, or untick its wrap", $"piece:{q.Id}"));
         }

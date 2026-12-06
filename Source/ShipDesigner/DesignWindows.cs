@@ -352,7 +352,7 @@ public static partial class DesignScene
             var wq = Where(h, q);
             if (!mine && Near(wq))
                 yield return (q, h, wq, false, false);
-            if (q.Mirror && Placement.Mirror(wq, Placement.MirrorX(h, q)) is var tw && Near(tw))
+            if (q.Mirror && Placement.Mirror(wq, Placement.BodyX(h, q)) is var tw && Near(tw))
                 yield return (q, h, tw, true, mine);
 
             bool Near(Place p)
@@ -369,7 +369,7 @@ public static partial class DesignScene
         var (cs, inward) = PieceGlass(h, q, kind);
         if (twin)
         {
-            var cx = h.CopyX(Math.Min(q.Copy, h.Copies - 1));
+            var cx = Placement.BodyX(h, q);
             (cs, inward) = ([.. cs.Select(c => new[] { 2 * cx - c[0], c[1], c[2] })], [-inward[0], inward[1], inward[2]]);
         }
         return PieceWindow(d, cs, inward, true) is { Q: not null, Room.ToHull: true };

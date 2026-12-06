@@ -65,7 +65,7 @@ public static partial class DesignScene
 
     public static Place Where(HullBody h, Piece p)
     {
-        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        var cx = Placement.BodyX(h, p);
         double[] o, y, z;
         switch (p.Surface)
         {
@@ -1226,7 +1226,7 @@ public static partial class DesignScene
             var kind = PieceKinds.Find(p.Kind)!;
             if (DesignHangar.Check(d, p, c, entries))
                 continue;
-            DesignFittings.Check(d, p, c);
+            PieceFamilies.CheckPiece(d, p, c);
             var ok = true;
             if (p.Surface != "skin")
             {
@@ -1327,15 +1327,10 @@ public static partial class DesignScene
             }
             c.PieceOk[p.Id] = ok;
         }
-        PieceWeapons.Check(d, c); // weapons' reserved volumes (Karl, 2026-11-26)
-        DesignEngines.Check(d, c); // engines' trains by the game's rules, and their fuel (Karl, 2026-12-01)
-        DesignCatalogue.Check(d, c);
         GlazeChecks(d, c);
-        DesignRealParts.Check(d, c); // pieces built as game parts: unknown parts, mirrored copies of one-sided parts, skin parts tilted past 15 degrees (brief A, 2026-12-02) // catalogue part pieces with no part, or one the game doesn't know (Sean, 2026-12-01)
-        DesignSeats.Check(d, c); // a helm to fly it (Karl, 2026-11-26)
-        DesignFurnishings.Check(d, c); // interior pieces that fit their rooms (Karl, 2026-11-27)
-        DesignSwitchPieces.Check(d, c); // light switches with a room and lights to work (Karl, 2026-11-30)
-        DesignVehicles.Check(d, c); // a ground vehicle's wheels, loads, clearance, tip-over and drive (Sean, 2026-12-04)
+        // Each family's own: weapons' reserved volumes, engines' trains and fuel, catalogue and game parts, a helm to fly it, interior
+        // pieces that fit their rooms, light switches with lights to work, a ground vehicle's wheels and drive (PieceFamily.Check).
+        PieceFamilies.Check(d, c);
 
         // Every room reachable from a way aboard.
         var queue = new Queue<int>(entries.Distinct());
@@ -1867,7 +1862,7 @@ public static partial class DesignScene
     {
         var h = d.Hull(p.Hull)!;
         var kind = PieceKinds.Find(p.Kind)!;
-        var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
+        var w = PieceFamilies.PlaceOf(d, h, p);
         var m = new DesignMesh();
         var across = kind.Footprint is not null ? p.Hole : 1;
         // A socket plate is laid out square and turned onto the skin's slope, lifted clear of it, its skirt down to it (DesignSocketPads);
@@ -1915,7 +1910,7 @@ public static partial class DesignScene
         }
         else if (kind.Socket == "shaft")
             PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
-        else if (!DesignRealParts.Draw(p, w, m) && !DesignReactors.Draw(p, w, m) && !DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
+        else if (!PieceFamilies.Draw(d, p, w, m, shut))
             kind.Draw(m);
         if (p.RecessClad && p.Recess > 0)
         {
@@ -1942,7 +1937,7 @@ public static partial class DesignScene
         if (!square)
             DesignShrouds.Draw(d, h, p, w, m); // (an engine's shroud, in the ship's frame, on its plate as tilted: the game makes it an element of its own, DesignParts.Shrouds.cs)
         if (copies && p.Mirror)
-            m.MirrorFrom(0, Placement.MirrorX(h, p));
+            m.MirrorFrom(0, Placement.BodyX(h, p));
         if (copies && Placement.Paired(h, p))
             m.MirrorFrom(0, 0);
         return m;
@@ -2141,7 +2136,7 @@ public static partial class DesignScene
             var p = d.Pieces[i];
             var h = d.Hull(p.Hull)!;
             var kind = PieceKinds.Find(p.Kind)!;
-            var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
+            var w = PieceFamilies.PlaceOf(d, h, p);
             // Its mesh follows its body's shape and (a ramp, a mount's trunk: TrunkDepth) the rooms' plans.
             var pKey = PieceKgKey(d, p, kind, shapes, plans);
             pieceKeys[p.Id] = pKey;
@@ -2191,7 +2186,7 @@ public static partial class DesignScene
               .Append(",\"gapAuto\":").Append(ShipDesign.S(AutoGap(d, h, kind.Opening is null ? 0 : 0.15 * p.Size * p.Hole + p.Clad)))
               .Append(",\"onPair\":").Append(h.Copies == 2 ? "true" : "false").Append(",\"turn\":").Append(ShipDesign.S(p.Turn))
               .Append(",\"glassW\":").Append(ShipDesign.S(p.GlassW)).Append(",\"glassH\":").Append(ShipDesign.S(p.GlassH)).Append(",\"shape\":").Append(Q(p.Shape)).Append(",\"wrap\":").Append(p.Wrap ? "true" : "false").Append(",\"mullions\":").Append(p.Mullions ? "true" : "false")
-              .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignSwitchPieces.SceneJson(d, p)).Append(DesignArmour.SceneJson(p)).Append(DesignCatalogue.SceneJson(p)).Append(DesignRealParts.SceneJson(p)).Append(DesignEngines.SceneJson(p)).Append(DesignShrouds.SceneJson(p))
+              .Append(PieceFamilies.SceneJson(d, p, w))
               .Append(",\"room\":").Append(p.Room).Append(",\"socket\":").Append(kind.Socket is null ? "null" : Q(kind.Socket)).Append(",\"ok\":").Append(c.PieceOk.GetValueOrDefault(p.Id, true) ? "true" : "false")
               .Append(",\"at\":[").Append(ShipDesign.S(w.O[0])).Append(',').Append(ShipDesign.S(w.O[1])).Append(',').Append(ShipDesign.S(w.O[2])).Append("],\"mesh\":");
             sb.Append(mesh);
@@ -2399,7 +2394,7 @@ public static partial class DesignScene
 
     /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
     private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>
-        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignSwitchPieces.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p) + WindowGroupKey(d, p) + PlateKey(d, p) + EmbrasureKey(d, p) + (DesignShrouds.Has(p) && d.Hull(p.Hull) is { } sh ? "|shroud " + Paint(sh) + DesignShrouds.JoinKey(d, p) : ""); // (a shroud takes its body's paint, and a joined one its neighbours': DesignShrouds.Join.cs)
+        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" ? plans : "") + PieceFamilies.Key(d, p) + WindowGroupKey(d, p) + PlateKey(d, p) + EmbrasureKey(d, p) + (DesignShrouds.Has(p) && d.Hull(p.Hull) is { } sh ? "|shroud " + Paint(sh) + DesignShrouds.JoinKey(d, p) : ""); // (a shroud takes its body's paint, and a joined one its neighbours': DesignShrouds.Join.cs)
 
     /// <summary>A connection's key for its mass: its settings, its matched cladding's source and the bodies' shapes (not its paint, which its mass doesn't follow).</summary>
     private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;

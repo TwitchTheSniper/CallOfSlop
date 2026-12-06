@@ -24,22 +24,6 @@ public static class DesignSwitchPieces
         new(Kind, "Lights", "skin", "seat", "any room", "A room's light switch: drop it on the skin by a room (or link it to one) and it goes flush on that room's nearest wall, sloped walls too. It works every light in its room; a second one in the same room is a button that flips it from the other end. A lit room with none gets one by its door.", Draw),
     ];
 
-    /// <summary>
-    /// Draws a switch flush on its room's wall (false for any other piece): its place (<see cref="PlaceOf"/>) put onto the first surface the room
-    /// shows behind it (<see cref="Snap"/>), so it sits on the panels, the shell or the skin's lining as they are, sloped or bent.
-    /// </summary>
-    public static bool Draw(ShipDesign d, Piece p, DesignMesh m)
-    {
-        if (!Is(p.Kind))
-            return false;
-        if (PlaceOf(d, p) is not { } w0 || DesignSeats.RoomOf(d, p) is not { } r)
-            return true; // (no room or no wall: nothing drawn; the checks say why)
-        var w = Snap(w0, Faces(d, r));
-        m.Frame(w.O[0], w.O[1], w.O[2], w.X, w.Y, w.Z, p.Size);
-        Draw(m);
-        return true;
-    }
-
     /// <summary>A switch's plate drawn at place <paramref name="w"/> (already on its wall) and size, in the ship's frame.</summary>
     public static DesignMesh Mesh(DesignScene.Place w, double size)
     {
@@ -48,9 +32,6 @@ public static class DesignSwitchPieces
         Draw(m);
         return m;
     }
-
-    /// <summary>What a switch's drawing depends on beyond its own fields and the bodies' shapes: its room as it stands (its cladding, wear, wall), which <see cref="Snap"/> lands it on.</summary>
-    public static string Key(ShipDesign d, Piece p) => Is(p.Kind) && DesignSeats.RoomOf(d, p) is { } r ? "|sw" + r.ToJson().ToJsonString() : "";
 
     /// <summary>The faces a switch in room <paramref name="r"/> lands on: its shell and its interior cladding (doorways left uncut: a switch goes beside one, not in it), clipped to the hulls as the game and the page draw them (DesignParts.Rooms.cs; on a sloped skin that pulls the panels in).</summary>
     public static List<DesignMesh> Faces(ShipDesign d, Room r)
@@ -144,38 +125,11 @@ public static class DesignSwitchPieces
             p.BarUp = DefUp;
     }
 
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (Is(p.Kind))
-            o["barUp"] = ShipDesign.R(p.BarUp);
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        if (Is(p.Kind))
-            p.BarUp = Math.Clamp(ShipDesign.F(o["barUp"], DefUp), 0, 40);
-        return p;
-    }
-
     /// <summary>The page's setPiece fields: its height over the floor.</summary>
     public static void Set(Piece p, JsonObject o)
     {
         if (Is(p.Kind) && o["barUp"] is not null)
             p.BarUp = Math.Clamp(Math.Round(ShipDesign.F(o["barUp"], DefUp) / 0.05) * 0.05, 0, 40);
-    }
-
-    /// <summary>The page's switch fields: its height, the room it is in and that room's deck height.</summary>
-    public static string SceneJson(ShipDesign d, Piece p)
-    {
-        if (!Is(p.Kind))
-            return "";
-        var r = DesignSeats.RoomOf(d, p);
-        var sb = new StringBuilder();
-        sb.Append(",\"lightSwitch\":true,\"barUp\":").Append(ShipDesign.S(p.BarUp));
-        sb.Append(",\"barRoom\":").Append(r is null ? "null" : DesignScene.Q(DesignScene.Name(r) + $" on deck {r.Deck + 1}"));
-        sb.Append(",\"barUpMax\":").Append(ShipDesign.S(r is null ? 3 : d.DeckOf(r).Height));
-        return sb.ToString();
     }
 
     /// <summary>A switch's place (null for any other piece, or one with no room): on its room's wall, X along it, Y out of it, Z up it.</summary>
@@ -200,24 +154,74 @@ public static class DesignSwitchPieces
     public static Piece At(ShipDesign d, Room r, double[] at) =>
         new() { Id = -1, Kind = Kind, Hull = d.Hulls.Count > 0 ? d.Hulls[0].Id : 0, Room = r.Id, At = at, Pair = false, BarUp = DefUp };
 
-    /// <summary>The switches' checks: one with no room to go in, and one in a room with nothing it can light (no ceiling strips, no room light bar).</summary>
-    public static void Check(ShipDesign d, DesignScene.Check c)
-    {
-        foreach (var p in d.Pieces)
-        {
-            if (!Is(p.Kind))
-                continue;
-            if (DesignSeats.RoomOf(d, p) is not { } r)
-                c.Issues.Add(new("error", "The light switch has no room: drop it by a room, or link it to one", $"piece:{p.Id}"));
-            else if (!r.Lights && !d.Pieces.Any(q => q.Kind == DesignLightBars.Room && DesignSeats.RoomOf(d, q) == r))
-                c.Issues.Add(new("warn", $"The light switch in {DesignScene.Name(r)} has no lights to work: turn on the room's Lights or add a room light bar", $"piece:{p.Id}"));
-            else if (PlaceOf(d, p) is null)
-                c.Issues.Add(new("warn", $"The light switch in {DesignScene.Name(r)} finds no wall to sit on: make the room taller", $"piece:{p.Id}"));
-        }
-    }
-
     private static double[] Lerp(double[] a, double[] b, double t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
     private static double[] Sub(double[] a, double[] b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     private static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     private static double[] Norm(double[] v) { var l = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); return l < 1e-12 ? [0, 1, 0] : [v[0] / l, v[1] / l, v[2] / l]; }
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        /// <summary>
+        /// Draws a switch flush on its room's wall (false for any other piece): its place (<see cref="PlaceOf"/>) put onto the first surface the room
+        /// shows behind it (<see cref="Snap"/>), so it sits on the panels, the shell or the skin's lining as they are, sloped or bent.
+        /// </summary>
+        public override bool Draw(ShipDesign d, Piece p, DesignScene.Place w, DesignMesh m, bool shut)
+        {
+            if (!Is(p.Kind))
+                return false;
+            if (DesignSwitchPieces.PlaceOf(d, p) is not { } w0 || DesignSeats.RoomOf(d, p) is not { } r)
+                return true; // (no room or no wall: nothing drawn; the checks say why)
+            var at = Snap(w0, Faces(d, r));
+            m.Frame(at.O[0], at.O[1], at.O[2], at.X, at.Y, at.Z, p.Size);
+            DesignSwitchPieces.Draw(m);
+            return true;
+        }
+
+        /// <summary>What a switch's drawing depends on beyond its own fields and the bodies' shapes: its room as it stands (its cladding, wear, wall), which <see cref="Snap"/> lands it on.</summary>
+        public override string Key(ShipDesign d, Piece p) => Is(p.Kind) && DesignSeats.RoomOf(d, p) is { } r ? "|sw" + r.ToJson().ToJsonString() : "";
+
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (Is(p.Kind))
+                o["barUp"] = ShipDesign.R(p.BarUp);
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            if (Is(p.Kind))
+                p.BarUp = Math.Clamp(ShipDesign.F(o["barUp"], DefUp), 0, 40);
+            return p;
+        }
+
+        /// <summary>The page's switch fields: its height, the room it is in and that room's deck height.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
+        {
+            if (!Is(p.Kind))
+                return "";
+            var r = DesignSeats.RoomOf(d, p);
+            var sb = new StringBuilder();
+            sb.Append(",\"lightSwitch\":true,\"barUp\":").Append(ShipDesign.S(p.BarUp));
+            sb.Append(",\"barRoom\":").Append(r is null ? "null" : DesignScene.Q(DesignScene.Name(r) + $" on deck {r.Deck + 1}"));
+            sb.Append(",\"barUpMax\":").Append(ShipDesign.S(r is null ? 3 : d.DeckOf(r).Height));
+            return sb.ToString();
+        }
+
+        /// <summary>The switches' checks: one with no room to go in, and one in a room with nothing it can light (no ceiling strips, no room light bar).</summary>
+        public override void Check(ShipDesign d, DesignScene.Check c)
+        {
+            foreach (var p in d.Pieces)
+            {
+                if (!Is(p.Kind))
+                    continue;
+                if (DesignSeats.RoomOf(d, p) is not { } r)
+                    c.Issues.Add(new("error", "The light switch has no room: drop it by a room, or link it to one", $"piece:{p.Id}"));
+                else if (!r.Lights && !d.Pieces.Any(q => q.Kind == DesignLightBars.Room && DesignSeats.RoomOf(d, q) == r))
+                    c.Issues.Add(new("warn", $"The light switch in {DesignScene.Name(r)} has no lights to work: turn on the room's Lights or add a room light bar", $"piece:{p.Id}"));
+                else if (DesignSwitchPieces.PlaceOf(d, p) is null)
+                    c.Issues.Add(new("warn", $"The light switch in {DesignScene.Name(r)} finds no wall to sit on: make the room taller", $"piece:{p.Id}"));
+            }
+        }
+    }
 }

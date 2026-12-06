@@ -523,13 +523,7 @@ public sealed class DesignEditor
                     p.Size = 1; // (a window's own width and height size it: DesignWindowPieces)
                 d.Pieces.Add(p);
                 Attach(p, o);
-                DesignHangar.Init(d, p);
-                DesignSeats.Init(d, p);
-                DesignLightBars.Init(p);
-                if (DesignArmour.Is(p)) DesignArmour.Plain(p);
-                PieceWeapons.Init(p); // the spinal socket's gun (brief F, 2026-12-02)
-                DesignEngines.Init(p); // an engine's working train (Karl, 2026-12-01)
-                DesignRealParts.Init(p); // a piece built as a game part: its own size (brief A, 2026-12-02)
+                PieceFamilies.Init(d, p); // (each family's own: a hangar piece's sizes, a seat's room, an engine's train, a game part's size...)
                 o["id"] = p.Id;
                 return "";
             }
@@ -564,7 +558,7 @@ public sealed class DesignEditor
                     ?? d.Hulls.FirstOrDefault(b => b.Depth(at[0], at[1], at[2]) > 0) ?? d.Hulls.FirstOrDefault() ?? throw new InvalidOperationException("no hull");
                 if (make)
                     d.Pieces.Add(p);
-                Attach(p, new JsonObject { ["hull"] = hull.Id, ["copy"] = hull.Copies == 2 && Math.Abs(at[0] - hull.CopyX(1)) < Math.Abs(at[0] - hull.CopyX(0)) ? 1 : 0, ["surface"] = "skin", ["x"] = at[0], ["y"] = at[1], ["z"] = at[2] });
+                Attach(p, new JsonObject { ["hull"] = hull.Id, ["copy"] = hull.CopyAt(at[0]), ["surface"] = "skin", ["x"] = at[0], ["y"] = at[1], ["z"] = at[2] });
                 if (make)
                 {
                     DesignSeats.Init(d, p);
@@ -712,26 +706,8 @@ public sealed class DesignEditor
                         return "no such weapon";
                     p.Feed = fid;
                 }
-                if (DesignHangar.Set(d, p, o) is { Length: > 0 } herr)
-                    return herr;
-                if (DesignFittings.Set(p, o) is { Length: > 0 } ferr)
-                    return ferr;
-                if (DesignCatalogue.Set(p, o) is { Length: > 0 } cerr)
-                    return cerr;
-                if (DesignRealParts.Set(p, o) is { Length: > 0 } rperr)
-                    return rperr; // (a piece built as a game part: its size picked from the game's, no mirror of a one-sided part)
-                if (DesignEngines.Set(p, o) is { Length: > 0 } eerr)
-                    return eerr;
-                if (DesignShrouds.Set(p, o) is { Length: > 0 } sherr)
-                    return sherr;
-                if (p.Kind is DesignRamp.Kind or DesignRamp.HatchKind && DesignRamp.Set(p, o) is { Length: > 0 } rerr)
-                    return rerr;
-                if (DesignSeats.IsSeat(p.Kind) && DesignSeats.Set(p, o) is { Length: > 0 } serr)
-                    return serr;
-                if (DesignLightBars.Set(p, o) is { Length: > 0 } lerr)
-                    return lerr;
-                if (DesignArmour.Set(p, o) is { Length: > 0 } aerr)
-                    return aerr;
+                if (PieceFamilies.Set(d, p, o) is { Length: > 0 } ferr)
+                    return ferr; // (each family's own fields: PieceFamily.Set)
                 if (o["room"] is not null)
                 {
                     var rid = I(o, "room");
@@ -748,7 +724,7 @@ public sealed class DesignEditor
                 var p = P();
                 var h = d.Hull(p.Hull) ?? throw new InvalidOperationException("no such hull");
                 if (p.Surface is "aft" or "fore")
-                    p.U = Math.Round(-h.CopyX(Math.Min(p.Copy, h.Copies - 1)), 3);
+                    p.U = Math.Round(-Placement.BodyX(h, p), 3);
                 else
                     p.T = p.T < 0.5 ? 0 : 1;
                 p.Mirror = false;
@@ -1278,7 +1254,7 @@ public sealed class DesignEditor
                 if (inside is null)
                     return "no hull that way";
                 var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? false, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2), Room = room.Id };
-                var copy = inside.Copies == 2 && Math.Abs(ex - inside.CopyX(1)) < Math.Abs(ex - inside.CopyX(0)) ? 1 : 0;
+                var copy = inside.CopyAt(ex);
                 d.Pieces.Add(p);
                 Attach(p, new JsonObject { ["hull"] = inside.Id, ["copy"] = copy, ["surface"] = "skin", ["x"] = ex, ["y"] = ey, ["z"] = ez });
                 o["id"] = p.Id;

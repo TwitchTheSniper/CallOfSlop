@@ -57,7 +57,12 @@ public static class DesignHash
         var dump = di >= 0 && di + 1 < args.Length ? args[di + 1] : null;
         if (dump is not null)
             Directory.CreateDirectory(dump);
-        var lines = new List<string>();
+        var lines = new List<string>
+        {
+            // (the page's catalogue and its defaults, as the designer sends them, for a ship and a ground vehicle)
+            $"page\tcatalogue\t{H(DesignSession.Catalogue())}",
+            $"page\tcatalogue ground\t{H(DesignSession.Catalogue(true))}",
+        };
         var fails = 0;
         foreach (var (name, json) in sources)
         {

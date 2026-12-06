@@ -104,81 +104,7 @@ public static partial class DesignShrouds
 
     // ---- saving and the panels' fields
 
-    /// <summary>Written only on a piece with a shroud, so an older design's text and hash stay as they were.</summary>
-    public static JsonObject Write(Piece p, JsonObject o)
-    {
-        if (!Has(p))
-            return o;
-        o["shroud"] = p.Shroud;
-        if (p.ShroudLen != DefLen)
-            o["shroudLen"] = p.ShroudLen;
-        if (p.ShroudEdge != Plain)
-            o["shroudEdge"] = p.ShroudEdge;
-        if (p.ShroudPaint != HullPaint)
-            o["shroudPaint"] = p.ShroudPaint;
-        if (!p.ShroudJoin)
-            o["shroudJoin"] = false;
-        return o;
-    }
-
-    public static Piece Read(JsonObject o, Piece p)
-    {
-        if (!Takes(p.Kind) || (string?)o["shroud"] is not { } s || Array.IndexOf(Styles, s) < 0)
-            return p;
-        p.Shroud = s;
-        p.ShroudLen = Snap(o["shroudLen"] is { } l ? (int)Math.Round((double)l) : DefLen);
-        p.ShroudEdge = (string?)o["shroudEdge"] is { } e && Array.IndexOf(Edges, e) >= 0 ? e : Plain;
-        p.ShroudPaint = (string?)o["shroudPaint"] is { } c && Array.IndexOf(Paints, c) >= 0 ? c : HullPaint;
-        p.ShroudJoin = o["shroudJoin"] is not { } j || (bool)j;
-        return p;
-    }
-
     private static int Snap(int len) => Math.Clamp((int)Math.Round(len / (double)LenStep) * LenStep, MinLen, MaxLen);
-
-    /// <summary>The page's setPiece fields shroud, shroudLen, shroudEdge, shroudPaint and shroudJoin; an error text, or empty.</summary>
-    public static string Set(Piece p, JsonObject o)
-    {
-        if (o["shroud"] is null && o["shroudLen"] is null && o["shroudEdge"] is null && o["shroudPaint"] is null && o["shroudJoin"] is null)
-            return "";
-        if (!Takes(p.Kind))
-            return "only an engine through the skin takes a shroud";
-        if (o["shroud"] is { } sn)
-        {
-            if ((string?)sn is not { } s || Array.IndexOf(Styles, s) < 0)
-                return "no such shroud";
-            p.Shroud = s;
-        }
-        if (o["shroudLen"] is { } ln)
-            p.ShroudLen = Snap((int)Math.Round((double)ln));
-        if (o["shroudEdge"] is { } en)
-        {
-            if ((string?)en is not { } e || Array.IndexOf(Edges, e) < 0)
-                return "no such edge";
-            p.ShroudEdge = e;
-        }
-        if (o["shroudPaint"] is { } pn)
-        {
-            if ((string?)pn is not { } c || Array.IndexOf(Paints, c) < 0)
-                return "no such paint";
-            p.ShroudPaint = c;
-        }
-        if (o["shroudJoin"] is { } jn)
-            p.ShroudJoin = (bool)jn;
-        return "";
-    }
-
-    /// <summary>The page's fields of an engine that takes a shroud.</summary>
-    public static string SceneJson(Piece p)
-    {
-        if (!Takes(p.Kind))
-            return "";
-        var sb = new StringBuilder();
-        sb.Append(",\"shroud\":").Append(DesignScene.Q(p.Shroud)).Append(",\"shroudLen\":").Append(p.ShroudLen);
-        sb.Append(",\"shroudEdge\":").Append(DesignScene.Q(p.ShroudEdge)).Append(",\"shroudPaint\":").Append(DesignScene.Q(p.ShroudPaint));
-        sb.Append(",\"shroudJoin\":").Append(p.ShroudJoin ? "true" : "false");
-        sb.Append(",\"shroudD\":").Append(ShipDesign.S(Diameter(p))).Append(",\"shroudL\":").Append(ShipDesign.S(Has(p) ? Length(p) : 0));
-        return sb.ToString();
-    }
 
     /// <summary>The catalogue's lists for the panels.</summary>
     public static JsonObject CatalogueJson() => new()
@@ -659,5 +585,83 @@ public static partial class DesignShrouds
             all.Add(pts);
         }
         return all;
+    }
+
+    /// <summary>What this module does in every piece's life: saving, reading, drawing, the page's fields, keys and checks (<see cref="PieceFamily"/>).</summary>
+    internal sealed class Family : PieceFamily
+    {
+        /// <summary>Written only on a piece with a shroud, so an older design's text and hash stay as they were.</summary>
+        public override JsonObject Write(Piece p, JsonObject o)
+        {
+            if (!Has(p))
+                return o;
+            o["shroud"] = p.Shroud;
+            if (p.ShroudLen != DefLen)
+                o["shroudLen"] = p.ShroudLen;
+            if (p.ShroudEdge != Plain)
+                o["shroudEdge"] = p.ShroudEdge;
+            if (p.ShroudPaint != HullPaint)
+                o["shroudPaint"] = p.ShroudPaint;
+            if (!p.ShroudJoin)
+                o["shroudJoin"] = false;
+            return o;
+        }
+
+        public override Piece Read(JsonObject o, Piece p)
+        {
+            if (!Takes(p.Kind) || (string?)o["shroud"] is not { } s || Array.IndexOf(Styles, s) < 0)
+                return p;
+            p.Shroud = s;
+            p.ShroudLen = Snap(o["shroudLen"] is { } l ? (int)Math.Round((double)l) : DefLen);
+            p.ShroudEdge = (string?)o["shroudEdge"] is { } e && Array.IndexOf(Edges, e) >= 0 ? e : Plain;
+            p.ShroudPaint = (string?)o["shroudPaint"] is { } c && Array.IndexOf(Paints, c) >= 0 ? c : HullPaint;
+            p.ShroudJoin = o["shroudJoin"] is not { } j || (bool)j;
+            return p;
+        }
+
+        /// <summary>The page's fields of an engine that takes a shroud.</summary>
+        public override string SceneJson(ShipDesign d, Piece p, DesignScene.Place w)
+        {
+            if (!Takes(p.Kind))
+                return "";
+            var sb = new StringBuilder();
+            sb.Append(",\"shroud\":").Append(DesignScene.Q(p.Shroud)).Append(",\"shroudLen\":").Append(p.ShroudLen);
+            sb.Append(",\"shroudEdge\":").Append(DesignScene.Q(p.ShroudEdge)).Append(",\"shroudPaint\":").Append(DesignScene.Q(p.ShroudPaint));
+            sb.Append(",\"shroudJoin\":").Append(p.ShroudJoin ? "true" : "false");
+            sb.Append(",\"shroudD\":").Append(ShipDesign.S(Diameter(p))).Append(",\"shroudL\":").Append(ShipDesign.S(Has(p) ? Length(p) : 0));
+            return sb.ToString();
+        }
+
+        /// <summary>The page's setPiece fields shroud, shroudLen, shroudEdge, shroudPaint and shroudJoin; an error text, or empty.</summary>
+        public override string Set(ShipDesign d, Piece p, JsonObject o)
+        {
+            if (o["shroud"] is null && o["shroudLen"] is null && o["shroudEdge"] is null && o["shroudPaint"] is null && o["shroudJoin"] is null)
+                return "";
+            if (!Takes(p.Kind))
+                return "only an engine through the skin takes a shroud";
+            if (o["shroud"] is { } sn)
+            {
+                if ((string?)sn is not { } s || Array.IndexOf(Styles, s) < 0)
+                    return "no such shroud";
+                p.Shroud = s;
+            }
+            if (o["shroudLen"] is { } ln)
+                p.ShroudLen = Snap((int)Math.Round((double)ln));
+            if (o["shroudEdge"] is { } en)
+            {
+                if ((string?)en is not { } e || Array.IndexOf(Edges, e) < 0)
+                    return "no such edge";
+                p.ShroudEdge = e;
+            }
+            if (o["shroudPaint"] is { } pn)
+            {
+                if ((string?)pn is not { } c || Array.IndexOf(Paints, c) < 0)
+                    return "no such paint";
+                p.ShroudPaint = c;
+            }
+            if (o["shroudJoin"] is { } jn)
+                p.ShroudJoin = (bool)jn;
+            return "";
+        }
     }
 }
