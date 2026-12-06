@@ -14,8 +14,6 @@ namespace CallOfSlop;
 /// a hull; the strips along its floor are what is stood on.</item>
 /// <item>A room with no shell (WallThick 0) keeps a floor slab under its box, as before.</item>
 /// <item>Its mass is its floor's area at <see cref="DeckKgPerM2"/>, shared among its pieces.</item>
-/// <item>Its extensions (<see cref="Room.Exts"/>) are in its shell (<see cref="DesignScene.RoomShell"/> walls each one and opens the room's wall or
-/// ceiling across it), each wall a thin convex piece; a room out to the hull (or with no shell) has no extension walls yet (logged).</item>
 /// </list>
 /// Then the ways between: each passage through an arm between bodies (<see cref="DesignScene.PassageShell"/>: its floor, walls and roof, the arm's
 /// own solid collider left out where one runs through it), a lift passage's car on a piston along a straight level arm, and each socket's
@@ -47,12 +45,10 @@ public static partial class DesignParts
             if (area <= 0.01f)
                 continue;
             var name = DesignScene.Name(r);
-            if (r.Exts.Count > 0 && (r.ToHull || r.WallThick < 0.005))
-                Console.WriteLine($"[design] {name} on deck {r.Deck + 1}: its {r.Exts.Count} extension(s) have no wall to walk on yet ({(r.ToHull ? "a room out to the hull" : "a room with no shell")}: drawn only in the designer)");
             var boxes = new List<(double[] Lo, double[] Hi)>();
             var strips = new List<double[]>();
             var shell = DesignScene.RoomShell(d, r, check.Doors, boxes, strips, neutral: true); // (steel, not the designer's room tint)
-            var over = DesignScene.ShellOver(r); // (an up extension reaches over its ceiling)
+            var over = DesignScene.ShellOver(r);
             yield return els.Count; // (the shell, then its clip a slice of corners a step, its boxes and strips a slice a step, the merge: each a step)
             // (a corner shared by several triangles, boxes or strips is pulled in once: one memo for the shell's clip, one for the interior's)
             var memo = new Dictionary<(double, double, double), (double, double, double)>();
@@ -108,7 +104,7 @@ public static partial class DesignParts
                 var tmp = new DesignMesh();
                 tmp.P.AddRange(s);
                 DesignScene.ClipToHulls(d, tmp, DesignScene.ShellInset, r, over, 0, int.MaxValue, memo);
-                var c = new Vector3[s.Length / 3]; // (a hull-shell strip's 8 corners, an extension's piece's 8 or more)
+                var c = new Vector3[s.Length / 3]; // (a hull-shell strip's 8 corners)
                 for (var k = 0; k < c.Length; k++)
                     c[k] = new Vector3((float)tmp.P[k * 3], (float)tmp.P[k * 3 + 1], (float)tmp.P[k * 3 + 2]);
                 hulls.Add(c);

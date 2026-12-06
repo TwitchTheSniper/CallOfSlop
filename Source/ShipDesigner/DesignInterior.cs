@@ -22,8 +22,7 @@ public static partial class DesignScene
     /// and more proud of the inside faces; nothing is drawn inside a door's clearance, outside every hull or on a wall open to a room of
     /// its group. Returns the solid mesh and the glow mesh (the page draws that unlit, as the mesh carries no emissive).
     /// A room out to the hull follows its shell (Karl, 2026-11-27: its sloped and tapered walls were left bare): its sides are clad on the
-    /// skin's own surface (the shell's slices and rows), its floor and ceiling reach out to them, its ends close where it runs on to; and a
-    /// room's extensions are clad too (their walls, floor and ceiling, an up one's vault), the room's wall opened to them.
+    /// skin's own surface (the shell's slices and rows), its floor and ceiling reach out to them, its ends close where it runs on to.
     /// </summary>
     public static (DesignMesh Solid, DesignMesh Glow) RoomInterior(ShipDesign d, Room r, List<Opening> doors, List<Opening>? windowWays = null, List<Void>? pieceVoids = null)
     {
@@ -65,9 +64,6 @@ public static partial class DesignScene
         var budget = r.Wear is "Worn" or "Wrecked" ? MaxWornTris : MaxInteriorTris;
         // Its pieces (furnishings, seats), where they stand: no fallen panel is laid by them.
         var piecesAt = r.Wear == "Wrecked" ? d.Pieces.Where(p => d.Hull(p.Hull) is not null && DesignSeats.RoomOf(d, p) == r).Select(p => Where(d.Hull(p.Hull)!, p).O).ToList() : [];
-        // Its extensions, where its shell walls them (RoomShell: a room with a shell, not out to the hull).
-        var exts = sd > 0 && !hull ? r.Exts : [];
-        var vaulted = exts.Any(e => e.Side == "up");
 
         // ---- the skin's edges a room out to the hull follows: its shell's own samples (HullShell: 50 cm slices along, rows at quarters
         // up), between them as the shell's faces run. Lft and Rgt are the inside faces of its side shells; a box room's are its box's.
@@ -449,10 +445,9 @@ public static partial class DesignScene
                 Strip(l => (Lft(l, FL) + Rgt(l, FL)) / 2 - 0.04, l => (Lft(l, FL) + Rgt(l, FL)) / 2 + 0.04, L0 + 0.3, L1 - 0.3, FL + 0.006, FL + 0.024);
         }
 
-        // ---- ceiling: panels with seams and light strips down its length (none under a vault: that is clad as its own).
+        // ---- ceiling: panels with seams and light strips down its length.
         double CL(double l) => Lft(l, H) + hk;
         double CR(double l) => Rgt(l, H) - hk;
-        if (!vaulted)
         {
             int nl = Math.Clamp((int)Math.Round((L1 - L0) / 1.0), 1, 60);
             for (var y = 0; y < nl; y++)
@@ -476,19 +471,6 @@ public static partial class DesignScene
             }
         }
 
-        // The openings its extensions make in a wall (side x0, x1, z0, z1), floor to ceiling.
-        List<Cut> ExtHoles(string side)
-        {
-            var o = new List<Cut>();
-            foreach (var e in exts)
-                if (e.Side == side)
-                {
-                    var (s0, s1, _, _) = ExtSpan(r, e);
-                    o.Add(new(s0, s1, -1, H + 1));
-                }
-            return o;
-        }
-
         // ---- walls: framed panels between the ribs, a kick plate, Industrial vents. surf: the wall's face (s, u, off) where it is not a
         // plane of the box (a side out to the hull); clip: how far across it reaches between two heights (an end out to the hull).
         void Wall(bool across, double at, double inward, double s0, double s1, List<Cut> extra,
@@ -498,7 +480,7 @@ public static partial class DesignScene
             double[] Pt(double s, double off, double u) => surf is not null ? surf(s, u, off) : across ? W(at + inward * off, s, u) : W(s, at + inward * off, u);
             // The doors through this wall, as openings (Karl, 2026-11-25): the panels are cut round them, not dropped.
             var wt = sd > 0 ? sd - ShellGap : 0;
-            // The wall as a surface (Cuts.cs), cut by its doorways and windows, the openings to its extensions, and each module's bore
+            // The wall as a surface (Cuts.cs), cut by its doorways and windows, and each module's bore
             // square through it (the panels cut round the shell's hole, DesignScene.BoreFrames). A side out to the hull is clad on the
             // skin's line, but its doors are cut where its box's wall is: plane.
             int wn = across ? ax : al, ws = across ? al : ax;
@@ -833,10 +815,10 @@ public static partial class DesignScene
         var lm0 = (L0 + L1) / 2;
         if (!hull)
         {
-            Wall(true, A0, 1, L0, L1, ExtHoles("x0"));
-            Wall(true, A1, -1, L0, L1, ExtHoles("x1"));
-            Wall(false, L0, 1, A0 + 0.04, A1 - 0.04, ExtHoles("z0"));
-            Wall(false, L1, -1, A0 + 0.04, A1 - 0.04, ExtHoles("z1"));
+            Wall(true, A0, 1, L0, L1, []);
+            Wall(true, A1, -1, L0, L1, []);
+            Wall(false, L0, 1, A0 + 0.04, A1 - 0.04, []);
+            Wall(false, L1, -1, A0 + 0.04, A1 - 0.04, []);
         }
         else
         {
@@ -863,30 +845,16 @@ public static partial class DesignScene
 
         // ---- ribs: a frame ringing the room at each spacing, chamfered at the four corners (out to the hull: posts on its curved sides,
         // the beam and the floor bar reaching across to them).
-        bool InExtSpan(string side, double s, double pad)
-        {
-            foreach (var e in exts)
-                if (e.Side == side)
-                {
-                    var (s0, s1, _, _) = ExtSpan(r, e);
-                    if (s > s0 - pad && s < s1 + pad)
-                        return true;
-                }
-            return false;
-        }
         foreach (var l in ribs)
         {
             double l0 = l - ribW / 2, l1 = l + ribW / 2;
             var ribCol = ind ? pDark : pFrame;
             // Ceiling beam and a low floor bar (walkable), short of the chamfers.
             var bi = hull ? ribD + 0.006 : ch;
-            if (!vaulted)
-                Band(m, q => Lft(q, H) + hk + bi, q => Rgt(q, H) - hk - bi, l0, l1, H - P - ribD, H - P - 0.001, ribCol, false);
+            Band(m, q => Lft(q, H) + hk + bi, q => Rgt(q, H) - hk - bi, l0, l1, H - P - ribD, H - P - 0.001, ribCol, false);
             Band(m, q => Lft(q, FL) + hk + bi, q => Rgt(q, FL) - hk - bi, l0, l1, FL + 0.004, FL + 0.024, ind ? tHex : ribCol, false);
             for (var s = 0; s < 2; s++)
             {
-                if (InExtSpan(s == 0 ? "x0" : "x1", l, ribW))
-                    continue; // (the wall is open there to an extension)
                 if (hull)
                 {
                     // (no post across a door in that side, nor over its frame's architrave)
@@ -910,8 +878,6 @@ public static partial class DesignScene
                 // Chamfers: a block at 45 degrees across each corner (ceiling and floor), its own frame.
                 foreach (var top in new[] { true, false })
                 {
-                    if (top && vaulted)
-                        continue; // (no ceiling corner under a vault)
                     // The corner itself; the chamfer runs from the wall at ch off the corner to the ceiling (or floor) at ch off it.
                     var o = W(wa + inw * P, l, top ? H - P : P);
                     if (!Clear(W(wa, l0, top ? H - ch : 0), W(wa + inw * ch, l1, top ? H : ch)) || budget < 24 || mates.Any(mm => InBox(probe2, mm)))
@@ -944,146 +910,6 @@ public static partial class DesignScene
             }
         }
 
-        // ---- its extensions: framed panels on each wall of the outline (a vault's along the room), plates on a wall one's floor and
-        // panels on its ceiling, a vault's ends closed by a panel each.
-        foreach (var e in exts)
-        {
-            if (ExtAt(d, r, e) is not { } x)
-                continue;
-            var t = sd - ShellGap;
-            var ol = x.Outline;
-            // The outline's walls' inside faces: each segment pulled in by the wall's thickness (towards the middle), the ends run on to
-            // the room's own inside face (o = -sd) so they meet its wall's panels.
-            var lines = new List<(double PA, double PO, double DA, double DO, double NA, double NO, double Len)>();
-            for (var i = 0; i + 1 < ol.Count; i++)
-            {
-                var (q0, q1) = (ol[i], ol[i + 1]);
-                double da = q1.A - q0.A, dO = q1.B - q0.B, len = Math.Sqrt(da * da + dO * dO);
-                if (len < 1e-4)
-                    continue;
-                (da, dO) = (da / len, dO / len);
-                double na = -dO, no = da;
-                if (na * (x.CA - (q0.A + q1.A) / 2) + no * (x.CO - (q0.B + q1.B) / 2) < 0)
-                    (na, no) = (-na, -no);
-                lines.Add((q0.A + na * t, q0.B + no * t, da, dO, na, no, len));
-            }
-            if (lines.Count == 0)
-                continue;
-            // Where line i meets line j (or, j < 0, the room's inside face).
-            (double A, double O) Meet(int i, int j)
-            {
-                var a = lines[i];
-                if (j < 0)
-                    return Math.Abs(a.DO) < 1e-6 ? (a.PA, a.PO) : (a.PA + a.DA * (-sd - a.PO) / a.DO, -sd);
-                var c = lines[j];
-                var den = a.DA * c.DO - a.DO * c.DA;
-                if (Math.Abs(den) < 1e-9)
-                    return (c.PA, c.PO);
-                var k = ((c.PA - a.PA) * c.DO - (c.PO - a.PO) * c.DA) / den;
-                return (a.PA + a.DA * k, a.PO + a.DO * k);
-            }
-            var vs = new List<(double A, double O)> { Meet(0, -1) };
-            for (var i = 1; i < lines.Count; i++)
-                vs.Add(Meet(i - 1, i));
-            vs.Add(Meet(lines.Count - 1, -1));
-            double cA = vs.Average(v => v.A), cO = vs.Average(v => v.O);
-            // A polygon of the inside (shrunk towards its middle by in) as a thin solid from h0 to h1 (heights, or an up one's places along).
-            void Poly(DesignMesh into, double inset, double h0, double h1, string col)
-            {
-                var n = vs.Count;
-                if (budget < 4 * n || n < 3)
-                    return;
-                var pts = vs.Select<(double A, double O), (double A, double O)>(v =>
-                {
-                    double da = cA - v.A, dO = cO - v.O, l = Math.Sqrt(da * da + dO * dO);
-                    return l < 1e-6 ? v : (v.A + da / l * Math.Min(inset, l * 0.9), v.O + dO / l * Math.Min(inset, l * 0.9));
-                }).ToList();
-                var c = DesignMesh.Hex(col);
-                var top = pts.Select(v => T(x.P(v.A, v.O, h1))).ToList();
-                var bot = pts.Select(v => T(x.P(v.A, v.O, h0))).ToList();
-                for (var i = 1; i + 1 < n; i++)
-                {
-                    into.Tri(top[0], top[i], top[i + 1], c, false);
-                    into.Tri(bot[0], bot[i + 1], bot[i], DesignMesh.Tone(c, 0.9), false);
-                }
-                for (var i = 0; i < n; i++)
-                    into.Quad(bot[i], bot[(i + 1) % n], top[(i + 1) % n], top[i], DesignMesh.Tone(c, 0.8), false);
-                budget -= 4 * n;
-            }
-            // A framed panel on a face F, as a wall's (a face alone where it is too small to frame, or on a rounded outline: its many
-            // narrow faces framed one by one were busy and cost a vault several thousand triangles).
-            var framed = lines.Count <= 5;
-            void Panel(Func<double, double, double, double[]> F, double sa, double sb, double u0, double u1)
-            {
-                if (sb - sa < 0.1 || u1 - u0 < 0.1)
-                    return;
-                const double f = 0.045;
-                SBox(m, F, sa, sb, u0, u1, P, P + 0.008, pHex, null);
-                if (!framed || sb - sa < 0.5 || u1 - u0 < 0.5)
-                    return;
-                SBox(m, F, sa, sa + f, u0 + 0.03, u1 - 0.03, P + 0.002, P + 0.02, pFrame, null);
-                SBox(m, F, sb - f, sb, u0 + 0.03, u1 - 0.03, P + 0.002, P + 0.02, pFrame, null);
-                SBox(m, F, sa + 0.03, sb - 0.03, u0, u0 + f, P + 0.002, P + 0.02, pFrame, null);
-                SBox(m, F, sa + 0.03, sb - 0.03, u1 - f, u1, P + 0.002, P + 0.02, pFrame, null);
-            }
-            if (!x.Up)
-            {
-                for (var i = 0; i + 1 < vs.Count; i++)
-                {
-                    var (v0, v1) = (vs[i], vs[i + 1]);
-                    double da = v1.A - v0.A, dO = v1.O - v0.O, len = Math.Sqrt(da * da + dO * dO);
-                    if (len < 0.05)
-                        continue;
-                    var ln = lines[Math.Min(i, lines.Count - 1)];
-                    double[] F(double s, double u, double o) => x.P(v0.A + da / len * s + ln.NA * o, v0.O + dO / len * s + ln.NO * o, u);
-                    var n = Math.Clamp((int)Math.Round(len / 1.1), 1, 8);
-                    for (var j = 0; j < n; j++)
-                    {
-                        double sa = len * j / n + 0.02, sb = len * (j + 1) / n - 0.02;
-                        Panel(F, sa, sb, skirt + 0.02, Math.Min(1.25, H * 0.5));
-                        Panel(F, sa, sb, Math.Min(1.25, H * 0.5) + 0.03, H - 0.06);
-                    }
-                    SBox(m, F, 0.01, len - 0.01, P, skirt, P, P + 0.03, ind ? "#1b1c1e" : tHex, null);
-                }
-                if (r.Floor is "Plates" or "Hex")
-                {
-                    Poly(m, 0.003, FL, FL + 0.004, groove);
-                    Poly(m, 0.03, FL + 0.004, FL + 0.016, Hx(DesignMesh.Tone(panel, ind ? 0.55 : 0.82)));
-                }
-                Poly(m, 0.003, H - P - 0.012, H - P, pFrame);
-                Poly(lit ? g : m, 0.35, H - P - 0.022, H - P - 0.013, lit ? glowCol : offCol);
-                continue;
-            }
-            // A vault: its outline's faces along the room's run (an up extension runs the room's length along its longer side).
-            double r0 = x.L0 + sdl, r1 = x.L1 - sdl;
-            var top0 = -1;
-            var topO = double.MinValue;
-            for (var i = 0; i + 1 < vs.Count; i++)
-            {
-                var (v0, v1) = (vs[i], vs[i + 1]);
-                double da = v1.A - v0.A, dO = v1.O - v0.O, len = Math.Sqrt(da * da + dO * dO);
-                if (len < 0.05)
-                    continue;
-                if ((v0.O + v1.O) / 2 > topO)
-                    (top0, topO) = (i, (v0.O + v1.O) / 2);
-                var ln = lines[Math.Min(i, lines.Count - 1)];
-                double[] F(double s, double u, double o) => x.P(v0.A + da / len * u + ln.NA * o, v0.O + dO / len * u + ln.NO * o, s);
-                int ns = Math.Clamp((int)Math.Round((r1 - r0) / 1.1), 1, 40), nu = Math.Clamp((int)Math.Round(len / 1.25), 1, 4);
-                for (var j = 0; j < ns; j++)
-                    for (var k = 0; k < nu; k++)
-                        Panel(F, r0 + (r1 - r0) * j / ns + 0.02, r0 + (r1 - r0) * (j + 1) / ns - 0.02, len * k / nu + 0.02, len * (k + 1) / nu - 0.02);
-            }
-            if (top0 >= 0 && r1 - r0 > 0.6)
-            {
-                var (v0, v1) = (vs[top0], vs[top0 + 1]);
-                double da = v1.A - v0.A, dO = v1.O - v0.O, len = Math.Sqrt(da * da + dO * dO);
-                var ln = lines[Math.Min(top0, lines.Count - 1)];
-                double[] F(double s, double u, double o) => x.P(v0.A + da / len * u + ln.NA * o, v0.O + dO / len * u + ln.NO * o, s);
-                SBox(lit ? g : m, F, r0 + 0.2, r1 - 0.2, len / 2 - 0.06, len / 2 + 0.06, P + 0.012, P + 0.024, lit ? glowCol : offCol, null);
-            }
-            Poly(m, 0.02, r0 + 0.003, r0 + 0.011, pHex);
-            Poly(m, 0.02, r1 - 0.011, r1 - 0.003, pHex);
-        }
         return (m, g);
     }
 }

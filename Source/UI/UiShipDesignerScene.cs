@@ -470,53 +470,6 @@ public sealed partial class Ui
         }
     }
 
-    // A room's extensions: two rings of the same count, sides between them and a fan cap on each, in its colour.
-    private void DrawExts(JsonElement r, bool dim)
-    {
-        var col = HexOf(Str(r, "colour"));
-        // The model's mesh of them all, bent inside the skin; the rings (pulled in too) give the outline.
-        var em = Get(r, "extMesh");
-        var hasMesh = Found(em) && Get(em, "p").GetArrayLength() > 0;
-        if (hasMesh)
-            Add(GeoOf(em), new Mat(Alpha: dim ? 0.06f : 0.3f, Transparent: true, DepthWrite: false, Emissive: _selKind == "room" && _selId == I(r, "id") ? 0x2a4f80u : 0),
-                new DesignPick("room", I(r, "id")), !dim || _mergeFrom != 0 || _linking != null, default, true);
-        foreach (var e in Arr(r, "exts"))
-        {
-            var A = Nums(Get(e, "a"));
-            var Bv = Nums(Get(e, "b"));
-            var n = A.Length / 3;
-            if (n < 3 || Bv.Length != A.Length)
-                continue;
-            Vector3 Pa(int k) => new((float)A[3 * k], (float)A[3 * k + 1], (float)A[3 * k + 2]);
-            Vector3 Pb(int k) => new((float)Bv[3 * k], (float)Bv[3 * k + 1], (float)Bv[3 * k + 2]);
-            var g = new GB();
-            var l = new GB { Lines = true };
-            Vector3 ca = Vector3.Zero, cb = Vector3.Zero;
-            for (var i = 0; i < n; i++)
-            {
-                var j = (i + 1) % n;
-                g.Tri(Pa(i), Pa(j), Pb(j));
-                g.Tri(Pa(i), Pb(j), Pb(i));
-                ca += Pa(i);
-                cb += Pb(i);
-                l.Seg(Pa(i), Pa(j));
-                l.Seg(Pb(i), Pb(j));
-                l.Seg(Pa(i), Pb(i));
-            }
-            ca /= n;
-            cb /= n;
-            for (var i = 0; i < n; i++)
-            {
-                g.Tri(ca, Pa(i), Pa((i + 1) % n));
-                g.Tri(cb, Pb(i), Pb((i + 1) % n));
-            }
-            var picked = _selKind == "room" && _selId == I(r, "id");
-            if (!hasMesh)
-                Add(g, new Mat(col, Alpha: dim ? 0.06f : 0.3f, Transparent: true, DepthWrite: false, Emissive: picked ? 0x2a4f80u : 0), new DesignPick("room", I(r, "id")), !dim || _mergeFrom != 0 || _linking != null);
-            Add(l, new Mat(col, Alpha: dim ? 0.2f : 1, Transparent: dim, Unlit: true));
-        }
-    }
-
     private void DrawRooms(HashSet<int>? only = null)
     {
         var decks = Arr(S, "decks").ToList();
@@ -541,7 +494,6 @@ public sealed partial class Ui
             var picked = _selKind == "room" && _selId == id;
             var col = HexOf(Str(r, "colour"));
             var ok = B(r, "ok", true);
-            DrawExts(r, dim);
             var pick = new DesignPick("room", id);
             if (Has(r, "wallMesh"))
             {

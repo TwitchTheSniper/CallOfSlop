@@ -1084,19 +1084,6 @@ public sealed class DesignEditor
             {
                 // A room's handle dragged (DesignHandles.cs): the room as it was when grabbed, the handle and how far along it.
                 var rm = Rm();
-                if (DesignHandles.ExtOf(Str(o, "handle")) is { } eh)
-                {
-                    // An extension's handle: the extension as it was when grabbed (ed, ew, et), on its wall as the room is now.
-                    if (eh.I < 0 || eh.I >= rm.Exts.Count)
-                        return "no such extension";
-                    var side = rm.Exts[eh.I].Side;
-                    var len = side is "x0" or "x1" ? rm.Z1 - rm.Z0 : rm.X1 - rm.X0;
-                    var fe = DesignHandles.DragExt(eh.Part, D(o, "d"), D(o, "ed"), D(o, "ew"), D(o, "et"), len);
-                    fe["op"] = "setExt";
-                    fe["id"] = I(o, "id");
-                    fe["i"] = eh.I;
-                    return Run(fe);
-                }
                 var f = DesignHandles.Drag(Str(o, "handle"), D(o, "d"), D(o, "x0"), D(o, "x1"), D(o, "z0"), D(o, "z1"), D(o, "height"));
                 f["op"] = "setRoom";
                 f["id"] = I(o, "id");
@@ -1180,42 +1167,6 @@ public sealed class DesignEditor
                 foreach (var r in d.Rooms)
                     if (r == a || r == b || (r.Group != 0 && (r.Group == a.Group || r.Group == b.Group)))
                         (r.Group, r.Kind, r.ToHull) = (g, a.Kind, a.ToHull); // one room: one kind, one way to the skin
-                return "";
-            }
-            // ---- a room grown out of a wall or up through its ceiling (Karl, 2026-11-24; replaces the cubby)
-            case "addExt":
-            {
-                var r = Rm();
-                if (r.Exts.Count >= RoomExt.Max)
-                    return $"at most {RoomExt.Max} extensions a room";
-                var side = Str(o, "side");
-                if (!RoomExt.Sides.Contains(side))
-                    return "no such side";
-                var shape = Str(o, "shape");
-                var e = new RoomExt { Side = side, Shape = RoomExt.ShapesFor(side).Contains(shape) ? shape : RoomExt.ShapesFor(side)[0],
-                    Depth = Math.Clamp(Snap(D(o, "depth", side == "up" ? 1 : 1.5), 0.05), 0.25, 12), Width = Math.Clamp(Snap(D(o, "width", 2), 0.05), 0.5, 40) };
-                r.Exts.Add(e);
-                return "";
-            }
-            case "setExt":
-            {
-                var r = Rm();
-                var i = I(o, "i");
-                if (i < 0 || i >= r.Exts.Count)
-                    return "no such extension";
-                var e = r.Exts[i];
-                if (o["shape"] is not null && RoomExt.ShapesFor(e.Side).Contains(Str(o, "shape"))) e.Shape = Str(o, "shape");
-                if (o["depth"] is not null) e.Depth = Math.Clamp(Snap(D(o, "depth"), 0.05), 0.25, 12);
-                if (o["width"] is not null) e.Width = Math.Clamp(Snap(D(o, "width"), 0.05), 0.5, 40);
-                if (o["t"] is not null) e.T = Math.Clamp(D(o, "t"), 0, 1);
-                return "";
-            }
-            case "delExt":
-            {
-                var r = Rm();
-                var i = I(o, "i");
-                if (i >= 0 && i < r.Exts.Count)
-                    r.Exts.RemoveAt(i);
                 return "";
             }
             case "mount":
