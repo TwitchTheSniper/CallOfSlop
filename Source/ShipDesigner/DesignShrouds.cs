@@ -60,6 +60,17 @@ public static class DesignShrouds
     /// <summary>The socket's diameter (m): its round plate's.</summary>
     public static double Diameter(Piece p) => DesignEngines.Footprint(p.Kind) is { } f ? 2 * f.Hx : 1;
 
+    /// <summary>What keeps the hull's cladding clear round a shrouded engine: its base's outer outline (per unit of the piece's size and hole, as a
+    /// footprint is), so the plates don't bury it; null without a shroud.</summary>
+    public static (double Hx, double Hz, bool Round)? FootprintOf(Piece p)
+    {
+        if (!Has(p))
+            return null;
+        var r = Diameter(p) * (p.Shroud switch { Collar => 0.67, Cowl => 0.60, Boat => 0.86, Cage => 0.61, Box => 0.72 * Math.Sqrt(1 + BoxFlat * BoxFlat), _ => 0.5 }) + 0.02;
+        var hs = Math.Max(0.05, p.Size * p.Hole);
+        return (r / hs, r / hs, true);
+    }
+
     /// <summary>How far the bell's lip stands off the skin (m): the farthest out of the plate, plug and bell.</summary>
     public static double Lip(Piece p)
     {
@@ -382,22 +393,28 @@ public static class DesignShrouds
             must.Add(a - half);
             must.Add(a + half);
         }
-        const int Teeth = 20;
+        // Chevrons (the Fable look check, 2026-12-06: twenty teeth from 0.85 to 1.08 L read as a gear): 12 teeth round, the Armoured box 8
+        // (a point at each flat's middle), points ChevronOut D past the edge and valleys ChevronIn D before it, cut in the end band only: every
+        // station but the last stays where a plain edge has it, and a ring at the valleys' line keeps the body smooth above them.
+        var teeth = box ? 8 : 12;
         if (edge == Chevron)
-            for (var k = 0; k < 2 * Teeth; k++)
-                must.Add(Math.PI / 2 + Math.PI * k / Teeth); // (a tooth's point at the top, a valley between each two)
+        {
+            for (var k = 0; k < 2 * teeth; k++)
+                must.Add(Math.PI / 2 + Math.PI * k / teeth); // (a tooth's point at the top, a valley between each two)
+            st = Toothed(st, l);
+        }
         var rMax = st.Max(s => s.Ro) * (box ? Math.Sqrt(1 + BoxFlat * BoxFlat) : 1);
         var angles = Angles(Sides(rMax * dm, 8), must);
         var n = angles.Count;
         var endR = st[^1].Ro * (box ? Math.Sqrt(1 + BoxFlat * BoxFlat) : 1);
-        // Where the trailing edge is at an angle and radius (D): plain at l, chevrons between 0.85 l and 1.08 l, or a slant from 0.7 l at the bottom to 1.15 l at the top.
+        // Where the trailing edge is at an angle and radius (D): plain at l, chevrons between l - ChevronIn and l + ChevronOut, or a slant from 0.7 l at the bottom to 1.15 l at the top.
         double End(double a, double r)
         {
             if (edge == Chevron)
             {
-                var t = (a - Math.PI / 2) / (Math.PI / Teeth) / 2;
+                var t = (a - Math.PI / 2) / (2 * Math.PI / teeth);
                 var fr = t - Math.Floor(t);
-                return l * (0.85 + 0.23 * Math.Abs(2 * fr - 1));
+                return l + ChevronOut - (ChevronOut + ChevronIn) * (1 - Math.Abs(2 * fr - 1));
             }
             if (edge == Scarf)
                 return l * (0.925 + 0.225 * r * Math.Sin(a) / endR);
@@ -454,6 +471,31 @@ public static class DesignShrouds
         }
     }
 
+    /// <summary>How far past the plain edge a chevron's points reach, and how far before it its valleys are (D).</summary>
+    private const double ChevronOut = 0.04, ChevronIn = 0.06;
+
+    /// <summary>A profile for a chevron edge: every station fixed where a plain edge puts it but the last (laid from the edge), and a ring at
+    /// the valleys' line (radii taken along the profile) unless a station stands there, so only the end band is toothed.</summary>
+    private static Station[] Toothed(Station[] st, double l)
+    {
+        var list = st.Select((s, k) => k == st.Length - 1 ? s with { FromEnd = true, Off = 0 } : s with { X = s.FromEnd ? l - s.Off : s.X, FromEnd = false }).ToList();
+        var v = l - ChevronIn;
+        if (list.Exists(s => Math.Abs(s.X - v) < 1e-3))
+            return [.. list];
+        for (var k = 0; k + 1 < list.Count; k++)
+        {
+            var (a, b) = (list[k], list[k + 1]);
+            var bx = k + 1 == list.Count - 1 ? l : b.X;
+            if (a.X < v && bx > v)
+            {
+                var t = (v - a.X) / (bx - a.X);
+                list.Insert(k + 1, new Station(v, a.Ro + (b.Ro - a.Ro) * t, a.Ri + (b.Ri - a.Ri) * t));
+                break;
+            }
+        }
+        return [.. list];
+    }
+
     /// <summary>The Cage: three hoops of 0.07 D square section at r 0.575 D (at 10%, 50% and 100% of its length) on eight struts 0.03 D thick, no skin.</summary>
     private static void DrawCage(HullBody h, Frame f, double dm, double l, (byte, byte, byte) col, DesignMesh m)
     {
@@ -504,7 +546,7 @@ public static class DesignShrouds
         var l = Length(p) / dm;
         var st = Profile(p.Shroud, l);
         double ro = p.Shroud == Cage ? 0.61 : st.Max(s => s.Ro) * (p.Shroud == Box ? Math.Sqrt(1 + BoxFlat * BoxFlat) : 1);
-        double hi = p.Shroud == Cage ? l : l * (HasEdge(p.Shroud) && p.ShroudEdge == Scarf ? 1.15 : HasEdge(p.Shroud) && p.ShroudEdge == Chevron ? 1.08 : 1);
+        double hi = p.Shroud == Cage ? l : HasEdge(p.Shroud) && p.ShroudEdge == Scarf ? 1.15 * l : HasEdge(p.Shroud) && p.ShroudEdge == Chevron ? l + ChevronOut : l;
         var half = Math.PI / sectors;
         var ri = (p.Shroud == Cage ? 0.54 : Hole) / Math.Cos(half); // (the chord between two inner corners at the clear hole, not inside it)
         var roC = ro / Math.Cos(half);

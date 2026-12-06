@@ -87,7 +87,7 @@ public static class PieceDocking
 
     /// <summary>A piece's own opening or footprint: a hull light bar's from its length, the rest from its kind.</summary>
     public static (double Hx, double Hz, bool Round)? FootprintOf(Piece p, PieceKind k) =>
-        p.Kind == DesignLightBars.Hull ? DesignLightBars.FootprintOf(p) : DesignRealParts.FootprintOf(p) ?? k.Footprint;
+        p.Kind == DesignLightBars.Hull ? DesignLightBars.FootprintOf(p) : DesignShrouds.FootprintOf(p) ?? DesignRealParts.FootprintOf(p) ?? k.Footprint; // (an engine's shroud keeps the cladding clear of its base: on Grafter's clad belly a Collar was buried in the plates)
 
     /// <summary>A docking clamp: a ring on a base, four jaws round it, open.</summary>
     private static void Clamp(DesignMesh m, double r)
