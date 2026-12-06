@@ -72,7 +72,7 @@ public static class DesignSocketPads
         var (tx, ty, tz) = TrueFrame(w);
         DesignEngines.Part part;
         Func<double[], double[], double[], (double[], double[], double[])> axes;
-        if (DesignEngines.Socketed(p.Kind) && DesignEngines.PartOf(DesignEngines.MountOf(p.Kind)) is { Known: true } mp)
+        if (DesignEngines.Socketed(p.Kind) && DesignEngines.MountPart(p) is { Known: true } mp)
         {
             // (the engine socket: its own x the engine's, y out of the skin, z the engine's -y: DesignEngines.PlateFrame, PartAxes)
             part = mp;

@@ -66,7 +66,7 @@ public static partial class DesignScene
                 continue;
             double hx, hz, deep;
             bool round;
-            if (DesignEngines.Socketed(p.Kind) && DesignEngines.Footprint(p.Kind) is { } ef)
+            if (DesignEngines.Socketed(p.Kind) && DesignEngines.FootprintOf(p) is { } ef)
                 (hx, hz, deep, round) = (ef.Hx + BoreSide, ef.Hz + BoreSide, EngineBoreDeep(p), ef.Round);
             else if (PieceWeapons.MountOf(p.Kind) is { Module: > 0 } mk && PieceWeapons.Opening(mk) && p.Module.Length > 0 && PieceWeapons.ModuleDepth(mk) > 0)
                 (hx, hz, deep, round) = (mk.Module / 2 + BoreSide, (mk.ModL > 0 ? mk.ModL : mk.Module) / 2.0 + BoreSide, PieceWeapons.ModulePlate + PieceWeapons.ModuleDepth(mk) + 0.1, mk.Ring && mk.ModL == 0);
@@ -97,7 +97,7 @@ public static partial class DesignScene
     /// </summary>
     private static double EngineBoreDeep(Piece p)
     {
-        var face = DesignEngines.SocketFace(p.Kind);
+        var face = DesignEngines.SocketFace(p);
         return Math.Ceiling((DesignEngines.Reach(p) + face + 0.1) / SocketDepthStep - 1e-6) * SocketDepthStep + 0.05; // (its room runs the plate's thickness and the depth back from the face: ModuleSockets, Behind)
     }
 

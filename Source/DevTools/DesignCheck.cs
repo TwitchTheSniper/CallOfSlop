@@ -399,7 +399,7 @@ public static partial class DesignCheck
             return run.Fails;
         }
         foreach (var ms in scratch.ModSockets)
-            Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ms.W} m{(ms.Round ? " round" : "")}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
+            Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ModuleSocketTable.SizeText(ms)}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
                 (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name} ({InTheWayText(scratch, ms)}), " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]}, {ModuleReach(scratch, ms)})" : "empty"));
         foreach (var e in els)
             if (e.Id.EndsWith(".shroud", StringComparison.Ordinal))

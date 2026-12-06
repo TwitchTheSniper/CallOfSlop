@@ -2054,12 +2054,14 @@ let engAdd = "";
 function engineControls(p) {
   if (!p.train) return [];
   const send = t => { const a = cmd({ op: "setPiece", id: p.id, train: t }); if (a?.error) toast(a.error); };
-  const adds = CAT.engineAddOns || [], t = p.train;
+  const dyn = !!p.engineDyn, adds = (dyn ? CAT.engineKit : CAT.engineAddOns) || [], t = p.train;
   const force = n => n >= 1e6 ? `${(n / 1e6).toFixed(2).replace(/\.?0+$/, "")} MN` : `${Math.round(n / 1e3)} kN`;
   const out = [el("h3", {}, "Engine"),
     el("p", { class: "hint note" }, `On a ${p.engineMount} through the skin. It pushes ${force(p.engineForce)}${p.engineForce < p.engineFull - 1 ? ` of its ${force(p.engineFull)}` : ""}; ${Math.round(p.engineKg)} kg with its train.`),
+    ...(dyn ? [slider("Diameter", Math.round(p.engineD * 100), 30, 2500, 10, " cm", () => {}, v => { const a = cmd({ op: "setPiece", id: p.id, engineD: v / 100 }); if (a?.error) toast(a.error); }),
+      el("p", { class: "hint note" }, `Socket ${fmt(p.engineSocketD)} m round; the train reaches ${fmt(p.engineReach)} m in; the bell's lip stands ${fmt(p.engineLip)} m off the skin.`)] : []),
     ...(p.engineWhy || []).map(w => el("p", { class: "hint note" }, w)),
-    el("div", { class: "lbl" }, "Add-ons, from the bell back")];
+    el("div", { class: "lbl" }, dyn ? "Stack, from the bell back" : "Add-ons, from the bell back")];
   if (!t.length) out.push(el("p", { class: "hint note" }, "None: the bell alone runs at a quarter. Add its works below."));
   t.forEach((n, i) => {
     const a = adds.find(x => x.name === n);
@@ -2071,7 +2073,7 @@ function engineControls(p) {
   if (!adds.some(a => a.name === engAdd)) engAdd = adds[0]?.name || "";
   const s = el("select", { "aria-label": "Add-on", onchange: e => { engAdd = e.target.value; } }, ...adds.map(a => el("option", { value: a.name, ...(a.name === engAdd ? { selected: "" } : {}) }, a.name)));
   out.push(el("div", { class: "row" }, s, el("button", { ...(t.length >= 16 ? { disabled: "" } : {}), onclick: () => send([...t, engAdd]) }, "Add to the back")),
-    el("p", { class: "hint" }, "Each add-on is welded behind the one before it, on the bell's axis, into the hull. The game's rules decide what they do: a bell needs its works (a Drive Core or Reaction Chamber; the XS a Fuel Injector too; bigger bells Fuel Pumps and Coolant Exchangers), and an XS train goes hot pieces first, then feed, then supply, all of one bore."));
+    el("p", { class: "hint" }, dyn ? "Every piece is the kit's XS piece pressed to the engine's diameter, welded behind the one before it. The bell pushes by its area (750 kN a square metre) and needs a Reaction Chamber and a Fuel Injector, and a Turbopump Drive past 2 MN; hot pieces first, then feed, then supply." : "Each add-on is welded behind the one before it, on the bell's axis, into the hull. The game's rules decide what they do: a bell needs its works (a Drive Core or Reaction Chamber; the XS a Fuel Injector too; bigger bells Fuel Pumps and Coolant Exchangers), and an XS train goes hot pieces first, then feed, then supply, all of one bore."));
   return out;
 }
 // An engine's shroud (Sean, 2026-12-06; Source/ShipDesigner/DesignShrouds.cs, the game's UI/UiShipDesignerEngines.cs ShroudControls): its

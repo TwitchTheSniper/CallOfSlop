@@ -446,6 +446,8 @@ public sealed class Piece
     public string Shroud = DesignShrouds.None, ShroudEdge = DesignShrouds.Plain, ShroudPaint = DesignShrouds.HullPaint;
     public int ShroudLen = DesignShrouds.DefLen;
     public bool ShroudJoin = true;
+    /// <summary>A Dynamic Engine's diameter, m (DesignEngines.DiameterOf, Sean 2026-12-06). Written for that kind only.</summary>
+    public double EngineD = DesignEngines.DynNew;
     // A floodlight's (DesignFittings, Karl 2026-11-26): its aim off the skin's normal and about it (degrees), and its beam's colour.
     public double Pitch = DesignFittings.DefPitch, Yaw = DesignFittings.DefYaw;
     public string Beam = DesignFittings.DefBeam;

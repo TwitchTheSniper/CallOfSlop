@@ -58,7 +58,7 @@ public static class DesignShrouds
     public static bool HasEdge(string style) => style is Collar or Cowl or Boat or Box;
 
     /// <summary>The socket's diameter (m): its round plate's.</summary>
-    public static double Diameter(Piece p) => DesignEngines.Footprint(p.Kind) is { } f ? 2 * f.Hx : 1;
+    public static double Diameter(Piece p) => DesignEngines.SocketDiameter(p) is var d and > 0 ? d : 1;
 
     /// <summary>What keeps the hull's cladding clear round a shrouded engine: its base's outer outline (per unit of the piece's size and hole, as a
     /// footprint is), so the plates don't bury it; null without a shroud.</summary>
@@ -72,14 +72,7 @@ public static class DesignShrouds
     }
 
     /// <summary>How far the bell's lip stands off the skin (m): the farthest out of the plate, plug and bell.</summary>
-    public static double Lip(Piece p)
-    {
-        var t = 0.0;
-        foreach (var (part, at, role) in DesignEngines.Layout(p))
-            if (role == "head")
-                t = Math.Max(t, at + part.Max[2]);
-        return t > 0 ? t : 0.82 * Diameter(p);
-    }
+    public static double Lip(Piece p) => DesignEngines.LipOut(p) is var t and > 0 ? t : 0.82 * Diameter(p);
 
     /// <summary>The style's length at the piece's Length setting (m).</summary>
     public static double Length(Piece p)

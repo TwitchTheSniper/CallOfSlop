@@ -366,7 +366,7 @@ public sealed partial class PressParts
     /// </summary>
     private static List<object?>? EngineTrainScale(string id) => id switch
     {
-        "drivenozzle" => Py.L(Scale("thrustForce", "volume", 1, false), Scale("thrustBurn", "volume", 1, false)),
+        "drivenozzle" => Py.L(Scale("thrustForce", "across", 2, false), Scale("thrustBurn", "across", 2, false)), // (a bell pushes by its mouth's area, not its length: the Dynamic Engine, 2026-12-06, ModuleSocketTable.ThrustPerM2)
         "reactionchamber" or "fuelinjector" or "turbopump" => Py.L(Scale("worksServes", "volume", 1, false)),
         "trainspacer" or "fuelbuffer" or "coolingjacket" or "igniter" or "sensorring" or "throttlevalve" or "mixture" or "reheatring" or "fuelfilter" or "gimbalring" or "armourcollar" or "fuelselector" or "boreadapter" => Py.L(), // (a function piece: what it adds is the same at any size)
         _ => null,
