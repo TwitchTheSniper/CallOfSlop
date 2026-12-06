@@ -221,6 +221,7 @@ public static class DesignWindowPieces
         if (!p.Mullions) o["mullions"] = false;
         if (p.FrameW != FrameBand) o["frameW"] = p.FrameW;
         if (p.MullionW != FrameBand / 2) o["mullionW"] = p.MullionW;
+        if (!p.InnerFrame) o["innerFrame"] = false;
         DesignWindowCorners.Write(p, o);
         return o;
     }
@@ -244,6 +245,7 @@ public static class DesignWindowPieces
         p.Mullions = (bool?)o["mullions"] ?? true;
         p.FrameW = Math.Clamp((double?)o["frameW"] ?? FrameBand, MinFrameW, MaxFrameW);
         p.MullionW = Math.Clamp((double?)o["mullionW"] ?? FrameBand / 2, MinFrameW, MaxFrameW);
+        p.InnerFrame = (bool?)o["innerFrame"] ?? true;
         DesignWindowCorners.Read(o, p);
         return p;
     }
