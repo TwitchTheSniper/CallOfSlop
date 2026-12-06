@@ -23,7 +23,7 @@ Resolve by hand, and look for what shows no text conflict:
 
 ## 2. Check what the branch can break, not what it added
 
-Which of these a branch needs comes from CLAUDE.md's one merge rule (Karl, 2026-11-28): a docs-only or data-typo change needs none of them; a small fix (a bug, a tweak, a colour, a number, in one area) needs step 1 and, where it changes parts, step 2, then merges once CI passes, with no reviewer and no play-test; everything else takes all four.
+**Karl, 2026-12-06: no merge gates.** The game isn't in production, so a thread merges once the work is done and it builds: no waiting on CI, no reviewer, no play-test. The checks below are optional; use them when a change is risky or Karl asks.
 
 1. `dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011 -clp:ErrorsOnly -flp:WarningsOnly -flp:LogFile=obj/build-warnings.log` passes.
 2. `--check-construct-parts`, then read `callofslop.log` next to the DLL for `REFUSED` (it prints nothing to the console). `--gen-parts all --check` when a generator or part file changed (on Windows see the CRLF note in `.claude/rules/generated-geometry.md`).
@@ -33,11 +33,11 @@ Which of these a branch needs comes from CLAUDE.md's one merge rule (Karl, 2026-
    dotnet bin/Release/net10.0/CallOfSlop.dll --selftest-only "Sandbox inventory, Interaction sweep"
    ```
    then check the exit code (the failure count) and read `selftest.log` next to the DLL as CLAUDE.md's "Reading a run" says. Known pairs: icon tiles or inventory entries, "Sandbox inventory"; anything a sweep can open with F, the Interaction sweep and what runs after it; machine looks, "Machine tier looks"; production, the list in `tools/coordinator/merge.sh`.
-4. **A second pair of eyes.** For a branch the merge rule doesn't let through as small, run the `merge-reviewer` agent on it (`.claude/agents/merge-reviewer.md`) and settle each finding: fix it, or say why it doesn't apply. It is the pass with this repo's lessons in hand, asking what else reads what the branch changed; Claude Code's own `/code-review` is the general pass for plain bugs in the diff, worth adding on a big or risky branch, and neither stands in for the other. For a branch that changes how something looks, take the pictures the play-test tour or `--window-shot` gives and run the `look-critic` agent on them.
+4. **A second pair of eyes (only when Karl asks).** Run the `merge-reviewer` agent on it (`.claude/agents/merge-reviewer.md`) and settle each finding: fix it, or say why it doesn't apply. It is the pass with this repo's lessons in hand, asking what else reads what the branch changed; Claude Code's own `/code-review` is the general pass for plain bugs in the diff, worth adding on a big or risky branch, and neither stands in for the other. For a branch that changes how something looks, take the pictures the play-test tour or `--window-shot` gives and run the `look-critic` agent on them.
 
 ## 3. Merge
 
-- **From a cloud thread:** push the branch (the final push never carries `[skip ci]`), open the pull request, wait for its run, then merge it with a merge commit titled `Merge WHAT (#N)`. A push that changes only `*.md`, `docs/`, `tools/` or `.claude/` starts no run: merge it once it has been read.
+- **From a cloud thread:** push the branch, open the pull request and merge it at once, without waiting for CI, with a merge commit titled `Merge WHAT (#N)`. A push that changes only `*.md`, `docs/`, `tools/` or `.claude/` starts no run: merge it once it has been read.
 - **On the Windows PC:** from the main checkout, with a clean tree and the game closed: `powershell -File tools\coordinator\merge.ps1 BRANCH "MESSAGE"`. It builds, runs the checks above and pushes; it stops on the first failure. The main checkout stays on main.
 - **On a Linux box:** `MODEL="..." SESSION=https://... tools/coordinator/merge.sh BRANCH "MESSAGE"` (same steps; `SECTIONS=""` for a docs-only merge).
 
