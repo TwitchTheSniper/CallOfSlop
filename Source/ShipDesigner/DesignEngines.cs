@@ -1001,15 +1001,19 @@ public static class DesignEngines
                 {
                     // (its socket's ratings, ModuleSocketTable: 750 kN and 3,000 kg a square metre of footprint)
                     var sd = SocketDiameter(p);
+                    var at = DesignScene.Where(d.Hull(p.Hull)!, p).O;
                     if (full > SocketThrustPerM2 * sd * sd)
-                        c.Issues.Add(new("warn", $"{p.Kind}: it pushes {Force(full)}, more than its {sd:0.0} m socket's {Force(SocketThrustPerM2 * sd * sd)}: the socket won't take it", $"piece:{p.Id}"));
+                        c.Issues.Add(new("warn", $"{p.Kind}: it pushes {Force(full)}, more than its {sd:0.0} m socket's {Force(SocketThrustPerM2 * sd * sd)}: the socket won't take it", $"piece:{p.Id}",
+                            Fit: Fit.Near(full / 1000, SocketThrustPerM2 * sd * sd / 1000, "kN", true, at, sd / 2)));
                     var kg = Layout(p).Where(x => x.Role is "head" or "train" or "plug").Sum(x => x.Part.Kg);
                     if (kg > SocketKgPerM2 * sd * sd)
-                        c.Issues.Add(new("warn", $"{p.Kind}: the engine weighs {kg:0} kg, more than its {sd:0.0} m socket's {SocketKgPerM2 * sd * sd:0} kg: take pieces off its stack", $"piece:{p.Id}"));
+                        c.Issues.Add(new("warn", $"{p.Kind}: the engine weighs {kg:0} kg, more than its {sd:0.0} m socket's {SocketKgPerM2 * sd * sd:0} kg: take pieces off its stack", $"piece:{p.Id}",
+                            Fit: Fit.Near(kg, SocketKgPerM2 * sd * sd, "kg", true, at, sd / 2)));
                     // (an Opening socket goes at most 8 m deep a metre of width, 8 m to 200 m: ModuleSocketTable.MostThrough; a deeper train won't refit)
                     var deep = Math.Min(SocketDeepest, Math.Max(SocketDeepLeast, SocketDeepPerM * sd));
                     if (Reach(p) + 0.1 > deep)
-                        c.Issues.Add(new("warn", $"{p.Kind}: its stack reaches {Reach(p):0.0} m in, deeper than its {sd:0.0} m socket's {deep:0} m: take pieces off its stack", $"piece:{p.Id}"));
+                        c.Issues.Add(new("warn", $"{p.Kind}: its stack reaches {Reach(p):0.0} m in, deeper than its {sd:0.0} m socket's {deep:0} m: take pieces off its stack", $"piece:{p.Id}",
+                            Fit: Fit.Near(Reach(p) + 0.1, deep, "m deep", true, at, sd / 2)));
                 }
             }
             if (any && !d.Pieces.Any(p => p.Kind.StartsWith("Fuel tank", StringComparison.Ordinal)))

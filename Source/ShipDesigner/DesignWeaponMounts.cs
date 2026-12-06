@@ -497,7 +497,8 @@ public static class PieceWeapons
                     if (Clipped(d, p, b) is { } what)
                     {
                         c.Issues.Add(new("warn", mk.Module > 0 ? $"The {p.Module}'s works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room"
-                            : $"The {p.Kind}'s part under the skin (its {(mk.Ring ? "trunk" : "base")}, the hologram) is clipped by {what}: the game builds it whole, into the room; move it or the room", $"piece:{p.Id}"));
+                            : $"The {p.Kind}'s part under the skin (its {(mk.Ring ? "trunk" : "base")}, the hologram) is clipped by {what}: the game builds it whole, into the room; move it or the room", $"piece:{p.Id}",
+                            Fit: Fit.Region(b.C, new[] { b.A, b.B, b.D }.Sum(v => Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])) / Math.Sqrt(3))));
                         break;
                     }
             }

@@ -24,8 +24,9 @@ public static partial class DesignScene
     /// its button's words (DesignFixes.cs); both empty when it needs the player's eye. <paramref name="Alone"/>: a fix that adds to the
     /// ship (a room, a connector), made from its own button only, never by Fix all. <paramref name="Jump"/>: for a problem of the whole ship
     /// (no <paramref name="What"/>), where the editor goes to fix it by hand (usability step 7): "group:G" the Exterior gallery filtered to G,
-    /// "kind:K" the gallery holding piece kind K, "room:K" the Interior tab with room kind K armed to draw.</summary>
-    public sealed record Issue(string Level, string Text, string What, string Fix = "", string FixLabel = "", bool Alone = false, string Jump = "");
+    /// "kind:K" the gallery holding piece kind K, "room:K" the Interior tab with room kind K armed to draw. <paramref name="Fit"/>: what was
+    /// measured against which limit, and where (Tolerances.cs), for a check that measures.</summary>
+    public sealed record Issue(string Level, string Text, string What, string Fix = "", string FixLabel = "", bool Alone = false, string Jump = "", Fit? Fit = null);
 
     public sealed class Check
     {
@@ -60,7 +61,6 @@ public static partial class DesignScene
 
     // ---- where a piece sits
 
-    public const double MaxConnector = 12;
     public readonly record struct Place(double[] O, double[] X, double[] Y, double[] Z);
 
     public static Place Where(HullBody h, Piece p)
@@ -849,7 +849,7 @@ public static partial class DesignScene
                     var v = r.Z0 + (r.Z1 - r.Z0) * j / nz;
                     var (el, er) = Edges(d, r, v, up);
                     var w = d.World(dk, i == 0 ? el : i == nx ? er : r.X0 + (r.X1 - r.X0) * i / nx, v, up);
-                    if (!d.Hulls.Any(h => h.Depth(w[0], w[1], w[2]) >= 0.06) && !spines.Any(q => q.J.Inside(q.S, w[0], w[1], w[2], 0.06)))
+                    if (!d.Hulls.Any(h => h.Depth(w[0], w[1], w[2]) >= Tolerances.RoomInSkin) && !spines.Any(q => q.J.Inside(q.S, w[0], w[1], w[2], Tolerances.RoomInSkin)))
                     {
                         n++;
                         where?.Add((r.X0 + (r.X1 - r.X0) * i / nx, v));
@@ -987,7 +987,7 @@ public static partial class DesignScene
     private static (string Fix, string Label, bool Alone) SocketFix(Piece p, PieceKind kind, Room? best, double bestD)
     {
         if (best is not null) // (a link past its reach lays a lined connector to the room: its own button only)
-            return p.Room == 0 && bestD <= MaxConnector ? (DesignFixes.Op("setPiece", ("id", p.Id), ("room", best.Id)), $"Link it to {Name(best)}", true) : ("", "", false);
+            return p.Room == 0 && bestD <= Tolerances.MaxConnector ? (DesignFixes.Op("setPiece", ("id", p.Id), ("room", best.Id)), $"Link it to {Name(best)}", true) : ("", "", false);
         if (p.Room != 0)
             return (DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room", false);
         // An airlock room behind a way aboard only (not a window, a seat, a light bar or a lift): a new room, its own button only.
@@ -1041,12 +1041,13 @@ public static partial class DesignScene
                         var v = r.Z0 + (r.Z1 - r.Z0) * j / nz;
                         var (el, er) = Edges(d, r, v, up);
                         var w = d.World(dk, i == 0 ? el : i == nx ? er : r.X0 + (r.X1 - r.X0) * i / nx, v, up);
-                        if (!d.Hulls.Any(h => h.Depth(w[0], w[1], w[2]) >= 0.06) && !spines.Any(q => q.J.Inside(q.S, w[0], w[1], w[2], 0.06)))
+                        if (!d.Hulls.Any(h => h.Depth(w[0], w[1], w[2]) >= Tolerances.RoomInSkin) && !spines.Any(q => q.J.Inside(q.S, w[0], w[1], w[2], Tolerances.RoomInSkin)))
                         {
                             ok = false;
                             // The fix: its sides brought in to the skin as a deck move fits its rooms (fitRoom, FitRoom), when a smaller room fits.
                             c.Issues.Add(new("error", $"{Name(r)} on deck {r.Deck + 1} pokes through the skin near x {w[0]:0.0}, y {w[1]:0.0}, z {w[2]:0.0}", $"room:{r.Id}",
-                                r.Group == 0 ? DesignFixes.Op("fitRoom", ("id", r.Id)) : "", r.Group == 0 ? "Bring its walls in to the skin" : ""));
+                                r.Group == 0 ? DesignFixes.Op("fitRoom", ("id", r.Id)) : "", r.Group == 0 ? "Bring its walls in to the skin" : "",
+                                Fit: Fit.Near(Math.Max(-5, d.Hulls.Max(h => h.Depth(w[0], w[1], w[2]))), Tolerances.RoomInSkin, "m in from the skin", false, w, 0.3)));
                         }
                     }
             }
@@ -1055,7 +1056,10 @@ public static partial class DesignScene
                 {
                     ok = false;
                     c.RoomOk[o.Id] = false;
-                    c.Issues.Add(new("error", $"{Name(r)} and {Name(o)} overlap on deck {r.Deck + 1}", $"room:{r.Id}"));
+                    var (ob, rb2) = (d.Box(o), d.Box(r));
+                    var over = new[] { Math.Max(ob[0], rb2[0]), Math.Min(ob[1], rb2[1]), Math.Max(ob[2], rb2[2]), Math.Min(ob[3], rb2[3]), Math.Max(ob[4], rb2[4]), Math.Min(ob[5], rb2[5]) };
+                    c.Issues.Add(new("error", $"{Name(r)} and {Name(o)} overlap on deck {r.Deck + 1}", $"room:{r.Id}",
+                        Fit: Fit.In(Math.Min(Math.Min(r.X1, o.X1) - Math.Max(r.X0, o.X0), Math.Min(r.Z1, o.Z1) - Math.Max(r.Z0, o.Z0)), 0, "m of overlap", true, over)));
                 }
             if (!c.RoomOk.ContainsKey(r.Id))
                 c.RoomOk[r.Id] = ok;
@@ -1113,7 +1117,7 @@ public static partial class DesignScene
                             var clear = placed is null ? sAt : OffRisers(d, a.Deck, alongZ, wall, lo, hi, sAt, dw / 2);
                             var fix = placed is not null && Clears(d, a.Deck, alongZ, wall, clear, dw / 2) ? DesignFixes.Op("setDoor", ("id", placed.Id), ("t", hi > lo ? (clear - lo) / (hi - lo) : 0.5)) : "";
                             c.Issues.Add(new("warn", $"The door between {Name(a)} and {Name(b)} opens beside a {(d.Risers.FirstOrDefault(k => OnDeck(d, k, a.Deck))?.Kind ?? "riser").ToLowerInvariant()}'s well: slide it along its wall", $"room:{a.Id}",
-                                fix, fix.Length > 0 ? "Slide it clear" : ""));
+                                fix, fix.Length > 0 ? "Slide it clear" : "", Fit: Fit.Region(At(sAt, 0), Tolerances.DoorReach)));
                         }
                         door = At(sAt, 0);
                         if (placed is not null) // (its own width and height: the clearance is 10 cm either side of the leaf)
@@ -1151,7 +1155,8 @@ public static partial class DesignScene
                 var (ra, rb) = (d.RoomById(k.A), d.RoomById(k.B));
                 if (ra is not null && rb is not null)
                     c.Issues.Add(new("warn", $"The {k.Kind.ToLowerInvariant()} between {Name(ra)} and {Name(rb)} has no wall to sit in: they need {k.W:0.0} m of shared wall on one deck", $"room:{ra.Id}",
-                        DesignFixes.Op("delDoor", ("id", k.Id)), $"Remove the {k.Kind.ToLowerInvariant()}")); // (it opens nowhere; the rooms are the player's to move)
+                        DesignFixes.Op("delDoor", ("id", k.Id)), $"Remove the {k.Kind.ToLowerInvariant()}", // (it opens nowhere; the rooms are the player's to move)
+                        Fit: Fit.Over(SharedWall(ra, rb), k.W, "m of shared wall", false, [Centre(d.Box(ra)), Centre(d.Box(rb))], 0.5)));
             }
 
         foreach (var r in d.Rooms)
@@ -1159,8 +1164,9 @@ public static partial class DesignScene
             {
                 var (ra, rb) = ExtRings(d, r, e);
                 // (a wall one at its floor ring only, as its room: over it the shell bends to the skin; an up one is all ceiling)
-                if ((e.Side == "up" ? ra.Concat(rb) : ra).Any(p => !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) >= 0.06)))
-                    c.Issues.Add(new("warn", $"{Name(r)}'s {e.Shape.ToLowerInvariant()} extension ({(e.Side == "up" ? "up" : "out")} {e.Depth:0.0} m) pokes through the skin: make it smaller", $"room:{r.Id}"));
+                if ((e.Side == "up" ? ra.Concat(rb) : ra).Any(p => !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) >= Tolerances.RoomInSkin)))
+                    c.Issues.Add(new("warn", $"{Name(r)}'s {e.Shape.ToLowerInvariant()} extension ({(e.Side == "up" ? "up" : "out")} {e.Depth:0.0} m) pokes through the skin: make it smaller", $"room:{r.Id}",
+                        Fit: Fit.Over(Math.Max(-5, (e.Side == "up" ? ra.Concat(rb) : ra).Min(p => d.Hulls.Max(h => h.Depth(p[0], p[1], p[2])))), Tolerances.RoomInSkin, "m in from the skin", false, ra.Concat(rb))));
             }
         GlassChecks(d, c); // (DesignRoomGlass.cs)
 
@@ -1190,7 +1196,8 @@ public static partial class DesignScene
             }
             c.RiserOk[k.Id] = stops.Count == 0;
             if (stops.Count > 0)
-                c.Issues.Add(new("warn", $"{k.Kind} has no room round it on deck {string.Join(", ", stops)} (it needs a room its whole {2 * k.Half.Hx:0.0} x {2 * k.Half.Hz:0.0} m fits in)", $"riser:{k.Id}"));
+                c.Issues.Add(new("warn", $"{k.Kind} has no room round it on deck {string.Join(", ", stops)} (it needs a room its whole {2 * k.Half.Hx:0.0} x {2 * k.Half.Hz:0.0} m fits in)", $"riser:{k.Id}",
+                    Fit: Fit.Region(d.World(d.Decks[k.From], k.X, k.Z, 0), Math.Max(k.Half.Hx, k.Half.Hz))));
             if (DesignRisers.Of(d, k) is { } lay)
                 DesignRisers.Holes(d, lay, c.Doors); // (its well through each floor over its foot: DesignRisers.cs)
             SplitBy(d, k, c);
@@ -1212,8 +1219,9 @@ public static partial class DesignScene
             c.Doors.Add(lay.DoorA);
             c.Doors.Add(lay.DoorB);
             c.Ways.Add(new("passage", k.A, k.B, lay.DoorA, lay.DoorA, 2 * DoorHalf(lay.DoorA) * DoorTop(lay.DoorA), Passage: k.Id));
-            if (lay.Clear < Passage.MinClear)
-                c.Issues.Add(new("warn", $"The arm is too thin for the {k.Kind.ToLowerInvariant()} from {Name(ra!)}: {Math.Max(0, lay.Clear):0.00} m clear inside, a person needs {Passage.MinClear:0.0} m. Make the arm wider and taller", $"passage:{k.Id}"));
+            if (lay.Clear < Tolerances.PassageClear)
+                c.Issues.Add(new("warn", $"The arm is too thin for the {k.Kind.ToLowerInvariant()} from {Name(ra!)}: {Math.Max(0, lay.Clear):0.00} m clear inside, a person needs {Tolerances.PassageClear:0.0} m. Make the arm wider and taller", $"passage:{k.Id}",
+                    Fit: Fit.Over(Math.Max(0, lay.Clear), Tolerances.PassageClear, "m clear", false, [lay.DoorA, lay.DoorB], 0.6)));
         }
 
         // Pieces: on their hull, not where the skin is cut away; sockets reach a room of the kind they need.
@@ -1235,15 +1243,17 @@ public static partial class DesignScene
                 if (half < 0 || Math.Abs(p.U) > half)
                 {
                     ok = false;
-                    c.Issues.Add(new("error", $"{p.Kind} is off the {(p.Surface == "aft" ? "stern" : "bow")}'s end", $"piece:{p.Id}"));
+                    c.Issues.Add(new("error", $"{p.Kind} is off the {(p.Surface == "aft" ? "stern" : "bow")}'s end", $"piece:{p.Id}",
+                        Fit: Fit.Near(Math.Abs(p.U), Math.Max(half, 0), "m from the middle", true, Where(h, p).O, 0.5)));
                 }
             }
             foreach (var (at, n) in Spots(d, p))
             {
-                if (p.At is null && d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > 0.05)) // (a piece on a room's floor is inside, not on the skin)
+                if (p.At is null && d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > Tolerances.SkinCutDepth)) // (a piece on a room's floor is inside, not on the skin)
                 {
                     ok = false;
-                    c.Issues.Add(new("warn", $"{p.Kind} sits where the skin is cut away (inside {OtherName(d, h, at)})", $"piece:{p.Id}"));
+                    c.Issues.Add(new("warn", $"{p.Kind} sits where the skin is cut away (inside {OtherName(d, h, at)})", $"piece:{p.Id}",
+                        Fit: Fit.Near(d.Hulls.Where(o => o != h).Max(o => o.Depth(at[0], at[1], at[2])), Tolerances.SkinCutDepth, "m inside the next body", true, at, 0.4)));
                 }
                 if (kind.Socket is null && !kind.Service)
                     continue;
@@ -1270,7 +1280,7 @@ public static partial class DesignScene
                         (best, bestD, bestPt) = (r, dist, q);
                 }
                 // A socket linked to a room the player picked may be farther than its reach: a lined connector runs to it, like the
-                // Limpet's shaft from the Zero Day's keel to its lower deck (Karl, 2026-11-24), up to MaxConnector long.
+                // Limpet's shaft from the Zero Day's keel to its lower deck (Karl, 2026-11-24), up to Tolerances.MaxConnector long.
                 // A drive's service socket goes on the inside of the wall the drive is on: straight in from it along the skin's
                 // normal to the first room wall (Karl, 2026-11-24), not on whichever room wall is nearest.
                 var straight = false;
@@ -1289,7 +1299,7 @@ public static partial class DesignScene
                 // inside of the wall the thruster is on, like every other (Karl, 2026-11-24); it needs a room within reach of it.
                 if (kind.Service && !straight)
                     bestPt = [at[0] - n[0] * 0.15, at[1] - n[1] * 0.15, at[2] - n[2] * 0.15];
-                var shaft = best is not null && p.Room != 0 && bestD > kind.Reach && bestD <= MaxConnector ? (SizedOpening(p, kind) is { } op ? Math.Max(0.8, 2 * Math.Min(op.Hx, op.Hz)) : 1.1) * p.Size : 0;
+                var shaft = best is not null && p.Room != 0 && bestD > kind.Reach && bestD <= Tolerances.MaxConnector ? (SizedOpening(p, kind) is { } op ? Math.Max(0.8, 2 * Math.Min(op.Hx, op.Hz)) : 1.1) * p.Size : 0;
                 var linked = best is not null && (bestD <= kind.Reach || shaft > 0);
                 if (linked)
                 {
@@ -1314,14 +1324,16 @@ public static partial class DesignScene
                     // A drive still works without one; it only has no way in from inside to feed and mend it.
                     var (fix, label, alone) = SocketFix(p, kind, best, bestD);
                     c.Issues.Add(new("warn", best is null ? $"{p.Kind} has no room behind it for its service socket" :
-                        $"{p.Kind}'s service socket is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or link it to the room): it has no way in from inside", $"piece:{p.Id}", fix, label, alone));
+                        $"{p.Kind}'s service socket is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or link it to the room): it has no way in from inside", $"piece:{p.Id}", fix, label, alone,
+                        Fit: best is null ? Fit.Region(at, 0.5) : Fit.Over(bestD, kind.Reach, "m", true, [at, bestPt], 0.3)));
                 }
                 else
                 {
                     ok = false;
                     var (fix, label, alone) = SocketFix(p, kind, best, bestD);
                     c.Issues.Add(new("error", best is null ? (p.Room != 0 ? $"{p.Kind}'s room is gone or isn't {kind.Needs}: pick another" : $"{p.Kind} needs {kind.Needs} behind it") :
-                        $"{p.Kind} is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or {MaxConnector:0} m through a connector when you link it to the room): move it or the room closer", $"piece:{p.Id}", fix, label, alone));
+                        $"{p.Kind} is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or {Tolerances.MaxConnector:0} m through a connector when you link it to the room): move it or the room closer", $"piece:{p.Id}", fix, label, alone,
+                        Fit: best is null ? Fit.Region(at, 0.5) : Fit.Over(bestD, kind.Reach, "m", true, [at, bestPt], 0.3)));
                 }
                 c.Links.Add((at, bestPt, linked, shaft, kind.Service, n, kind.Socket ?? ""));
             }
@@ -1635,7 +1647,7 @@ public static partial class DesignScene
     /// <summary>Can a person come up to a doorway at sv along the wall, on both sides, with no riser's well in the way (<see cref="OffRisers"/>)?</summary>
     public static bool Clears(ShipDesign d, int deck, bool alongZ, double wall, double sv, double half)
     {
-        const double reach = 1.0, side = 0.3; // how far into each room a person comes up to the doorway, and their clearance past the leaf
+        const double reach = Tolerances.DoorReach, side = Tolerances.DoorSide;
         foreach (var k in d.Risers)
         {
             if (!OnDeck(d, k, deck))
@@ -1651,7 +1663,7 @@ public static partial class DesignScene
     }
 
     /// <summary>
-    /// A warning when a riser's well, open in a floor over its foot, leaves less than a person's width (<see cref="Walkable"/>) beside it on
+    /// A warning when a riser's well, open in a floor over its foot, leaves less than a person's width (<see cref="Tolerances.PersonWidth"/>) beside it on
     /// both sides with floor beyond both its ends, so the room it stands in is cut in two (Karl's cockpit-window Zero Day, 2026-11-29: a 2 m
     /// lift in a 2.5 m cabin left 35 cm, and its fore door could be reached only over the well).
     /// </summary>
@@ -1669,11 +1681,25 @@ public static partial class DesignScene
                 continue;
             var (x0, x1) = r.ToHull ? Edges(d, r, k.Z, 1.0) : (r.X0, r.X1);
             double t = r.WallThick, left = k.X - gx - x0 - t, right = x1 - t - (k.X + gx), fore = k.Z - gz - r.Z0 - t, aft = r.Z1 - t - (k.Z + gz);
-            var acrossX = left < Walkable && right < Walkable && fore > 0.1 && aft > 0.1; // (the well spans the room side to side)
-            var acrossZ = fore < Walkable && aft < Walkable && left > 0.1 && right > 0.1;
+            var acrossX = left < Tolerances.PersonWidth && right < Tolerances.PersonWidth && fore > 0.1 && aft > 0.1; // (the well spans the room side to side)
+            var acrossZ = fore < Tolerances.PersonWidth && aft < Tolerances.PersonWidth && left > 0.1 && right > 0.1;
             if (acrossX || acrossZ)
-                c.Issues.Add(new("warn", $"The {k.Kind.ToLowerInvariant()} cuts {Name(r)} on deck {r.Deck + 1} in two: {Math.Max(0, acrossX ? Math.Max(left, right) : Math.Max(fore, aft)):0.00} m beside its well, a person needs {Walkable:0.0} m (make it smaller, move it, or widen the room)", $"riser:{k.Id}"));
+                c.Issues.Add(new("warn", $"The {k.Kind.ToLowerInvariant()} cuts {Name(r)} on deck {r.Deck + 1} in two: {Math.Max(0, acrossX ? Math.Max(left, right) : Math.Max(fore, aft)):0.00} m beside its well, a person needs {Tolerances.PersonWidth:0.0} m (make it smaller, move it, or widen the room)", $"riser:{k.Id}",
+                    Fit: Fit.In(Math.Max(0, acrossX ? Math.Max(left, right) : Math.Max(fore, aft)), Tolerances.PersonWidth, "m beside the well", false, d.Box(r))));
         }
+    }
+
+    /// <summary>The middle of a box as <see cref="ShipDesign.Box"/> gives one.</summary>
+    internal static double[] Centre(double[] b) => [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2];
+
+    /// <summary>The longest wall two rooms on one deck share in plan (0 when they don't touch, or stand on different decks).</summary>
+    internal static double SharedWall(Room a, Room b)
+    {
+        if (a.Deck != b.Deck)
+            return 0;
+        double ox = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0), oz = Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0);
+        const double touch = 0.05; // (walls back to back)
+        return Math.Max(0, Math.Max(Math.Abs(oz) <= touch ? ox : 0, Math.Abs(ox) <= touch ? oz : 0));
     }
 
     /// <summary>Does a riser stand on this deck (it stops there, or passes up through it)?</summary>
@@ -1723,20 +1749,18 @@ public static partial class DesignScene
         return a;
     }
 
-    /// <summary>Whether the skin of a room's body is there at a height over its floor at v, Walkable wide (Edges falls back to the floor's
+    /// <summary>Whether the skin of a room's body is there at a height over its floor at v, Tolerances.PersonWidth wide (Edges falls back to the floor's
     /// width over a nose lower than the deck, so its width there says nothing of head room).</summary>
     private static bool SkinOver(ShipDesign d, Room r, double v, double up)
     {
         var w = d.World(d.Decks[r.Deck], 0, v, up);
         var home = HomeBody(d, r);
         foreach (var h in d.Hulls)
-            if (h == home && h.SkinHalf(w[2] - h.Z, w[1] - h.Y) > Walkable / 2 + 0.07)
+            if (h == home && h.SkinHalf(w[2] - h.Z, w[1] - h.Y) > Tolerances.PersonWidth / 2 + 0.07)
                 return true;
         return false;
     }
 
-    /// <summary>Head height of a person standing, and the least width they need there.</summary>
-    public const double Head = 1.8, Walkable = 0.6;
 
     /// <summary>A room that follows the hull, as triangles: its floor, ceiling, sides and ends, sampled every 50 cm along and four heights up.</summary>
     public static DesignMesh RoomMesh(ShipDesign d, Room r)
@@ -1763,14 +1787,14 @@ public static partial class DesignScene
             }
             var (f0, g0) = Edges(d, r, V(i), 0);
             var (f1, g1) = Edges(d, r, V(i + 1), 0);
-            // Floor a person can stand on (Karl, 2026-11-24): where the room is still Walkable wide at head height. The rest of the
+            // Floor a person can stand on (Karl, 2026-11-24): where the room is still Tolerances.PersonWidth wide at head height. The rest of the
             // floor, under a skin that slopes in too low to stand, is drawn grey.
-            var hh = Math.Min(Head, dk.Height - 0.02);
+            var hh = Math.Min(Tolerances.PersonHead, dk.Height - 0.02);
             var (h0, k0) = Edges(d, r, V(i), hh);
             var (h1, k1) = Edges(d, r, V(i + 1), hh);
             (h0, k0) = (Math.Clamp(h0, f0, g0), Math.Clamp(k0, f0, g0));
             (h1, k1) = (Math.Clamp(h1, f1, g1), Math.Clamp(k1, f1, g1));
-            var stand = k0 - h0 >= Walkable && k1 - h1 >= Walkable && SkinOver(d, r, V(i), hh) && SkinOver(d, r, V(i + 1), hh);
+            var stand = k0 - h0 >= Tolerances.PersonWidth && k1 - h1 >= Tolerances.PersonWidth && SkinOver(d, r, V(i), hh) && SkinOver(d, r, V(i + 1), hh);
             var grey = ((byte)96, (byte)100, (byte)106);
             if (stand)
             {
@@ -2341,7 +2365,7 @@ public static partial class DesignScene
         {
             var (k, l) = c.Passages[i];
             sb.Append(i > 0 ? "," : "").Append("{\"id\":").Append(k.Id).Append(",\"a\":").Append(k.A).Append(",\"b\":").Append(k.B).Append(",\"kind\":").Append(Q(k.Kind))
-              .Append(",\"join\":").Append(l?.Join.Id ?? 0).Append(",\"ok\":").Append(l is not null && l.Clear >= Passage.MinClear ? "true" : "false").Append(",\"clear\":").Append(ShipDesign.S(l?.Clear ?? 0))
+              .Append(",\"join\":").Append(l?.Join.Id ?? 0).Append(",\"ok\":").Append(l is not null && l.Clear >= Tolerances.PassageClear ? "true" : "false").Append(",\"clear\":").Append(ShipDesign.S(l?.Clear ?? 0))
               .Append(",\"pts\":[").Append(l is null ? "" : string.Join(',', l.Pts.SelectMany(p => p).Select(ShipDesign.S)))
               .Append("],\"ups\":[").Append(l is null ? "" : string.Join(',', l.Ups.SelectMany(p => p).Select(ShipDesign.S))).Append(']');
             // Its walls, floor and roof as the game builds them (DesignPassage.cs PassageShell).
@@ -2362,8 +2386,21 @@ public static partial class DesignScene
         }
         sb.Append("],\"issues\":[");
         for (var i = 0; i < c.Issues.Count; i++)
+        {
             sb.Append(i > 0 ? "," : "").Append("{\"level\":").Append(Q(c.Issues[i].Level)).Append(",\"text\":").Append(Q(c.Issues[i].Text)).Append(",\"what\":").Append(Q(c.Issues[i].What))
-                .Append(c.Issues[i].Fix.Length > 0 ? ",\"fix\":" + Q(c.Issues[i].FixLabel) : "").Append(c.Issues[i].Fix.Length > 0 && c.Issues[i].Alone ? ",\"fixOne\":true" : "").Append(c.Issues[i].Jump.Length > 0 ? ",\"jump\":" + Q(c.Issues[i].Jump) : "").Append('}');
+                .Append(c.Issues[i].Fix.Length > 0 ? ",\"fix\":" + Q(c.Issues[i].FixLabel) : "").Append(c.Issues[i].Fix.Length > 0 && c.Issues[i].Alone ? ",\"fixOne\":true" : "").Append(c.Issues[i].Jump.Length > 0 ? ",\"jump\":" + Q(c.Issues[i].Jump) : "");
+            if (c.Issues[i].Fit is { } f)
+            {
+                // (the numbers and the region the page and the game shade: Tolerances.cs)
+                sb.Append(",\"fit\":{\"words\":").Append(Q(f.Words));
+                if (f.Measures)
+                    sb.Append(",\"measured\":").Append(ShipDesign.S(f.Measured)).Append(",\"limit\":").Append(ShipDesign.S(f.Limit)).Append(",\"unit\":").Append(Q(f.Unit)).Append(",\"most\":").Append(f.Most ? "true" : "false");
+                if (f.Lo is { } lo && f.Hi is { } hi)
+                    sb.Append(",\"lo\":[").Append(string.Join(',', lo.Select(ShipDesign.S))).Append("],\"hi\":[").Append(string.Join(',', hi.Select(ShipDesign.S))).Append(']');
+                sb.Append('}');
+            }
+            sb.Append('}');
+        }
         sb.Append("],\"firstRun\":");
         DesignHelp.FirstRunJson(d, c, sb); // (the first-run steps the Checks dock ticks off: usability step 8)
         sb.Append(",\"stats\":");

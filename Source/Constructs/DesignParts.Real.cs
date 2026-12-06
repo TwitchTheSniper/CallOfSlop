@@ -85,7 +85,7 @@ public static partial class DesignParts
             return;
         }
         // On the skin: the pad stays this element (its drawing less the part's, which is its leaf); the part stands on its top.
-        if (st.Pad.Tilt > DesignRealParts.MaxTilt)
+        if (st.Pad.Tilt > Tolerances.MaxPartTilt)
             Console.WriteLine($"[design] the {a.P.Kind} {e.Id} stands {st.Pad.Tilt:0} degrees off the skin: its pad is {st.Pad.Top - st.Pad.Bottom:0.00} m deep");
         var x = new Element { Id = $"{e.Id}.part", Kind = "piece", Name = a.P.Kind };
         if (!AsReal(x, t, key, V(st.Y), V(st.Z), foot, a.P.Kind, into: -up, footAt: V(st.Foot)))

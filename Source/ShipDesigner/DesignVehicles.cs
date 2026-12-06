@@ -380,8 +380,6 @@ public static class DesignVehicles
         ("giant", 8, 9, 30),
     ];
 
-    /// <summary>The least ground clearance (m) under the body between its wheels, and the steepest tip-over the body should stand (degrees).</summary>
-    public const double MinClearance = 0.15, MinTip = 30;
 
     /// <summary>The vehicle's size class by its size (m across, up, along): compact, standard, heavy, giant, or "past giant".</summary>
     public static string ScaleOf(double w, double h, double l) => Array.Find(Scales, s => w <= s.Width && h <= s.Height && l <= s.Length).Name ?? "past giant";
@@ -474,12 +472,14 @@ public static class DesignVehicles
             }
             // The ground: the lowest wheel's bottom. Every wheel should touch it (within a few centimetres), or it rocks on three.
             var ground = wheels.Min(w => w.At[1] - w.R);
-            foreach (var w in wheels.Where(w => w.At[1] - w.R > ground + 0.08).DistinctBy(w => w.P.Id))
-                c.Issues.Add(new("warn", $"The {w.P.Kind} stands {w.At[1] - w.R - ground:0.00} m clear of the ground the lowest wheel sets: move it down, or it carries nothing", $"piece:{w.P.Id}"));
+            foreach (var w in wheels.Where(w => w.At[1] - w.R > ground + Tolerances.WheelTouch).DistinctBy(w => w.P.Id))
+                c.Issues.Add(new("warn", $"The {w.P.Kind} stands {w.At[1] - w.R - ground:0.00} m clear of the ground the lowest wheel sets: move it down, or it carries nothing", $"piece:{w.P.Id}",
+                    Fit: Fit.Near(w.At[1] - w.R - ground, Tolerances.WheelTouch, "m off the ground", true, w.At, w.R)));
             // Load: the vehicle's mass shared over its wheels against each hub's rating.
             var share = kg / wheels.Count;
             foreach (var w in wheels.Where(w => w.Load > 0 && share > w.Load).DistinctBy(w => w.P.Id))
-                c.Issues.Add(new("warn", $"Each wheel carries about {share / 1000:0.0} t, past its hub's {w.Load / 1000:0.#} t: its spring bottoms out. Add wheels, use Heavy wheels or lighten it", $"piece:{w.P.Id}"));
+                c.Issues.Add(new("warn", $"Each wheel carries about {share / 1000:0.0} t, past its hub's {w.Load / 1000:0.#} t: its spring bottoms out. Add wheels, use Heavy wheels or lighten it", $"piece:{w.P.Id}",
+                    Fit: Fit.Near(share / 1000, w.Load / 1000, "t", true, w.At, w.R)));
             // Ground clearance: the body's lowest point between its wheels.
             var (lo, hi) = (wheels.Min(w => w.At[2]), wheels.Max(w => w.At[2]));
             var keel = double.MaxValue;
@@ -487,16 +487,19 @@ public static class DesignVehicles
                 foreach (var s in h.Stations)
                     if (h.Z + s.Z >= lo - 0.01 && h.Z + s.Z <= hi + 0.01)
                         keel = Math.Min(keel, h.Y + s.P.Min(q => q.Y));
-            if (keel < double.MaxValue && keel - ground < MinClearance)
-                c.Issues.Add(new("warn", $"The body is {Math.Max(0, keel - ground):0.00} m off the ground between its wheels (at least {MinClearance:0.00}): raise the body or use bigger wheels", "design"));
+            if (keel < double.MaxValue && keel - ground < Tolerances.VehicleClearance)
+                c.Issues.Add(new("warn", $"The body is {Math.Max(0, keel - ground):0.00} m off the ground between its wheels (at least {Tolerances.VehicleClearance:0.00}): raise the body or use bigger wheels", "design",
+                    Fit: Fit.Over(Math.Max(0, keel - ground), Tolerances.VehicleClearance, "m", false, wheels.Select(w => new[] { w.At[0], ground, w.At[2] }), 0.2)));
             // Tip-over: the centre of mass over the wheels' footprint.
             var (x0, x1) = (wheels.Min(w => w.At[0]), wheels.Max(w => w.At[0]));
             var up = Math.Max(0.05, com[1] - ground);
             double across = Math.Atan2(Math.Min(com[0] - x0, x1 - com[0]), up) * 180 / Math.PI, along = Math.Atan2(Math.Min(com[2] - lo, hi - com[2]), up) * 180 / Math.PI;
-            if (across < MinTip)
-                c.Issues.Add(new("warn", $"It tips over sideways at {Math.Max(0, across):0} degrees (its centre of mass {up:0.0} m up, its wheels {x1 - x0:0.0} m apart): set them wider or keep it lower", "design"));
-            if (along < MinTip)
-                c.Issues.Add(new("warn", $"It tips over end to end at {Math.Max(0, along):0} degrees: spread its wheels along it", "design"));
+            if (across < Tolerances.VehicleTip)
+                c.Issues.Add(new("warn", $"It tips over sideways at {Math.Max(0, across):0} degrees (its centre of mass {up:0.0} m up, its wheels {x1 - x0:0.0} m apart): set them wider or keep it lower", "design",
+                    Fit: Fit.Over(Math.Max(0, across), Tolerances.VehicleTip, "deg", false, wheels.Select(w => w.At), 0.3)));
+            if (along < Tolerances.VehicleTip)
+                c.Issues.Add(new("warn", $"It tips over end to end at {Math.Max(0, along):0} degrees: spread its wheels along it", "design",
+                    Fit: Fit.Over(Math.Max(0, along), Tolerances.VehicleTip, "deg", false, wheels.Select(w => w.At), 0.3)));
             // Driving: a seat with the Helm role, and something that gives the hubs power.
             if (!d.Pieces.Any(p => DesignSeats.IsSeat(p.Kind) && p.Role == "Helm"))
                 c.Issues.Add(new("error", "It has no driver's seat: put a Seat in a room and give it the Helm role", "design"));

@@ -324,7 +324,8 @@ public static partial class DesignFurnishings
                     // nobody could walk through it): the same warning as an interior piece's.
                     var sb = d.Box(sr);
                     if (InDoorway(d, c, p, SeatFoot, sr, d.Stacked ? sb[5] - sb[4] : sb[3] - sb[2]) is { } sq)
-                        c.Issues.Add(new("warn", $"The {p.Role} seat stands in {(DesignScene.IsHole(sq) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(sr)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
+                        c.Issues.Add(new("warn", $"The {p.Role} seat stands in {(DesignScene.IsHole(sq) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(sr)}: move or turn it, nobody gets past", $"piece:{p.Id}",
+                            Fit: Fit.Region(sq, DesignScene.DoorHalf(sq))));
                     continue;
                 }
                 if (Of(p.Kind) is not { } f || DesignSeats.RoomOf(d, p) is not { } r)
@@ -337,12 +338,16 @@ public static partial class DesignFurnishings
                 var clearUp = Math.Max(0, up - DesignScene.FloorTop(r) - sd);
                 double w = Math.Max(0, b[1] - b[0] - (r.ToHull ? 0 : 2 * sd)), l = Math.Max(0, (d.Stacked ? b[3] - b[2] : b[5] - b[4]) - 2 * sd);
                 var s = Math.Max(0.25, p.Size);
-                if (f.H * s > clearUp - 0.02)
-                    c.Issues.Add(new("warn", $"{p.Kind} is {f.H * s:0.0} m tall and {DesignScene.Name(r)} is {clearUp:0.0} m clear: make it {(DesignRealParts.Is(p.Kind) ? "a smaller size" : "smaller")} or the room taller", $"piece:{p.Id}"));
+                var at = PieceFamilies.PlaceOf(d, d.Hull(p.Hull)!, p).O;
+                if (f.H * s > clearUp - Tolerances.FitGap)
+                    c.Issues.Add(new("warn", $"{p.Kind} is {f.H * s:0.0} m tall and {DesignScene.Name(r)} is {clearUp:0.0} m clear: make it {(DesignRealParts.Is(p.Kind) ? "a smaller size" : "smaller")} or the room taller", $"piece:{p.Id}",
+                        Fit: Fit.Near(f.H * s, clearUp - Tolerances.FitGap, "m tall", true, at, Math.Max(f.Hx, f.Hz) * s)));
                 else if (2 * Math.Min(f.Hx, f.Hz) * s > Math.Min(w, l) || 2 * Math.Max(f.Hx, f.Hz) * s > Math.Max(w, l))
-                    c.Issues.Add(new("warn", $"{p.Kind} doesn't fit on {DesignScene.Name(r)}'s floor ({w:0.0} x {l:0.0} m clear): make it smaller or the room bigger", $"piece:{p.Id}"));
+                    c.Issues.Add(new("warn", $"{p.Kind} doesn't fit on {DesignScene.Name(r)}'s floor ({w:0.0} x {l:0.0} m clear): make it smaller or the room bigger", $"piece:{p.Id}",
+                        Fit: Fit.Near(2 * Math.Max(f.Hx, f.Hz) * s, Math.Max(w, l), "m long", true, at, Math.Max(f.Hx, f.Hz) * s)));
                 else if (InDoorway(d, c, p, f, r, up) is { } q)
-                    c.Issues.Add(new("warn", $"{p.Kind} stands in {(DesignScene.IsHole(q) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(r)}: move or turn it, nobody gets past", $"piece:{p.Id}"));
+                    c.Issues.Add(new("warn", $"{p.Kind} stands in {(DesignScene.IsHole(q) ? "the way of a hatch or ladder" : "a doorway")} of {DesignScene.Name(r)}: move or turn it, nobody gets past", $"piece:{p.Id}",
+                        Fit: Fit.Region(q, DesignScene.DoorHalf(q))));
             }
         }
     }

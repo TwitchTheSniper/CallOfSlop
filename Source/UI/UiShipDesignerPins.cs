@@ -12,7 +12,60 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Ui
 {
-    private readonly List<(Vector3 At, string Text, string What, bool Err)> _pins = [];
+    private readonly List<(Vector3 At, string Text, string What, bool Err, int More, string Fit)> _pins = [];
+
+    /// <summary>The region a check's numbers are about (ShipDesigner/Tolerances.cs, Fit), shaded on the ship: the picked check's (its fit's
+    /// JSON, kept while that check is still there) and the hovered one's, which shows over it for the frame it is hovered.</summary>
+    private string _fitPicked = "", _fitHover = "";
+    private int _fitHoverFrame = -10;
+    private string? _fitBoxOf;
+    private (Vector3 Lo, Vector3 Hi)? _fitBox;
+
+    /// <summary>A check's fit as its JSON text ("" when it has none), to compare and keep across scenes.</summary>
+    private static string FitOf(JsonElement issue) => Get(issue, "fit") is { ValueKind: JsonValueKind.Object } f ? f.GetRawText() : "";
+
+    private void HoverFit(string fit)
+    {
+        _fitHover = fit;
+        _fitHoverFrame = ImGui.GetFrameCount();
+    }
+
+    /// <summary>The shaded box of the hovered or picked check's fit, drawn over the yard (edges and a light fill, through what is in front).</summary>
+    private void FitShade(ImDrawListPtr dl)
+    {
+        var text = ImGui.GetFrameCount() - _fitHoverFrame <= 1 && _fitHover.Length > 0 ? _fitHover : _fitPicked;
+        if (text.Length == 0)
+            return;
+        if (text != _fitBoxOf)
+        {
+            // (parsed once per fit shown, not each frame)
+            _fitBoxOf = text;
+            using var doc = JsonDocument.Parse(text);
+            var f = doc.RootElement;
+            _fitBox = Get(f, "lo").ValueKind == JsonValueKind.Array && Get(f, "hi").ValueKind == JsonValueKind.Array ? (V3(Get(f, "lo")), V3(Get(f, "hi"))) : null;
+        }
+        if (_fitBox is not var (lo, hi))
+            return;
+        Span<float2> s = stackalloc float2[8];
+        for (var i = 0; i < 8; i++)
+        {
+            if (ToScreen(new Vector3((i & 1) == 0 ? lo.X : hi.X, (i & 2) == 0 ? lo.Y : hi.Y, (i & 4) == 0 ? lo.Z : hi.Z)) is not { } q)
+                return; // (a corner behind the eye: not drawn rather than drawn wrong)
+            s[i] = q;
+        }
+        var fill = new ImColor8(224, 80, 60, 40);
+        var edge = new ImColor8(255, 106, 80, 230);
+        ReadOnlySpan<int> faces = [0, 1, 3, 2, 4, 5, 7, 6, 0, 1, 5, 4, 2, 3, 7, 6, 0, 2, 6, 4, 1, 3, 7, 5];
+        for (var k = 0; k < 24; k += 4)
+        {
+            ImDrawListExtensions.AddTriangleFilled(dl, in s[faces[k]], in s[faces[k + 1]], in s[faces[k + 2]], fill);
+            ImDrawListExtensions.AddTriangleFilled(dl, in s[faces[k]], in s[faces[k + 2]], in s[faces[k + 3]], fill);
+        }
+        for (var i = 0; i < 8; i++)
+            for (var b = 1; b < 8; b <<= 1)
+                if ((i & b) == 0)
+                    dl.AddLine(s[i], s[i | b], edge, 1.5f * _scale);
+    }
 
     /// <summary>Problems per tab (Hull, Exterior, Interior): all of them and the errors.</summary>
     private readonly int[] _tabIssues = new int[3], _tabErrs = new int[3];
@@ -73,6 +126,8 @@ public sealed partial class Ui
         _pinsBuilt = _sdBuilds;
         _pinsTab = tab;
         _pins.Clear();
+        if (_fitPicked.Length > 0 && !Arr(S, "issues").Any(i => FitOf(i) == _fitPicked))
+            _fitPicked = ""; // (its check is gone: fixed, or the thing moved)
         Array.Clear(_tabIssues);
         Array.Clear(_tabErrs);
         if (!_sdLoaded)
@@ -102,24 +157,29 @@ public sealed partial class Ui
             if (lo.X > hi.X)
                 continue;
             var at = (lo + hi) * 0.5f;
+            // One reason at a time (an error first), with "+N more": the Checks list holds the rest.
+            var words = Str(Get(i, "fit"), "words") is { Length: > 0 } fw ? $"{Str(i, "text")} ({fw})" : Str(i, "text");
             var same = _pins.FindIndex(x => x.What == what);
-            if (same >= 0)
-                _pins[same] = (_pins[same].At, _pins[same].Text + "\n" + Str(i, "text"), what, _pins[same].Err || err);
+            if (same < 0)
+                _pins.Add((at, words, what, err, 0, FitOf(i)));
+            else if (err && !_pins[same].Err)
+                _pins[same] = (_pins[same].At, words, what, true, _pins[same].More + 1, FitOf(i));
             else
-                _pins.Add((at, Str(i, "text"), what, err));
+                _pins[same] = _pins[same] with { More = _pins[same].More + 1 };
         }
     }
 
     /// <summary>The pins over the yard. A pin takes the mouse (so a click picks its thing, not what is behind) only while nothing else holds it.</summary>
     private void PinsDraw(ImDrawListPtr dl, bool held)
     {
+        EnsurePins();
+        FitShade(dl);
         if (!_vPins)
             return;
-        EnsurePins();
         var r = 8 * _scale;
         for (var i = 0; i < _pins.Count; i++)
         {
-            var (at, text, what, err) = _pins[i];
+            var (at, text, what, err, more, fit) = _pins[i];
             if (ToScreen(at) is not { } s || s.X < _yardMin.X + r || s.X > _yardMax.X - r || s.Y < _yardMin.Y + r || s.Y > _yardMax.Y - r)
                 continue;
             var hover = false;
@@ -139,9 +199,15 @@ public sealed partial class Ui
             var tp = new float2(s.X - ts.X * 0.5f, s.Y - ts.Y * 0.5f);
             ImDrawListExtensions.AddText(dl, in tp, new ImColor8(20, 24, 28, 255), "!");
             if (hover)
-                ImGuiSafe.SetTooltip(text + "\nClick to pick it.");
+            {
+                ImGuiSafe.SetTooltip(text + (more > 0 ? $"\n+{more} more in Checks" : "") + "\nClick to pick it.");
+                HoverFit(fit);
+            }
             if (hit)
+            {
                 PickWhat(what, "");
+                _fitPicked = fit;
+            }
         }
         ImGui.SetCursorScreenPos(_yardMin);
     }

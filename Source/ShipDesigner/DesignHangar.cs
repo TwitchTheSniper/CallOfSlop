@@ -206,11 +206,9 @@ public static class DesignHangar
         }
     }
 
-    /// <summary>How far from a bay's volume the room it opens into may be, when it is picked for it.</summary>
-    public const double RoomReach = 3;
 
     /// <summary>
-    /// Links every bay with no room (or whose room is gone) to the room nearest its volume, within <see cref="RoomReach"/> (Karl,
+    /// Links every bay with no room (or whose room is gone) to the room nearest its volume, within <see cref="Tolerances.HangarRoomReach"/> (Karl,
     /// 2026-11-27: "hangars should be connected to a room"); one with none in reach stays unlinked and its check says so.
     /// </summary>
     private static void LinkRooms(ShipDesign d)
@@ -223,7 +221,7 @@ public static class DesignHangar
             var w = DesignScene.Where(h, p);
             var (ex, ey, ez) = Extent(b, w);
             var box = Box(w.O, w.X, w.Y, w.Z, ex, ey + p.Recess, ez);
-            var best = RoomReach + 1e-6;
+            var best = Tolerances.HangarRoomReach + 1e-6;
             foreach (var r in d.Rooms)
             {
                 var o = DesignScene.Outer(d, r);
@@ -256,18 +254,21 @@ public static class DesignHangar
                 double wMax = Math.Floor((Vertical(w) == 0 ? ez : ex) / p.Hole * 2 + 1e-9) / 2, hMax = Math.Floor((Vertical(w) == 0 ? ex : ez) / p.Hole * 2 + 1e-9) / 2;
                 var fits = !p.BayMatch && wMax >= DoorMinW && hMax >= DoorMinH;
                 c.Issues.Add(new("warn", $"{p.Kind}'s door ({p.BayDoorW:0.#} x {p.BayDoorH:0.#} m) is bigger than the bay's side it is in ({(Vertical(w) == 0 ? ez : ex):0.#} x {(Vertical(w) == 0 ? ex : ez):0.#} m): make the door smaller or the bay bigger", $"piece:{p.Id}",
-                    fits ? DesignFixes.Op("setPiece", ("id", p.Id), ("bayDoorW", Math.Min(p.BayDoorW, wMax)), ("bayDoorH", Math.Min(p.BayDoorH, hMax))) : "", fits ? "Fit the door to the bay" : ""));
+                    fits ? DesignFixes.Op("setPiece", ("id", p.Id), ("bayDoorW", Math.Min(p.BayDoorW, wMax)), ("bayDoorH", Math.Min(p.BayDoorH, hMax))) : "", fits ? "Fit the door to the bay" : "",
+                    Fit: ShipDesigner.Fit.Near(Math.Max(dx * p.Hole - ex, dz * p.Hole - ez), 0, "m too wide", true, w.O, Math.Max(dx, dz) * p.Hole / 2)));
             }
             if (p.BayDoorType == "Side shutter")
             {
                 var run = (p.ShutterSide is "Fore" or "Aft" ? dz : dx) * p.Hole / (p.ShutterRollers == 2 ? 2 : 1);
                 if (run + 1 > ey + 1e-6)
-                    c.Issues.Add(new("warn", $"{p.Kind}'s side shutter runs {run + 1:0.#} m down its side, past the bay's {ey:0.#} m: split it in two or make the bay deeper", $"piece:{p.Id}"));
+                    c.Issues.Add(new("warn", $"{p.Kind}'s side shutter runs {run + 1:0.#} m down its side, past the bay's {ey:0.#} m: split it in two or make the bay deeper", $"piece:{p.Id}",
+                        Fit: ShipDesigner.Fit.Over(run + 1, ey, "m", true, [w.O, Add(w.O, w.Y, -ey)], 0.5)));
             }
             var back = Add(w.O, w.Y, -ey - p.Recess);
             var mid = Add(w.O, w.Y, -ey / 2 - p.Recess);
             if (h.Depth(back[0], back[1], back[2]) < 0 || h.Depth(mid[0], mid[1], mid[2]) < 0)
-                c.Issues.Add(new("warn", $"{p.Kind} is {ey:0} m deep and runs out through the hull here: put it in a bigger body, or use a smaller bay", $"piece:{p.Id}"));
+                c.Issues.Add(new("warn", $"{p.Kind} is {ey:0} m deep and runs out through the hull here: put it in a bigger body, or use a smaller bay", $"piece:{p.Id}",
+                    Fit: ShipDesigner.Fit.Near(-Math.Min(h.Depth(back[0], back[1], back[2]), h.Depth(mid[0], mid[1], mid[2])), 0, "m out through the hull", true, back, 1)));
             // Rooms the bay's volume runs into.
             var box = Box(w.O, w.X, w.Y, w.Z, ex, ey + p.Recess, ez);
             foreach (var r in d.Rooms)
@@ -277,7 +278,9 @@ public static class DesignHangar
                 var o = DesignScene.Outer(d, r);
                 if (o[0] < box[1] && o[1] > box[0] && o[2] < box[3] && o[3] > box[2] && o[4] < box[5] && o[5] > box[4])
                 {
-                    c.Issues.Add(new("warn", $"{p.Kind} runs into {DesignScene.Name(r)} on deck {r.Deck + 1}", $"piece:{p.Id}"));
+                    c.Issues.Add(new("warn", $"{p.Kind} runs into {DesignScene.Name(r)} on deck {r.Deck + 1}", $"piece:{p.Id}",
+                        Fit: ShipDesigner.Fit.In(Math.Min(Math.Min(o[1], box[1]) - Math.Max(o[0], box[0]), Math.Min(o[5], box[5]) - Math.Max(o[4], box[4])), 0, "m of overlap", true,
+                            [Math.Max(o[0], box[0]), Math.Min(o[1], box[1]), Math.Max(o[2], box[2]), Math.Min(o[3], box[3]), Math.Max(o[4], box[4]), Math.Min(o[5], box[5])])));
                     break;
                 }
             }
@@ -286,7 +289,7 @@ public static class DesignHangar
             if (p.Room == 0)
             {
                 ok = false;
-                c.Issues.Add(new("error", $"{p.Kind} isn't connected to a room: put one within {RoomReach:0} m of it, or pick the room it opens into", $"piece:{p.Id}"));
+                c.Issues.Add(new("error", $"{p.Kind} isn't connected to a room: put one within {Tolerances.HangarRoomReach:0} m of it, or pick the room it opens into", $"piece:{p.Id}", Fit: ShipDesigner.Fit.Region(w.O, 1)));
             }
             else
             {
@@ -347,7 +350,8 @@ public static class DesignHangar
                 c.Links.Add((fw.O, Add(bw.O, bw.Y, -ey / 2 - bay.Recess), true, 0, false, bw.Y, "hangar"));
                 var need = 7.0 * p.Size;
                 if (need > Math.Min(bb.W, bb.D))
-                    c.Issues.Add(new("warn", $"{p.Kind} ({need:0.#} m) is too big for {bay.Kind}: make it smaller", $"piece:{p.Id}"));
+                    c.Issues.Add(new("warn", $"{p.Kind} ({need:0.#} m) is too big for {bay.Kind}: make it smaller", $"piece:{p.Id}",
+                        Fit: ShipDesigner.Fit.Near(need, Math.Min(bb.W, bb.D), "m", true, fw.O, need / 2)));
             }
             c.PieceOk[p.Id] = ok;
             return true;
@@ -355,7 +359,8 @@ public static class DesignHangar
         if (p.Kind == "Lift platform" && p.Surface == "skin" && w.Y[1] > -0.7)
             c.Issues.Add(new("warn", "Lift platform rises through the belly: put it on the underside", $"piece:{p.Id}"));
         if (p.Kind == "Ramp deck" && p.Travel > p.L)
-            c.Issues.Add(new("warn", $"Ramp deck drops {p.Travel:0.#} m but is only {p.L:0.#} m long: make it longer or its travel shorter", $"piece:{p.Id}"));
+            c.Issues.Add(new("warn", $"Ramp deck drops {p.Travel:0.#} m but is only {p.L:0.#} m long: make it longer or its travel shorter", $"piece:{p.Id}",
+                Fit: ShipDesigner.Fit.Near(p.Travel, p.L, "m of travel", true, w.O, p.L / 2)));
         return false;
     }
 

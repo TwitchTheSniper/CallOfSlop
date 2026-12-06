@@ -16,7 +16,7 @@ namespace CallOfSlop.ShipDesigner;
 /// footprint's middle and lowest face stand on that point, its +Z the way the piece faces, turned to the nearest square turn
 /// (<see cref="DesignCatalogue.Axes"/>).</item>
 /// <item><b>On the skin</b> (<see cref="Real.Skin"/> true): the part stands square to the ship on a small designer-drawn pad (<see cref="Pad"/>)
-/// that fills from the curved skin up to a flat top, as a mining bucket's pad does (DesignMining). Past <see cref="MaxTilt"/> between the skin
+/// that fills from the curved skin up to a flat top, as a mining bucket's pad does (DesignMining). Past <see cref="Tolerances.MaxPartTilt"/> between the skin
 /// and the part's square turn the checks warn.</item>
 /// <item><b>Size</b>: a real part has the sizes the game makes and no others: the piece's Size is always 1 and <see cref="Real.Sizes"/> is the
 /// pick (<see cref="Piece.Part"/>, empty for the first).</item>
@@ -173,8 +173,6 @@ public static partial class DesignRealParts
         _ => kind,
     };
 
-    /// <summary>Degrees between the skin and a skin part's square turn past which the checks warn (as a turret's tilt does).</summary>
-    public const double MaxTilt = 15;
 
     /// <summary>A skin pad's margin round the part's footprint, its plate's thickness over the skin's highest point under it, and how far it sinks below the lowest (m).</summary>
     public const double PadMargin = 0.05, PadThick = 0.04, PadSink = 0.06;
@@ -491,7 +489,7 @@ public static partial class DesignRealParts
             return sb.ToString();
         }
 
-        /// <summary>The checks: a part neither the game nor the page knows, a mirrored copy of a part that isn't symmetric, and a skin part tilted past <see cref="MaxTilt"/>.</summary>
+        /// <summary>The checks: a part neither the game nor the page knows, a mirrored copy of a part that isn't symmetric, and a skin part tilted past <see cref="Tolerances.MaxPartTilt"/>.</summary>
         public override void Check(ShipDesign d, DesignScene.Check c)
         {
             foreach (var p in d.Pieces)
@@ -506,8 +504,9 @@ public static partial class DesignRealParts
                 }
                 if (Placement.Count(d, p) > 1 && NoMirror(p) is { } why)
                     c.Issues.Add(new("warn", $"The {p.Kind}'s mirrored copy is turned, not mirrored: {why}", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("mirror", false), ("pair", false)), "Make it one piece"));
-                if (r.Skin && !r.Inside && r.Kit != KitKind.Wheel && d.Hull(p.Hull) is { } h && Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad.Tilt is var tilt and > MaxTilt)
-                    c.Issues.Add(new("warn", $"The {p.Kind} stands {tilt:0} degrees off the skin there (it turns in square steps only): its pad is deep; a flatter spot fits it better", $"piece:{p.Id}"));
+                if (r.Skin && !r.Inside && r.Kit != KitKind.Wheel && d.Hull(p.Hull) is { } h && Stand(r, DesignScene.Where(h, p), b.Min, b.Max).Pad.Tilt is var tilt and > Tolerances.MaxPartTilt)
+                    c.Issues.Add(new("warn", $"The {p.Kind} stands {tilt:0} degrees off the skin there (it turns in square steps only): its pad is deep; a flatter spot fits it better", $"piece:{p.Id}",
+                        Fit: Fit.Near(tilt, Tolerances.MaxPartTilt, "deg", true, DesignScene.Where(h, p).O, 0.5)));
             }
         }
 

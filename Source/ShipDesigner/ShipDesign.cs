@@ -702,8 +702,6 @@ public sealed class RoomExt
 public sealed class Passage
 {
     public static readonly string[] Kinds = ["Lift", "Walkway"];
-    /// <summary>The clear width a person needs inside the arm.</summary>
-    public const double MinClear = 1.2;
     public int Id, A, B, Join;
     public string Kind = "Lift";
     public bool Joins(int a, int b) => (A == a && B == b) || (A == b && B == a);
