@@ -4,11 +4,10 @@ using CallOfSlop.ShipDesigner;
 namespace CallOfSlop;
 
 /// <summary>
-/// The design check's walk across the passages and into the extensions (<c>--walk</c>, package J). A person (the server's own movement) is
+/// The design check's walk across the passages (<c>--walk</c>, package J). A person (the server's own movement) is
 /// stood in each passage's first room in front of its door and walked through it, along the passage's line (each point of its floor,
-/// DesignScene.PassageFrames) and through the other door into the room in the other body; and stood in each room with a wall extension and
-/// walked into it (its opening through the room's wall) and on out at its far wall, which must stop them inside. Each one that doesn't is listed
-/// with what was in the way. The ladders up the sockets' connector shafts and a lift passage's car are climbed and ridden with the risers
+/// DesignScene.PassageFrames) and through the other door into the room in the other body. Each one that doesn't cross is
+/// listed with what was in the way. The ladders up the sockets' connector shafts and a lift passage's car are climbed and ridden with the risers
 /// (DesignCheck.Walk.cs Risers).
 /// </summary>
 public static partial class DesignCheck
@@ -21,7 +20,7 @@ public static partial class DesignCheck
             if (DesignScene.ConnectorOf(d, check, i) != null)
                 connectors++;
         var problems = new List<string>();
-        int crossed = 0, exts = 0, walled = 0;
+        var crossed = 0;
         Vector3 Local(double[] p) => new Vector3((float)p[0], (float)p[1], (float)p[2]) + shift;
         string Fmt(Vector3 v) => $"({v.X:0.0}, {v.Y:0.0}, {v.Z:0.0})";
         string Named(int i) => c.DefOf(i).Name is var n && n.IndexOf(") ", StringComparison.Ordinal) is var k and > 0 ? n[(k + 2)..] : n;
@@ -81,8 +80,8 @@ public static partial class DesignCheck
             q[e.Item2] += e.Item3 * by;
             return q;
         }
-        if (d.Stacked && (laid.Count > 0 || d.Rooms.Any(x => x.Exts.Count > 0)))
-            problems.Add("a stacked design's passages and extensions aren't walked yet");
+        if (d.Stacked && laid.Count > 0)
+            problems.Add("a stacked design's passages aren't walked yet");
         else
         {
             foreach (var (k, lay) in laid)
@@ -110,75 +109,6 @@ public static partial class DesignCheck
                     Console.WriteLine($"[design]   {name}: crossed ({fr.Count} points, {Math.Max(0, l.Clear):0.00} m clear), standing at {Fmt(c.ToLocal(s.Position) - shift)} in {DesignScene.Name(rb)}");
                 }
             }
-            // The wall extensions: in through the opening to its middle, then on out at its far wall, which holds them inside.
-            foreach (var room in d.Rooms)
-                foreach (var e in room.Exts)
-                {
-                    if (room.ToHull || room.WallThick < 0.005)
-                        continue;
-                    if (e.Side == "up")
-                    {
-                        // An up one (a vault over the ceiling, which is left out): its roof is met just under its top, over the room's middle.
-                        exts++;
-                        var bx = d.Box(room);
-                        var top = Local([(bx[0] + bx[1]) / 2, bx[3] + e.Depth - 0.2, (bx[4] + bx[5]) / 2]);
-                        var hit = -1;
-                        var own = $"room{d.Rooms.IndexOf(room)}";
-                        for (var i = 0; i < c.PartCount && hit < 0; i++)
-                        {
-                            if (c.DefOf(i).Hulls is not { Length: > 0 } hulls || !(Named(i) == own || Named(i).StartsWith(own + ".", StringComparison.Ordinal)))
-                                continue;
-                            ref var p = ref c.Parts[i];
-                            var lp = Vector3.Transform(top - p.Pos, Quaternion.Conjugate(Rot24.Quat(p.Rot)));
-                            foreach (var h in hulls)
-                            {
-                                var far = float.MinValue;
-                                for (var f = 0; f + 1 < h.FaceStart.Length; f++)
-                                    far = MathF.Max(far, Vector3.Dot(h.N[f], lp - h.V[h.FaceIdx[h.FaceStart[f]]]));
-                                if (far < 0.25f)
-                                    hit = i;
-                            }
-                        }
-                        if (hit >= 0)
-                        {
-                            walled++;
-                            Console.WriteLine($"[design]   {DesignScene.Name(room)}'s {e.Shape.ToLowerInvariant()} over its ceiling: its roof met {e.Depth:0.00} m up ({Named(hit)})");
-                        }
-                        else
-                            problems.Add($"{DesignScene.Name(room)}'s {e.Shape.ToLowerInvariant()} over its ceiling: no roof met {e.Depth:0.00} m up ({(hit >= 0 ? Named(hit) : "nothing")} there)");
-                        continue;
-                    }
-                    exts++;
-                    var name = $"{DesignScene.Name(room)}'s {e.Shape.ToLowerInvariant()} extension on its {e.Side} wall";
-                    var (s0, s1, wall, so) = DesignScene.ExtSpan(room, e);
-                    var b = d.Box(room);
-                    var floor = b[2] + DesignScene.FloorTop(room);
-                    var alongZ = e.Side is "x0" or "x1";
-                    double[] P(double o) => alongZ ? [wall + so * o, floor, (s0 + s1) / 2] : [(s0 + s1) / 2, floor, wall + so * o];
-                    if (Stand(Local(P(-1.0))) is not { } s)
-                    {
-                        problems.Add($"{name}: can't stand in front of it, in the room");
-                        continue;
-                    }
-                    if (Go(ref s, [Local(P(e.Depth * 0.5))]) is { } fail)
-                    {
-                        problems.Add($"{name}: can't walk into it: {fail}");
-                        continue;
-                    }
-                    var near = c.ToLocal(s.Position) - shift;
-                    var outW = Go(ref s, [Local(P(e.Depth + 1.5))]);
-                    var at = c.ToLocal(s.Position) - shift;
-                    var past = so * ((alongZ ? at.X : at.Z) - wall);
-                    if (outW == null || past > e.Depth)
-                        problems.Add($"{name}: walked out through its far wall, to {Fmt(at)} ({past:0.00} m out, it is {e.Depth:0.00} m deep)");
-                    else if (Math.Abs(at.Y - floor) > 0.2)
-                        problems.Add($"{name}: not on its floor at {Fmt(at)} (the floor at {floor:0.00})");
-                    else
-                    {
-                        walled++;
-                        Console.WriteLine($"[design]   {name}: walked in to {Fmt(near)} and held by its far wall {past:0.00} m out (it is {e.Depth:0.00} m deep)");
-                    }
-                }
         }
         // The designer draws the very same walls: its scene's passages and connector links each with the game's mesh.
         if (laid.Count > 0 || connectors > 0)
@@ -193,11 +123,11 @@ public static partial class DesignCheck
                 if (pm != laid.Count || cm != connectors)
                     problems.Add("the designer draws a passage or a connector shaft without the game's mesh");
             }
-        if (laid.Count > 0 || exts > 0 || connectors > 0)
-            Console.WriteLine($"[design] passages: crossed {crossed} of {laid.Count} ({check.Passages.Count} in the design); extensions walled {walled} of {exts}; {connectors} connector shaft(s) (their ladders are climbed with the risers)");
+        if (laid.Count > 0 || connectors > 0)
+            Console.WriteLine($"[design] passages: crossed {crossed} of {laid.Count} ({check.Passages.Count} in the design); {connectors} connector shaft(s) (their ladders are climbed with the risers)");
         foreach (var p in problems)
             Console.WriteLine($"[design]   {p}");
         if (problems.Count > 0)
-            r.Fail($"the passages and extensions: {problems.Count} a person can't cross or walks out of");
+            r.Fail($"the passages: {problems.Count} a person can't cross");
     }
 }

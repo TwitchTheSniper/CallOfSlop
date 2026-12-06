@@ -277,7 +277,6 @@ public sealed class Room
     public double Below; // metres its floor goes down through the deck under it (a room merged across decks, owned by the upper)
     public double Height; // its own clear height (0: its deck's), so it can rise through the decks above (Karl, 2026-11-24)
     public double[]? Want; // the plan it was drawn at, while a deck move has shrunk it to fit (it grows back to this when it can)
-    public List<RoomExt> Exts = []; // the room grown out of a wall or up through its ceiling, in a shape (Karl, 2026-11-24)
     public bool RunAft; // the same at its aft end, into the stern (Karl, 2026-11-24: an option for the rear as well)
     public bool RunOn; // with ToHull: its open ends run on into the nose or the stern while there is floor (Karl, 2026-11-24), a player's choice
     public double WallThick = 0.1; // its walls' shell, inside its box (Karl, 2026-11-25; outward before)
@@ -322,7 +321,6 @@ public sealed class Room
     {
         ["deck"] = Deck, ["x0"] = ShipDesign.R(X0), ["x1"] = ShipDesign.R(X1), ["z0"] = ShipDesign.R(Z0), ["z1"] = ShipDesign.R(Z1),
         ["kind"] = Kind, ["label"] = Label, ["toHull"] = ToHull, ["runOn"] = RunOn, ["runAft"] = RunAft, ["height"] = ShipDesign.R(Height), ["below"] = ShipDesign.R(Below), ["group"] = Group,
-        ["exts"] = new JsonArray([.. Exts.Select(e => (JsonNode)new JsonObject { ["side"] = e.Side, ["shape"] = e.Shape, ["depth"] = ShipDesign.R(e.Depth), ["width"] = ShipDesign.R(e.Width), ["t"] = ShipDesign.R(e.T) })]),
         ["wallThick"] = ShipDesign.R(WallThick),
         ["interior"] = Interior, ["ribSpacing"] = ShipDesign.R(RibSpacing), ["panelColour"] = PanelColour, ["trimColour"] = TrimColour, ["lights"] = Lights, ["floor"] = Floor, ["wallStyle"] = WallStyle, ["wallColour"] = WallColour, ["seed"] = Seed, ["wear"] = Wear,
         ["glass"] = Glass.Any ? Glass.ToJson() : null,
@@ -338,15 +336,6 @@ public sealed class Room
         };
         if (RoomKinds.Find(r.Kind) is null)
             r.Kind = "Cabin";
-        foreach (var j in o["exts"]?.AsArray() ?? [])
-            if (j is JsonObject eo && r.Exts.Count < RoomExt.Max && RoomExt.Sides.Contains((string?)eo["side"]))
-            {
-                var e = new RoomExt { Side = (string)eo["side"]!, Shape = (string?)eo["shape"] ?? "Box", Depth = Math.Clamp(ShipDesign.F(eo["depth"], 1.5), 0.25, 12),
-                    Width = Math.Clamp(ShipDesign.F(eo["width"], 2), 0.5, 40), T = Math.Clamp(ShipDesign.F(eo["t"], 0.5), 0, 1) };
-                if (!RoomExt.ShapesFor(e.Side).Contains(e.Shape))
-                    e.Shape = RoomExt.ShapesFor(e.Side)[0];
-                r.Exts.Add(e);
-            }
         r.WallThick = Math.Clamp(ShipDesign.F(o["wallThick"], 0.1), 0, WallThickMax);
         r.Interior = InteriorStyles.FirstOrDefault(k => string.Equals(k, (string?)o["interior"], StringComparison.OrdinalIgnoreCase)) ?? "Off";
         r.RibSpacing = Math.Clamp(ShipDesign.F(o["ribSpacing"], 2), RibSpacingMin, RibSpacingMax);
@@ -621,86 +610,6 @@ public static class WindowShapes
         return outp;
     }
 }
-
-
-/// <summary>A room grown out of one of its walls, or up through its ceiling (Karl, 2026-11-24: "expanding the room a certain
-/// direction with more choices"). Out of a wall (Side x0, x1, z0, z1): an outline on plan, Width along the wall (its middle at T)
-/// and Depth out, as high as the room: Box, Bay (angled sides), Hex (half a hexagon) or Round (an apse). Up ("up"): the ceiling
-/// raised Depth in a profile across the room's narrower side, all along it: Vault (a barrel), Gable (pitched) or Hex (chamfered).</summary>
-public sealed class RoomExt
-{
-    public const int Max = 6;
-    public static readonly string[] Sides = ["x0", "x1", "z0", "z1", "up"];
-    public static string[] ShapesFor(string side) => side == "up" ? ["Vault", "Gable", "Hex"] : ["Box", "Bay", "Hex", "Round"];
-    public string Side = "z0", Shape = "Box";
-    public double Depth = 1.5, Width = 2, T = 0.5;
-
-    /// <summary>The floor it adds to its room (Karl, 2026-11-30: an extension adds area), m2: a wall one's outline at its width on the
-    /// room's wall; nought for an up one, which only raises the ceiling.</summary>
-    public double FloorArea(Room r)
-    {
-        if (Side == "up")
-            return 0;
-        var len = Side is "x0" or "x1" ? r.Z1 - r.Z0 : r.X1 - r.X0;
-        var ol = Outline(Math.Min(Width, Math.Max(0, len)));
-        var a = 0.0;
-        for (var i = 0; i < ol.Count; i++)
-        {
-            var (p, q) = (ol[i], ol[(i + 1) % ol.Count]); // (the last edge is its base, along the room's wall)
-            a += p.A * q.B - q.A * p.B;
-        }
-        return Math.Abs(a) / 2;
-    }
-
-    /// <summary>Whether a plan point (a across the wall from the extension's middle, o out of the wall) is on its floor.</summary>
-    public bool OnFloor(double width, double a, double o)
-    {
-        var ol = Outline(width);
-        if (Side == "up" || o <= 0 || ol.Count < 3)
-            return false;
-        // Convex: on the inside of every edge, the base's (o > 0) included.
-        double ca = 0, co = 0;
-        foreach (var (pa, pb) in ol)
-            (ca, co) = (ca + pa / ol.Count, co + pb / ol.Count);
-        for (var i = 0; i + 1 < ol.Count; i++)
-        {
-            var (p, q) = (ol[i], ol[i + 1]);
-            double ea = q.A - p.A, eo = q.B - p.B;
-            var sc = ea * (co - p.B) - eo * (ca - p.A);
-            var sp = ea * (o - p.B) - eo * (a - p.A);
-            if (sc * sp < -1e-9)
-                return false;
-        }
-        return true;
-    }
-
-    /// <summary>Its outline: (across, out) for a wall, from one end of its base round to the other; the base is the room's wall
-    /// (or, up, its ceiling) and is not listed. Convex, so a fan from its middle fills it.</summary>
-    public List<(double A, double B)> Outline(double w)
-    {
-        double h = w / 2, d = Depth;
-        switch (Shape)
-        {
-            case "Bay": case "Gable" when Side == "up":
-                return Shape == "Gable" ? [(-h, 0), (0, d), (h, 0)] : [(-h, 0), (-h / 2, d), (h / 2, d), (h, 0)];
-            case "Hex":
-                return [(-h, 0), (-h, d * 0.5), (-h / 2, d), (h / 2, d), (h, d * 0.5), (h, 0)];
-            case "Round": case "Vault":
-            {
-                var o = new List<(double, double)>();
-                for (var i = 0; i <= 12; i++)
-                {
-                    var t = Math.PI * i / 12;
-                    o.Add((-h * Math.Cos(t), d * Math.Sin(t)));
-                }
-                return o;
-            }
-            default:
-                return [(-h, 0), (-h, d), (h, d), (h, 0)];
-        }
-    }
-}
-
 
 /// <summary>A way between rooms in two bodies through the arm that joins them (Karl, 2026-11-26): a lift car on a track, or a walkway,
 /// along the strut's curved spine from a door in one room's wall to a door in the other's. Join names the arm (0: the one between

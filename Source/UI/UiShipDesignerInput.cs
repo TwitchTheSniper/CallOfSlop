@@ -48,7 +48,6 @@ public sealed partial class Ui
     private ConnState? _conn;
 
     private double _pieceSize = 1, _pieceRecess;
-    private string _extShape = "Box", _extUp = "Vault";
     private int _mergeFrom;
     private (int A, int B)? _mergeAcross;
     private (string Kind, int Dir, int Room)? _placingRiser;

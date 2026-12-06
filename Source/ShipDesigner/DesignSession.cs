@@ -44,9 +44,6 @@ public sealed class DesignSession
 
     public string Handles(int room) => DesignHandles.Json(_ed.Design, room);
 
-    /// <summary>Whether a plan point (x, along) is on one of a room's wall extensions' floors (the Plan tab's drop: <see cref="DesignScene.OnExt"/>).</summary>
-    public bool OnExt(int room, double x, double along) => _ed.Design.RoomById(room) is { } r && DesignScene.OnExt(r, x, along);
-
     /// <summary>The right-click menu for what is under the pointer (DesignMenu.cs): <c>{kind, id, x, y, z, deck}</c> in, its entries out.</summary>
     public string Menu(string request)
     {

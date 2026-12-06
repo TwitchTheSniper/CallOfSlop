@@ -511,14 +511,14 @@ function planSnapPoint(p) {
   p.x = q(p.x); if (S.stacked) p.y = q(p.y); else p.z = q(p.z);
   return p;
 }
-// The deck's room a floor point is in (its plan box or a wall extension's floor), the smallest when they overlap.
+// The deck's room a floor point is in (its plan box), the smallest when they overlap.
 function planRoomAt(p) {
   const shown = new Set(S.plan?.rooms ?? []), l = S.stacked ? p.y : p.z;
   let best = null, area = Infinity;
   for (const r of S.rooms) {
     if (!shown.has(r.id)) continue;
     const b = r.box, l0 = S.stacked ? b[2] : b[4], l1 = S.stacked ? b[3] : b[5];
-    if ((p.x < b[0] || p.x > b[1] || l < l0 || l > l1) && !api.OnExt(r.id, p.x, l)) continue; // (or on an extension's floor)
+    if (p.x < b[0] || p.x > b[1] || l < l0 || l > l1) continue;
     const a = (b[1] - b[0]) * (l1 - l0); if (a < area) { best = r; area = a; }
   }
   return best;
@@ -853,30 +853,6 @@ function drawRings(h) {
 }
 
 const roomMats = new Map();
-// A room's extensions (Karl, 2026-11-24): two rings of the same count, sides between them and a fan cap on each, in its colour.
-function drawExts(r, dim) {
-  // The model's mesh of them all, bent inside the skin (Karl, 2026-11-25); the rings (pulled in too) give the outline.
-  if (r.extMesh && r.extMesh.p.length) {
-    const picked = sel.kind === "room" && sel.id === r.id;
-    const m = meshFrom(r.extMesh, { transparent: true, opacity: dim ? 0.06 : 0.3, depthWrite: false, flatShading: false, emissive: picked ? 0x2a4f80 : 0 });
-    m.userData = { type: "room", id: r.id }; world.add(m); if (!dim || mergeFrom || linking) pickables.push(m);
-  }
-  for (const e of r.exts || []) {
-    const A = e.a, B = e.b, n = A.length / 3; if (n < 3 || B.length !== A.length) continue;
-    const pos = [...A, ...B], idx = [];
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, n + j, i, n + j, n + i); }
-    const cap = (off) => { let cx = 0, cy = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pos[3 * (off + i)]; cy += pos[3 * (off + i) + 1]; cz += pos[3 * (off + i) + 2]; }
-      const c = pos.length / 3; pos.push(cx / n, cy / n, cz / n); for (let i = 0; i < n; i++) idx.push(c, off + i, off + (i + 1) % n); };
-    cap(0); cap(n);
-    let g = null; if (!r.extMesh) { g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); }
-    const picked = sel.kind === "room" && sel.id === r.id;
-    if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(r.colour), transparent: true, opacity: dim ? 0.06 : 0.3, depthWrite: false, side: THREE.DoubleSide, emissive: picked ? 0x2a4f80 : 0 }));
-    m.userData = { type: "room", id: r.id }; world.add(m); if (!dim || mergeFrom || linking) pickables.push(m); }
-    const lines = []; const V = (k) => new THREE.Vector3(pos[3 * k], pos[3 * k + 1], pos[3 * k + 2]);
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; lines.push(V(i), V(j), V(n + i), V(n + j), V(i), V(n + i)); }
-    world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: new THREE.Color(r.colour), transparent: dim, opacity: dim ? 0.2 : 1 })));
-  }
-}
 // Room view's cutaway: the plane runs from the room's floor (0%) to a little over its ceiling (100%, nothing cut). Every material in
 // the world gets it (only Room view's are, since rebuild makes new ones elsewhere); cut faces drawn by going double-sided while cut.
 // Plan view's cut (the model's S.plan: the deck's floor and the cut's height over it): every mesh drawn keeps what is under it.
@@ -994,7 +970,6 @@ function drawRooms(only = null) {
     // Dimmed off its deck, unless it runs through the deck shown (a room merged across decks, or one rising through them).
     const fl = S.decks[deck]?.floor, b = r.box, through = fl !== undefined && (S.stacked ? b[4] < fl - 0.1 && b[5] >= fl - 0.01 : b[2] <= fl + 0.01 && b[3] > fl + 0.1);
     const dim = !only && inside() && r.deck !== deck && !through;
-    drawExts(r, dim);
     if (r.wallMesh) {
       // Its walls: a solid shell round the outside of the room, a little darker than its colour.
       // In Room view see-through, so its interior shows from outside.
@@ -1470,7 +1445,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     const g = handleAt(ev), rm = g && S.rooms.find(r => r.id === sel.id);
     if (g && rm) {
       const h = g.userData.handle;
-      drag = { what: "handle", id: rm.id, kind: h.kind, at: new THREE.Vector3(...h.at), dir: new THREE.Vector3(...h.dir), from: { x0: rm.x0, x1: rm.x1, z0: rm.z0, z1: rm.z1, height: rm.height, ...(h.ext ? { ed: h.ext[0], ew: h.ext[1], et: h.ext[2] } : {}) }, x0: ev.clientX, y0: ev.clientY, moved: false };
+      drag = { what: "handle", id: rm.id, kind: h.kind, at: new THREE.Vector3(...h.at), dir: new THREE.Vector3(...h.dir), from: { x0: rm.x0, x1: rm.x1, z0: rm.z0, z1: rm.z1, height: rm.height }, x0: ev.clientX, y0: ev.clientY, moved: false };
       drag.t0 = alongHandle(ev, drag.at, drag.dir) ?? 0;
       controls.enabled = false; dragFirst = true; return;
     }
@@ -1543,7 +1518,7 @@ window.addEventListener("pointermove", ev => {
     const f = drag.from, d = Math.round((t - drag.t0) * 4) / 4;
     if (d === drag.last) return; drag.last = d;
     dragCmd({ op: "dragRoom", light: true, id: drag.id, handle: drag.kind, d, ...f });
-    const sz = drag.kind.startsWith("ext:") ? (drag.kind.endsWith(":out") ? `${fmt(Math.max(0.25, f.ed + d))} m out` : `${fmt(Math.max(0.5, f.ew + d))} m wide`) : drag.kind === "top" ? `${fmt(Math.max(2.2, f.height + d))} m high` : drag.kind[0] === "m" ? `moved ${fmt(d)} m` : drag.kind[0] === "x" ? `${fmt(Math.max(1, f.x1 - f.x0 + d))} m across` : `${fmt(Math.max(1, f.z1 - f.z0 + d))} m long`;
+    const sz = drag.kind === "top" ? `${fmt(Math.max(2.2, f.height + d))} m high` : drag.kind[0] === "m" ? `moved ${fmt(d)} m` : drag.kind[0] === "x" ? `${fmt(Math.max(1, f.x1 - f.x0 + d))} m across` : `${fmt(Math.max(1, f.z1 - f.z0 + d))} m long`;
     $("tip").textContent = sz;
   } else if (drag.what === "roomTop") {
     // The point on the up line through the grabbed spot nearest the pointer's ray.
@@ -1597,7 +1572,7 @@ function axisZ(ev, h) {
 let fillMirror = false; // the Fill body with a room tickbox (Karl, 2026-11-28): the mirrored partner too
 let linking = null, deckBody = 0; // the Link rooms tool ({kind, from}); the body whose decks the Interior tab shows (0: all)
 let pieceMirror = false, piecePair = false; // the Pieces tab's place-with tickboxes: off until the player ticks them (Karl, 2026-11-30)
-let pieceSize = 1, pieceRecess = 0, extShape = "Box", extUp = "Vault", mergeFrom = 0, mergeAcross = null;
+let pieceSize = 1, pieceRecess = 0, mergeFrom = 0, mergeAcross = null;
 function rayAt(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
@@ -1682,8 +1657,7 @@ function lightHandle(g) {
   handleHover = g; if (g) g.userData.mat.color.setHex(0xffff40);
 }
 const handleTips = { x0: "Drag to move this wall: the room grows or shrinks across the ship.", x1: "Drag to move this wall: the room grows or shrinks across the ship.", z0: "Drag to move this wall: the room grows or shrinks along the ship.", z1: "Drag to move this wall: the room grows or shrinks along the ship.", top: "Drag up or down to set the room's height.", mx: "Drag to move the room across the ship.", mz: "Drag to move the room along the ship." };
-// An extension's handles (Karl, 2026-11-30): its far face sizes it out, each end of its base along the wall.
-const handleTip = k => k.startsWith("ext:") ? (k.endsWith(":out") ? "Drag to size this extension: further out, or in." : "Drag to move this end of the extension along the wall: it grows or shrinks that way.") : handleTips[k];
+const handleTip = k => handleTips[k];
 // How far along a handle's line (through where it was grabbed) the point nearest the pointer's ray is.
 function alongHandle(ev, at, dir) {
   const r = rayAt(ev), w0 = at.clone().sub(r.origin), b = dir.dot(r.direction), dd = dir.dot(w0), e = r.direction.dot(w0), den = 1 - b * b;
@@ -2814,19 +2788,6 @@ function inspectorBody() {
       ...(mergeAcross && mergeAcross.a === r.id ? (() => { const o = S.rooms.find(q => q.id === mergeAcross.b); if (!o) return []; const go = owner => { const a = cmd({ op: "mergeRoom", a: mergeAcross.a, b: mergeAcross.b, owner }); mergeAcross = null; if (a.error) toast(a.error); else { const kept = S.rooms.find(q => q.id === (owner === "a" ? r.id : o.id)); if (kept) { deck = kept.deck; select("room", kept.id); } toast("Merged through both decks. Undo splits them again.", true); } };
         return [el("p", { class: "hint note" }, `One room through deck ${r.deck + 1} and deck ${o.deck + 1}. Which deck owns it (its plan, and where it is listed)?`),
           el("div", { class: "row" }, el("button", { onclick: () => go("a") }, `Deck ${r.deck + 1} (${r.label || r.kind})`), el("button", { onclick: () => go("b") }, `Deck ${o.deck + 1} (${o.label || o.kind})`), el("button", { onclick: () => { mergeAcross = null; inspector(); } }, "Cancel"))]; })() : []),
-      fold("Extend the room",
-      el("div", { class: "row" }, ...[["x0", "Port"], ["x1", "Starboard"], ...(S.stacked ? [["z0", "Down"], ["z1", "Up"]] : [["z0", "Fore"], ["z1", "Aft"], ["up", "Ceiling"]])].map(([side, t]) =>
-        el("button", { onclick: () => { const a = cmd({ op: "addExt", id: r.id, side, shape: side === "up" ? extUp : extShape, depth: side === "up" ? 1 : 1.5, width: 2 }); if (a.error) toast(a.error); else { rebuild(); inspector(); toast("The room grows that way. Shape and size it below.", true); } } }, t))),
-      el("div", { class: "row" }, el("span", { class: "lbl" }, "Wall shape"), ...["Box", "Bay", "Hex", "Round"].map(k => el("button", { class: extShape === k ? "on" : "", onclick: () => { extShape = k; const i = (r.exts || []).map(e => e.side).lastIndexOf((r.exts || []).filter(e => e.side !== "up").map(e => e.side).pop()); if (i >= 0) cmd({ op: "setExt", id: r.id, i, shape: k }); else toast("Now pick a wall above: the room grows out of it in this shape.", true); inspector(); } }, k))),
-      el("div", { class: "row" }, el("span", { class: "lbl" }, "Ceiling shape"), ...["Vault", "Gable", "Hex"].map(k => el("button", { class: extUp === k ? "on" : "", onclick: () => { extUp = k; const i = (r.exts || []).map(e => e.side).lastIndexOf("up"); if (i >= 0) cmd({ op: "setExt", id: r.id, i, shape: k }); else toast("Now press Ceiling above: the ceiling rises in this shape.", true); inspector(); } }, k))),
-      ...(r.exts || []).flatMap((e, i) => { const set = o => { const a = cmd({ op: "setExt", id: r.id, i, ...o }); if (a.error) toast(a.error); else { rebuild(); inspector(); } };
-        return [el("p", { class: "hint note" }, `${i + 1}. ${e.shape} ${e.side === "up" ? "ceiling" : "off " + ({ x0: "port", x1: "starboard", z0: S.stacked ? "the bottom" : "fore", z1: S.stacked ? "the top" : "aft" })[e.side]}`),
-          el("div", { class: "row" }, ...(e.side === "up" ? ["Vault", "Gable", "Hex"] : ["Box", "Bay", "Hex", "Round"]).map(k => el("button", { class: e.shape === k ? "on" : "", onclick: () => set({ shape: k }) }, k)),
-            el("button", { onclick: () => { const a = cmd({ op: "delExt", id: r.id, i }); if (a.error) toast(a.error); else { rebuild(); inspector(); } } }, "Delete")),
-          slider(e.side === "up" ? "Rise" : "Depth", Math.round(e.depth * 100), 25, 600, 5, " cm", () => {}, v => set({ depth: v / 100 })),
-          ...(e.side === "up" ? [] : [slider("Width", Math.round(e.width * 100), 50, 1200, 5, " cm", () => {}, v => set({ width: v / 100 })),
-            slider("Along the wall", Math.round(e.t * 100), 0, 100, 1, "%", () => {}, v => set({ t: v / 100 }))])]; }),
-      el("p", { class: "hint" }, "Grows the room out of a wall (a box, an angled bay, half a hexagon or a round apse) or raises its ceiling (vaulted, gabled or chamfered). Red: it pokes through the skin.")),
       fold("Glass walls and canopy",
       (() => { const gs = r.glassSet || {}, on = gs.on || [], setG = o => { const a = cmd({ op: "setRoom", id: r.id, glass: o }); if (a.error) toast(a.error); else { rebuild(); inspector(); } };
         const sides = S.stacked ? [["x0", "Port"], ["x1", "Starboard"]] : [["z0", "Fore"], ["x0", "Port"], ["x1", "Starboard"], ["z1", "Aft"]];

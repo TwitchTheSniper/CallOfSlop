@@ -948,37 +948,6 @@ public static partial class DesignScene
         return bad == 0;
     }
 
-    /// <summary>An extension's two rings in world space, the same count each: for a wall, its outline at the floor and at the
-    /// ceiling; up, its profile at either end of the room's longer side. Ok when every point is inside the skin.</summary>
-    public static (List<double[]> A, List<double[]> B) ExtRings(ShipDesign d, Room r, RoomExt e)
-    {
-        var dk = d.DeckOf(r);
-        var (ra, rb) = (new List<double[]>(), new List<double[]>());
-        if (e.Side == "up")
-        {
-            var acrossX = r.X1 - r.X0 <= r.Z1 - r.Z0; // the profile goes across the narrower side
-            double w = acrossX ? r.X1 - r.X0 : r.Z1 - r.Z0, mid = acrossX ? (r.X0 + r.X1) / 2 : (r.Z0 + r.Z1) / 2;
-            double l0 = acrossX ? r.Z0 : r.X0, l1 = acrossX ? r.Z1 : r.X1;
-            foreach (var (a, b) in e.Outline(w))
-            {
-                ra.Add(acrossX ? d.World(dk, mid + a, l0, dk.Height + b) : d.World(dk, l0, mid + a, dk.Height + b));
-                rb.Add(acrossX ? d.World(dk, mid + a, l1, dk.Height + b) : d.World(dk, l1, mid + a, dk.Height + b));
-            }
-            return (ra, rb);
-        }
-        var alongZ = e.Side is "x0" or "x1";
-        double lo = alongZ ? r.Z0 : r.X0, len = (alongZ ? r.Z1 : r.X1) - lo, width = Math.Min(e.Width, len);
-        double m = lo + width / 2 + (len - width) * e.T, wall = e.Side switch { "x0" => r.X0, "x1" => r.X1, "z0" => r.Z0, _ => r.Z1 };
-        var sg = e.Side is "x0" or "z0" ? -1 : 1;
-        foreach (var (a, b) in e.Outline(width))
-        {
-            double u = alongZ ? wall + sg * b : m + a, v = alongZ ? m + a : wall + sg * b;
-            ra.Add(d.World(dk, u, v, 0.02));
-            rb.Add(d.World(dk, u, v, dk.Height - 0.02));
-        }
-        return (ra, rb);
-    }
-
     /// <summary>
     /// A socket's fix when it reaches no room (DesignFixes.cs): linked to the nearest room when a connector reaches it (what the message
     /// asks), back to the nearest room when its own room is gone, or an airlock room behind a socket any room serves (autoRoom, the
@@ -1159,15 +1128,6 @@ public static partial class DesignScene
                         Fit: Fit.Over(SharedWall(ra, rb), k.W, "m of shared wall", false, [Centre(d.Box(ra)), Centre(d.Box(rb))], 0.5)));
             }
 
-        foreach (var r in d.Rooms)
-            foreach (var e in r.Exts)
-            {
-                var (ra, rb) = ExtRings(d, r, e);
-                // (a wall one at its floor ring only, as its room: over it the shell bends to the skin; an up one is all ceiling)
-                if ((e.Side == "up" ? ra.Concat(rb) : ra).Any(p => !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) >= Tolerances.RoomInSkin)))
-                    c.Issues.Add(new("warn", $"{Name(r)}'s {e.Shape.ToLowerInvariant()} extension ({(e.Side == "up" ? "up" : "out")} {e.Depth:0.0} m) pokes through the skin: make it smaller", $"room:{r.Id}",
-                        Fit: Fit.Over(Math.Max(-5, (e.Side == "up" ? ra.Concat(rb) : ra).Min(p => d.Hulls.Max(h => h.Depth(p[0], p[1], p[2])))), Tolerances.RoomInSkin, "m in from the skin", false, ra.Concat(rb))));
-            }
         GlassChecks(d, c); // (DesignRoomGlass.cs)
 
         // Ladders and lifts: each joins the rooms it stands in on every deck it stops at (Karl, 2026-11-24).
@@ -1733,11 +1693,11 @@ public static partial class DesignScene
         return b;
     }
 
-    /// <summary>A room's floor area (out to the skin where it expands), with the floor its wall extensions add.</summary>
+    /// <summary>A room's floor area (out to the skin where it expands).</summary>
     public static double Area(ShipDesign d, Room r)
     {
         if (!r.ToHull)
-            return r.Area + r.Exts.Sum(e => e.FloorArea(r)); // (a room out to the hull has no extensions: its shell leaves them out)
+            return r.Area;
         var (s0, s1) = Span(d, r);
         var n = Math.Max(2, (int)Math.Ceiling((s1 - s0) / 0.25));
         var a = 0.0;
@@ -2009,24 +1969,6 @@ public static partial class DesignScene
 
     /// <summary>The room a floor point is in (the Plan tab's drop): its plan box holds the point and the point is between its floor (less
     /// 30 cm) and its top; the smallest such room, else null.</summary>
-    /// <summary>Whether a plan point (x, along) is on the floor of one of a box room's wall extensions.</summary>
-    public static bool OnExt(Room r, double x, double v)
-    {
-        if (r.ToHull)
-            return false;
-        foreach (var e in r.Exts)
-        {
-            if (e.Side == "up")
-                continue;
-            var (s0, s1, wall, so) = ExtSpan(r, e);
-            var alongZ = e.Side is "x0" or "x1";
-            double a = (alongZ ? v : x) - (s0 + s1) / 2, o = ((alongZ ? x : v) - wall) * so;
-            if (e.OnFloor(s1 - s0, a, o))
-                return true;
-        }
-        return false;
-    }
-
     public static Room? RoomAt(ShipDesign d, double[] at)
     {
         int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
@@ -2039,7 +1981,7 @@ public static partial class DesignScene
             double l0 = b[2 * al], l1 = b[2 * al + 1], u0 = b[2 * up], u1 = b[2 * up + 1];
             var floor = d.Stacked ? u1 : u0;
             var inUp = d.Stacked ? at[up] <= floor + 0.3 && at[up] >= u0 : at[up] >= floor - 0.3 && at[up] <= u1;
-            if (!inUp || (at[0] < b[0] || at[0] > b[1] || at[al] < l0 || at[al] > l1) && !OnExt(r, at[0], at[al]))
+            if (!inUp || at[0] < b[0] || at[0] > b[1] || at[al] < l0 || at[al] > l1)
                 continue;
             var a = (b[1] - b[0]) * (l1 - l0);
             if (a < area)
@@ -2228,31 +2170,10 @@ public static partial class DesignScene
               .Append(",\"x0\":").Append(ShipDesign.S(r.X0)).Append(",\"x1\":").Append(ShipDesign.S(r.X1)).Append(",\"z0\":").Append(ShipDesign.S(r.Z0)).Append(",\"z1\":").Append(ShipDesign.S(r.Z1))
               .Append(",\"kind\":").Append(Q(r.Kind)).Append(",\"label\":").Append(Q(r.Label)).Append(",\"colour\":").Append(Q(RoomKinds.Find(r.Kind)!.Colour))
               .Append(",\"height\":").Append(ShipDesign.S(d.DeckOf(r).Height)).Append(",\"group\":").Append(r.Group).Append(",\"box\":[").Append(string.Join(',', d.Box(r).Select(ShipDesign.S))).Append(']')
-              .Append(",\"exts\":[").Append(string.Join(',', r.Exts.Select(e =>
-              {
-                  var (_, ra, rb) = ExtMesh(d, r, e);
-                  return $"{{\"side\":{Q(e.Side)},\"shape\":{Q(e.Shape)},\"depth\":{ShipDesign.S(e.Depth)},\"width\":{ShipDesign.S(e.Width)},\"t\":{ShipDesign.S(e.T)},\"a\":[{string.Join(',', ra.SelectMany(p => p).Select(ShipDesign.S))}],\"b\":[{string.Join(',', rb.SelectMany(p => p).Select(ShipDesign.S))}]}}";
-              }))).Append(']')
               .Append(",\"toHull\":").Append(r.ToHull ? "true" : "false").Append(",\"runOn\":").Append(r.RunOn ? "true" : "false").Append(",\"runAft\":").Append(r.RunAft ? "true" : "false").Append(",\"area\":").Append(ShipDesign.S(Area(d, r))).Append(",\"body\":").Append(HomeBody(d, r)?.Id ?? 0);
             // A room's meshes follow the skin, its own plan and others' (edges, shared walls) and the doors.
             var rk = r.Id + ":" + shapes + "|" + plans + "|" + doorKey; // its own plan is in plans
             var ik = rk + "|" + r.ToJson().ToJsonString() + voidKey; // its interior's look too, and the hangars' voids its shell and interior leave open
-            if (r.Exts.Count > 0)
-            {
-                // Its extensions' holograms, pulled inside the skin (the page drew its raw rings, which stuck out as wings).
-                sb.Append(",\"extMesh\":");
-                sb.Append(MeshPart("re" + r.Id, ik, () =>
-                {
-                    var all = new DesignMesh();
-                    foreach (var e in r.Exts)
-                    {
-                        var em = ExtMesh(d, r, e).Mesh;
-                        all.P.AddRange(em.P);
-                        all.C.AddRange(em.C);
-                    }
-                    return all;
-                }));
-            }
             var full = shown?.Contains(r.Id) ?? false; // Room view and Plan view: its shell and interior; the normal scene has neither
             if (shown is not null && !full) { }
             else if (r.ToHull)

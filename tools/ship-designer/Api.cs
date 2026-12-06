@@ -57,9 +57,6 @@ public static partial class Api
     public static string Handles(int room) => _s.Handles(room);
 
     [JSExport]
-    public static bool OnExt(int room, double x, double along) => _s.OnExt(room, x, along);
-
-    [JSExport]
     public static string Menu(string request) => _s.Menu(request);
 
     [JSExport]
